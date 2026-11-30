@@ -41,13 +41,17 @@ import {
 
 export type EmployeeDetailTab = "ringkasan" | "kepegawaian" | "penempatan" | "pendidikan" | "keluarga" | "dokumen";
 
-const TABS: Array<{ key: EmployeeDetailTab; label: string }> = [
-  { key: "ringkasan", label: "Ringkasan" },
-  { key: "kepegawaian", label: "Kepegawaian & Kontrak" },
-  { key: "penempatan", label: "Penempatan & Karier" },
-  { key: "pendidikan", label: "Pendidikan & Keahlian" },
-  { key: "keluarga", label: "Keluarga & Alamat" },
-  { key: "dokumen", label: "Dokumen" },
+/**
+ * `label` adalah nama lengkap bagian (dipakai sebagai nama aksesibel dan tooltip);
+ * `singkat` yang tampil di chip supaya enam bagian tetap terbaca di layar 375px.
+ */
+const TABS: Array<{ key: EmployeeDetailTab; label: string; singkat: string }> = [
+  { key: "ringkasan", label: "Ringkasan", singkat: "Ringkasan" },
+  { key: "kepegawaian", label: "Kepegawaian & Kontrak", singkat: "Kepegawaian" },
+  { key: "penempatan", label: "Penempatan & Karier", singkat: "Penempatan" },
+  { key: "pendidikan", label: "Pendidikan & Keahlian", singkat: "Pendidikan" },
+  { key: "keluarga", label: "Keluarga & Alamat", singkat: "Keluarga" },
+  { key: "dokumen", label: "Dokumen", singkat: "Dokumen" },
 ];
 
 /**
@@ -71,17 +75,21 @@ export function EmployeeDetailTabs({ active, canReadEmployment, canReadProfile =
   });
   if (!canReadEmployment && !canReadProfile && !canReadDocuments) return null;
   return (
-    <div role="tablist" aria-label="Bagian detail pegawai" className="mb-5 flex gap-1 overflow-x-auto rounded-2xl border border-border/70 bg-surface p-1">
+    // Membungkus, bukan menggulir mendatar: di 375px keenam bagian tetap terlihat
+    // sekaligus, sehingga tidak ada bagian yang tersembunyi di luar layar.
+    <div role="tablist" aria-label="Bagian detail pegawai" className="mb-5 flex flex-wrap gap-1 rounded-2xl border border-border/70 bg-surface p-1">
       {visible.map((tab) => (
         <button
           key={tab.key}
           type="button"
           role="tab"
           aria-selected={active === tab.key}
+          aria-label={tab.label}
+          title={tab.label}
           onClick={() => onSelect(tab.key)}
-          className={`shrink-0 rounded-xl px-4 py-2 text-sm font-bold ${active === tab.key ? "bg-surface-raised text-brand-primary-deep shadow-[var(--shadow-soft)]" : "text-muted-foreground"}`}
+          className={`rounded-xl px-3 py-2 text-sm font-bold sm:px-4 ${active === tab.key ? "bg-surface-raised text-brand-primary-deep shadow-[var(--shadow-soft)]" : "text-muted-foreground"}`}
         >
-          {tab.label}
+          {tab.singkat}
         </button>
       ))}
     </div>
@@ -139,6 +147,8 @@ export function OutsideHcisReadOnlyMaster({
 export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) {
   const [data, setData] = useState<EmployeeDetailResponse | null>(null);
   const [managerId, setManagerId] = useState("");
+  // ENG-LIST-001: pemilih berisi pegawai harus dapat dicari, bukan digulir saja.
+  const [cariAtasan, setCariAtasan] = useState("");
   const [accountEmail, setAccountEmail] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
@@ -335,6 +345,27 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
   };
 
   const employee = data?.employee;
+  const kataCari = cariAtasan.trim().toLowerCase();
+  const semuaKandidat = data?.managerCandidates ?? [];
+  const cocokPencarian = semuaKandidat.filter((candidate) =>
+    !kataCari
+    || candidate.fullName.toLowerCase().includes(kataCari)
+    || candidate.employeeNumber.toLowerCase().includes(kataCari)
+    || (candidate.unitName ?? "").toLowerCase().includes(kataCari));
+  /**
+   * Pilihan yang sedang aktif harus selalu ada di dalam daftar, meskipun kata
+   * pencarian tidak mencocokkannya. Tanpa ini `<select>` jatuh ke "Belum
+   * ditetapkan" sementara `managerId` masih memegang kandidat lama, sehingga
+   * Simpan mengirim nilai yang berbeda dari yang terlihat.
+   */
+  const kandidatTerpilih = managerId
+    ? semuaKandidat.find((candidate) => candidate.id === managerId) ?? null
+    : null;
+  const kandidatAtasan = kandidatTerpilih && !cocokPencarian.some((c) => c.id === managerId)
+    ? [kandidatTerpilih, ...cocokPencarian]
+    : cocokPencarian;
+  // Nilai tersimpan yang tidak ada di daftar kandidat sama sekali tetap harus terlihat.
+  const atasanTakDikenal = Boolean(managerId) && !kandidatTerpilih;
   // S2B §8.7: a marked record is read-only, so no tab offers a write control.
   const outsideHcis = employee?.managementScope === "OUTSIDE_HCIS";
 
@@ -512,7 +543,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
         <article className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
           <div className="flex items-center gap-3">
             <UserRoundCheck className="h-5 w-5 text-brand-primary-deep" aria-hidden="true" />
-            <h2 className="text-base font-bold text-brand-heading">Employee master</h2>
+            <h2 className="text-base font-bold text-brand-heading">Data pokok pegawai</h2>
           </div>
           <dl className="mt-5 grid gap-x-5 gap-y-4 sm:grid-cols-2">
             {[
@@ -533,13 +564,27 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
           {outsideHcis && employee ? (
             <OutsideHcisReadOnlyMaster employee={employee} />
           ) : (
-          <form onSubmit={saveContact} className="mt-5 rounded-2xl border border-border/70 bg-surface p-4">
+          <>
+          <dl className="mt-4 grid gap-x-5 gap-y-4 border-t border-border/70 pt-4 sm:grid-cols-2">
             <div>
-              <p className="text-sm font-bold text-foreground">Kontak terverifikasi</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Gunakan setelah Admin mengonfirmasi email/nomor HP dengan pegawai. Perubahan ini tidak mengubah email account login yang sudah terpisah.
-              </p>
+              <dt className="text-xs font-semibold text-muted-foreground">Email terverifikasi</dt>
+              <dd className="mt-1 break-all text-sm font-semibold text-foreground">{employee?.email ?? "—"}</dd>
             </div>
+            <div>
+              <dt className="text-xs font-semibold text-muted-foreground">Nomor HP terverifikasi</dt>
+              <dd className="mt-1 text-sm font-semibold text-foreground">{employee?.phone ?? "—"}</dd>
+            </div>
+          </dl>
+          {/* Fakta dibaca lebih sering daripada diubah: form ubah dilipat supaya di
+              layar kecil kartu ini tidak menjadi tumpukan panjang. */}
+          <details className="group mt-4 rounded-2xl border border-border/70 bg-surface">
+            <summary className="cursor-pointer list-none rounded-2xl px-4 py-3 text-sm font-bold text-brand-primary-deep">
+              Ubah kontak terverifikasi
+            </summary>
+          <form onSubmit={saveContact} className="border-t border-border/70 p-4">
+            <p className="text-xs leading-5 text-muted-foreground">
+              Gunakan setelah Admin mengonfirmasi email/nomor HP dengan pegawai. Perubahan ini tidak mengubah email account login yang sudah terpisah.
+            </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-semibold text-muted-foreground">
                 Email
@@ -569,6 +614,8 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
               {savingContact ? "Menyimpan..." : "Simpan kontak"}
             </button>
           </form>
+          </details>
+          </>
           )}
         </article>
 
@@ -577,24 +624,60 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
         <article className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
           <div className="flex items-center gap-3">
             <Network className="h-5 w-5 text-brand-primary-deep" aria-hidden="true" />
-            <h2 className="text-base font-bold text-brand-heading">Reporting line</h2>
+            <h2 className="text-base font-bold text-brand-heading">Atasan langsung</h2>
           </div>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Atasan langsung ini nanti menjadi input resolver approval. Siklus reporting line ditolak oleh backend.
+          {/* Yang berlaku sekarang dibaca lebih dulu; sebelumnya hanya terbaca
+              dengan membuka daftar pilihan. */}
+          <p className="mt-3 text-sm font-semibold text-foreground">
+            {employee?.managerFullName
+              ? `${employee.managerFullName}${employee.managerEmployeeNumber ? ` · ${employee.managerEmployeeNumber}` : ""}`
+              : "Belum ditetapkan"}
           </p>
-          <form onSubmit={saveManager} className="mt-4 space-y-3">
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            Atasan langsung dipakai untuk menentukan jalur persetujuan pegawai ini.
+            Pilihan yang membuat rantai atasan berputar akan ditolak saat disimpan.
+          </p>
+          <details className="group mt-4 rounded-2xl border border-border/70 bg-surface">
+            <summary className="cursor-pointer list-none rounded-2xl px-4 py-3 text-sm font-bold text-brand-primary-deep">
+              Ubah atasan langsung
+            </summary>
+          <form onSubmit={saveManager} className="space-y-3 border-t border-border/70 p-4">
+            <label className="block text-xs font-semibold text-muted-foreground">
+              Cari pegawai
+              <input
+                value={cariAtasan}
+                onChange={(event) => setCariAtasan(event.target.value)}
+                placeholder="Nama atau NIP"
+                className="mt-1 h-10 w-full rounded-xl border border-border bg-surface-raised px-3 text-sm outline-none focus:border-brand-primary"
+              />
+            </label>
             <select
               value={managerId}
               onChange={(event) => setManagerId(event.target.value)}
-              className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm outline-none focus:border-brand-primary"
+              aria-label="Atasan langsung"
+              size={kandidatAtasan.length > 8 ? 8 : undefined}
+              className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-brand-primary"
             >
               <option value="">Belum ditetapkan</option>
-              {data?.managerCandidates.map((candidate) => (
+              {atasanTakDikenal ? (
+                <option value={managerId}>
+                  {employee?.managerFullName ?? "Atasan yang tersimpan"}
+                  {employee?.managerEmployeeNumber ? ` · ${employee.managerEmployeeNumber}` : ""}
+                </option>
+              ) : null}
+              {kandidatAtasan.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>
                   {candidate.fullName} · {candidate.employeeNumber} · {candidate.unitName ?? "Tanpa unit"}
+                  {candidate.id === managerId ? " — terpilih" : ""}
                 </option>
               ))}
             </select>
+            {cariAtasan.trim() && cocokPencarian.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Tidak ada pegawai yang cocok dengan pencarian itu.
+                {managerId ? " Pilihan yang sedang aktif tetap ditampilkan di daftar." : ""}
+              </p>
+            ) : null}
             <button
               type="submit"
               disabled={savingManager || !employee}
@@ -603,6 +686,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
               {savingManager ? "Menyimpan..." : "Simpan atasan langsung"}
             </button>
           </form>
+          </details>
         </article>
         )}
       </section>
@@ -611,7 +695,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
         <article className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
           <div className="flex items-center gap-3">
             <ShieldCheck className="h-5 w-5 text-brand-primary-deep" aria-hidden="true" />
-            <h2 className="text-base font-bold text-brand-heading">Account akses</h2>
+            <h2 className="text-base font-bold text-brand-heading">Account & akses</h2>
           </div>
           <p className="mt-3 text-sm font-semibold">{accountStatusLabel(employee?.accountStatus ?? null)}</p>
           {employee?.accountId ? (

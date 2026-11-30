@@ -517,6 +517,13 @@ export function AdminAdmsDeviceUsersPage() {
           {reviewCount > 0 ? (
             <span className="rounded-full bg-warning-soft px-3 py-1.5 font-semibold text-warning-ink">{reviewCount} hubungan perlu ditinjau</span>
           ) : null}
+          {/* Antrean review ada di bawah daftar; sediakan jalan pintas yang jelas ke sana. */}
+          <a
+            href="#antrean-review-mapping"
+            className="rounded-full bg-brand-primary-pale px-3 py-1.5 font-bold text-brand-primary-deep hover:underline"
+          >
+            Antrean review mapping
+          </a>
           {corrections.some((item) => item.status === "planned") ? (
             <span className="rounded-full bg-info-soft px-3 py-1.5 font-semibold text-info-ink">
               {corrections.filter((item) => item.status === "planned").length} rencana koreksi PIN

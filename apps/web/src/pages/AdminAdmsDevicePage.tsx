@@ -17,12 +17,15 @@ import { AdminAdmsDeviceUsersPage } from "@/pages/AdminAdmsDeviceUsersPage";
 function sectionContent(section: DeviceAdminSection) {
   if (section === "overview") return <AdminAdmsDeviceOverviewPage />;
   if (section === "users") {
+    // Daftar pengguna adalah pekerjaan utama bagian ini, jadi ia lebih dulu; antrean
+    // review mapping menyusul sebagai panel yang dapat dibuka. Urutannya diubah di DOM,
+    // bukan lewat CSS, supaya urutan fokus keyboard tetap sama dengan urutan yang terlihat.
     return (
       <>
-        <MappingReviewPanel />
         <div id="device-user-list">
           <AdminAdmsDeviceUsersPage />
         </div>
+        <MappingReviewPanel />
       </>
     );
   }

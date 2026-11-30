@@ -50,8 +50,10 @@ function sectionContent(section: DeviceAdminSection) {
     return (
       <div className="space-y-4">
         <AdminAdmsDeviceDiagnosticsPage />
+        {/* Judul pembungkus sengaja berbeda dari heading layanan di dalamnya
+            ("Operasional WDMS"), supaya keduanya tidak terbaca sebagai judul kembar. */}
         <PanelTeknis
-          judul="Operasional WDMS"
+          judul="Operasi dan kesiapan mesin"
           ringkas="Kode kegiatan, pesan perangkat, transfer data, impor luring, dan kesiapan tindakan per kemampuan mesin."
         >
           <AdminAdmsDeviceOperationsPage />

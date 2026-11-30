@@ -6,31 +6,25 @@ import { type ReactNode } from "react";
  * Dipakai supaya kondisi mesin dan temuan penting terbaca lebih dulu, sementara
  * rincian teknisi tetap lengkap di balik satu panel berlabel. Memakai
  * `<details>`/`<summary>` bawaan browser, jadi dapat dibuka dengan keyboard
- * (Enter atau Spasi) tanpa penanganan fokus tambahan.
+ * (Enter atau Spasi) tanpa penanganan fokus tambahan, dan Chrome membukanya
+ * sendiri ketika tautan langsung menuju elemen di dalamnya.
  *
  * Panel ini hanya mengatur tampilan: isi, aksi, izin, dan data di dalamnya tidak
- * disentuh.
+ * disentuh. Judulnya dibuat berbeda dari heading layanan di dalamnya supaya
+ * keduanya tidak terbaca sebagai judul kembar.
  */
 export function PanelTeknis({
-  id,
   judul,
   ringkas,
-  terbukaAwal = false,
   children,
 }: {
-  id?: string;
   judul: string;
   /** Satu kalimat: apa yang ada di dalam, supaya tidak perlu dibuka untuk menebak. */
   ringkas: string;
-  terbukaAwal?: boolean;
   children: ReactNode;
 }) {
   return (
-    <details
-      {...(id ? { id } : {})}
-      open={terbukaAwal}
-      className="group rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]"
-    >
+    <details className="group rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]">
       <summary className="cursor-pointer list-none rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-bold text-brand-heading">{judul}</h2>

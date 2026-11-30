@@ -361,7 +361,7 @@ export function AdminAdmsDeviceOperationsPage() {
       </section>
 
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
-        <div className="flex items-start gap-3"><ShieldAlert className="mt-0.5 h-5 w-5 text-warning-ink" /><div><h3 className="text-sm font-bold text-brand-heading">Capability matrix</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">Status ini adalah projection dari physical capability evidence per mesin. “Belum terverifikasi” berarti typed capability belum memiliki canary verified atau hasil terakhir belum cukup; execute normal tetap fail-closed.</p></div></div>
+        <div className="flex items-start gap-3"><ShieldAlert className="mt-0.5 h-5 w-5 text-warning-ink" /><div><h3 className="text-sm font-bold text-brand-heading">Kesiapan tindakan per kemampuan</h3><p className="mt-0.5 font-mono text-2xs text-muted-foreground">Capability matrix · proyeksi kesiapan</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Status ini adalah projection dari physical capability evidence per mesin. “Belum terverifikasi” berarti typed capability belum memiliki canary verified atau hasil terakhir belum cukup; execute normal tetap fail-closed.</p></div></div>
         <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {(summary?.capabilities ?? []).map((capability) => (
             <div key={capability.key} className="rounded-xl border border-border/70 p-3">

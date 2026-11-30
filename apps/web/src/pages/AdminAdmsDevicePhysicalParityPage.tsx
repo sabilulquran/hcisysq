@@ -187,7 +187,8 @@ export function AdminAdmsDevicePhysicalParityPage() {
       </section>
 
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
-        <h3 className="text-sm font-bold text-brand-heading">Capability matrix</h3>
+        <h3 className="text-sm font-bold text-brand-heading">Bukti kemampuan per perintah</h3>
+        <p className="mt-0.5 font-mono text-2xs text-muted-foreground">Capability matrix · bukti fisik</p>
         <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
           {matrix?.capabilities.map((item) => <div key={item.key} className={`rounded-xl border p-3 ${capabilityClass(item.state)}`}><div className="text-xs font-bold">{item.label}</div><div className="mt-1 font-mono text-2xs">{item.key}</div><div className="mt-2 text-2xs">{item.state}{item.lastResultCode === null ? "" : ` · RC ${item.lastResultCode}`}</div></div>)}
         </div>

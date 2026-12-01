@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DetailDialog, useDialogParam } from "@/components/DetailDialog";
 import { PaginationBar } from "@/components/PaginationBar";
 import { EmployeeIdCardFront } from "@/components/employee-card/EmployeeIdCard";
+import { PemilihBagian } from "@/components/navigation/SectionNav";
 import { AdminShell } from "@/layouts/AdminShell";
 import {
   adminSignatureUrl,
@@ -575,7 +576,16 @@ export function AdminEmployeeCardsPage() {
   ], []);
   return (
     <AdminShell active="employee-cards" title="Kartu Pegawai" description="Pas foto, penerbitan, cetak, dan penggantian kartu identitas pegawai.">
-      <div className="mb-5 flex gap-2 overflow-x-auto" role="group" aria-label="Bagian Kartu Pegawai">
+      {/* Diukur di 320px: 308px di dalam kotak 288px, jadi tujuan terakhir berada di luar
+          layar. Layar sempit memakai pemilih bagian; deret di layar lebar tetap. */}
+      <PemilihBagian
+        className="mb-5"
+        label="Bagian Kartu Pegawai"
+        active={tab}
+        items={tabs.map((entry) => ({ key: entry.key, label: entry.label }))}
+        onSelect={(key) => setTab(key as typeof tab)}
+      />
+      <div className="mb-5 hidden gap-2 overflow-x-auto sm:flex" role="group" aria-label="Bagian Kartu Pegawai">
         {tabs.map((entry) => (
           <button key={entry.key} type="button" aria-pressed={tab === entry.key} onClick={() => setTab(entry.key)}
             className={cn(

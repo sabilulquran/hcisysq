@@ -1,4 +1,5 @@
 import { Activity, ClipboardList, Fingerprint, HeartPulse, History, Link2, ServerCog } from "lucide-react";
+import { PemilihBagian } from "@/components/navigation/SectionNav";
 import { cn } from "@/lib/utils";
 
 export type AdmsManagementSection =
@@ -27,7 +28,17 @@ const items: Array<{
 
 export function AdmsManagementNav({ active }: { active: AdmsManagementSection }) {
   return (
-    <nav className="mb-6 flex gap-1 overflow-x-auto border-b border-border/80" aria-label="Bagian Manajemen ADMS">
+    <div className="mb-6 min-w-0">
+      {/* Diukur di 320px: strip ini 938px di dalam kotak 288px, sehingga lima dari tujuh
+          tujuan berada di luar layar dan hanya ditemukan bila pengguna menebak bahwa
+          deretnya dapat digeser. Layar sempit memakai pemilih bagian; deret di layar
+          lebar tidak berubah. */}
+      <PemilihBagian
+        label="Bagian Manajemen ADMS"
+        active={active}
+        items={items.map((item) => ({ key: item.key, label: item.label, href: item.href, icon: item.icon }))}
+      />
+      <nav className="hidden gap-1 overflow-x-auto border-b border-border/80 sm:flex" aria-label="Bagian Manajemen ADMS">
       {items.map((item) => {
         const Icon = item.icon;
         const selected = item.key === active;
@@ -48,6 +59,7 @@ export function AdmsManagementNav({ active }: { active: AdmsManagementSection })
           </a>
         );
       })}
-    </nav>
+      </nav>
+    </div>
   );
 }

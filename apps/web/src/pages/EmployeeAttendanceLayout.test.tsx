@@ -86,11 +86,14 @@ describe("tombol rincian pada baris riwayat", () => {
 });
 
 describe("navigasi layanan kehadiran", () => {
-  it("tetap menawarkan kelima tujuan dari layar kehadiran lain", () => {
-    const html = renderToStaticMarkup(<EmployeeAttendanceNavigation currentPath="/app/attendance/clock" />);
-    expect(html).toContain('href="/app/attendance/shift-swap"');
-    expect(html).toContain('href="/app/attendance#overtime"');
-    expect(html).toContain('href="/app/attendance#clarifications"');
+  // Baris lima pill membungkus menjadi tiga baris setinggi 166px di layar 342px dan mendorong
+  // judul layar transaksi ke y283, sehingga aksi utamanya jatuh jauh di bawah lipatan. Kelima
+  // tujuannya tetap ada di /app/attendance, jadi layar transaksi cukup membawa jalan kembali.
+  it("hanya membawa satu jalan kembali ke Kehadiran", () => {
+    const html = renderToStaticMarkup(<EmployeeAttendanceNavigation />);
+    expect(html).toContain('aria-label="Kembali ke kehadiran"');
+    expect(html).toContain('href="/app/attendance"');
+    expect(html.match(/href=/g)).toHaveLength(1);
     expect(html).not.toContain("overflow-x-auto");
   });
 });

@@ -8,6 +8,7 @@ import { Download, Loader2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PaginationBar } from "@/components/PaginationBar";
+import { PemilihBagian } from "@/components/navigation/SectionNav";
 import { AdminShell } from "@/layouts/AdminShell";
 import { getCurrentSession } from "@/lib/auth";
 import { hasPermission } from "@/lib/authorization";
@@ -119,7 +120,15 @@ export function AdminLettersPage() {
   return (
     <AdminShell active="letters" title="Buku Nomor Surat" description="Nomor surat keluar yayasan, unit, dan panitia, beserta surat yang diterbitkan HCIS.">
       <div className="space-y-5">
-        <div role="tablist" aria-label="Bagian buku nomor surat" className="flex flex-wrap gap-2">
+        {/* 320/375px: tiga bagian membungkus jadi dua baris (114px). Layar sempit
+            memakai pemilih bagian bersama; deret tombol desktop tidak berubah. */}
+        <PemilihBagian
+          label="Bagian buku nomor surat"
+          active={tab}
+          items={tabs.map((item) => ({ key: item.key, label: item.label }))}
+          onSelect={(key) => { setTab(key as typeof tab); setNotice(null); setError(null); }}
+        />
+        <div role="tablist" aria-label="Bagian buku nomor surat" className="hidden flex-wrap gap-2 sm:flex">
           {tabs.map((item) => (
             <button key={item.key} type="button" role="tab" aria-selected={tab === item.key}
               onClick={() => { setTab(item.key); setNotice(null); setError(null); }}

@@ -263,7 +263,7 @@ export function EmployeeWorkArrangementsPage() {
                 const active = typeChosen && form.type === type;
                 return (
                   <button key={type} type="button" onClick={() => chooseType(type)}
-                    className={`flex min-h-11 flex-col items-start gap-1 rounded-3xl border p-4 text-left shadow-[var(--shadow-soft)] ${active ? "border-brand-primary bg-brand-primary/10" : "border-border/70 bg-surface-raised"}`}>
+                    className={`flex min-h-11 flex-col items-start gap-1 rounded-2xl border p-3 text-left shadow-[var(--shadow-soft)] ${active ? "border-brand-primary bg-brand-primary/10" : "border-border/70 bg-surface-raised"}`}>
                     <span className="flex items-center gap-2 text-sm font-bold text-brand-heading">
                       <Icon className="h-4 w-4 shrink-0 text-brand-primary-deep" aria-hidden="true" /> {ARRANGEMENT_TYPE_LABELS[type]}
                     </span>

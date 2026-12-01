@@ -14,6 +14,7 @@ import {
   PlacementCareerPanel,
 } from "@/components/employment/EmploymentPanels";
 import type { EmploymentActionType } from "@/lib/employment-actions";
+import { PemilihBagian } from "@/components/navigation/SectionNav";
 import { AdminShell } from "@/layouts/AdminShell";
 import {
   AccountActivationApiError,
@@ -75,10 +76,21 @@ export function EmployeeDetailTabs({ active, canReadEmployment, canReadProfile =
   });
   if (!canReadEmployment && !canReadProfile && !canReadDocuments) return null;
   return (
-    // Membungkus, bukan menggulir mendatar: di 375px keenam bagian tetap terlihat
-    // sekaligus, sehingga tidak ada bagian yang tersembunyi di luar layar.
-    <div role="tablist" aria-label="Bagian detail pegawai" className="mb-5 flex flex-wrap gap-1 rounded-2xl border border-border/70 bg-surface p-1">
-      {visible.map((tab) => (
+    <>
+      {/* Di 320px keenam bagian masih membungkus menjadi tiga baris (150px), jadi layar
+          sempit memakai pemilih bagian bersama. Nama lengkap bagian yang dipakai di
+          pemilih sama dengan nama aksesibel chip-nya, bukan singkatannya. */}
+      <PemilihBagian
+        className="mb-4"
+        label="Bagian detail pegawai"
+        active={active}
+        items={visible.map((tab) => ({ key: tab.key, label: tab.label }))}
+        onSelect={(key) => onSelect(key as EmployeeDetailTab)}
+      />
+      {/* Membungkus, bukan menggulir mendatar: di 375px keenam bagian tetap terlihat
+          sekaligus, sehingga tidak ada bagian yang tersembunyi di luar layar. */}
+      <div role="tablist" aria-label="Bagian detail pegawai" className="mb-5 hidden flex-wrap gap-1 rounded-2xl border border-border/70 bg-surface p-1 sm:flex">
+        {visible.map((tab) => (
         <button
           key={tab.key}
           type="button"
@@ -89,10 +101,11 @@ export function EmployeeDetailTabs({ active, canReadEmployment, canReadProfile =
           onClick={() => onSelect(tab.key)}
           className={`rounded-xl px-3 py-2 text-sm font-bold sm:px-4 ${active === tab.key ? "bg-surface-raised text-brand-primary-deep shadow-[var(--shadow-soft)]" : "text-muted-foreground"}`}
         >
-          {tab.singkat}
-        </button>
-      ))}
-    </div>
+            {tab.singkat}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 

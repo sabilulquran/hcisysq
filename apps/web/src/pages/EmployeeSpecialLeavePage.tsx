@@ -324,7 +324,10 @@ export function EmployeeSpecialLeavePage() {
                 type="button"
                 key={policy.key}
                 onClick={() => choosePolicy(policy.key)}
-                className={`group flex min-h-28 items-start justify-between gap-3 rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 ${
+                /* Tujuh pilihan dengan tinggi paksa 112px membuat panel ini 960px di layar
+                   375px dan mendorong pilihan pertama ke y456. Tinggi kini mengikuti isinya,
+                   dan gerak angkat saat hover dilepas. */
+                className={`group flex items-start justify-between gap-3 rounded-2xl border p-3 text-left transition-colors ${
                   policy.key === policyKey
                     ? "border-brand-primary bg-brand-primary-pale/55 shadow-sm"
                     : "border-border/70 bg-surface-raised hover:border-brand-primary/35"

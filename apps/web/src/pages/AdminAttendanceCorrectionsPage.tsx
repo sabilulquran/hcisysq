@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CorrectionEntryForm } from "@/components/attendance/CorrectionEntryForm";
 import { MobileEvidencePanel } from "@/components/attendance/MobileEvidencePanel";
 import { DetailDialog, useDialogParam } from "@/components/DetailDialog";
+import { PemilihBagian } from "@/components/navigation/SectionNav";
 import { PaginationBar } from "@/components/PaginationBar";
 import { AttendanceWorkforceShell } from "@/components/attendance/workforce/AttendanceWorkforceShell";
 import { getAttendanceTransactions, transactionSourceLabel, type AttendanceTransaction } from "@/lib/attendanceCalculation";
@@ -152,7 +153,23 @@ export function AdminAttendanceCorrectionsPage() {
       ) : null}
 
       <section className="overflow-hidden rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]">
-        <nav className="flex flex-wrap gap-1 border-b bg-surface px-3 pt-2" aria-label="Status">
+        {/* Lima penyaring status tingginya 34px dan tetap dua baris di 320px. Di ponsel
+            kelimanya menjadi satu pemilih setinggi 44px; isinya tetap kelima status yang
+            sama dan tetap mengubah keadaan lewat `changeFilter`, jadi permintaan API dan
+            hasil daftarnya persis seperti deret penyaring di layar lebar. */}
+        <div className="border-b bg-surface p-3 sm:hidden">
+          <PemilihBagian
+            prefiks="Status"
+            label="Status perbaikan absen"
+            active={status}
+            items={STATUS_TABS.map((tab) => ({
+              key: tab.value,
+              label: `${tab.label}${tab.value === "submitted" && data?.submittedCount ? ` (${data.submittedCount})` : ""}`,
+            }))}
+            onSelect={(key) => changeFilter(() => setStatus(key as CorrectionStatus))}
+          />
+        </div>
+        <nav className="hidden flex-wrap gap-1 border-b bg-surface px-3 pt-2 sm:flex" aria-label="Status">
           {STATUS_TABS.map((tab) => (
             <button key={tab.value} type="button" aria-pressed={status === tab.value} onClick={() => changeFilter(() => setStatus(tab.value))}
               className={`rounded-t-lg px-3 py-2 text-xs font-bold ${status === tab.value ? "bg-surface-raised text-brand-heading" : "text-muted-foreground"}`}>

@@ -32,6 +32,7 @@ import {
   type OrganizationSelection,
 } from "@/components/organization/OrganizationChart";
 import { useDialogParam } from "@/components/DetailDialog";
+import { SectionTabs } from "@/components/navigation/SectionNav";
 import { PaginationBar } from "@/components/PaginationBar";
 import { ApprovalSeatsTab } from "@/components/organization/ApprovalSeatsTab";
 import { AdminShell } from "@/layouts/AdminShell";
@@ -1817,26 +1818,20 @@ function MembersModal({
   );
 }
 
+/**
+ * Delapan bagian dengan label panjang membungkus menjadi empat baris setinggi 202 px
+ * di 320 dan 375 px. Di layar sempit dipakai pemilih bagian bersama; di layar lebar
+ * seluruh tab tetap tampak sekaligus seperti sebelumnya.
+ */
 function TabBar({ active, onChange }: { active: OrganizationTab; onChange: (tab: OrganizationTab) => void }) {
   return (
-    <nav aria-label="Bagian Struktur Organisasi" className="mb-4 flex flex-wrap gap-2">
-      {ORGANIZATION_TABS.map((tab) => (
-        <button
-          key={tab.key}
-          type="button"
-          aria-current={active === tab.key ? "page" : undefined}
-          onClick={() => onChange(tab.key)}
-          className={cn(
-            "h-10 rounded-xl border px-3 text-xs font-bold",
-            active === tab.key
-              ? "border-brand-primary bg-brand-primary-pale/60 text-brand-primary-deep"
-              : "border-border bg-surface-raised hover:bg-muted",
-          )}
-        >
-          {tab.label}
-        </button>
-      ))}
-    </nav>
+    <SectionTabs
+      label="Bagian Struktur Organisasi"
+      className="mb-4"
+      items={ORGANIZATION_TABS}
+      active={active}
+      onSelect={(key) => onChange(key as OrganizationTab)}
+    />
   );
 }
 

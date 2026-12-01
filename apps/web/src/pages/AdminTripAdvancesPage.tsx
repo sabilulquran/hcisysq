@@ -369,6 +369,20 @@ export function AdminTripAdvancesPage() {
       {error && !advanceId ? <div role="alert" className="mb-5 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
       {notice && !advanceId ? <div role="status" className="mb-5 rounded-2xl border border-border bg-surface p-4 text-sm text-brand-heading">{notice}</div> : null}
 
+      {/* Bagian Tarif uang harian berada jauh di bawah register, sekitar y2700 pada ponsel.
+          Tautan pendek ini hanya tampil bagi yang boleh mengelola tarif; tidak ada tombol
+          atau formulir yang dipindahkan maupun digandakan. */}
+      {canManageRates ? (
+        <p className="mb-5">
+          <a
+            href="#tarif-uang-harian"
+            className="inline-flex min-h-11 items-center rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-brand-heading hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Ke Tarif uang harian
+          </a>
+        </p>
+      ) : null}
+
       {activation ? (
         <section className="mb-6 rounded-3xl border border-border/75 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
           <h2 className="text-sm font-bold text-brand-heading">Status uang saku perjalanan dinas</h2>
@@ -444,7 +458,7 @@ export function AdminTripAdvancesPage() {
         </section>
       ) : null}
 
-      <section className="mb-6 rounded-3xl border border-border/75 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
+      <section id="tarif-uang-harian" className="mb-6 scroll-mt-20 rounded-3xl border border-border/75 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-sm font-bold text-brand-heading">Tarif uang harian</h2>
         <p className="text-xs text-muted-foreground">
           Tarif per hari per orang menurut golongan dan wilayah (SK Yayasan Sabilul Qur’an Nomor 01.111/YSQ/VII/2026, Lampiran 1),

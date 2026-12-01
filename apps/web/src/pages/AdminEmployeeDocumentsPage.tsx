@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 
 import { PaginationBar } from "@/components/PaginationBar";
+import { PemilihBagian } from "@/components/navigation/SectionNav";
 import { AdminShell } from "@/layouts/AdminShell";
 import { formatDate } from "@/lib/employment";
 import {
@@ -78,7 +79,19 @@ export function AdminEmployeeDocumentsPage() {
       title="Dokumen Pegawai"
       description="Dokumen pribadi pegawai yang segera berakhir dan unggahan pegawai yang menunggu verifikasi."
     >
-      <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Daftar kerja dokumen">
+      {/* 320px: dua daftar kerja berlabel panjang membungkus jadi dua baris (96px).
+          Layar sempit memakai pemilih bagian bersama; keduanya tetap tautan, jadi
+          alamat dan tombol Kembali browser tidak berubah. */}
+      <PemilihBagian
+        className="mb-4"
+        label="Daftar kerja dokumen"
+        active={tab}
+        items={[
+          { key: "expiring", label: "Akan berakhir", href: hrefFor("expiring", withinDays) },
+          { key: "pending", label: "Menunggu verifikasi", href: hrefFor("pending", withinDays) },
+        ]}
+      />
+      <div className="mb-4 hidden flex-wrap gap-2 sm:flex" role="tablist" aria-label="Daftar kerja dokumen">
         <a role="tab" aria-selected={tab === "expiring"} href={hrefFor("expiring", withinDays)} className={tabClass(tab === "expiring")}>Akan berakhir</a>
         <a role="tab" aria-selected={tab === "pending"} href={hrefFor("pending", withinDays)} className={tabClass(tab === "pending")}>Menunggu verifikasi</a>
       </div>

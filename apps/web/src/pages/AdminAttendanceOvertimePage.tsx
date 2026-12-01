@@ -168,12 +168,16 @@ export function AdminAttendanceOvertimePage() {
       ) : null}
 
       <section className="overflow-hidden rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]">
-        <header className="flex items-center justify-between gap-3 border-b p-4">
+        {/* Tiga tab status terjepit di sisi kanan header bersama judul dan paragraf
+            panjang, sehingga di 320 dan 375 px ia pecah menjadi tiga baris (142 px).
+            Di layar sempit header ditumpuk dan ketiga tab berbagi satu baris penuh;
+            label tidak dipendekkan dan tidak ada pilihan yang disembunyikan. */}
+        <header className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
           <div><h2 className="font-bold text-brand-heading">Pengajuan lembur</h2><p className="mt-1 text-xs text-muted-foreground">Lembur disetujui atasan langsung (pengajuan pegawai) atau pegawai (perintah atasan). HC memantau, membatalkan secara administratif, dan mengalihkan approver; HC hanya memutuskan pengajuan lama.</p></div>
-          <nav className="flex flex-wrap gap-2" role="tablist" aria-label="Status lembur">
+          <nav className="flex gap-2 sm:flex-wrap" role="tablist" aria-label="Status lembur">
             {TABS.map((tab) => (
               <button key={tab.value} type="button" role="tab" aria-selected={status === tab.value} onClick={() => { setStatus(tab.value); setPage(1); }}
-                className={`h-9 rounded-full border px-3 text-xs font-bold ${status === tab.value ? "bg-brand-primary-pale text-brand-primary-deep" : "text-muted-foreground"}`}>{tab.label}</button>
+                className={`min-h-11 flex-1 basis-0 rounded-full border px-2 text-xs font-bold sm:h-9 sm:min-h-0 sm:flex-none sm:basis-auto sm:px-3 ${status === tab.value ? "bg-brand-primary-pale text-brand-primary-deep" : "text-muted-foreground"}`}>{tab.label}</button>
             ))}
           </nav>
         </header>

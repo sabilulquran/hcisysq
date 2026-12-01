@@ -160,9 +160,12 @@ export function EmployeePerformancePage() {
           tampil di sini setelah disahkan. Penilaian ini belum memengaruhi tunjangan kinerja.
         </p>
 
-        <div className="mt-5 flex flex-wrap gap-2" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === "mine"} className={tabClass(tab === "mine")} onClick={() => switchTab("mine")}>Penilaian saya</button>
-          <button type="button" role="tab" aria-selected={tab === "team"} className={tabClass(tab === "team")} onClick={() => switchTab("team")}>Tim yang saya nilai</button>
+        {/* 320px: dua tab berlabel panjang membungkus jadi dua baris (96px). Jumlahnya
+            hanya dua, jadi keduanya berbagi lebar baris dan tetap terlihat utuh;
+            labelnya tidak dipendekkan. */}
+        <div className="mt-5 flex gap-2 sm:flex-wrap" role="tablist" aria-label="Bagian Kinerja">
+          <button type="button" role="tab" aria-selected={tab === "mine"} className={`${tabClass(tab === "mine")} min-h-11 flex-1 basis-0 sm:flex-none sm:basis-auto`} onClick={() => switchTab("mine")}>Penilaian saya</button>
+          <button type="button" role="tab" aria-selected={tab === "team"} className={`${tabClass(tab === "team")} min-h-11 flex-1 basis-0 sm:flex-none sm:basis-auto`} onClick={() => switchTab("team")}>Tim yang saya nilai</button>
         </div>
 
         {error && !reviewId ? <div className="mt-5 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}

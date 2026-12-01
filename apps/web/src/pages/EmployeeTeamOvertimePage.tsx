@@ -98,15 +98,26 @@ export function EmployeeTeamOvertimePage() {
       {error && !ordering ? <div role="alert" className="mt-4 flex gap-2 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink"><AlertTriangle className="h-4 w-4 shrink-0" />{error}</div> : null}
       {notice && !ordering ? <div role="status" className="mt-4 flex gap-2 rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink"><CheckCircle2 className="h-4 w-4 shrink-0" />{notice}</div> : null}
 
-      <nav className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="Lembur tim">
+      {/* Tiga tab membungkus menjadi dua baris di layar 375px karena tombol aksi ikut
+          dijejalkan ke dalam baris yang sama — padahal ia bukan tab dan tidak boleh berada
+          di dalam `role="tablist"`. Aksinya kini berdiri sendiri di bawah tab.
+
+          Pada 320 px ketiga tab itu sendiri masih membungkus menjadi dua baris setinggi
+          94 px. Jumlahnya hanya tiga, jadi ketiganya dibuat berbagi lebar baris dan tetap
+          terlihat seluruhnya; gulir mendatar sengaja TIDAK dipakai di sini karena pernah
+          ditolak dan menyembunyikan pilihan. Labelnya tidak diubah, hanya boleh melipat
+          ke dua baris teks di dalam pilnya sendiri. */}
+      <nav className="mt-5 flex gap-1.5" role="tablist" aria-label="Lembur tim">
         {TABS.map((item) => (
           <button key={item.value} type="button" role="tab" aria-selected={tab === item.value} onClick={() => { setTab(item.value); setPage(1); setSelected(new Set()); }}
-            className={`min-h-11 rounded-full border px-4 text-sm font-semibold ${tab === item.value ? "border-brand-primary/40 bg-brand-primary-pale text-brand-primary-deep" : "text-muted-foreground"}`}>{item.label}</button>
+            className={`min-h-11 flex-1 basis-0 rounded-full border px-2 text-xs font-semibold sm:flex-none sm:basis-auto sm:px-4 sm:text-sm ${tab === item.value ? "border-brand-primary/40 bg-brand-primary-pale text-brand-primary-deep" : "text-muted-foreground"}`}>{item.label}</button>
         ))}
-        {data?.isSupervisor ? (
-          <button type="button" onClick={() => showOrder("baru")} className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-full bg-brand-primary px-4 text-sm font-semibold text-brand-foreground"><Plus className="h-4 w-4" /> Perintahkan lembur</button>
-        ) : null}
       </nav>
+      {data?.isSupervisor ? (
+        <div className="mt-3">
+          <button type="button" onClick={() => showOrder("baru")} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-brand-primary px-4 text-sm font-semibold text-brand-foreground"><Plus className="h-4 w-4" /> Perintahkan lembur</button>
+        </div>
+      ) : null}
 
       {ordering ? (
         <DetailDialog title="Perintahkan lembur" onClose={closeOrder}>

@@ -208,6 +208,14 @@ Keduanya dijawab `UNIT_APPROVER_MISSING`, sehingga pesannya menyalahkan konfigur
 
 **Kalimat penolakan resolver kini berbahasa Indonesia.** Penolakan yang sampai ke layar pegawai (`AUTHORITY_SELF_RESOLUTION`, `AUTHORITY_VACANT`, `ACTING_AUTHORITY_REQUIRED`, `MEMBERSHIP_NOT_CONFIGURED`, `AMBIGUOUS_MEMBERSHIP`, `AUTHORITY_NOT_CONFIGURED`, `INVALID_AUTHORITY_PRINCIPAL`, `STRUCTURE_NOT_CONFIGURED`, `AUTHORITY_CYCLE`, `AUTHORITY_TRAVERSAL_LIMIT`) diterjemahkan di `legibleAuthorityError`, masing-masing menyebut apa yang berhenti dan siapa yang dapat menyelesaikannya. Kodenya tidak berubah, dan hanya `AUTHORITY_INELIGIBLE` yang menyebut nama orang — karena hanya di sanalah resolver tahu kursi dan pejabat mana yang menghentikan rantai.
 
+### "Atasan belum bisa ditentukan" dipecah menurut penyebabnya (D-R8 `DRAFT`, 2026-12-03)
+
+Tab Kesiapan menampilkan satu angka "atasan belum bisa ditentukan" (97 pegawai aktif pada 2026-12-03) yang mencampur tiga keadaan berlawanan: bagan belum menunjuk siapa pun, bagan sudah menunjuk orang yang akunnya sengaja belum diaktifkan (95 pegawai), dan pegawai tanpa unit (1). Angka itu membuat bagan yang sudah terisi terbaca seperti kosong, dan mendorong HC mengisi kolom atasan manual sebagai jalan keluar.
+
+**Keputusannya.** Diagnosis memisahkan empat hal yang tidak boleh dijumlahkan menjadi satu: calon dari bagan, status akun calon, izin calon, dan mode sumber approval alur itu. `unresolvedManager` kini hanya menghitung pegawai yang atasannya belum ditunjuk bagan; yang ditunjuk tetapi belum bisa menyetujui dihitung di `managerCandidateNotReady`. Diagnosis per alur dan per pegawai disajikan oleh `GET /admin/organization/approval-readiness`, memakai resolver dan requirement yang sama dengan runtime (D-R3) sehingga tidak ada aturan kedua. Kategori, cara hitung yang disjoint dan yang tumpang tindih, peta 13 kunci alur beserta pembaca kolom lama tanpa kunci, serta urutan transisi ada di [`approval-source-transition.md`](approval-source-transition.md).
+
+Endpoint ini baca saja; ia tidak mengaktifkan akun, tidak mengubah mode rollout, dan tidak menulis kolom atasan lama. Ini juga menutup sebagian catatan D-R5 butir 2: tab Kesiapan kini menulis penyebab dengan kalimat, walaupun layar pratinjau ORG-008-2 masih menampilkan kode mentah.
+
 ### The preview asks what the runtime asks (D-R3 `DRAFT`, 2026-11-20, extended 2026-11-23)
 
 The ORG-008-2 approval preview and the change-set resolution preview both resolve with exactly the inputs the runtime resolves with, and nothing more.

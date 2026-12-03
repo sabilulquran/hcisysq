@@ -35,7 +35,16 @@ export interface OrganizationPerson {
   source: OrganizationAuthoritySource | null;
   sourceDetails: OrganizationAuthoritySource[];
   unitApprover: OrganizationResolvedPerson | null;
-  issues: Array<{ scope: "DIRECT_MANAGER" | "UNIT_APPROVER" | "MEMBERSHIP"; code: string }>;
+  /**
+   * ORG-004 D-R8: who the chart names for the direct-manager rung when that person cannot approve
+   * yet. Null when the chart names nobody. Absent on responses from an older API.
+   */
+  directManagerCandidate?: OrganizationResolvedPerson | null;
+  issues: Array<{
+    scope: "DIRECT_MANAGER" | "UNIT_APPROVER" | "MEMBERSHIP";
+    code: string;
+    category?: ApprovalReadinessCategory;
+  }>;
   legacy: {
     directManagerEmployeeId: string | null;
     directManagerName: string | null;
@@ -62,7 +71,10 @@ export interface OrganizationReadiness {
   withoutUnit: number;
   /** ORG-005-1: placed, but no unit up the branch names a work location. Informational only. */
   withoutWorkLocation?: number;
+  /** ORG-004 D-R8: the chart names nobody for the direct-manager rung. */
   unresolvedManager: number;
+  /** ORG-004 D-R8: the chart names someone who cannot approve yet. Disjoint from unresolvedManager. */
+  managerCandidateNotReady?: { accountNotActive: number; capabilityMissing: number };
   ineligibleManagers: number;
   vacantRequiringActing: number;
   actingEndingSoon: Array<{
@@ -72,6 +84,133 @@ export interface OrganizationReadiness {
     endsOn: string;
   }>;
   comparison: { same: number; different: number; unresolved: number; noLegacy: number } | null;
+}
+
+/** ORG-004 D-R8. One category per rung; the employee's primary category is the most basic one. */
+export type ApprovalReadinessCategory =
+  | "READY"
+  | "NO_PLACEMENT"
+  | "SEAT_EMPTY"
+  | "CANDIDATE_ACCOUNT_NOT_ACTIVE"
+  | "CANDIDATE_CAPABILITY_MISSING"
+  | "CHAIN_NOT_MAPPED";
+
+export const APPROVAL_READINESS_CATEGORY_ORDER: readonly ApprovalReadinessCategory[] = [
+  "NO_PLACEMENT",
+  "CHAIN_NOT_MAPPED",
+  "SEAT_EMPTY",
+  "CANDIDATE_ACCOUNT_NOT_ACTIVE",
+  "CANDIDATE_CAPABILITY_MISSING",
+  "READY",
+];
+
+export type RolloutMode = "LEGACY" | "SHADOW" | "STRUCTURE";
+
+/** The thirteen runtime keys, in the canonical order (`workflow-keys.ts`). */
+export const APPROVAL_WORKFLOW_KEYS = [
+  "leave.annual",
+  "leave.employee_marriage",
+  "leave.child_marriage",
+  "leave.child_circumcision",
+  "leave.hajj",
+  "leave.unpaid",
+  "LOAN",
+  "OVERTIME",
+  "PERF",
+  "REIMBURSEMENT",
+  "TRAINING",
+  "TRIP",
+  "WORK_ARRANGEMENT",
+] as const;
+export type ApprovalWorkflowKey = (typeof APPROVAL_WORKFLOW_KEYS)[number];
+
+export interface ApprovalCandidate {
+  employeeId: string | null;
+  accountId: string | null;
+  name: string;
+  positionKey: string | null;
+  positionTitle: string | null;
+  unitName: string | null;
+  incumbentKind: "PRIMARY" | "ACTING" | "OVERRIDE" | null;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  accountStatus: string | null;
+}
+
+export interface ApprovalRungReadiness {
+  rung: string;
+  category: ApprovalReadinessCategory;
+  code: string | null;
+  candidate: ApprovalCandidate | null;
+  conditional: boolean;
+  droppedAsSelf: boolean;
+  skippedSeats: Array<{ positionKey: string; positionTitle: string; holder: "EMPLOYEE" | "ACCOUNT" }>;
+}
+
+export interface ApprovalLegacySide {
+  employeeId: string | null;
+  name: string | null;
+  accountStatus: string | null;
+  use: "REQUIRED" | "OPTIONAL" | "UNUSED";
+}
+
+export interface ApprovalReadinessRow {
+  employeeId: string;
+  employeeNumber: string;
+  fullName: string;
+  unitName: string | null;
+  mode: RolloutMode;
+  authoritativeSource: "LEGACY" | "STRUCTURE";
+  governanceApplied: boolean;
+  category: ApprovalReadinessCategory;
+  rungs: ApprovalRungReadiness[];
+  legacy: { directManager: ApprovalLegacySide; unitApprover: ApprovalLegacySide; blocker: string | null };
+  readyUnderCurrentSource: boolean;
+}
+
+export interface ApprovalReadinessPage {
+  summary: {
+    workflowKey: ApprovalWorkflowKey;
+    asOf: string;
+    changeSetId: string | null;
+    activeEmployees: number;
+    byPrimaryCategory: Record<ApprovalReadinessCategory, number>;
+    withAnyRungInCategory: Record<ApprovalReadinessCategory, number>;
+    byMode: Record<RolloutMode, number>;
+    readyUnderCurrentSource: number;
+    legacyBlockers: Record<string, number>;
+    candidatesAwaitingAccount: number;
+    withSkippedSeats: number;
+  };
+  profile: {
+    workflowKey: ApprovalWorkflowKey;
+    label: string;
+    requirement: string;
+    legacy: { directManager: string; unitApprover: string };
+    notes: string[];
+  };
+  pagination: { page: number; pageSize: number; total: number };
+  items: ApprovalReadinessRow[];
+}
+
+export function getApprovalReadiness(input: {
+  workflowKey: ApprovalWorkflowKey;
+  asOf?: string;
+  category?: ApprovalReadinessCategory | "NOT_READY" | "";
+  mode?: RolloutMode | "";
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<ApprovalReadinessPage> {
+  return read<ApprovalReadinessPage>("approval-readiness", {
+    workflowKey: input.workflowKey,
+    asOf: input.asOf,
+    category: input.category || undefined,
+    mode: input.mode || undefined,
+    q: input.q,
+    page: input.page === undefined ? undefined : String(input.page),
+    pageSize: input.pageSize === undefined ? undefined : String(input.pageSize),
+  });
 }
 
 export interface OrganizationExplanationStep {

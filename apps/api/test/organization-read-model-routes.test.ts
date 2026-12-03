@@ -60,6 +60,8 @@ function createPool(principalType: "SUPER_ADMIN" | "EMPLOYEE", options: { rollou
     if (sql.includes("FROM organization_") || sql.includes("FROM employees")) return { rows: [], rowCount: 0 };
     // ORG-005-1: work location names for the row's workLocation.
     if (sql.includes("FROM attendance_work_locations")) return { rows: [], rowCount: 0 };
+    // ORG-004 D-R8: organ accounts for account-held seats.
+    if (sql.includes("FROM accounts WHERE principal_type = 'FOUNDATION_BOARD'")) return { rows: [], rowCount: 0 };
     throw new Error(`Unexpected read-model SQL: ${sql}`);
   });
   const client = { query, release: vi.fn() };
@@ -92,6 +94,7 @@ const READ_ENDPOINTS: Array<[string, "GET" | "POST", string]> = [
   ["readiness", "GET", "/admin/organization/readiness"],
   ["explanation", "GET", "/admin/organization/explanation?employeeId=00000000-0000-4000-8000-000000000021"],
   ["resolution preview", "POST", "/admin/organization/resolution-preview"],
+  ["approval readiness", "GET", "/admin/organization/approval-readiness"],
 ];
 
 describe("ORG-008-2 permission on every new endpoint", () => {
@@ -108,6 +111,7 @@ describe("ORG-008-2 read endpoints never write", () => {
   it.each([
     ["people", "/admin/organization/people?withLegacy=true"],
     ["readiness", "/admin/organization/readiness"],
+    ["approval readiness", "/admin/organization/approval-readiness?workflowKey=leave.unpaid"],
   ])("answers %s without a single write statement", async (_name, url) => {
     const { response, sqlLog } = await call("SUPER_ADMIN", "GET", url);
 
@@ -126,7 +130,7 @@ describe("ORG-008-2 read endpoints never write", () => {
     const body = response.json();
     expect(body.items).toHaveLength(1);
     expect(Object.keys(body.items[0]).sort()).toEqual([
-      "directManager", "employeeId", "employeeNumber", "fullName", "issues", "legacy",
+      "directManager", "directManagerCandidate", "employeeId", "employeeNumber", "fullName", "issues", "legacy",
       "position", "source", "sourceDetails", "unit", "unitApprover", "workLocation",
     ]);
     const employeeQuery = sqlLog.find((sql) => sql.includes("FROM employees e"));
@@ -138,6 +142,26 @@ describe("ORG-008-2 read endpoints never write", () => {
   it("counts every active employee even with no published structure", async () => {
     const { response } = await call("SUPER_ADMIN", "GET", "/admin/organization/readiness");
     expect(response.json()).toMatchObject({ activeEmployees: 1, withoutUnit: 1, unresolvedManager: 1 });
+  });
+
+  it("answers approval readiness per workflow with three separate axes and a disjoint primary count", async () => {
+    const { response } = await call("SUPER_ADMIN", "GET", "/admin/organization/approval-readiness?workflowKey=leave.unpaid");
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.summary).toMatchObject({
+      workflowKey: "leave.unpaid", activeEmployees: 1,
+      byPrimaryCategory: { NO_PLACEMENT: 1, READY: 0 },
+      byMode: { LEGACY: 1, SHADOW: 0, STRUCTURE: 0 },
+      legacyBlockers: { UNIT_APPROVER_MISSING: 1 },
+    });
+    expect(body.profile).toMatchObject({ requirement: "UNIT_ONLY", legacy: { directManager: "UNUSED", unitApprover: "REQUIRED" } });
+    expect(body.pagination).toMatchObject({ total: 1, pageSize: 25 });
+    expect(body.items[0]).toMatchObject({ category: "NO_PLACEMENT", mode: "LEGACY", authoritativeSource: "LEGACY" });
+  });
+
+  it("refuses an unknown workflow key on approval readiness", async () => {
+    const { response } = await call("SUPER_ADMIN", "GET", "/admin/organization/approval-readiness?workflowKey=LEAVE");
+    expect(response.statusCode).toBe(400);
   });
 });
 

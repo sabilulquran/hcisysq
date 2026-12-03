@@ -14,6 +14,7 @@ import type {
   ResolvedAuthority,
 } from "./domain.js";
 import { OrganizationResolutionError } from "./domain.js";
+import { classifyResolutionError, type ApprovalReadinessCategory } from "./approval-readiness.js";
 import { isEffective } from "./jakarta-date.js";
 import { OrganizationAuthorityResolver } from "./resolver.js";
 
@@ -68,7 +69,19 @@ export interface OrganizationPersonRow {
   /** Extra facts behind the source, so a screen can say "climbed" and "acting" together. */
   sourceDetails: OrganizationAuthoritySource[];
   unitApprover: OrganizationAuthorityView | null;
-  issues: Array<{ scope: "DIRECT_MANAGER" | "UNIT_APPROVER" | "MEMBERSHIP"; code: string }>;
+  /**
+   * ORG-004 D-R8: the person the chart names for the direct-manager rung when that person cannot
+   * approve yet (account not active, permission missing). Null when the chart names nobody — then
+   * the issue's category says why. "The chart names Hasan, his account is invited" is not "the
+   * manager cannot be determined".
+   */
+  directManagerCandidate: OrganizationAuthorityView | null;
+  issues: Array<{
+    scope: "DIRECT_MANAGER" | "UNIT_APPROVER" | "MEMBERSHIP";
+    code: string;
+    /** ORG-004 D-R8: the structural category of the failure (approval-readiness.ts). */
+    category?: ApprovalReadinessCategory | undefined;
+  }>;
   legacy: {
     directManagerEmployeeId: string | null;
     directManagerName: string | null;
@@ -293,7 +306,7 @@ export async function buildOrganizationPeopleView(input: BuildPeopleViewInput): 
 
     const issues: OrganizationPersonRow["issues"] = [];
     if (!membership && !ownIncumbency) {
-      issues.push({ scope: "MEMBERSHIP", code: "MEMBERSHIP_NOT_CONFIGURED" });
+      issues.push({ scope: "MEMBERSHIP", code: "MEMBERSHIP_NOT_CONFIGURED", category: "NO_PLACEMENT" });
     }
 
     const resolution = {
@@ -304,6 +317,7 @@ export async function buildOrganizationPeopleView(input: BuildPeopleViewInput): 
     };
 
     let directManager: OrganizationAuthorityView | null = null;
+    let directManagerCandidate: OrganizationAuthorityView | null = null;
     let source: OrganizationAuthoritySource | null = null;
     let sourceDetails: OrganizationAuthoritySource[] = [];
     try {
@@ -313,7 +327,21 @@ export async function buildOrganizationPeopleView(input: BuildPeopleViewInput): 
       source = described.source;
       sourceDetails = described.details;
     } catch (error) {
-      issues.push({ scope: "DIRECT_MANAGER", code: resolutionCode(error) });
+      const classified = classifyResolutionError(error);
+      issues.push({ scope: "DIRECT_MANAGER", code: resolutionCode(error), category: classified.category });
+      const candidateId = classified.ineligible?.employeeId ?? null;
+      if (candidateId) {
+        const positionKey = classified.ineligible?.positionKey ?? null;
+        directManagerCandidate = {
+          employeeId: candidateId,
+          employeeName: nameOf(candidateId),
+          positionKey,
+          positionTitle: positionKey
+            ? snapshot.positions.find((item) => item.stableKey === positionKey)?.title ?? null
+            : null,
+          incumbentKind: positionKey ? "PRIMARY" : "OVERRIDE",
+        };
+      }
     }
 
     let unitApprover: OrganizationAuthorityView | null = null;
@@ -321,7 +349,9 @@ export async function buildOrganizationPeopleView(input: BuildPeopleViewInput): 
       const resolved = await resolver.resolveUnitApprover(resolution);
       unitApprover = resolved ? authorityView(snapshot, resolved, nameOf) : null;
     } catch (error) {
-      issues.push({ scope: "UNIT_APPROVER", code: resolutionCode(error) });
+      issues.push({
+        scope: "UNIT_APPROVER", code: resolutionCode(error), category: classifyResolutionError(error).category,
+      });
     }
 
     rows.push({
@@ -343,6 +373,7 @@ export async function buildOrganizationPeopleView(input: BuildPeopleViewInput): 
       source,
       sourceDetails,
       unitApprover,
+      directManagerCandidate,
       issues,
       legacy: input.includeLegacy
         ? {
@@ -384,7 +415,8 @@ function emptyRow(
     source: null,
     sourceDetails: [],
     unitApprover: null,
-    issues: [{ scope: "MEMBERSHIP", code }],
+    directManagerCandidate: null,
+    issues: [{ scope: "MEMBERSHIP", code, category: "NO_PLACEMENT" }],
     legacy: includeLegacy
       ? {
           directManagerEmployeeId: employee.legacyDirectManagerEmployeeId,
@@ -405,11 +437,30 @@ export interface OrganizationReadiness {
   withoutUnit: number;
   /** ORG-005-1: placed in a unit, but no unit up the branch names a work location. */
   withoutWorkLocation: number;
+  /**
+   * ORG-004 D-R8: employees for whom the chart names **nobody** for the direct-manager rung. Before
+   * D-R8 this also counted everyone whose chart-named manager merely had no active account, which
+   * made "belum bisa ditentukan" read as an empty chart when it was an activation backlog.
+   */
   unresolvedManager: number;
+  /**
+   * ORG-004 D-R8: the chart names the direct manager, but that person cannot approve yet. Disjoint
+   * from `unresolvedManager`; together they are every row without a usable direct manager.
+   */
+  managerCandidateNotReady: { accountNotActive: number; capabilityMissing: number };
+  /** Rows with any rung refused as AUTHORITY_INELIGIBLE. Overlaps the two counts above. */
   ineligibleManagers: number;
   vacantRequiringActing: number;
   actingEndingSoon: Array<{ positionKey: string; positionTitle: string; employeeId: string | null; endsOn: string }>;
   comparison: { same: number; different: number; unresolved: number; noLegacy: number } | null;
+}
+
+function candidateNotReady(row: OrganizationPersonRow): ApprovalReadinessCategory | null {
+  if (row.directManager !== null) return null;
+  const category = row.issues.find((issue) => issue.scope === "DIRECT_MANAGER")?.category;
+  return category === "CANDIDATE_ACCOUNT_NOT_ACTIVE" || category === "CANDIDATE_CAPABILITY_MISSING"
+    ? category
+    : null;
 }
 
 /** The counts behind the Kesiapan screen, derived from the same rows so the two can never disagree. */
@@ -451,7 +502,11 @@ export function computeOrganizationReadiness(input: {
     withoutUnit: rows.filter((row) => row.unit === null && row.position === null).length,
     // ORG-005-1: informational only, never a reason to refuse publishing (D-5-3).
     withoutWorkLocation: rows.filter((row) => row.unit !== null && row.workLocation === null).length,
-    unresolvedManager: rows.filter((row) => row.directManager === null).length,
+    unresolvedManager: rows.filter((row) => row.directManager === null && !candidateNotReady(row)).length,
+    managerCandidateNotReady: {
+      accountNotActive: rows.filter((row) => candidateNotReady(row) === "CANDIDATE_ACCOUNT_NOT_ACTIVE").length,
+      capabilityMissing: rows.filter((row) => candidateNotReady(row) === "CANDIDATE_CAPABILITY_MISSING").length,
+    },
     ineligibleManagers: rows.filter((row) =>
       row.issues.some((issue) => issue.code === "AUTHORITY_INELIGIBLE")).length,
     vacantRequiringActing,

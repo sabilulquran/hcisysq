@@ -648,6 +648,10 @@
       "list": "aggregate"
     },
     {
+      "url": "/admin/organization/approval-readiness",
+      "list": "paged"
+    },
+    {
       "url": "/admin/organization/approval-seats/targets",
       "list": "typeahead",
       "reason": "LOAN-002: pemilih jabatan untuk pemetaan kursi; dibatasi 50 teratas dari struktur yang berlaku, seperti pemilih target aturan lembur."

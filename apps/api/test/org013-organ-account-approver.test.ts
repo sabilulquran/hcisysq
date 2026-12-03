@@ -228,6 +228,33 @@ describe("ORG-013 organ account approver", () => {
     });
   });
 
+  it("keeps the primary holder as the cause when a linked-employee acting holder also fails", async () => {
+    // Review independen PR #439: kegagalan Plt sesudahnya tidak boleh menutupi sebab penahanan.
+    const snapshot = climbingSecretary({
+      incumbencies: [
+        holder("director", "position-director", { employeeId: director }),
+        holder("secretary", "position-secretary", { accountId: secretaryAccount }),
+        { ...holder("secretary-acting", "position-secretary", { accountId: "account-acting-employee" }), kind: "ACTING" },
+        holder("chair", "position-chair", { accountId: chairAccount }),
+      ],
+    });
+    const { subject } = resolver(snapshot, {
+      [secretaryAccount]: { kind: "INELIGIBLE", reason: "ACCOUNT_NOT_ACTIVE" },
+      "account-acting-employee": { kind: "EMPLOYEE", employeeId: "employee-acting-resigned" },
+    }, new Set(["employee-acting-resigned"]));
+    const refusal = await subject.resolveLineAuthorities(directorLeave).catch((error: unknown) => error);
+    expect(refusal).toMatchObject({
+      code: "AUTHORITY_INELIGIBLE",
+      details: {
+        seatState: "HELD_NOT_READY",
+        lastIneligibility: "ACCOUNT_NOT_ACTIVE",
+        ineligibleReason: "ACCOUNT_NOT_ACTIVE",
+        ineligibleAccountId: secretaryAccount,
+      },
+    });
+    expect((refusal as OrganizationResolutionError).details).not.toHaveProperty("ineligibleEmployeeId", "employee-acting-resigned");
+  });
+
   it("still lets a truly empty seat follow its vacancy policy: CLIMB climbs, BLOCK holds as vacant", async () => {
     const empty = (policy: "CLIMB_TO_PARENT" | "BLOCK") => structure({
       positions: [

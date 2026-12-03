@@ -301,6 +301,24 @@ describe("ORG-004 authority resolver", () => {
         .resolveDirectManager(request)).rejects.toBeInstanceOf(OrganizationResolutionError);
     });
 
+    // ORG-013-1a (2026-12-04): kursi pegawai berpejabat yang belum siap pada
+    // REQUIRE_ACTING_OR_BLOCK juga tidak disebut "perlu Plt"/kosong; sebabnya akun pejabatnya.
+    it("names a held employee seat as not ready under REQUIRE_ACTING_OR_BLOCK", async () => {
+      const base = snapshot();
+      const structure = {
+        ...base,
+        positions: base.positions.map((position, index) =>
+          index === 1 ? { ...position, vacancyPolicy: "REQUIRE_ACTING_OR_BLOCK" as const } : position),
+      };
+      await expect(resolverWithReason(structure, { [employeeIds.head]: "ACCOUNT_NOT_ACTIVE" })
+        .resolveDirectManager(request)).rejects.toMatchObject({
+          code: "AUTHORITY_INELIGIBLE",
+          details: expect.objectContaining({
+            seatState: "HELD_NOT_READY", ineligibleEmployeeId: employeeIds.head,
+          }),
+        });
+    });
+
     /**
      * Temuan review independen 2026-11-23. Pendakian yang **benar** melewati kursi kepala
      * (`EMPLOYEE_NOT_ACTIVE`) lalu gagal di kursi induk yang benar-benar kosong: penolakannya

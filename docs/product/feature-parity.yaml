@@ -446,6 +446,28 @@ features:
       - docs/domain/employee-id-card.md
       - docs/api/employee-cards.openapi.yaml
 
+  - id: EMP-013
+    module: employee
+    name: Employee's own full employment profile (Profil Saya) inside HCIS
+    legacy_evidence: >-
+      Legacy Laravel hcis-ysq: route profile showed the employee's own data and documents.
+      HCIS before 2026-12-03 linked the account menu only to Akun SQ settings in SQ Hub and
+      showed a data-change form on Data Saya without the current values.
+    target_status: implemented
+    priority: mvp
+    risk: high
+    notes: >-
+      Decision of the Kepala HCM 2026-12-03 (review HCIS kelompok 1 Data Kepegawaian): the
+      Profil menu opens the full employment profile in HCIS; Akun SQ settings stay a separate,
+      clearly labelled link. Top of the profile: main, sensitive (existing data types only:
+      masked identity numbers of verified EMP-011 documents, KTP address, family) and contact.
+      GET /employees/me/profile takes the employee from the session only. Personal documents
+      are archived and uploaded per type (EMP-011 D-17..D-19); published PK/SK are readable by
+      their employees (EMP-010 4.5.5).
+    docs:
+      - docs/domain/employee-profile.md
+      - docs/api/employment.openapi.yaml
+
   - id: AUTH-010
     module: authorization
     name: Role and permission management

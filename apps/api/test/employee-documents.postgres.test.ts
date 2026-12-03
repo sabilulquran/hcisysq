@@ -396,4 +396,208 @@ describe.skipIf(!allowed)("EMP-011 employee documents", () => {
     expect(admin.json().code).toBe(OUTSIDE);
     expect(admin.json().message).toBe(TO_ADMIN);
   });
+  it("EMP-011-I (D-17/D-18): a single type is replaced, a repeatable type adds; per-type filter and summary", async () => {
+    const ktp = await hcUpload("aisyah", { documentType: "KTP", file: file(PDF) });
+    expect(ktp.statusCode, ktp.body).toBe(201);
+    // A second KTP without naming the first is refused, for HC and for the employee.
+    const second = await hcUpload("aisyah", { documentType: "KTP", file: file(PDF) });
+    expect(second.statusCode).toBe(409);
+    expect(second.json()).toMatchObject({ code: "EMPLOYEE_DOCUMENT_REPLACE_REQUIRED", field: "replacesDocumentId" });
+    actAs("aisyah");
+    const proposal = await call("POST", "/me/employee-documents", { documentType: "KTP", file: file(PDF) });
+    expect(proposal.statusCode).toBe(409);
+    expect(proposal.json().code).toBe("EMPLOYEE_DOCUMENT_REPLACE_REQUIRED");
+    // Naming it replaces it.
+    const renewal = await call("POST", "/me/employee-documents", { documentType: "KTP", replacesDocumentId: ktp.json().id, file: file(PDF) });
+    expect(renewal.statusCode, renewal.body).toBe(201);
+
+    // Certificates are repeatable: two side by side.
+    expect((await hcUpload("aisyah", { documentType: "SERTIFIKAT", title: "Tahsin", file: file(PDF) })).statusCode).toBe(201);
+    expect((await hcUpload("aisyah", { documentType: "SERTIFIKAT", title: "P3K", expiresOn: "2027-01-01", file: file(PDF) })).statusCode).toBe(201);
+
+    actAs("aisyah");
+    const certificates = (await call("GET", "/me/employee-documents?documentType=SERTIFIKAT")).json();
+    expect(certificates.items).toHaveLength(2);
+    expect(certificates.pagination.total).toBe(2);
+    expect(certificates.types.find((type: { code: string }) => type.code === "SERTIFIKAT").repeatable).toBe(true);
+    expect(certificates.types.find((type: { code: string }) => type.code === "KTP").repeatable).toBe(false);
+    const summary = Object.fromEntries(certificates.byType.map((row: { documentType: string }) => [row.documentType, row]));
+    expect(summary.SERTIFIKAT).toMatchObject({ verified: 2, pending: 0, nextExpiresOn: "2027-01-01", nextExpired: false });
+    expect(summary.KTP).toMatchObject({ verified: 1, pending: 1 });
+    expect((await call("GET", "/me/employee-documents?documentType=BOGUS")).statusCode).toBe(400);
+
+    // Verifying a single-type proposal that names nothing, while one is current, is refused.
+    actAs("bilal");
+    // bilal has no KTP yet, so his proposal is free; HC uploads one meanwhile, then the proposal conflicts.
+    const bilalProposal = (await call("POST", "/me/employee-documents", { documentType: "KK", file: file(PDF) })).json();
+    expect((await hcUpload("bilal", { documentType: "KK", file: file(PDF) })).statusCode).toBe(201);
+    const refused = await call("POST", `/admin/employee-documents/${bilalProposal.id}/verify`);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().code).toBe("EMPLOYEE_DOCUMENT_REPLACE_REQUIRED");
+
+    // HC per-type read keeps the list-read audit and the summary.
+    const hcList = (await call("GET", `/admin/employee-documents/employees/${people.aisyah.employeeId}?documentType=KTP`)).json();
+    expect(hcList.items.map((item: { documentType: string }) => item.documentType)).toEqual(["KTP", "KTP"]);
+    expect(hcList.byType.length).toBeGreaterThanOrEqual(2);
+  });
+
+  describe("EMP-010 §4.5.5 publication of PK/SK to the employee", () => {
+    async function shadow() {
+      await client.query(
+        `INSERT INTO employment_rollout_settings (id, mode, reason) VALUES (1, 'SHADOW', 'EMP-010 test')
+         ON CONFLICT (id) DO UPDATE SET mode = 'SHADOW'`,
+      );
+    }
+    async function insertPk(employeeId: string) {
+      const id = randomUUID();
+      await client.query(
+        `INSERT INTO employment_decision_documents
+           (id, document_kind, document_number, signed_on, pk_type, employee_id, contract_from, contract_to, category, notes, external_reference)
+         VALUES ($1, 'PERJANJIAN_KERJA', $2, '2026-07-01', 'PK_BARU', $3, '2026-07-01', '2027-06-30', 'KONTRAK', 'catatan internal HC', 'Lemari 2')`,
+        [id, `${tag}/PK/${id.slice(0, 4)}`, employeeId],
+      );
+      return id;
+    }
+    async function insertSkFor(employeeIds: string[], state: "RECORDED" | "REVERSED" = "RECORDED") {
+      const id = randomUUID();
+      await client.query(
+        `INSERT INTO employment_decision_documents
+           (id, document_kind, document_number, signed_on, sk_type, subject, issuing_authority_label, effective_on)
+         VALUES ($1, 'SURAT_KEPUTUSAN', $2, '2026-07-01', 'SK_MUTASI', 'Mutasi guru', 'Ketua Yayasan', '2026-07-15')`,
+        [id, `${tag}/SK/${id.slice(0, 4)}`],
+      );
+      for (const employeeId of employeeIds) {
+        const actionId = randomUUID();
+        // One employment per employee: employments of one person may not overlap.
+        let employmentId = employments.get(employeeId);
+        if (!employmentId) {
+          employmentId = randomUUID();
+          employments.set(employeeId, employmentId);
+          await client.query(
+            `INSERT INTO employments (id, employee_id, started_on, start_basis, source, opened_by_action_id)
+             VALUES ($1, $2, '2020-01-06', 'RECORDED', 'ACTION', $3)`,
+            [employmentId, employeeId, actionId],
+          );
+        }
+        await client.query(
+          `INSERT INTO employment_actions (id, employee_id, employment_id, action_type, effective_on, state)
+           VALUES ($1, $2, $3, 'TRANSFER', '2026-07-15', $4)`,
+          [actionId, employeeId, employmentId, state],
+        );
+        await client.query(`INSERT INTO employment_action_documents (action_id, document_id) VALUES ($1, $2)`, [actionId, id]);
+      }
+      return id;
+    }
+    const MANAGE = ["employment.read", "employment.manage"];
+    const employments = new Map<string, string>();
+    beforeEach(() => employments.clear());
+
+    it("EMP-010-D: publishing needs employment.manage, a scan and a subject, is audited, and locks the document", async () => {
+      await shadow();
+      const pk = await insertPk(people.aisyah.employeeId);
+      const publish = `/admin/decision-documents/${pk}/publish`;
+
+      actAs("hc", ["employment.read"]);
+      expect((await call("POST", publish)).statusCode).toBe(403);
+      actAs("aisyah");
+      expect((await call("POST", publish)).statusCode).toBe(403);
+
+      actAs("hc", MANAGE);
+      const noFile = await call("POST", publish);
+      expect(noFile.statusCode).toBe(409);
+      expect(noFile.json().code).toBe("DECISION_DOCUMENT_FILE_REQUIRED");
+      expect((await call("PUT", `/admin/decision-documents/${pk}/file`, file(PDF))).statusCode).toBe(200);
+
+      // The officer who is the subject may not publish their own PK.
+      actAs("aisyah", MANAGE);
+      const self = await call("POST", publish);
+      expect(self.statusCode).toBe(403);
+      expect(self.json().code).toBe("EMPLOYMENT_SELF_ACTION_FORBIDDEN");
+
+      actAs("hc", MANAGE);
+      const published = await call("POST", publish);
+      expect(published.statusCode, published.body).toBe(200);
+      expect(published.json()).toMatchObject({ locked: true });
+      expect(published.json().publishedAt).toEqual(expect.any(String));
+      expect((await call("POST", publish)).json().code).toBe("DECISION_DOCUMENT_ALREADY_PUBLISHED");
+
+      // Locked: a plain edit is refused; replacing the file needs employment.correct and a reason.
+      const detail = (await call("GET", `/admin/decision-documents/${pk}`)).json();
+      const edit = await call("PATCH", `/admin/decision-documents/${pk}`, {
+        documentKind: "PERJANJIAN_KERJA", documentNumber: detail.documentNumber, signedOn: detail.signedOn, pkType: "PK_BARU",
+        employeeId: people.aisyah.employeeId, contractFrom: "2026-07-01", contractTo: "2027-06-30", category: "KONTRAK",
+      });
+      expect(edit.statusCode).toBe(409);
+      expect(edit.json().code).toBe("DECISION_DOCUMENT_LOCKED");
+      expect((await call("PUT", `/admin/decision-documents/${pk}/file`, file(PNG, "image/png"))).statusCode).toBe(403);
+      actAs("hc", [...MANAGE, "employment.correct"]);
+      expect((await call("PUT", `/admin/decision-documents/${pk}/file`, file(PNG, "image/png"))).statusCode).toBe(400);
+      const corrected = await call("PUT", `/admin/decision-documents/${pk}/file`, { ...file(PNG, "image/png"), reason: "Pindaian halaman 2 terpotong" });
+      expect(corrected.statusCode, corrected.body).toBe(200);
+      expect((await client.query(`SELECT count(*)::int AS n FROM employment_decision_document_corrections WHERE document_id = $1`, [pk])).rows[0].n).toBe(1);
+
+      const audit = await client.query<{ action: string; payload: Record<string, unknown> }>(
+        `SELECT action, payload FROM employment_audit_events WHERE entity_id = $1 AND action = 'employment.document.published'`,
+        [pk],
+      );
+      expect(audit.rows).toHaveLength(1);
+      expect(audit.rows[0]!.payload).toMatchObject({ documentKind: "PERJANJIAN_KERJA", subjectCount: 1 });
+      expect(JSON.stringify(audit.rows)).not.toContain(tag);
+    });
+
+    it("EMP-010-D: the employee lists and downloads only their published documents, read-only, audited", async () => {
+      await shadow();
+      const pk = await insertPk(people.aisyah.employeeId);
+      const unpublished = await insertPk(people.aisyah.employeeId);
+      const others = await insertPk(people.bilal.employeeId);
+      const sk = await insertSkFor([people.aisyah.employeeId, people.bilal.employeeId]);
+      const reversedSk = await insertSkFor([people.aisyah.employeeId], "REVERSED");
+      actAs("hc", MANAGE);
+      for (const id of [pk, unpublished, others, sk, reversedSk]) {
+        expect((await call("PUT", `/admin/decision-documents/${id}/file`, file(PDF))).statusCode).toBe(200);
+      }
+      for (const id of [pk, others, sk]) expect((await call("POST", `/admin/decision-documents/${id}/publish`)).statusCode).toBe(200);
+      // An SK whose only action was reversed has no subject.
+      expect((await call("POST", `/admin/decision-documents/${reversedSk}/publish`)).json().code).toBe("DECISION_DOCUMENT_NO_SUBJECT");
+
+      actAs("aisyah");
+      const list = await call("GET", "/employees/me/decision-documents");
+      expect(list.statusCode, list.body).toBe(200);
+      expect(list.json().rows.map((row: { id: string }) => row.id).sort()).toEqual([pk, sk].sort());
+      expect(list.json().total).toBe(2);
+      // HC's internal notes and archive location never reach the employee.
+      expect(list.body).not.toContain("catatan internal HC");
+      expect(list.body).not.toContain("Lemari 2");
+
+      const download = await call("GET", `/employees/me/decision-documents/${sk}/file`);
+      expect(download.statusCode).toBe(200);
+      expect(download.headers["content-disposition"]).toMatch(/^attachment; filename="SK-/);
+      for (const id of [unpublished, others, reversedSk, randomUUID()]) {
+        expect((await call("GET", `/employees/me/decision-documents/${id}/file`)).statusCode).toBe(404);
+      }
+      // No write route exists for the employee.
+      expect((await call("PUT", `/admin/decision-documents/${pk}/file`, file(PNG, "image/png"))).statusCode).toBe(403);
+      expect((await call("POST", `/admin/decision-documents/${pk}/corrections`, {})).statusCode).toBe(403);
+      expect((await call("DELETE" as never, `/employees/me/decision-documents/${pk}`)).statusCode).toBe(404);
+
+      const reads = await client.query<{ payload: Record<string, unknown>; actor: string }>(
+        `SELECT payload, actor_account_id AS actor FROM employment_audit_events
+          WHERE entity_id = $1 AND action = 'employment.document.file_read'`,
+        [sk],
+      );
+      expect(reads.rows).toEqual([expect.objectContaining({ actor: people.aisyah.accountId, payload: expect.objectContaining({ via: "SELF" }) })]);
+
+      actAs(null);
+      expect((await call("GET", "/employees/me/decision-documents")).statusCode).toBe(401);
+      await client.query(`UPDATE employment_rollout_settings SET mode = 'OFF' WHERE id = 1`);
+      actAs("aisyah");
+      expect((await call("GET", "/employees/me/decision-documents")).json().code).toBe("EMPLOYMENT_HISTORY_DISABLED");
+
+      // An employee removed from the master is not a subject any more (review finding).
+      await client.query(`UPDATE employment_rollout_settings SET mode = 'SHADOW' WHERE id = 1`);
+      await client.query(`UPDATE employees SET removed_at = now(), removal_reason = 'data uji' WHERE id = $1`, [people.aisyah.employeeId]);
+      expect((await call("GET", "/employees/me/decision-documents")).statusCode).toBe(403);
+      expect((await call("GET", `/employees/me/decision-documents/${pk}/file`)).statusCode).toBe(403);
+    });
+  });
 });

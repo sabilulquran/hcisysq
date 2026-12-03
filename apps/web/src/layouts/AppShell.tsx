@@ -54,7 +54,8 @@ const employeeNavigation: { label: string; href: string; icon: typeof Home; cate
   { label: "Cuti & Izin", href: "/app/leave", icon: CalendarDays, category: "leave" },
   { label: "Kalender", href: "/app/calendar", icon: CalendarRange, category: "service" },
   { label: "Slip Gaji", href: "/app/payslips", icon: WalletCards, category: "pay" },
-  { label: "Data Saya", href: "/app/my-data", icon: UserRoundCog, category: "service" },
+  // EMP-013: the full employment profile (was "Data Saya").
+  { label: "Profil Saya", href: "/app/profile", icon: UserRoundCog, category: "service" },
   // EMP-012: every employee session sees its own card.
   { label: "Kartu Pegawai", href: "/app/employee-card", icon: IdCard, category: "service" },
   { label: "Semua Layanan", href: "/app/services", icon: Grid2X2, category: "service" },
@@ -263,7 +264,7 @@ export function AppShell({
     <CoreShell
       space="workspace"
       canSwitchSpace={canAdminister}
-      user={{ name: user.name, initials: user.initials, detail: `${user.position} · ${user.unit}`, roles }}
+      user={{ name: user.name, initials: user.initials, detail: `${user.position} · ${user.unit}`, roles, profileHref: "/app/profile" }}
       unreadNotifications={unreadNotifications}
       navigation={navigation}
       mobileItems={mobileItems}

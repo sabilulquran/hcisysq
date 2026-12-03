@@ -138,9 +138,9 @@ export const employeeServices: EmployeeServiceDefinition[] = [
     featureIds: ["ORG-012"], stage: "available", category: "development", href: "/app/committees",
   },
   {
-    key: "profile-change", label: "Data Saya",
-    description: "Lihat dan ajukan perubahan data pegawai serta simpan dokumen pribadi secara terkontrol.",
-    featureIds: ["EMP-003", "EMP-011"], stage: "available", category: "employee-services", href: "/app/my-data",
+    key: "profile-change", label: "Profil Saya",
+    description: "Profil kepegawaian lengkap, usulan perubahan data, dokumen pribadi per jenis, serta Perjanjian Kerja dan SK.",
+    featureIds: ["EMP-013", "EMP-003", "EMP-011"], stage: "available", category: "employee-services", href: "/app/profile",
   },
   {
     key: "documents", label: "Dokumen",

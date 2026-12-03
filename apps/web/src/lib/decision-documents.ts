@@ -42,6 +42,9 @@ export interface DecisionDocument extends DecisionDocumentWrite {
   employeeName: string | null;
   previousPkNumber: string | null;
   linkedActionCount: number;
+  /** EMP-010 §4.5.5: when HC published it to its employees; null while it is HC's record only. */
+  publishedAt: string | null;
+  /** Linked to an action or published: changes only through a correction. */
   locked: boolean;
   createdAt: string;
   updatedAt: string;
@@ -153,6 +156,37 @@ export function attachDecisionDocumentFile(
     body: JSON.stringify({ ...file, ...(reason ? { reason } : {}) }),
   });
 }
+
+/** §4.5.5: publish to the employees the document concerns (employment.manage; a scan is required). */
+export function publishDecisionDocument(documentId: string): Promise<DecisionDocument> {
+  return request(`/api/admin/decision-documents/${encodeURIComponent(documentId)}/publish`, { method: "POST", body: "{}" });
+}
+
+/** What an employee reads of a published PK/SK (no notes, archive location, or HC names). */
+export interface MyDecisionDocument {
+  id: string;
+  documentKind: DecisionDocumentKind;
+  documentNumber: string;
+  signedOn: string;
+  pkType: PkType | null;
+  contractFrom: string | null;
+  contractTo: string | null;
+  category: PkCategory | null;
+  skType: SkType | null;
+  subject: string | null;
+  issuingAuthorityLabel: string | null;
+  effectiveOn: string | null;
+  effectiveTo: string | null;
+  publishedAt: string;
+  file: { contentType: string; byteSize: number; uploadedAt: string } | null;
+}
+
+export function getMyDecisionDocuments(page = 1): Promise<{ page: number; pageSize: number; total: number; rows: MyDecisionDocument[] }> {
+  return request(`/api/employees/me/decision-documents?page=${page}&pageSize=25`);
+}
+
+export const myDecisionDocumentFileUrl = (documentId: string) =>
+  `/api/employees/me/decision-documents/${encodeURIComponent(documentId)}/file`;
 
 export const decisionDocumentFileUrl = (documentId: string) =>
   `/api/admin/decision-documents/${encodeURIComponent(documentId)}/file`;

@@ -3579,6 +3579,36 @@
     ]
   },
   {
+    "file": "apps/api/src/modules/employment/decision-document-routes.ts",
+    "method": "GET",
+    "url": "/employees/me/decision-documents",
+    "permissions": [],
+    "access": "self-service",
+    "principals": [
+      "EMPLOYEE"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/employment/decision-document-routes.ts",
+    "method": "GET",
+    "url": "/employees/me/decision-documents/:documentId/file",
+    "permissions": [],
+    "access": "self-service",
+    "principals": [
+      "EMPLOYEE"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/employees/employee-self-profile-routes.ts",
+    "method": "GET",
+    "url": "/employees/me/profile",
+    "permissions": [],
+    "access": "self-service",
+    "principals": [
+      "EMPLOYEE"
+    ]
+  },
+  {
     "file": "apps/api/src/modules/employees/employee-data-change-routes.ts",
     "method": "GET",
     "url": "/admin/employees/data-changes",
@@ -5507,6 +5537,14 @@
     "file": "apps/api/src/modules/employment/decision-document-routes.ts",
     "method": "PUT",
     "url": "/admin/decision-documents/:documentId/file",
+    "permissions": [
+      "employment.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/employment/decision-document-routes.ts",
+    "method": "POST",
+    "url": "/admin/decision-documents/:documentId/publish",
     "permissions": [
       "employment.manage"
     ]

@@ -1,6 +1,8 @@
 // EMP-011 §10: employee detail → tab "Dokumen" for HC. Reading needs employee_documents.read,
 // every write employee_documents.manage; the API authorizes and audits each call (the list read
 // itself is audited, D-11).
+// D-18: the archive is read per type (`?jenis=<type>`); uploading happens only inside one type,
+// as "Unggah", "Ganti" (single type with a current document) or "Tambah … lainnya" (repeatable).
 
 import { Download, FileText, Upload } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -24,6 +26,10 @@ import {
   verifyEmployeeDocument,
   type EmployeeDocument,
   type EmployeeDocumentList,
+  typeFromSlug,
+  typeSlug,
+  typeSummaryText,
+  uploadActionFor,
 } from "@/lib/employeeDocuments";
 
 type View =
@@ -41,6 +47,17 @@ export function EmployeeDocumentsPanel({ employeeId, canManage }: { employeeId: 
   const [history, setHistory] = useState(false);
   // "Unggah dokumen" and "Ubah data" open as a pop-up kept in the URL: `?berkas=baru` or `?berkas=<documentId>`.
   const [formParam, openForm, closeForm] = useDialogParam("berkas");
+  // The type is a filter, not a pop-up: switching types replaces the URL instead of stacking history.
+  const [typeParam, setTypeParam] = useState<string | null>(() => new URLSearchParams(window.location.search).get("jenis"));
+  const documentType = typeParam ? typeFromSlug(typeParam) : null;
+  const chooseType = (next: string | null) => {
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set("jenis", next);
+    else url.searchParams.delete("jenis");
+    window.history.replaceState(window.history.state, "", url);
+    setPage(1);
+    setTypeParam(next);
+  };
   const [decision, setDecision] = useState<{ action: "reject" | "remove"; document: EmployeeDocument } | null>(null);
   const [reason, setReason] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -48,13 +65,13 @@ export function EmployeeDocumentsPanel({ employeeId, canManage }: { employeeId: 
 
   const load = useCallback(() => {
     setView({ kind: "loading" });
-    void getEmployeeDocuments(employeeId, { page, includeHistory: history })
+    void getEmployeeDocuments(employeeId, { page, includeHistory: history, ...(documentType ? { documentType } : {}) })
       .then((data) => setView({ kind: "ready", data }))
       .catch((cause: unknown) => {
         if (cause instanceof EmployeeDocumentApiError && cause.status === 403) setView({ kind: "forbidden" });
         else setView({ kind: "error", message: cause instanceof Error ? cause.message : "Dokumen tidak dapat dimuat." });
       });
-  }, [employeeId, page, history]);
+  }, [employeeId, page, history, documentType]);
 
   useEffect(load, [load]);
 
@@ -80,12 +97,18 @@ export function EmployeeDocumentsPanel({ employeeId, canManage }: { employeeId: 
 
   const { data } = view;
   const writable = canManage && data.employee.managementScope === "MANAGED";
-  const editedDocument = formParam && formParam !== "baru" ? data.items.find((document) => document.id === formParam) ?? null : null;
-  const form: { mode: "hc-upload" } | { mode: "hc-edit"; document: EmployeeDocument } | null = formParam === "baru"
-    ? { mode: "hc-upload" }
-    : editedDocument && (editedDocument.status === "PENDING_REVIEW" || editedDocument.status === "VERIFIED")
-      ? { mode: "hc-edit", document: editedDocument }
-      : null;
+  const rule = documentType ? data.types.find((type) => type.code === documentType) ?? null : null;
+  const summary = (code: string) => data.byType.find((row) => row.documentType === code);
+  const replacingId = formParam?.startsWith("ganti-") ? formParam.slice("ganti-".length) : null;
+  const editedDocument = formParam && formParam !== "baru" && !replacingId
+    ? data.items.find((document) => document.id === formParam) ?? null
+    : null;
+  const form: { mode: "hc-upload"; replaces?: string } | { mode: "hc-edit"; document: EmployeeDocument } | null =
+    (formParam === "baru" || replacingId) && documentType
+      ? { mode: "hc-upload", ...(replacingId ? { replaces: replacingId } : {}) }
+      : editedDocument && (editedDocument.status === "PENDING_REVIEW" || editedDocument.status === "VERIFIED")
+        ? { mode: "hc-edit", document: editedDocument }
+        : null;
   return (
     <section aria-label="Dokumen pegawai" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -97,13 +120,51 @@ export function EmployeeDocumentsPanel({ employeeId, canManage }: { employeeId: 
             <input type="checkbox" checked={history} onChange={(event) => { setPage(1); setHistory(event.target.checked); }} />
             Tampilkan riwayat
           </label>
-          {writable ? (
+          {writable && rule ? (
             <button type="button" className={primaryButton} onClick={() => openForm("baru")}>
-              <Upload className="h-4 w-4" aria-hidden="true" /> Unggah dokumen
+              <Upload className="h-4 w-4" aria-hidden="true" /> {uploadActionFor(rule, summary(rule.code)?.verified ?? 0)}
             </button>
           ) : null}
         </div>
       </div>
+
+      <nav aria-label="Jenis dokumen" className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          aria-pressed={!documentType}
+          className={`${quietButton} ${!documentType ? "border-brand-primary bg-brand-primary-pale text-brand-primary-deep" : ""}`}
+          onClick={() => chooseType(null)}
+        >
+          Semua jenis
+        </button>
+        {data.types.map((type) => {
+          const count = (summary(type.code)?.verified ?? 0) + (summary(type.code)?.pending ?? 0);
+          const active = documentType === type.code;
+          return (
+            <button
+              key={type.code}
+              type="button"
+              aria-pressed={active}
+              title={typeSummaryText(summary(type.code), formatDate)}
+              className={`${quietButton} ${active ? "border-brand-primary bg-brand-primary-pale text-brand-primary-deep" : ""}`}
+              onClick={() => chooseType(typeSlug(type.code))}
+            >
+              {type.label}{count ? ` · ${count}` : ""}
+            </button>
+          );
+        })}
+      </nav>
+      {!documentType && writable ? (
+        <p className="text-xs text-muted-foreground">Pilih jenis dokumen untuk mengunggah; setiap jenis punya arsipnya sendiri.</p>
+      ) : null}
+      {rule ? (
+        <p className="text-xs text-muted-foreground">
+          {rule.repeatable
+            ? `${rule.label}: pegawai dapat memiliki beberapa dokumen sekaligus.`
+            : `${rule.label}: satu dokumen yang berlaku; versi baru menggantikan yang lama.`}{" "}
+          {typeSummaryText(summary(rule.code), formatDate)}
+        </p>
+      ) : null}
 
       {notice ? <p role="status" className="rounded-xl bg-success-soft px-3 py-2 text-sm text-success-ink">{notice}</p> : null}
       {error ? <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p> : null}
@@ -111,7 +172,7 @@ export function EmployeeDocumentsPanel({ employeeId, canManage }: { employeeId: 
 
       {writable && formParam ? (
         <DetailDialog
-          title={form?.mode === "hc-edit" ? "Ubah data dokumen" : "Unggah dokumen"}
+          title={form?.mode === "hc-edit" ? "Ubah data dokumen" : rule ? (form?.mode === "hc-upload" && form.replaces ? `Ganti ${rule.label}` : uploadActionFor(rule, summary(rule.code)?.verified ?? 0)) : "Unggah dokumen"}
           description={form?.mode === "hc-edit" ? form.document.typeLabel : undefined}
           onClose={closeForm}
         >
@@ -122,6 +183,8 @@ export function EmployeeDocumentsPanel({ employeeId, canManage }: { employeeId: 
               types={data.types}
               replaceable={data.items}
               {...(form.mode === "hc-edit" ? { initial: form.document } : {})}
+              {...(form.mode === "hc-upload" && documentType ? { fixedType: documentType } : {})}
+              {...(form.mode === "hc-upload" && form.replaces ? { presetReplacesId: form.replaces } : {})}
               onCancel={closeForm}
               onSubmit={async (draft, file, clearNumber) => {
                 if (form.mode === "hc-edit") {
@@ -173,7 +236,7 @@ export function EmployeeDocumentsPanel({ employeeId, canManage }: { employeeId: 
       {data.items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           <FileText className="mx-auto mb-2 h-6 w-6" aria-hidden="true" />
-          {data.pagination.total > 0 ? "Halaman ini kosong." : "Belum ada dokumen untuk pegawai ini."}
+          {data.pagination.total > 0 ? "Halaman ini kosong." : rule ? `Belum ada ${rule.label} untuk pegawai ini.` : "Belum ada dokumen untuk pegawai ini."}
         </div>
       ) : (
         <ul className="space-y-3">
@@ -213,6 +276,9 @@ export function EmployeeDocumentsPanel({ employeeId, canManage }: { employeeId: 
                   ) : null}
                   {writable && (document.status === "PENDING_REVIEW" || document.status === "VERIFIED") ? (
                     <button type="button" className={quietButton} onClick={() => openForm(document.id)}>Ubah data</button>
+                  ) : null}
+                  {writable && document.status === "VERIFIED" && documentType === document.documentType ? (
+                    <button type="button" className={quietButton} onClick={() => openForm(`ganti-${document.id}`)}>Ganti</button>
                   ) : null}
                   {writable && (document.status === "VERIFIED" || document.status === "REPLACED") ? (
                     <button type="button" className={quietButton} onClick={() => setDecision({ action: "remove", document })}>Hapus berkas</button>

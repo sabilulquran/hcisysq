@@ -18,6 +18,9 @@ export interface DecisionDocumentRow extends DecisionDocumentValues {
   employeeName: string | null;
   previousPkNumber: string | null;
   linkedActionCount: number;
+  /** §4.5.5: when HC published it to its employees; null while it is HC's working record. */
+  publishedAt: string | null;
+  /** Linked to an action (D-09) or published (§4.5.5): changes only through a correction. */
   locked: boolean;
   createdAt: string;
   updatedAt: string;
@@ -76,13 +79,15 @@ const SELECT_COLUMNS = `
   e.full_name AS "employeeName",
   prev.document_number AS "previousPkNumber",
   (SELECT count(*)::int FROM employment_action_documents link WHERE link.document_id = d.id) AS "linkedActionCount",
+  d.published_at AS "publishedAt",
   d.created_at AS "createdAt",
   d.updated_at AS "updatedAt"
 FROM employment_decision_documents d
 LEFT JOIN employees e ON e.id = d.employee_id
 LEFT JOIN employment_decision_documents prev ON prev.id = d.previous_pk_id`;
 
-type RawRow = Omit<DecisionDocumentRow, "locked" | "createdAt" | "updatedAt"> & {
+type RawRow = Omit<DecisionDocumentRow, "locked" | "createdAt" | "updatedAt" | "publishedAt"> & {
+  publishedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -90,7 +95,8 @@ type RawRow = Omit<DecisionDocumentRow, "locked" | "createdAt" | "updatedAt"> & 
 function toRow(raw: RawRow): DecisionDocumentRow {
   return {
     ...raw,
-    locked: raw.linkedActionCount > 0,
+    publishedAt: raw.publishedAt ? raw.publishedAt.toISOString() : null,
+    locked: raw.linkedActionCount > 0 || raw.publishedAt !== null,
     createdAt: raw.createdAt.toISOString(),
     updatedAt: raw.updatedAt.toISOString(),
   };
@@ -300,4 +306,121 @@ export async function lockDecisionDocument(client: PoolClient, id: string): Prom
   );
   if (locked.rowCount !== 1) return null;
   return getDecisionDocument(client, id);
+}
+
+/**
+ * §4.5.5 "pegawai terkait": the PK's own employee, and for an SK every employee of a recorded,
+ * non-reversed action linked to it. Employees removed from the master are left out.
+ */
+const SUBJECT_CONDITION = `(
+  d.employee_id = $1
+  OR EXISTS (
+    SELECT 1 FROM employment_action_documents link
+    JOIN employment_actions action ON action.id = link.action_id
+    WHERE link.document_id = d.id AND action.employee_id = $1 AND action.state = 'RECORDED'
+  )
+)`;
+
+export async function getDecisionDocumentSubjects(
+  db: Db,
+  id: string,
+): Promise<{ employeeId: string; outside: boolean }[]> {
+  const result = await db.query<{ employeeId: string; outside: boolean }>(
+    `SELECT DISTINCT e.id AS "employeeId", (e.management_scope = 'OUTSIDE_HCIS') AS outside
+       FROM employment_decision_documents d
+       JOIN employees e ON e.removed_at IS NULL AND (
+         e.id = d.employee_id
+         OR EXISTS (
+           SELECT 1 FROM employment_action_documents link
+           JOIN employment_actions action ON action.id = link.action_id
+           WHERE link.document_id = d.id AND action.employee_id = e.id AND action.state = 'RECORDED'
+         )
+       )
+      WHERE d.id = $1`,
+    [id],
+  );
+  return result.rows;
+}
+
+export async function publishDecisionDocument(client: PoolClient, id: string, actorAccountId: string): Promise<void> {
+  await client.query(
+    `UPDATE employment_decision_documents
+        SET published_at = now(), published_by_account_id = $2, updated_at = now()
+      WHERE id = $1 AND published_at IS NULL`,
+    [id, actorAccountId],
+  );
+}
+
+/** What an employee sees of a published document: no notes, archive location, or HC names. */
+export interface EmployeeDecisionDocumentRow {
+  id: string;
+  documentKind: DocumentKind;
+  documentNumber: string;
+  signedOn: string;
+  pkType: string | null;
+  contractFrom: string | null;
+  contractTo: string | null;
+  category: string | null;
+  skType: string | null;
+  subject: string | null;
+  issuingAuthorityLabel: string | null;
+  effectiveOn: string | null;
+  effectiveTo: string | null;
+  publishedAt: string;
+}
+
+const EMPLOYEE_COLUMNS = `
+  d.id,
+  d.document_kind AS "documentKind",
+  d.document_number AS "documentNumber",
+  to_char(d.signed_on, 'YYYY-MM-DD') AS "signedOn",
+  d.pk_type AS "pkType",
+  to_char(d.contract_from, 'YYYY-MM-DD') AS "contractFrom",
+  to_char(d.contract_to, 'YYYY-MM-DD') AS "contractTo",
+  d.category,
+  d.sk_type AS "skType",
+  d.subject,
+  d.issuing_authority_label AS "issuingAuthorityLabel",
+  to_char(d.effective_on, 'YYYY-MM-DD') AS "effectiveOn",
+  to_char(d.effective_to, 'YYYY-MM-DD') AS "effectiveTo",
+  d.published_at AS "publishedAt"`;
+
+type EmployeeRaw = Omit<EmployeeDecisionDocumentRow, "publishedAt"> & { publishedAt: Date };
+
+/** The employee's own published documents, filtered and counted before LIMIT (ENG-LIST-001). */
+export async function listPublishedDecisionDocumentsForEmployee(
+  db: Db,
+  employeeId: string,
+  page: { page: number; pageSize: number },
+): Promise<{ total: number; rows: EmployeeDecisionDocumentRow[] }> {
+  const where = `WHERE d.published_at IS NOT NULL AND ${SUBJECT_CONDITION}`;
+  const total = await db.query<{ total: number }>(
+    `SELECT count(*)::int AS total FROM employment_decision_documents d ${where}`,
+    [employeeId],
+  );
+  const rows = await db.query<EmployeeRaw>(
+    `SELECT ${EMPLOYEE_COLUMNS} FROM employment_decision_documents d ${where}
+      ORDER BY d.signed_on DESC, d.document_number DESC, d.id DESC
+      LIMIT $2 OFFSET $3`,
+    [employeeId, page.pageSize, (page.page - 1) * page.pageSize],
+  );
+  return {
+    total: total.rows[0]?.total ?? 0,
+    rows: rows.rows.map((row) => ({ ...row, publishedAt: row.publishedAt.toISOString() })),
+  };
+}
+
+/** One published document of which the employee is a subject; null for anything else (404). */
+export async function getPublishedDecisionDocumentForEmployee(
+  db: Db,
+  employeeId: string,
+  documentId: string,
+): Promise<EmployeeDecisionDocumentRow | null> {
+  const result = await db.query<EmployeeRaw>(
+    `SELECT ${EMPLOYEE_COLUMNS} FROM employment_decision_documents d
+      WHERE d.published_at IS NOT NULL AND ${SUBJECT_CONDITION} AND d.id = $2`,
+    [employeeId, documentId],
+  );
+  const row = result.rows[0];
+  return row ? { ...row, publishedAt: row.publishedAt.toISOString() } : null;
 }

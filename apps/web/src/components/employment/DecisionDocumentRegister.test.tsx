@@ -45,6 +45,7 @@ const pk: DecisionDocument = {
   employeeName: "Pegawai Sintetis",
   previousPkNumber: null,
   linkedActionCount: 0,
+  publishedAt: null,
   locked: false,
   createdAt: "2027-06-20T03:00:00.000Z",
   updatedAt: "2027-06-20T03:00:00.000Z",
@@ -121,7 +122,9 @@ describe("EMP-010 document form", () => {
     expect(html).toContain("Kontrak selesai");
     expect(html).toContain("Status kepegawaian");
     expect(html).not.toContain("Pejabat penerbit");
-    expect(html).toContain("berkas hasil pindai belum dapat diunggah");
+    // §4.5.5: the scan is attached from the detail, then published; the old "cannot upload" note is gone.
+    expect(html).toContain("lampirkan berkas pindaian dari detail dokumen");
+    expect(html).not.toContain("belum dapat diunggah");
   });
 
   it("asks for the Surat Keputusan fields and not the PK ones", () => {
@@ -222,5 +225,39 @@ describe("EMP-010 menu eligibility", () => {
     expect(canAccessAdminPath(session(["employees.manage"]), "/admin/decision-documents")).toBe(false);
     // Legacy Super Admin compatibility never carries employment.* (spec §9).
     expect(canAccessAdminPath(session(["employees.manage", "access.governance.manage"], "SUPER_ADMIN"), "/admin/decision-documents")).toBe(false);
+  });
+});
+
+// EMP-010 §4.5.5: HC publishes a document with a scan to the employees it concerns.
+describe("EMP-010-D publication panel", () => {
+  const file = { contentType: "application/pdf", byteSize: 1024, uploadedAt: "2027-06-21T02:00:00.000Z" };
+  const props = { employeeHref: (id: string) => `/admin/employees/${id}`, onEdit: () => {}, onFileChanged: () => {} };
+  const render = (document: DecisionDocumentDetail, canManage = true) =>
+    renderToStaticMarkup(<DocumentDetail document={document} canManage={canManage} canCorrect={false} {...props} />);
+
+  it("asks for a scan first and offers no publish button without one", () => {
+    const html = render({ ...lockedDetail, file: null });
+    expect(html).toContain("Belum diterbitkan");
+    expect(html).toContain("Lampirkan berkas pindaian terlebih dahulu.");
+    expect(html).not.toContain("Terbitkan ke pegawai");
+  });
+
+  it("offers publishing with a scan to a manager only", () => {
+    expect(render({ ...lockedDetail, file })).toContain("Terbitkan ke pegawai");
+    expect(render({ ...lockedDetail, file }, false)).not.toContain("Terbitkan ke pegawai");
+  });
+
+  it("an SK without a recorded action cannot be published", () => {
+    const sk: DecisionDocumentDetail = { ...lockedDetail, documentKind: "SURAT_KEPUTUSAN", employeeId: null, links: [], file };
+    const html = render(sk);
+    expect(html).toContain("Tautkan SK ke tindakan pegawai terlebih dahulu.");
+    expect(html).not.toContain("Terbitkan ke pegawai");
+  });
+
+  it("a published document says so and offers nothing more", () => {
+    const html = render({ ...lockedDetail, file, publishedAt: "2027-06-22T02:00:00.000Z" });
+    expect(html).toContain("Diterbitkan");
+    expect(html).toContain("hanya lewat koreksi");
+    expect(html).not.toContain("Terbitkan ke pegawai");
   });
 });

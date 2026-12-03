@@ -105,7 +105,8 @@ function transactionsFor(items, mode) {
 /**
  * ATT-006-UX2 Beranda/Clock evidence. `?hari=<state>` picks today's attendance:
  *   belum (default) · masuk · keluar · libur · izin · nonaktif
- * `?kirim=gagal-sekali` makes the next clock POST answer 503 once (retry evidence).
+ * `?kirim=gagal-sekali` makes the next clock POST answer 503 once (retry evidence);
+ * `?kirim=lambat` delays the next one by 2.5 s (in-flight evidence).
  * A clock POST is answered like the real API and the uploaded photo is kept in memory only, so
  * GET /api/uji/unggahan-terakhir can prove the previewed blob is the uploaded one. Synthetic.
  */
@@ -233,6 +234,7 @@ export function attendanceFixture() {
             const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
             const key = req.headers["idempotency-key"];
             postedKeys.push(key);
+            if (kirim === "lambat") { kirim = "normal"; await new Promise((resolve) => setTimeout(resolve, 2500)); }
             if (kirim === "gagal-sekali") { kirim = "normal"; return send(503, { code: "UJI_SERVER_BUSY", message: "Server uji sengaja menolak sekali." }); }
             const bytes = Buffer.from(body.photoBase64, "base64");
             const { createHash } = await import("node:crypto");

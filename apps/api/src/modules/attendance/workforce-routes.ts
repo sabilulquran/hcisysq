@@ -23,6 +23,7 @@ import {
   resolveSchedule,
 } from "./engine.js";
 import { OvertimeApproverError, resolveOvertimeApprover } from "./overtime-approver.js";
+import { lineReportsOf } from "../organization/structure-line.js";
 import { ACTION_QUEUE_PERMISSIONS, allowedActionKinds, attendanceActionQueue, type ActionKind } from "./action-queue.js";
 import { attendanceCalculationRows } from "./calculation-rows.js";
 import { resolveGeofenceLocation } from "./geofence-location.js";
@@ -474,14 +475,16 @@ async function cancelIfNoLongerApplicable(
     { rule: { id: exclusion.ruleId, reasonLabel: exclusion.reasonLabel } });
 }
 
-/** §7.4: an active direct report, or any request routed to this employee as supervisor. */
-async function isOvertimeSupervisor(db: Pick<Pool, "query">, employeeId: string) {
-  const result = await db.query<{ supervisor: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM employees WHERE direct_manager_employee_id = $1 AND status = 'active' AND id <> $1)
-       OR EXISTS (SELECT 1 FROM attendance_overtime_requests WHERE supervisor_employee_id = $1) AS supervisor`,
-    [employeeId],
-  );
-  return result.rows[0]?.supervisor ?? false;
+/**
+ * §7.4: an active direct report, or any request routed to this employee as supervisor.
+ * ORG-004 D-R10: "direct report" follows the OVERTIME rollout scope — the legacy column for
+ * employees still on LEGACY/SHADOW, the published structure for employees on STRUCTURE.
+ */
+async function isOvertimeSupervisor(db: Pool, employeeId: string) {
+  const routed = await db.query("SELECT 1 FROM attendance_overtime_requests WHERE supervisor_employee_id = $1 LIMIT 1", [employeeId]);
+  if (routed.rowCount) return true;
+  const reports = await lineReportsOf(db, { workflowKey: "OVERTIME", managerEmployeeId: employeeId, effectiveDate: jakartaWorkDate() });
+  return reports.length > 0;
 }
 
 async function assertOvertimeDayTotal(
@@ -2392,8 +2395,9 @@ export async function registerAttendanceWorkforceRoutes(
     }
   });
 
-  // Who a supervisor may order overtime for (§7.4): active direct reports. DRAFT/TBD: ORG-002 data;
-  // when OVERTIME runs on the ORG-004 structure the order is still checked per employee by the resolver.
+  // Who a supervisor may order overtime for (§7.4): active direct reports. ORG-004 D-R10: ORG-002
+  // data for employees whose OVERTIME scope is LEGACY/SHADOW, the published structure for those on
+  // STRUCTURE; the order itself is still checked per employee by the resolver.
   app.get("/attendance/team-overtime/subordinates", async (request, reply) => {
     const principal = await authenticate(auth, request, reply, "EMPLOYEE");
     if (!principal) return;
@@ -2402,14 +2406,16 @@ export async function registerAttendanceWorkforceRoutes(
     if (!query.success) return reply.status(400).send({ code: "INVALID_OVERTIME_FILTER", message: "Filter lembur tidak valid." });
     try {
       const me = await employeeForAccount(pool, principal.id);
+      const workDate = query.data.workDate ?? jakartaWorkDate();
+      const reports = await lineReportsOf(pool, { workflowKey: "OVERTIME", managerEmployeeId: me.id, effectiveDate: workDate });
       const rows = await pool.query(
         `SELECT id, employee_number AS "employeeNumber", full_name AS "fullName"
          FROM employees
-         WHERE direct_manager_employee_id = $1 AND status = 'active' AND id <> $1
+         WHERE id = ANY($1::uuid[]) AND status = 'active'
            AND ($2::text IS NULL OR full_name ILIKE '%' || $2 || '%' OR employee_number ILIKE '%' || $2 || '%')
            AND NOT ${overtimeExcludedSql("id", "$3::date")}
          ORDER BY full_name, id LIMIT 50`,
-        [me.id, query.data.q ? query.data.q.replace(/[\\%_]/g, (character) => `\\${character}`) : null, query.data.workDate ?? jakartaWorkDate()],
+        [reports, query.data.q ? query.data.q.replace(/[\\%_]/g, (character) => `\\${character}`) : null, workDate],
       );
       reply.header("Cache-Control", "no-store");
       return reply.send({ items: rows.rows });

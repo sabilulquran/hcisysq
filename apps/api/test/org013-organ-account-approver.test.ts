@@ -156,23 +156,140 @@ describe("ORG-013 organ account approver", () => {
       .rejects.toMatchObject({ code: "AUTHORITY_INELIGIBLE" });
   });
 
-  it("climbs past an inactive account when the seat allows it", async () => {
-    const snapshot = structure({
-      positions: [
-        seat("position-director", "EMPLOYEE"),
-        seat("position-secretary", "ACCOUNT", "CLIMB_TO_PARENT", "position-chair"),
-        seat("position-chair", "ACCOUNT"),
+  // ORG-013-1a (keputusan Kepala HCM 2026-12-04) menggantikan "climbs past an inactive account when
+  // the seat allows it": kursi pengurus yang berpejabat tidak lagi dilewati karena akunnya belum siap.
+  const climbingSecretary = (extra: Partial<OrganizationSnapshot> = {}) => structure({
+    positions: [
+      seat("position-director", "EMPLOYEE"),
+      seat("position-secretary", "ACCOUNT", "CLIMB_TO_PARENT", "position-chair"),
+      seat("position-chair", "ACCOUNT"),
+    ],
+    authorityBindings: [{
+      ...binding("governance", "position-director", "GOVERNANCE_APPROVER", "position-secretary"),
+      vacancyPolicy: "CLIMB_TO_PARENT",
+    }],
+    ...extra,
+  });
+
+  for (const reason of ["ACCOUNT_NOT_ACTIVE", "CAPABILITY_MISSING"] as const) {
+    it(`holds at a seat whose organ account is ${reason}, even when the seat may climb (ORG-013-1a)`, async () => {
+      const { subject } = resolver(climbingSecretary(), {
+        [secretaryAccount]: { kind: "INELIGIBLE", reason },
+      });
+      const refusal = await subject.resolveLineAuthorities(directorLeave).catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(OrganizationResolutionError);
+      expect(refusal).toMatchObject({
+        code: "AUTHORITY_INELIGIBLE",
+        details: {
+          positionKey: "position-secretary",
+          seatState: "HELD_NOT_READY",
+          ineligibleReason: reason,
+          ineligibleAccountId: secretaryAccount,
+          ineligiblePositionKey: "position-secretary",
+        },
+      });
+    });
+  }
+
+  it("uses an eligible acting holder of the same seat before holding (ORG-013-1a)", async () => {
+    const snapshot = climbingSecretary({
+      incumbencies: [
+        holder("director", "position-director", { employeeId: director }),
+        holder("secretary", "position-secretary", { accountId: secretaryAccount }),
+        { ...holder("secretary-acting", "position-secretary", { accountId: "account-acting-secretary" }), kind: "ACTING" },
+        holder("chair", "position-chair", { accountId: chairAccount }),
       ],
-      authorityBindings: [{
-        ...binding("governance", "position-director", "GOVERNANCE_APPROVER", "position-secretary"),
-        vacancyPolicy: "CLIMB_TO_PARENT",
-      }],
     });
     const { subject } = resolver(snapshot, {
       [secretaryAccount]: { kind: "INELIGIBLE", reason: "ACCOUNT_NOT_ACTIVE" },
     });
     const line = await subject.resolveLineAuthorities(directorLeave);
-    expect(line.authorities).toEqual([expect.objectContaining({ accountId: chairAccount })]);
+    expect(line.authorities).toEqual([expect.objectContaining({
+      accountId: "account-acting-secretary", incumbentKind: "ACTING", positionKey: "position-secretary",
+    })]);
+  });
+
+  it("holds when the acting holder is not ready either, and never reaches the Chair", async () => {
+    const snapshot = climbingSecretary({
+      incumbencies: [
+        holder("director", "position-director", { employeeId: director }),
+        holder("secretary", "position-secretary", { accountId: secretaryAccount }),
+        { ...holder("secretary-acting", "position-secretary", { accountId: "account-acting-secretary" }), kind: "ACTING" },
+        holder("chair", "position-chair", { accountId: chairAccount }),
+      ],
+    });
+    const { subject } = resolver(snapshot, {
+      [secretaryAccount]: { kind: "INELIGIBLE", reason: "ACCOUNT_NOT_ACTIVE" },
+      "account-acting-secretary": { kind: "INELIGIBLE", reason: "CAPABILITY_MISSING" },
+    });
+    await expect(subject.resolveLineAuthorities(directorLeave)).rejects.toMatchObject({
+      code: "AUTHORITY_INELIGIBLE",
+      details: { positionKey: "position-secretary", seatState: "HELD_NOT_READY" },
+    });
+  });
+
+  it("still lets a truly empty seat follow its vacancy policy: CLIMB climbs, BLOCK holds as vacant", async () => {
+    const empty = (policy: "CLIMB_TO_PARENT" | "BLOCK") => structure({
+      positions: [
+        seat("position-director", "EMPLOYEE"),
+        seat("position-secretary", "ACCOUNT", policy, "position-chair"),
+        seat("position-chair", "ACCOUNT"),
+      ],
+      incumbencies: [
+        holder("director", "position-director", { employeeId: director }),
+        holder("chair", "position-chair", { accountId: chairAccount }),
+      ],
+      authorityBindings: [{
+        ...binding("governance", "position-director", "GOVERNANCE_APPROVER", "position-secretary"),
+        vacancyPolicy: policy,
+      }],
+    });
+    const climbed = await resolver(empty("CLIMB_TO_PARENT")).subject.resolveLineAuthorities(directorLeave);
+    expect(climbed.authorities).toEqual([expect.objectContaining({ accountId: chairAccount })]);
+    await expect(resolver(empty("BLOCK")).subject.resolveLineAuthorities(directorLeave)).rejects.toMatchObject({
+      code: "AUTHORITY_VACANT", details: { positionKey: "position-secretary", seatState: "VACANT" },
+    });
+  });
+
+  it("names a held seat as not ready rather than as needing an acting holder (REQUIRE_ACTING_OR_BLOCK)", async () => {
+    const snapshot = structure({
+      authorityBindings: [{
+        ...binding("governance", "position-director", "GOVERNANCE_APPROVER", "position-secretary"),
+        vacancyPolicy: "REQUIRE_ACTING_OR_BLOCK",
+      }],
+    });
+    const { subject } = resolver(snapshot, {
+      [secretaryAccount]: { kind: "INELIGIBLE", reason: "ACCOUNT_NOT_ACTIVE" },
+    });
+    await expect(subject.resolveLineAuthorities(directorLeave)).rejects.toMatchObject({
+      code: "AUTHORITY_INELIGIBLE", details: { seatState: "HELD_NOT_READY" },
+    });
+  });
+
+  it("does not hand oversight to the seat above a Chair whose account is not active", async () => {
+    const snapshot = structure({
+      positions: [
+        seat("position-director", "EMPLOYEE"),
+        seat("position-secretary", "ACCOUNT"),
+        seat("position-chair", "ACCOUNT", "CLIMB_TO_PARENT", "position-patron"),
+        seat("position-patron", "ACCOUNT"),
+      ],
+      incumbencies: [
+        holder("director", "position-director", { employeeId: director }),
+        holder("secretary", "position-secretary", { accountId: secretaryAccount }),
+        holder("chair", "position-chair", { accountId: chairAccount }),
+        holder("patron", "position-patron", { accountId: "account-patron" }),
+      ],
+      authorityBindings: [
+        binding("governance", "position-director", "GOVERNANCE_APPROVER", "position-secretary"),
+        { ...binding("oversight", "position-secretary", "OVERSIGHT_PARENT", "position-chair"), vacancyPolicy: "CLIMB_TO_PARENT" },
+      ],
+    });
+    const { subject } = resolver(snapshot, { [chairAccount]: { kind: "INELIGIBLE", reason: "ACCOUNT_NOT_ACTIVE" } });
+    await expect(subject.resolveOversightAbove({
+      approverEmployeeId: null, approverPositionKey: "position-secretary",
+      effectiveDate: on, workflowKey: "leave.annual", allowAccountRecipient: true,
+    })).rejects.toMatchObject({ code: "AUTHORITY_INELIGIBLE", details: { positionKey: "position-chair" } });
   });
 
   it("routes an employee account in an account-held seat to its employee principal (ORG-013-C)", async () => {

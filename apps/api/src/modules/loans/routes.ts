@@ -301,6 +301,14 @@ function seatFailure(error: unknown, plan: SeatPlan): LoanError | null {
     return new LoanError(409, "LOAN_APPROVAL_SEAT_SELF",
       `Pemohon menduduki kursi persetujuan ${seat}, sehingga pengajuan ini tidak dapat diproses.`);
   }
+  // ORG-013-1a: kursi berpejabat yang pejabatnya belum siap menyetujui bukan kursi kosong. Kodenya
+  // tetap sama; kalimatnya mengatakan pengajuan tertahan, tanpa menyebut akun atau syarat yang
+  // kurang (privasi akun organ — Human Capital melihat rinciannya di pratinjau kursi).
+  if (error.code === "APPROVER_ACCOUNT_NOT_READY") {
+    return new LoanError(409, "LOAN_APPROVAL_SEAT_UNAVAILABLE",
+      `Kursi persetujuan ${seat} sudah berpejabat, tetapi pejabatnya belum siap menyetujui di HCIS. `
+      + "Pengajuan ini tertahan dan tidak dialihkan ke kursi lain. Hubungi Human Capital.");
+  }
   return new LoanError(409, "LOAN_APPROVAL_SEAT_UNAVAILABLE",
     `Kursi persetujuan ${seat} belum dapat ditetapkan (${error.code}). Hubungi Human Capital.`);
 }

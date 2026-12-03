@@ -149,7 +149,11 @@ paths:
                 accuracyMeters: { type: number, minimum: 0, maximum: 100000 }
                 photoBase64:
                   type: string
-                  description: Base64-encoded JPEG captured by the shipped camera UI; server validates JPEG signature and size.
+                  description: >-
+                    Base64-encoded JPEG captured by the shipped camera UI (ATT-006-UX2: a square 720x720 crop,
+                    compressed on the device to about 100-200 KB). The server checks it before any database read:
+                    strict base64, JPEG signature with a SOF frame header, at most 5 MiB decoded, and each side
+                    240-4096 px. Non-square frames from older clients (960x540) are still accepted.
       description: >-
         ORG-005-3 (DRAFT D-5-8): the clock-in is checked against the active work location of the day's
         shift version; when the shift names none (or a switched-off one), against the work location of the
@@ -181,8 +185,18 @@ paths:
                   result: { type: [object, 'null'] }
         '200':
           description: Existing evidence returned for duplicate idempotency key.
+        '400':
+          description: >-
+            `INVALID_MOBILE_ATTENDANCE` (body or Idempotency-Key invalid) or `INVALID_ATTENDANCE_PHOTO`
+            (photo is not strict base64). Nothing is stored.
         '409':
           description: Mobile attendance disabled or restricted-media keyring not ready.
+        '413':
+          description: '`ATTENDANCE_PHOTO_TOO_LARGE` — decoded photo above 5 MiB. Nothing is stored.'
+        '415':
+          description: '`ATTENDANCE_PHOTO_TYPE` — not a JPEG, or a JPEG without a frame header. Nothing is stored.'
+        '422':
+          description: '`ATTENDANCE_PHOTO_DIMENSIONS` — a side below 240 px or above 4096 px. Nothing is stored.'
 
   /attendance/mobile/evidence/{evidenceId}/photo:
     get:

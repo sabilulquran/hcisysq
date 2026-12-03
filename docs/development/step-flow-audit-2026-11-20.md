@@ -19,6 +19,7 @@
 | Impor Pegawai | `pages/AdminEmployeeImportPage.tsx` | admin | preview dan konfirmasi di bawah form unggah | Unggah → Periksa → Selesai (`?langkah=`) |
 | Impor jabatan | `components/job-classifications/JobCatalogImportPanel.tsx` | admin | laporan dry-run dan Terapkan di bawah input berkas | Unggah berkas → Periksa → Hasil (state panel) |
 | Sesuaikan dengan TMT | `components/attendance/reports/UnscheduledTab.tsx` | admin | panel preview dan Terapkan disisipkan di atas daftar | tampilan penyesuaian menggantikan daftar, dengan "Kembali ke daftar" |
+| Clock in/out (ATT-006-UX2, 2026-12-03) | `components/attendance/ClockFlow.tsx` di `/app/attendance/clock` dan pop-up Beranda | pegawai | GPS, kamera, pratinjau, dan dua tombol kirim di satu layar | Ambil foto → Atur foto → Kirim → Selesai (`?langkah=` di halaman, state di pop-up) |
 | Usulkan tanggal lain | `components/leave/ProposeAlternativeDates.tsx` | atasan/HC | hasil periksa di bawah tanggal yang masih bisa diubah | Isi tanggal → Periksa (read-only + Kirim usulan) di dalam dialog |
 
 ## Dikecualikan, dengan alasan

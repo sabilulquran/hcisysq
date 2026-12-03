@@ -7,12 +7,18 @@ import {
   Clock3,
   Grid2X2,
   Loader2,
+  LogIn,
+  LogOut,
   ShieldCheck,
   WalletCards,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { ClockFlow, type ClockAction } from "@/components/attendance/ClockFlow";
+import { DetailDialog, useDialogParam } from "@/components/DetailDialog";
 import { AppShell } from "@/layouts/AppShell";
+import { CLOCK_ACTION_LABEL, clockActionFor } from "@/lib/clockAction";
+import { getClockSending, getClockSettledCount, getOutstandingClockAttempt, subscribeOutstandingClockAttempt } from "@/lib/mobileCapture";
 import { greetingName } from "@/lib/greetingName";
 import { categoryTileClass, type ServiceCategoryTone } from "@/lib/serviceCategory";
 import { getMyWorkforceAttendance, type WorkforceSnapshot } from "@/lib/workforceAttendance";
@@ -119,10 +125,58 @@ interface DashboardState {
   attendance: WorkforceSnapshot;
 }
 
+/** ATT-006-UX2: `?presensi=masuk|pulang` opens the clock pop-up, so Back closes it. */
+const PRESENSI_VALUE: Record<ClockAction, string> = { check_in: "masuk", check_out: "pulang" };
+function presensiAction(value: string | null): ClockAction | null {
+  if (value === "masuk") return "check_in";
+  if (value === "pulang") return "check_out";
+  return null;
+}
+
 export function EmployeeDashboardPage() {
   const [data, setData] = useState<DashboardState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [presensi, bukaPresensi, tutupPresensi] = useDialogParam("presensi");
+  const presensiDialog = presensiAction(presensi);
+  const outstanding = useSyncExternalStore(subscribeOutstandingClockAttempt, getOutstandingClockAttempt, () => null);
+  const [clockNotice, setClockNotice] = useState<string | null>(null);
+
+  // Only today's attendance is reloaded after a clock; the rest of Beranda stays as loaded.
+  const reloadAttendance = useCallback(async () => {
+    try {
+      const attendance = await getMyWorkforceAttendance(jakartaDateParts());
+      setData((current) => (current ? { ...current, attendance } : current));
+    } catch {
+      // The card keeps its last state; the clock result itself was already shown in the pop-up.
+    }
+  }, []);
+  const sending = useSyncExternalStore(subscribeOutstandingClockAttempt, getClockSending, () => false);
+  const settled = useSyncExternalStore(subscribeOutstandingClockAttempt, getClockSettledCount, () => 0);
+  // Any clock send of this tab that settles (even one whose pop-up was left with Back) refreshes
+  // today's card, so a stale "Belum clock in" never invites a second clock.
+  const settledSeen = useRef(settled);
+  useEffect(() => {
+    if (settledSeen.current === settled) return;
+    settledSeen.current = settled;
+    void reloadAttendance();
+  }, [settled, reloadAttendance]);
+  // The pop-up opens only from a tap on this page load: a refreshed or pasted ?presensi= link
+  // must not start the camera and GPS by itself.
+  const initialPresensi = useRef(presensi);
+  useEffect(() => {
+    if (initialPresensi.current) tutupPresensi();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on first load
+  }, []);
+  useEffect(() => {
+    if (presensi === null) initialPresensi.current = null;
+  }, [presensi]);
+  const closePresensi = () => {
+    // While the request is in flight the pop-up stays open, so its answer is seen.
+    if (getClockSending()) return;
+    tutupPresensi();
+    void reloadAttendance();
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -169,6 +223,7 @@ export function EmployeeDashboardPage() {
     ...(additionalRole ? { additionalRole } : {}),
   };
 
+  const clockToday = data ? clockActionFor(data.attendance) : null;
   const firstName = greetingName(employee?.fullName);
   const annualView = data?.annual.annualLeave;
   const currentPeriod = annualView?.periods.find((period) => period.status === "current") ?? null;
@@ -270,9 +325,41 @@ export function EmployeeDashboardPage() {
                     ? "Jadwal hari ini sudah terbaca; belum ada hasil kehadiran yang dimaterialisasi."
                     : "Tidak ada hasil kehadiran aktif untuk hari ini."}
               </p>
-              <a href="/app/attendance" className="mt-4 inline-flex min-h-10 items-center gap-2 text-sm font-bold text-brand-primary-deep">
-                Lihat kehadiran <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </a>
+              {clockToday ? (
+                <div className="mt-4 border-t border-border/70 pt-4">
+                  {clockNotice ? (
+                    <p role="status" className="mb-3 flex gap-2 rounded-xl bg-success-soft p-3 text-xs leading-5 text-success-ink">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{clockNotice}
+                    </p>
+                  ) : null}
+                  <p className="text-sm font-bold text-brand-heading" data-uji="status-presensi">{clockToday.status}</p>
+                  {clockToday.note ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{clockToday.note}</p> : null}
+                  {sending ? (
+                    <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground" aria-live="polite">
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Presensi sedang dikirim...
+                    </p>
+                  ) : outstanding ? (
+                    <button type="button" onClick={() => bukaPresensi(PRESENSI_VALUE[outstanding.action])} className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-5 text-sm font-bold text-brand-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto">
+                      Selesaikan pengiriman yang tertunda
+                    </button>
+                  ) : clockToday.primary ? (
+                    <button type="button" onClick={() => { setClockNotice(null); bukaPresensi(PRESENSI_VALUE[clockToday.primary!]); }} className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-5 text-sm font-bold text-brand-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto">
+                      {clockToday.primary === "check_in" ? <LogIn className="h-4 w-4" aria-hidden="true" /> : <LogOut className="h-4 w-4" aria-hidden="true" />}
+                      {CLOCK_ACTION_LABEL[clockToday.primary]}
+                    </button>
+                  ) : null}
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4">
+                    {!outstanding && !sending && clockToday.secondary ? (
+                      <button type="button" onClick={() => { setClockNotice(null); bukaPresensi(PRESENSI_VALUE[clockToday.secondary!]); }} className="min-h-11 text-sm font-semibold text-brand-primary-deep hover:underline">
+                        {clockToday.secondaryLabel}
+                      </button>
+                    ) : null}
+                    <a href="/app/attendance" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-primary-deep">
+                      Lihat kehadiran <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </a>
+                  </div>
+                </div>
+              ) : null}
             </article>
 
             <section className="order-2 lg:order-3 lg:col-span-2 lg:mt-2">
@@ -370,6 +457,22 @@ export function EmployeeDashboardPage() {
               </div>
             </article>
           </section>
+          {presensiDialog && presensi !== initialPresensi.current ? (
+            <DetailDialog
+              title={CLOCK_ACTION_LABEL[outstanding?.action ?? presensiDialog]}
+              description={`Hari kerja ${data.attendance.workDate}`}
+              onClose={closePresensi}
+            >
+              {/* The same ClockFlow as /app/attendance/clock; inside the pop-up its step lives in state. */}
+              <ClockFlow
+                snapshot={data.attendance}
+                action={presensiDialog}
+                onSent={async (message) => { setClockNotice(message); await reloadAttendance(); }}
+                onFinish={closePresensi}
+                finishLabel="Kembali ke beranda"
+              />
+            </DetailDialog>
+          ) : null}
         </>
       )}
     </AppShell>

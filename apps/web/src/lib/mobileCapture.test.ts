@@ -41,3 +41,68 @@ describe("capture failures are actionable and preserve diagnostic codes", () => 
     expect(mobileRequestError(new TypeError("Failed to fetch"))).toContain("belum pasti");
   });
 });
+
+describe("ATT-006-UX2 clock submitter shared by Beranda and /app/attendance/clock", () => {
+  // Imported lazily so the module-level outstanding attempt starts clean per test.
+  const load = async () => {
+    vi.resetModules();
+    return import("@/lib/mobileCapture");
+  };
+
+  it("a double tap sends one request", async () => {
+    const mod = await load();
+    let release: (value: string) => void = () => undefined;
+    const send = vi.fn(() => new Promise<string>((resolve) => { release = resolve; }));
+    const submitter = mod.createClockSubmitter(send, () => "synthetic-key-0000001");
+    const first = submitter.submit(input);
+    const second = await submitter.submit(input);
+    expect(second).toEqual({ kind: "busy" });
+    release("ok");
+    expect((await first).kind).toBe("sent");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(mod.getOutstandingClockAttempt()).toBeNull();
+  });
+
+  it("a network failure keeps the attempt; the retry resends the same key and bytes", async () => {
+    const mod = await load();
+    const send = vi.fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce("stored");
+    const keys = vi.fn(() => "synthetic-key-0000002");
+    const submitter = mod.createClockSubmitter(send, keys);
+    const failed = await submitter.submit(input);
+    expect(failed).toMatchObject({ kind: "failed", retryable: true });
+    expect(mod.getOutstandingClockAttempt()?.idempotencyKey).toBe("synthetic-key-0000002");
+    // A second submitter (the other screen) sees the same outstanding attempt.
+    const other = mod.createClockSubmitter(send, () => "must-not-be-used");
+    const retried = await other.submit(null);
+    expect(retried.kind).toBe("sent");
+    expect(send.mock.calls[0]![0]).toBe(send.mock.calls[1]![0]);
+    expect(send.mock.calls[1]![0]).toMatchObject({ idempotencyKey: "synthetic-key-0000002", photoBase64: input.photoBase64 });
+    expect(keys).toHaveBeenCalledTimes(1);
+    expect(mod.getOutstandingClockAttempt()).toBeNull();
+  });
+
+  it("a server error (5xx) is ambiguous and keeps the attempt too", async () => {
+    const mod = await load();
+    const submitter = mod.createClockSubmitter(vi.fn().mockRejectedValue({ status: 503, code: "UNAVAILABLE" }), () => "synthetic-key-0000003");
+    expect(await submitter.submit(input)).toMatchObject({ kind: "failed", retryable: true });
+    expect(mod.getOutstandingClockAttempt()).not.toBeNull();
+  });
+
+  it.each([400, 403, 409, 413, 415, 422])("a definitive %i refusal clears the attempt for a fresh capture", async (status) => {
+    const mod = await load();
+    const submitter = mod.createClockSubmitter(vi.fn().mockRejectedValue({ status, code: "REFUSED" }), () => "synthetic-key-0000004");
+    expect(await submitter.submit(input)).toMatchObject({ kind: "failed", retryable: false });
+    expect(mod.getOutstandingClockAttempt()).toBeNull();
+  });
+
+  it("notifies listeners so both screens show the pending state", async () => {
+    const mod = await load();
+    const listener = vi.fn();
+    const stop = mod.subscribeOutstandingClockAttempt(listener);
+    await mod.createClockSubmitter(vi.fn().mockRejectedValue(new TypeError("offline")), () => "synthetic-key-0000005").submit(input);
+    expect(listener).toHaveBeenCalled();
+    stop();
+  });
+});

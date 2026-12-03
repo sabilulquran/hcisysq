@@ -162,9 +162,14 @@ export function ClockFlow({
 
   // UX-FLOW-001 rule 7: a later step without its data goes back to the first step.
   useEffect(() => {
-    if (step === "selesai" && doneMessage) { doneShownRef.current = true; return; }
-    // Back from the done screen never reopens a sendable step (UX-FLOW-001 rule 6).
-    if (doneShownRef.current) { onFinish(); return; }
+    // A confirmed send owns the flow: wait for the done step (the page's router may commit the
+    // step one render after the cleared evidence), and leave the flow on Back from it
+    // (UX-FLOW-001 rule 6). Never send the employee back to a capture step from here.
+    if (doneMessage) {
+      if (step === "selesai") doneShownRef.current = true;
+      else if (doneShownRef.current) onFinish();
+      return;
+    }
     if (sendingAnywhere || outstanding) return;
     if (step === "atur" && !frame) goTo("foto", { replace: true });
     else if (step === "kirim" && !photo) goTo("foto", { replace: true });
@@ -340,7 +345,10 @@ export function ClockFlow({
     setRetrying(false);
     if (outcome.kind === "busy") return;
     if (outcome.kind === "failed") {
-      setError(mobileRequestError(outcome.cause));
+      // A local refusal (nothing was sent) has its own message; server/network outcomes keep the
+      // HTTP code and the "belum pasti" guidance.
+      const local = !outcome.retryable && outcome.cause instanceof Error && !("status" in outcome.cause);
+      setError(local ? (outcome.cause as Error).message : mobileRequestError(outcome.cause));
       return;
     }
     const message = sentMessage(outcome.attempt.action, outcome.result);

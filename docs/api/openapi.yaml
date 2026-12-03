@@ -2278,8 +2278,23 @@ paths:
                   withoutWorkLocation:
                     description: ORG-005-1. Placed employees whose unit branch names no work location; informational only.
                     type: integer
-                  unresolvedManager: { type: integer }
-                  ineligibleManagers: { type: integer }
+                  unresolvedManager:
+                    description: >
+                      ORG-004 D-R8. Employees for whom the published chart names nobody for the
+                      direct-manager rung. Excludes employees whose chart-named manager merely
+                      cannot approve yet; those are counted in managerCandidateNotReady.
+                    type: integer
+                  managerCandidateNotReady:
+                    description: >
+                      ORG-004 D-R8. The chart names the direct manager, but the account is not active
+                      or the requested permission is missing. Disjoint from unresolvedManager.
+                    type: object
+                    properties:
+                      accountNotActive: { type: integer }
+                      capabilityMissing: { type: integer }
+                  ineligibleManagers:
+                    description: Rows with any rung refused as AUTHORITY_INELIGIBLE; overlaps the two counts above.
+                    type: integer
                   vacantRequiringActing: { type: integer }
                   actingEndingSoon:
                     type: array
@@ -2304,6 +2319,104 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: Change set not found }
+
+  /admin/organization/approval-readiness:
+    get:
+      tags: [Organization]
+      operationId: getOrganizationApprovalReadiness
+      summary: Approval readiness per employee for one workflow, on three separate axes (ORG-004 D-R8)
+      description: >
+        Read-only. For each active employee and the chosen workflow key: who the published chart
+        names for every rung (name, seat, unit, incumbency dates) or the specific structural reason
+        it names nobody; whether that candidate can approve now (account status, permission); and
+        the rollout mode plus whether the legacy columns read by LEGACY/SHADOW are sufficient.
+        `summary.byPrimaryCategory` is the only disjoint count (one category per employee, most
+        basic problem first, summing to `activeEmployees`); `withAnyRungInCategory` overlaps and
+        must not be added up. Uses the ORG-004 resolver that approvals use.
+      parameters:
+        - name: workflowKey
+          in: query
+          schema:
+            type: string
+            enum: [leave.annual, leave.employee_marriage, leave.child_marriage, leave.child_circumcision, leave.hajj, leave.unpaid, LOAN, OVERTIME, PERF, REIMBURSEMENT, TRAINING, TRIP, WORK_ARRANGEMENT]
+            default: leave.annual
+        - { name: asOf, in: query, schema: { type: string, format: date } }
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [NOT_READY, NO_PLACEMENT, CHAIN_NOT_MAPPED, SEAT_EMPTY, CANDIDATE_ACCOUNT_NOT_ACTIVE, CANDIDATE_CAPABILITY_MISSING, READY]
+        - { name: mode, in: query, schema: { type: string, enum: [LEGACY, SHADOW, STRUCTURE] } }
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      responses:
+        '200':
+          description: Summary over every active employee, the workflow's runtime profile, and one page of rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [summary, profile, pagination, items]
+                properties:
+                  summary:
+                    type: object
+                    properties:
+                      workflowKey: { type: string }
+                      asOf: { type: string, format: date }
+                      changeSetId: { type: [string, 'null'] }
+                      activeEmployees: { type: integer }
+                      byPrimaryCategory: { type: object, additionalProperties: { type: integer } }
+                      withAnyRungInCategory: { type: object, additionalProperties: { type: integer } }
+                      byMode: { type: object, additionalProperties: { type: integer } }
+                      readyUnderCurrentSource: { type: integer }
+                      legacyBlockers: { type: object, additionalProperties: { type: integer } }
+                      candidatesAwaitingAccount: { type: integer }
+                      withSkippedSeats: { type: integer }
+                  profile:
+                    type: object
+                    description: What the runtime of this workflow key does (requirement, legacy columns it reads, notes)
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        employeeId: { type: string, format: uuid }
+                        employeeNumber: { type: string }
+                        fullName: { type: string }
+                        unitName: { type: [string, 'null'] }
+                        mode: { type: string, enum: [LEGACY, SHADOW, STRUCTURE] }
+                        authoritativeSource: { type: string, enum: [LEGACY, STRUCTURE] }
+                        governanceApplied: { type: boolean }
+                        category: { type: string }
+                        readyUnderCurrentSource: { type: boolean }
+                        rungs:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              rung: { type: string }
+                              category: { type: string }
+                              code: { type: [string, 'null'] }
+                              conditional: { type: boolean }
+                              droppedAsSelf: { type: boolean }
+                              candidate:
+                                type: [object, 'null']
+                                properties:
+                                  employeeId: { type: [string, 'null'] }
+                                  name: { type: string }
+                                  positionTitle: { type: [string, 'null'] }
+                                  unitName: { type: [string, 'null'] }
+                                  incumbentKind: { type: [string, 'null'] }
+                                  effectiveFrom: { type: [string, 'null'], format: date }
+                                  effectiveTo: { type: [string, 'null'], format: date }
+                                  accountStatus: { type: [string, 'null'] }
+                              skippedSeats: { type: array, items: { type: object } }
+                        legacy: { type: object }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /admin/organization/explanation:
     get:

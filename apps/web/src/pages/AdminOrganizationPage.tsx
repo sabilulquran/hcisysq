@@ -34,6 +34,7 @@ import {
 import { useDialogParam } from "@/components/DetailDialog";
 import { PaginationBar } from "@/components/PaginationBar";
 import { ApprovalSeatsTab } from "@/components/organization/ApprovalSeatsTab";
+import { ApprovalReadinessPanel } from "@/components/organization/ApprovalReadinessPanel";
 import { AdminShell } from "@/layouts/AdminShell";
 import { AdminApiError } from "@/lib/adminEmployees";
 import { getCurrentSession } from "@/lib/auth";
@@ -2088,14 +2089,19 @@ export function AdminOrganizationPage() {
       {tab === "kursi" ? <ApprovalSeatsTab /> : null}
 
       {tab === "kesiapan" ? (
-        <OrganizationReadinessTab
-          readiness={readiness}
-          loading={readinessLoading}
-          error={readinessError}
-          onRetry={loadReadiness}
-          onOpenIssue={openIssue}
-          onOpenActing={() => setTab("plt")}
-        />
+        <div className="space-y-5">
+          <OrganizationReadinessTab
+            readiness={readiness}
+            loading={readinessLoading}
+            error={readinessError}
+            onRetry={loadReadiness}
+            onOpenIssue={openIssue}
+            onOpenActing={() => setTab("plt")}
+          />
+          {/* ORG-004 D-R8: per-workflow approval readiness reads the published chart only, so it is
+              not shown while a draft is open (the draft's readiness above already covers it). */}
+          {draftId ? null : <ApprovalReadinessPanel asOf={effectiveDate} />}
+        </div>
       ) : null}
 
       {tab === "pegawai" ? (

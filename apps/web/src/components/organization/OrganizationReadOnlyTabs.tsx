@@ -121,9 +121,15 @@ export function OrganizationReadinessTab({
   if (error) return <Panel title="Kesiapan"><ErrorRow message={error} onRetry={onRetry} /></Panel>;
   if (loading || !readiness) return <Panel title="Kesiapan"><LoadingRow label="Menghitung kesiapan..." /></Panel>;
 
+  // ORG-004 D-R8: "belum bisa ditentukan" kini hanya berarti bagan tidak menunjuk siapa pun. Atasan
+  // yang ditunjuk bagan tetapi akunnya belum aktif dihitung terpisah, karena jalan keluarnya
+  // aktivasi akun, bukan perbaikan bagan.
+  const candidateNotReady = readiness.managerCandidateNotReady ?? { accountNotActive: 0, capabilityMissing: 0 };
   const nothingToFix = readiness.withoutUnit === 0
     && readiness.unresolvedManager === 0
     && readiness.vacantRequiringActing === 0
+    && candidateNotReady.accountNotActive === 0
+    && candidateNotReady.capabilityMissing === 0
     && readiness.ineligibleManagers === 0;
 
   return (
@@ -149,9 +155,27 @@ export function OrganizationReadinessTab({
             <IssueLine
               tone="warning"
               count={readiness.unresolvedManager}
-              label="pegawai atasannya belum bisa ditentukan"
+              label="pegawai yang atasannya belum ditunjuk bagan (kursi/ikatan kosong atau aturan bertentangan)"
               actionLabel="Lihat"
               onAction={() => onOpenIssue("UNRESOLVED_MANAGER")}
+            />
+          ) : null}
+          {candidateNotReady.accountNotActive > 0 ? (
+            <IssueLine
+              tone="info"
+              count={candidateNotReady.accountNotActive}
+              label="pegawai yang atasannya sudah ditunjuk bagan, tetapi akun HCIS atasan itu belum aktif — bagan tidak perlu diubah"
+              actionLabel="Lihat"
+              onAction={() => onOpenIssue("CANDIDATE_NOT_READY")}
+            />
+          ) : null}
+          {candidateNotReady.capabilityMissing > 0 ? (
+            <IssueLine
+              tone="info"
+              count={candidateNotReady.capabilityMissing}
+              label="pegawai yang atasannya sudah ditunjuk bagan, tetapi izinnya belum cukup"
+              actionLabel="Lihat"
+              onAction={() => onOpenIssue("CANDIDATE_NOT_READY")}
             />
           ) : null}
           {readiness.vacantRequiringActing > 0 ? (
@@ -167,7 +191,7 @@ export function OrganizationReadinessTab({
             <IssueLine
               tone="info"
               count={readiness.ineligibleManagers}
-              label="atasan belum punya akun HCIS aktif atau izin menyetujui"
+              label="pegawai dengan langkah mana pun (atasan atau penyetuju unit) yang pejabatnya belum berakun aktif/berizin — tumpang tindih dengan baris di atas"
               actionLabel="Lihat"
               onAction={() => onOpenIssue("AUTHORITY_INELIGIBLE")}
             />
@@ -283,7 +307,8 @@ export function OrganizationPeopleTab({
             <option value="">Semua pegawai</option>
             <option value="ANY">Hanya yang bermasalah</option>
             <option value="NO_UNIT">Belum punya unit</option>
-            <option value="UNRESOLVED_MANAGER">Atasan belum bisa ditentukan</option>
+            <option value="UNRESOLVED_MANAGER">Atasan belum ditunjuk bagan</option>
+            <option value="CANDIDATE_NOT_READY">Atasan di bagan ada, belum bisa menyetujui</option>
             <option value="DIFFERENT_FROM_LEGACY">Berbeda dari data atasan lama</option>
           </select>
         </div>
@@ -336,6 +361,14 @@ export function OrganizationPeopleTab({
                                 <span className="block font-semibold text-brand-heading">{person.directManager.employeeName}</span>
                                 <span className="text-2xs text-muted-foreground">
                                   {person.directManager.positionTitle ?? ""} · {organizationSourceLabel(person.source)}
+                                </span>
+                              </>
+                            ) : person.directManagerCandidate ? (
+                              // ORG-004 D-R8: bagan menunjuk orangnya; yang belum siap akunnya.
+                              <>
+                                <span className="block font-semibold text-brand-heading">{person.directManagerCandidate.employeeName}</span>
+                                <span className="text-2xs text-info-ink">
+                                  {person.directManagerCandidate.positionTitle ?? ""} · ditunjuk bagan, belum bisa menyetujui
                                 </span>
                               </>
                             ) : (

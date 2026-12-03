@@ -12,8 +12,18 @@ import { resolveAuthorizationContext } from "../auth/permissions.js";
 import { AuthError, AuthService, type AuthPrincipal } from "../auth/service.js";
 import {
   LEAVE_GOVERNANCE_CAPABILITY,
+  LOAN_GOVERNANCE_CAPABILITY,
   type AuthorityBindingType,
 } from "./domain.js";
+import {
+  APPROVAL_READINESS_CATEGORY_ORDER,
+  buildApprovalReadiness,
+  LOAN_CONDITIONAL_SEATS,
+  summarizeApprovalReadiness,
+  WORKFLOW_APPROVAL_PROFILES,
+  type ApprovalReadinessEmployee,
+} from "./approval-readiness.js";
+import { loadApprovalSeatMappings } from "./approval-seats.js";
 import {
   authorityRequirementOf,
   ORGANIZATION_WORKFLOW_KEYS,
@@ -450,7 +460,10 @@ export async function registerOrganizationAdminRoutes(
   function matchesIssueFilter(row: OrganizationPersonRow, issue: string): boolean {
     if (issue === "ANY") return row.issues.length > 0;
     if (issue === "NO_UNIT") return row.unit === null && row.position === null;
-    if (issue === "UNRESOLVED_MANAGER") return row.directManager === null;
+    // ORG-004 D-R8: "belum bisa ditentukan" berarti bagan tidak menunjuk siapa pun. Calon yang ada
+    // tetapi belum berakun aktif punya saringannya sendiri.
+    if (issue === "UNRESOLVED_MANAGER") return row.directManager === null && row.directManagerCandidate === null;
+    if (issue === "CANDIDATE_NOT_READY") return row.directManager === null && row.directManagerCandidate !== null;
     if (issue === "DIFFERENT_FROM_LEGACY") return row.legacy?.comparison === "DIFFERENT";
     return row.issues.some((item) => item.code === issue);
   }
@@ -771,6 +784,122 @@ export async function registerOrganizationAdminRoutes(
       rows: context.rows, snapshot: context.snapshot, asOf: context.asOf,
     }));
   });
+
+  /**
+   * ORG-004 D-R8: kesiapan persetujuan per pegawai untuk satu alur, dengan tiga sumbu terpisah —
+   * calon dari bagan terbit, kelayakan calon itu (akun/izin), dan mode sumber approval. Hanya
+   * membaca; tidak ada baris snapshot, rollout, atau approval yang ditulis.
+   */
+  app.get("/admin/organization/approval-readiness", async (request, reply) => {
+    if (!(await authenticate(request, reply, "organization.manage"))) return;
+    const query = z.object({
+      workflowKey: z.enum(ORGANIZATION_WORKFLOW_KEYS).default("leave.annual"),
+      asOf: date.optional(),
+      category: z.enum(["NOT_READY", ...APPROVAL_READINESS_CATEGORY_ORDER]).optional(),
+      mode: z.enum(["LEGACY", "SHADOW", "STRUCTURE"]).optional(),
+      q: z.string().trim().max(120).optional(),
+      page: z.coerce.number().int().min(1).default(1),
+      pageSize: z.coerce.number().int().min(1).max(100).default(25),
+    }).safeParse(request.query);
+    if (!query.success) return invalid(reply, "INVALID_APPROVAL_READINESS_QUERY", "Invalid approval readiness query.");
+    const asOf = query.data.asOf ?? jakartaBusinessDate();
+    const workflowKey = query.data.workflowKey;
+    const rows = await approvalReadinessRows(workflowKey, asOf);
+    const summary = summarizeApprovalReadiness({
+      workflowKey, asOf, changeSetId: rows.changeSetId, rows: rows.rows,
+    });
+
+    let items = rows.rows;
+    const category = query.data.category;
+    if (category === "NOT_READY") items = items.filter((row) => row.category !== "READY");
+    else if (category) items = items.filter((row) => row.category === category);
+    if (query.data.mode) items = items.filter((row) => row.mode === query.data.mode);
+    if (query.data.q) {
+      const needle = query.data.q.toLowerCase();
+      items = items.filter((row) =>
+        row.fullName.toLowerCase().includes(needle) || row.employeeNumber.toLowerCase().includes(needle));
+    }
+    const start = (query.data.page - 1) * query.data.pageSize;
+    reply.header("Cache-Control", "no-store");
+    return reply.send({
+      summary,
+      profile: WORKFLOW_APPROVAL_PROFILES[workflowKey],
+      pagination: pagination(query.data, items.length),
+      items: items.slice(start, start + query.data.pageSize),
+    });
+  });
+
+  async function approvalReadinessRows(workflowKey: OrganizationWorkflowKey, asOf: string) {
+    const snapshot = await repository.loadEffectiveSnapshot(asOf);
+    // Hanya kolom yang layar tampilkan: nomor, nama, status akun, dan pasangan kolom lama.
+    const [employees, people, organAccounts] = await Promise.all([
+      pool.query<ApprovalReadinessEmployee>(
+        `SELECT e.id,
+                e.employee_number AS "employeeNumber",
+                e.full_name AS "fullName",
+                e.direct_manager_employee_id AS "legacyDirectManagerEmployeeId",
+                unit.leave_approver_employee_id AS "legacyUnitApproverEmployeeId"
+           FROM employees e
+           LEFT JOIN organizational_units unit ON unit.id = e.organizational_unit_id
+          WHERE e.status = 'active'
+          ORDER BY e.full_name, e.employee_number`,
+      ),
+      pool.query<{ id: string; fullName: string; accountStatus: string | null }>(
+        `SELECT e.id,
+                e.full_name AS "fullName",
+                (SELECT a.status FROM accounts a
+                  WHERE a.employee_id = e.id AND a.principal_type = 'EMPLOYEE'
+                  ORDER BY (a.status = 'active') DESC
+                  LIMIT 1) AS "accountStatus"
+           FROM employees e`,
+      ),
+      pool.query<{ id: string; status: string }>(
+        `SELECT id, status FROM accounts WHERE principal_type = 'FOUNDATION_BOARD' AND employee_id IS NULL`,
+      ),
+    ]);
+    const modes = await repository.resolveRolloutModes(
+      workflowKey, employees.rows.map((row) => row.id), asOf,
+    );
+    let seats: Parameters<typeof buildApprovalReadiness>[0]["seats"];
+    if (WORKFLOW_APPROVAL_PROFILES[workflowKey].requirement === "UNIT_AND_APPROVAL_SEATS") {
+      const mappings = await loadApprovalSeatMappings(pool, asOf);
+      const capable = await pool.query<{ id: string }>(
+        `SELECT account.id
+           FROM accounts account
+          WHERE account.principal_type = 'FOUNDATION_BOARD'
+            AND account.employee_id IS NULL
+            AND account.status = 'active'
+            AND EXISTS (
+              SELECT 1
+                FROM account_role_assignments assignment
+                JOIN role_permissions grant_row ON grant_row.role_id = assignment.role_id
+               WHERE assignment.account_id = account.id
+                 AND assignment.scope_type = 'organization'
+                 AND grant_row.permission_key = $1
+                 AND (assignment.starts_on IS NULL OR assignment.starts_on <= $2::date)
+                 AND (assignment.ends_on IS NULL OR assignment.ends_on >= $2::date)
+            )`,
+        [LOAN_GOVERNANCE_CAPABILITY, asOf],
+      );
+      seats = {
+        mappings,
+        capableAccountIds: new Set(capable.rows.map((row) => row.id)),
+        conditionalSeats: LOAN_CONDITIONAL_SEATS,
+      };
+    }
+    const built = await buildApprovalReadiness({
+      workflowKey,
+      asOf,
+      snapshot,
+      employees: employees.rows,
+      eligibility: new RequestScopedEligibilityValidator(repository),
+      people: new Map(people.rows.map((row) => [row.id, { fullName: row.fullName, accountStatus: row.accountStatus }])),
+      organAccounts: new Map(organAccounts.rows.map((row) => [row.id, row.status])),
+      modes,
+      seats,
+    });
+    return { changeSetId: snapshot?.changeSet.id ?? null, rows: built };
+  }
 
   app.get("/admin/organization/explanation", async (request, reply) => {
     if (!(await authenticate(request, reply, "organization.manage"))) return;

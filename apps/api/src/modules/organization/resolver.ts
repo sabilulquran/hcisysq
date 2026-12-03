@@ -225,7 +225,7 @@ export class OrganizationAuthorityResolver {
       throw new OrganizationResolutionError(
         "AUTHORITY_NOT_CONFIGURED",
         "Approver has more than one applicable oversight relationship.",
-        { approverEmployeeId: input.approverEmployeeId, approverPositionKey: input.approverPositionKey ?? null },
+        { approverEmployeeId: input.approverEmployeeId, approverPositionKey: input.approverPositionKey ?? null, configuration: "CONFLICT" },
       );
     }
     const position = positions[0]!;
@@ -270,7 +270,7 @@ export class OrganizationAuthorityResolver {
       throw new OrganizationResolutionError(
         "AUTHORITY_NOT_CONFIGURED",
         "Multiple reporting overrides are effective for the employee.",
-        { employeeId: context.requesterEmployeeId },
+        { employeeId: context.requesterEmployeeId, configuration: "CONFLICT" },
       );
     }
     const override = overrides[0];
@@ -304,7 +304,7 @@ export class OrganizationAuthorityResolver {
       throw new OrganizationResolutionError(
         "AUTHORITY_NOT_CONFIGURED",
         "Employee has multiple applicable structural reporting positions.",
-        { employeeId: context.requesterEmployeeId },
+        { employeeId: context.requesterEmployeeId, configuration: "CONFLICT" },
       );
     }
     if (supervisedPositions.length === 1) {
@@ -384,7 +384,7 @@ export class OrganizationAuthorityResolver {
       throw new OrganizationResolutionError(
         "AUTHORITY_NOT_CONFIGURED",
         "Employee has multiple applicable governance approval bindings.",
-        { employeeId: context.requesterEmployeeId },
+        { employeeId: context.requesterEmployeeId, configuration: "CONFLICT" },
       );
     }
     const ownPosition = positions[0]!;
@@ -458,7 +458,7 @@ export class OrganizationAuthorityResolver {
           throw new OrganizationResolutionError(
             "AUTHORITY_NOT_CONFIGURED",
             `Multiple ${kind.toLowerCase()} incumbents are effective for one position.`,
-            { positionKey },
+            { positionKey, configuration: "CONFLICT" },
           );
         }
         const candidate = candidates[0];
@@ -490,7 +490,7 @@ export class OrganizationAuthorityResolver {
             throw new OrganizationResolutionError(
               "AUTHORITY_NOT_CONFIGURED",
               "Foundation Board account cannot be told apart from an employee.",
-              { positionKey, accountId: candidate.accountId, reason: account.reason, source },
+              { positionKey, accountId: candidate.accountId, reason: account.reason, source, configuration: "CONFLICT" },
             );
           }
           if (account.kind === "INELIGIBLE") {
@@ -673,7 +673,7 @@ export class OrganizationAuthorityResolver {
       );
       if (!node) {
         throw new OrganizationResolutionError(
-          "AUTHORITY_NOT_CONFIGURED", "Organization node is not effective.", { nodeKey },
+          "AUTHORITY_NOT_CONFIGURED", "Organization node is not effective.", { nodeKey, configuration: "MISSING" },
         );
       }
       const binding = this.binding(context, "NODE", nodeKey, bindingType);
@@ -683,7 +683,7 @@ export class OrganizationAuthorityResolver {
     throw new OrganizationResolutionError(
       "AUTHORITY_NOT_CONFIGURED",
       `${bindingType === "LEADER" ? "Structural leader" : "Unit approver"} is not configured.`,
-      { initialNodeKey },
+      { initialNodeKey, configuration: "MISSING" },
     );
   }
 
@@ -701,7 +701,7 @@ export class OrganizationAuthorityResolver {
     if (bindings.length > 1) {
       throw new OrganizationResolutionError(
         "AUTHORITY_NOT_CONFIGURED", "Multiple authority bindings are effective for one subject.",
-        { subjectKind, subjectKey, bindingType },
+        { subjectKind, subjectKey, bindingType, configuration: "CONFLICT" },
       );
     }
     return bindings[0] ?? null;
@@ -803,7 +803,7 @@ export class OrganizationAuthorityResolver {
   private unresolved(label: string, context: ResolutionContext): never {
     throw new OrganizationResolutionError(
       "AUTHORITY_NOT_CONFIGURED", `${label} is not configured.`,
-      { employeeId: context.requesterEmployeeId },
+      { employeeId: context.requesterEmployeeId, configuration: "MISSING" },
     );
   }
 }

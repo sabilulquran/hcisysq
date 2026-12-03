@@ -1,6 +1,8 @@
 // ORG-004 D-R8: kesiapan persetujuan per pegawai/alur memisahkan calon dari bagan, kelayakan calon,
 // dan mode sumber approval. Data sintetis saja; tidak ada basis data.
 
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -271,13 +273,33 @@ describe("ORG-004 D-R8 alasan struktural spesifik", () => {
     expect(none!.rungs[0]).toMatchObject({ category: "NO_PLACEMENT", code: "NO_STRUCTURE" });
   });
 
-  it("ikatan ganda adalah rantai yang bertentangan, bukan kursi kosong", () => {
-    const multiple = new OrganizationResolutionError("AUTHORITY_NOT_CONFIGURED", "Multiple authority bindings are effective for one subject.");
-    const missing = new OrganizationResolutionError("AUTHORITY_NOT_CONFIGURED", "Structural leader is not configured.");
-    expect(classifyResolutionError(multiple).category).toBe("CHAIN_NOT_MAPPED");
+  it("kategori AUTHORITY_NOT_CONFIGURED dibaca dari detail terstruktur, bukan dari kalimat pesan", () => {
+    // Kalimatnya sengaja ditukar: kategori hanya mengikuti `details.configuration`.
+    const conflict = new OrganizationResolutionError("AUTHORITY_NOT_CONFIGURED", "Structural leader is not configured.", { configuration: "CONFLICT" });
+    const missing = new OrganizationResolutionError("AUTHORITY_NOT_CONFIGURED", "Multiple authority bindings are effective for one subject.", { configuration: "MISSING" });
+    expect(classifyResolutionError(conflict).category).toBe("CHAIN_NOT_MAPPED");
     expect(classifyResolutionError(missing).category).toBe("SEAT_EMPTY");
+    // Pelempar tanpa tanda tidak pernah diaku sebagai kursi kosong.
+    const unmarked = new OrganizationResolutionError("AUTHORITY_NOT_CONFIGURED", "Structural leader is not configured.");
+    expect(classifyResolutionError(unmarked).category).toBe("CHAIN_NOT_MAPPED");
     expect(classifyResolutionError(new OrganizationResolutionError("AUTHORITY_CYCLE", "cycle")).category).toBe("CHAIN_NOT_MAPPED");
     expect(classifyResolutionError(new Error("boom")).category).toBe("CHAIN_NOT_MAPPED");
+  });
+
+  it("ikatan pemimpin ganda pada bagan sungguhan: resolver menandai CONFLICT dan kategorinya rantai bertentangan", async () => {
+    const base = snapshot();
+    const duplicate = { ...binding(N.unit, "LEADER", P.kabid), id: "b-unit-leader-dup" };
+    const [row] = await run({ snapshot: { ...base, authorityBindings: [...base.authorityBindings, duplicate] } as OrganizationSnapshot });
+    expect(row!.rungs.find((rung) => rung.rung === "DIRECT_MANAGER")).toMatchObject({ category: "CHAIN_NOT_MAPPED", code: "AUTHORITY_NOT_CONFIGURED" });
+  });
+
+  it("setiap lemparan AUTHORITY_NOT_CONFIGURED di resolver membawa details.configuration", () => {
+    const source = readFileSync(new URL("../src/modules/organization/resolver.ts", import.meta.url), "utf8");
+    const throws = source.split("new OrganizationResolutionError(").slice(1)
+      .map((chunk) => chunk.slice(0, chunk.indexOf(");")))
+      .filter((call) => call.includes("\"AUTHORITY_NOT_CONFIGURED\""));
+    expect(throws.length).toBeGreaterThan(0);
+    for (const call of throws) expect(call).toMatch(/configuration: "(CONFLICT|MISSING)"/);
   });
 });
 

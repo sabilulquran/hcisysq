@@ -316,9 +316,12 @@ export function classifyResolutionError(error: unknown): {
   if (NO_PLACEMENT_CODES.has(code)) return { category: "NO_PLACEMENT", code, ineligible: null };
   if (SEAT_EMPTY_CODES.has(code)) return { category: "SEAT_EMPTY", code, ineligible: null };
   if (code === "AUTHORITY_NOT_CONFIGURED") {
-    // "Multiple …" / "more than one …": data bertentangan, bukan kosong.
-    const ambiguous = /multiple|more than one|cannot be told apart/i.test(error.message);
-    return { category: ambiguous ? "CHAIN_NOT_MAPPED" : "SEAT_EMPTY", code, ineligible: null };
+    // Resolver menandai sendiri apakah konfigurasinya bertentangan (ganda/tak terbedakan) atau
+    // kosong; kalimat pesannya tidak dibaca, supaya mengubah kalimat tidak mengubah kategori.
+    // Tanpa tanda (pelempar baru yang lupa) jatuh ke CHAIN_NOT_MAPPED: tidak pernah mengaku
+    // "kursi kosong" tanpa bukti.
+    const configuration = details.configuration;
+    return { category: configuration === "MISSING" ? "SEAT_EMPTY" : "CHAIN_NOT_MAPPED", code, ineligible: null };
   }
   if (code === "AUTHORITY_INELIGIBLE") {
     const reason = typeof details.ineligibleReason === "string" ? details.ineligibleReason : null;

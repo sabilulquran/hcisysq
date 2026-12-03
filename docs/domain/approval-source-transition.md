@@ -57,6 +57,8 @@ Kategori per langkah:
 | `CANDIDATE_CAPABILITY_MISSING` | bagan menunjuk akun yang aktif tetapi belum memegang izin yang diminta (akun organ) | peran akun |
 | `READY` | rantai dari bagan lengkap | — |
 
+Pembeda `CHAIN_NOT_MAPPED` dan `SEAT_EMPTY` untuk `AUTHORITY_NOT_CONFIGURED` dibaca dari `details.configuration` (`CONFLICT` untuk konfigurasi ganda/tak terbedakan, `MISSING` untuk yang kosong), yang dipasang resolver pada setiap lemparannya; kalimat pesan tidak dibaca. Lemparan tanpa tanda dihitung `CHAIN_NOT_MAPPED`, dan sebuah uji memastikan tidak ada lemparan di resolver yang lupa tanda itu.
+
 Hitungan disajikan dua kali dan tidak pernah dijumlahkan silang:
 
 - **`byPrimaryCategory`** — setiap pegawai dihitung sekali menurut masalah paling dasar (urutan di atas); jumlahnya sama dengan pegawai aktif.

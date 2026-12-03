@@ -178,9 +178,7 @@ export class OrganizationAuthorityResolver {
     const { authority: unitApprover } = await this.resolveUnitApproverInContext(context, true);
     if (unitApprover) authorities.push({ ...unitApprover, sources: [unitApprover.source] });
     for (const seat of approvalSeats) {
-      const authority = await this.resolvePosition(
-        context, seat.positionKey, "BLOCK", seat.source, [`seat:${seat.source}`],
-      );
+      const authority = await this.resolveFixedSeat(context, seat);
       authorities.push({ ...authority, sources: [authority.source] });
     }
     return {
@@ -189,6 +187,33 @@ export class OrganizationAuthorityResolver {
       governanceApplied: false,
       authorities,
     };
+  }
+
+  /** Satu kursi tetap LOAN-002: `BLOCK` dipaksakan, tidak pernah memanjat. */
+  private resolveFixedSeat(context: ResolutionContext, seat: ApprovalSeatTarget): Promise<ResolvedAuthority> {
+    return this.resolvePosition(context, seat.positionKey, "BLOCK", seat.source, [`seat:${seat.source}`]);
+  }
+
+  /**
+   * LOAN-002 / ORG-013-1a: kesiapan satu kursi tetap, dinilai dengan aturan yang persis sama
+   * dengan rantai kasbon saat pengajuan (`resolveSeatChainInContext`): PRIMARY lalu ACTING,
+   * kursi berpejabat yang belum siap menahan, kursi kosong menahan (`BLOCK`). Layar kesiapan
+   * memakainya agar tidak pernah menilai sendiri dan berbeda dari runtime. Melempar
+   * `OrganizationResolutionError` yang sama seperti runtime.
+   */
+  async resolveApprovalSeatInSnapshot(
+    snapshot: OrganizationSnapshot,
+    input: AuthorityResolutionInput,
+    seat: ApprovalSeatTarget,
+  ): Promise<ResolvedAuthority> {
+    return this.resolveFixedSeat({
+      snapshot,
+      effectiveDate: effectiveDateOrToday(input.effectiveDate),
+      requesterEmployeeId: input.requesterEmployeeId,
+      workflowKey: input.workflowKey,
+      requiredCapability: input.requiredCapability,
+      accountCapability: input.accountCapability,
+    }, seat);
   }
 
   async resolveDirectManager(input: AuthorityResolutionInput): Promise<ResolvedAuthority> {

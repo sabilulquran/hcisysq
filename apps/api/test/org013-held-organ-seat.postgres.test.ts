@@ -14,8 +14,11 @@
 
 import { randomUUID } from "node:crypto";
 
+import Fastify from "fastify";
 import { Pool, type PoolClient } from "pg";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ApiConfig } from "../src/config/env.js";
 
 import {
   LeaveOrganizationAuthorityError,
@@ -27,6 +30,33 @@ import {
   OrganizationResolutionError,
 } from "../src/modules/organization/index.js";
 import { PostgresOrganizationRepository } from "../src/modules/organization/repository.js";
+
+/** Route admin: cookie memuat id akun; izin diberikan per akun di bawah (pola loan002-approval-seat-write). */
+const grants = new Map<string, string[]>();
+
+vi.mock("../src/modules/auth/service.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/modules/auth/service.js")>();
+  class FakeAuthService {
+    async getSession(token: string | null) {
+      if (!token) return null;
+      return {
+        principal: { id: token, email: `${token}@example.invalid`, principalType: "EMPLOYEE" },
+        expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+      };
+    }
+    async getAuthorizationContext(principal: { id: string }) {
+      return { organizationPermissions: grants.get(principal.id) ?? [] };
+    }
+  }
+  return { ...actual, AuthService: FakeAuthService };
+});
+
+const { registerOrganizationAdminRoutes } = await import("../src/modules/organization/admin-routes.js");
+
+const config = {
+  NODE_ENV: "test", HOST: "127.0.0.1", PORT: 3001, DATABASE_URL: "postgres://unused",
+  AUTH_ENCRYPTION_KEY: "11".repeat(32), AUTH_SESSION_TTL_HOURS: 8,
+} as ApiConfig;
 
 const databaseUrl = process.env.DATABASE_URL;
 const allowed = (() => {
@@ -44,6 +74,7 @@ describe.skipIf(!allowed)("ORG-013-1a kursi pengurus berpejabat yang belum siap 
   const node = randomUUID();
   const seats = { director: "", secretary: "", chair: "" };
   let director = "";
+  let directorAccount = "";
   let secretaryAccount = "";
   let chairAccount = "";
 
@@ -88,7 +119,7 @@ describe.skipIf(!allowed)("ORG-013-1a kursi pengurus berpejabat yang belum siap 
        VALUES ($1, $2, 'Direktur Sintetis', 'active', '2020-01-06', 'MANAGED')`,
       [director, `G4-${director.slice(0, 8)}`],
     );
-    const directorAccount = randomUUID();
+    directorAccount = randomUUID();
     await client.query(
       "INSERT INTO accounts(id, employee_id, email, principal_type, status) VALUES ($1, $2, $3, 'EMPLOYEE', 'active')",
       [directorAccount, director, `g4-${directorAccount}@example.invalid`],
@@ -266,5 +297,120 @@ describe.skipIf(!allowed)("ORG-013-1a kursi pengurus berpejabat yang belum siap 
     expect(before.approvalChain[0]).toMatchObject({ accountId: secretaryAccount });
     await client.query("UPDATE accounts SET status = 'invited' WHERE id = $1", [secretaryAccount]);
     await expect(submitChain()).rejects.toMatchObject({ code: "APPROVER_ACCOUNT_NOT_READY" });
+  });
+
+  describe("pratinjau admin end-to-end (route berizin)", () => {
+    let app: ReturnType<typeof Fastify>;
+    let hcAccount = "";
+
+    beforeEach(async () => {
+      // Transaksi route berjalan di dalam transaksi uji sebagai SAVEPOINT, lalu ikut di-ROLLBACK.
+      const stack: string[] = [];
+      let sequence = 0;
+      const query = async (text: string, values?: unknown[]) => {
+        const command = text.trim().toUpperCase();
+        if (command === "BEGIN") {
+          const savepoint = `g4_${++sequence}`;
+          stack.push(savepoint);
+          return client.query(`SAVEPOINT ${savepoint}`);
+        }
+        if (command === "COMMIT" || command === "ROLLBACK") {
+          const savepoint = stack.pop();
+          if (!savepoint) throw new Error("Unbalanced test transaction");
+          if (command === "ROLLBACK") await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+          return client.query(`RELEASE SAVEPOINT ${savepoint}`);
+        }
+        return client.query(text, values);
+      };
+      const transactionPool = { query, connect: async () => ({ query, release: () => undefined }) } as unknown as Pool;
+
+      grants.clear();
+      hcAccount = randomUUID();
+      const hcEmployee = randomUUID();
+      await client.query(
+        `INSERT INTO employees (id, employee_number, full_name, status, started_on)
+         VALUES ($1, $2, 'HCM Sintetis', 'active', '2020-01-06')`,
+        [hcEmployee, `G4HC-${hcEmployee.slice(0, 8)}`],
+      );
+      await client.query(
+        "INSERT INTO accounts(id, employee_id, email, principal_type, status) VALUES ($1, $2, $3, 'EMPLOYEE', 'active')",
+        [hcAccount, hcEmployee, `g4hc-${hcAccount}@example.invalid`],
+      );
+      grants.set(hcAccount, ["organization.manage"]);
+      // Pemohon (Direktur) adalah pegawai biasa tanpa izin admin.
+      grants.set(directorAccount, []);
+      app = Fastify({ logger: false });
+      await registerOrganizationAdminRoutes(app, transactionPool, config);
+    });
+
+    afterEach(async () => { await app?.close(); });
+
+    const post = (account: string, url: string, payload: Record<string, unknown>) =>
+      app.inject({ method: "POST", url, headers: { cookie: `hcis_session=${account}` }, payload });
+    const chartPreview = (account: string) => post(account, "/admin/organization/resolution-preview", {
+      employeeId: director, workflow: "LEAVE_ANNUAL", date: today,
+    });
+    const draftPreview = (account: string) => post(account,
+      `/admin/organization/designer/drafts/${changeSet}/resolution-preview`,
+      { employeeId: director, workflowKey: "leave.annual", effectiveDate: today });
+
+    for (const [status, reason] of [["invited", "ACCOUNT_NOT_ACTIVE"], ["active", "CAPABILITY_MISSING"]] as const) {
+      it(`HCM berizin melihat kursi, akun pejabat, dan syarat yang kurang (${reason}) di kedua pratinjau`, async () => {
+        if (status === "invited") {
+          await client.query("UPDATE accounts SET status = 'invited' WHERE id = $1", [secretaryAccount]);
+        } else {
+          await client.query("DELETE FROM account_role_assignments WHERE account_id = $1", [secretaryAccount]);
+        }
+        for (const response of [await chartPreview(hcAccount), await draftPreview(hcAccount)]) {
+          expect(response.statusCode, response.body).toBe(409);
+          expect(response.json()).toMatchObject({
+            code: "AUTHORITY_INELIGIBLE",
+            details: {
+              seatState: "HELD_NOT_READY",
+              ineligibleReason: reason,
+              ineligiblePositionKey: seats.secretary,
+              ineligiblePositionTitle: "Sekretaris Sintetis",
+              ineligibleAccountId: secretaryAccount,
+            },
+          });
+          // Tidak pernah disebut kursi kosong, dan tidak menunjuk Ketua.
+          expect(response.json().code).not.toBe("AUTHORITY_VACANT");
+          expect(response.body).not.toContain(chairAccount);
+        }
+        // Runtime cuti memberi sebab yang sama.
+        await expect(submitChain()).rejects.toMatchObject({
+          code: "APPROVER_ACCOUNT_NOT_READY", details: { seatState: "HELD_NOT_READY", ineligibleReason: reason },
+        });
+      });
+    }
+
+    it("pegawai tanpa organization.manage ditolak 403 tanpa rincian akun organ di kedua pratinjau", async () => {
+      await client.query("UPDATE accounts SET status = 'invited' WHERE id = $1", [secretaryAccount]);
+      for (const response of [await chartPreview(directorAccount), await draftPreview(directorAccount)]) {
+        expect(response.statusCode, response.body).toBe(403);
+        expect(response.body).not.toContain(secretaryAccount);
+        expect(response.body).not.toMatch(/ineligible|seatState|ACCOUNT_NOT_ACTIVE|CAPABILITY_MISSING|Sekretaris/i);
+      }
+      // Tanpa sesi sama sekali: 401, juga tanpa rincian.
+      const anonymous = await app.inject({
+        method: "POST", url: "/admin/organization/resolution-preview",
+        payload: { employeeId: director, workflow: "LEAVE_ANNUAL", date: today },
+      });
+      expect(anonymous.statusCode).toBe(401);
+      expect(anonymous.body).not.toContain(secretaryAccount);
+    });
+
+    it("Plt yang layak: kedua pratinjau menunjukkan Plt sebagai langkahnya, sama dengan runtime", async () => {
+      await client.query("UPDATE accounts SET status = 'invited' WHERE id = $1", [secretaryAccount]);
+      const acting = await organAccount("plt-sekretaris");
+      await grantGovernance(acting);
+      await seatHolder(seats.secretary, acting, "ACTING");
+      for (const response of [await chartPreview(hcAccount), await draftPreview(hcAccount)]) {
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.json().steps).toEqual([expect.objectContaining({ accountId: acting, source: "ACTING" })]);
+      }
+      const runtime = await submitChain();
+      expect(runtime.approvalChain).toEqual([expect.objectContaining({ accountId: acting })]);
+    });
   });
 });

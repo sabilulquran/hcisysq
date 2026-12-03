@@ -2066,6 +2066,10 @@ paths:
         LOAN-002 §16.2. Human Capital maps each seat key to an ORG-004 position stable key; this
         read says which seats are still unmapped, whose position has left the structure, and which
         are vacant. Read-only: it warns, it never blocks and it never edits a mapping.
+        ORG-013-1a: every mapped seat in force is judged by the same resolver call and eligibility
+        validator the kasbon chain uses at submission (PRIMARY then ACTING, BLOCK forced), so a seat
+        whose PRIMARY holder is not ready but whose acting holder is eligible reads READY with
+        resolvedIncumbentKind ACTING, and an occupied seat is never reported VACANT.
       parameters:
         - { name: asOf, in: query, schema: { type: string, format: date } }
         - name: employeeId
@@ -2100,12 +2104,25 @@ paths:
                           enum: [KEPALA_KEUANGAN, DIREKTUR, KETUA_YAYASAN, BENDAHARA_YAYASAN, PEMBINA]
                         state:
                           type: string
-                          enum: [READY, UNMAPPED, POSITION_NOT_IN_FORCE, VACANT, SEAT_HELD_BY_REQUESTER, ACCOUNT_CAPABILITY_MISSING]
+                          enum: [READY, UNMAPPED, POSITION_NOT_IN_FORCE, VACANT, SEAT_HELD_BY_REQUESTER, ACCOUNT_CAPABILITY_MISSING, HOLDER_ACCOUNT_NOT_ACTIVE, HOLDER_NOT_ELIGIBLE, NOT_RESOLVABLE]
                         positionKey: { type: [string, 'null'], format: uuid }
                         seatLabel: { type: [string, 'null'] }
                         positionTitle: { type: [string, 'null'] }
                         unitName: { type: [string, 'null'] }
                         holderSource: { type: [string, 'null'], enum: [EMPLOYEE, ACCOUNT, null] }
+                        resolvedIncumbentKind:
+                          description: ORG-013-1a. The holder the runtime would use; ACTING when the seat is ready through its Plt.
+                          type: [string, 'null']
+                          enum: [PRIMARY, ACTING, null]
+                        seatState:
+                          description: Resolver seatState when the seat is not ready (HELD_NOT_READY, HELD_NOT_ELIGIBLE, VACANT).
+                          type: [string, 'null']
+                        notReadyReason:
+                          description: The missing requirement per the resolver, e.g. ACCOUNT_NOT_ACTIVE or CAPABILITY_MISSING.
+                          type: [string, 'null']
+                        resolutionCode:
+                          description: The OrganizationResolutionError code when the seat is not ready.
+                          type: [string, 'null']
                   neverMapped:
                     description: Seats that have never been mapped at all - production's opening state.
                     type: array
@@ -2520,6 +2537,22 @@ paths:
           description: >
             The resolver failed closed; the body carries its code so the screen can name the cause
             and offer the fix instead of showing an error.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+                  details:
+                    description: >-
+                      ORG-013-1a. Resolver details for Human Capital only (organization.manage):
+                      seatState (HELD_NOT_READY, HELD_NOT_ELIGIBLE, VACANT), ineligibleReason,
+                      ineligiblePositionKey, ineligiblePositionTitle, ineligibleEmployeeId and
+                      ineligibleAccountId. Employee-facing routes never forward these details.
+                    type: object
+                    additionalProperties: true
 
   /admin/organization/designer:
     get:
@@ -3217,7 +3250,24 @@ paths:
                 effectiveDate: { type: string, format: date }
       responses:
         '200': { description: Concrete structural authority preview }
-        '409': { description: Fail-closed structural configuration error }
+        '409':
+          description: Fail-closed structural configuration error
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+                  details:
+                    description: >-
+                      ORG-013-1a. Resolver details for Human Capital only (organization.manage):
+                      seatState (HELD_NOT_READY, HELD_NOT_ELIGIBLE, VACANT), ineligibleReason,
+                      ineligiblePositionKey, ineligiblePositionTitle, ineligibleEmployeeId and
+                      ineligibleAccountId. Employee-facing routes never forward these details.
+                    type: object
+                    additionalProperties: true
 
   /admin/organization/designer/drafts/{draftId}/publish:
     post:

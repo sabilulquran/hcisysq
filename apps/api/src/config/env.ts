@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import { deriveLauncherUrl } from "../modules/auth/launcher.js";
-
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -28,11 +26,6 @@ const envSchema = z
     OIDC_REDIRECT_URI: z.string().url().optional(),
     OIDC_POST_LOGOUT_REDIRECT_URI: z.string().url().optional(),
     SQ_HUB_APPLICATION_ACCESS_URL: z.string().url().optional(),
-    // AUTH-013: optional; by default derived from SQ_HUB_APPLICATION_ACCESS_URL (.../check -> .../launcher).
-    SQ_HUB_APPLICATION_LAUNCHER_URL: z.preprocess(
-      (value) => value === "" ? undefined : value,
-      z.string().url().optional(),
-    ),
     SQ_HUB_MACHINE_CLIENT_ID: z.string().trim().min(1).optional(),
     SQ_HUB_MACHINE_CLIENT_SECRET: z.string().min(1).optional(),
     ORG_DIRECTORY_EXPORT_ENABLED: z.enum(["0", "1"]).default("0"),
@@ -49,94 +42,12 @@ const envSchema = z
       z.string().trim().min(1).optional(),
     ),
     ORG_DIRECTORY_REQUIRED_SCOPE: z.string().trim().min(1).default("organization-directory.read"),
-    // AUTH-014 F4 (§2.2): the SQ Hub role-administration channel. Ships switched off; F5 turns it
-    // on only after SQ Hub and Keycloak are ready. The machine client is deliberately NOT the one
-    // that holds manage-users, so one leaked secret does not open both.
-    HCIS_ROLE_ADMIN_ENABLED: z.enum(["0", "1"]).default("0"),
-    HCIS_ROLE_ADMIN_TOKEN_ISSUER: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
-    HCIS_ROLE_ADMIN_TOKEN_AUDIENCE: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
-    HCIS_ROLE_ADMIN_ALLOWED_CLIENTS: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
-    HCIS_ROLE_ADMIN_ACTOR_AUDIENCE: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
-    // §2.2: one click in the Hub. Short, because the assertion is a bearer: anyone who captures
-    // one can act in that person name until it ages out (see the gap recorded in §2.11).
-    HCIS_ROLE_ADMIN_ACTOR_MAX_AGE_SECONDS: z.coerce.number().int().min(30).max(300).default(60),
     STAFF_IDENTITY_VERIFY_ENABLED: z.enum(["0", "1"]).default("0"),
     STAFF_IDENTITY_TOKEN_ISSUER: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
     STAFF_IDENTITY_TOKEN_AUDIENCE: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
     STAFF_IDENTITY_ALLOWED_CLIENTS: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
-    // ORG-010 §9: off by default; enabling it in production needs owner approval.
-    GOVERNANCE_SUMMARY_ENABLED: z.enum(["true", "false", "1", "0"]).default("false"),
-    GOVERNANCE_SUMMARY_AUDIENCE: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
-    GOVERNANCE_SUMMARY_ALLOWED_CLIENTS: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
-    GOVERNANCE_SUMMARY_APPLICATION_KEY: z.preprocess(
-      (value) => value === "" ? undefined : value,
-      z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/).optional(),
-    ),
-    // ASSET-001 §7: read-only person custody from Aset SQ ASQ-004, with a dedicated machine client.
-    // A base URL only: http(s), no query or fragment, because the request path is appended to it.
-    ASET_SQ_PERSON_CUSTODY_URL: z.preprocess(
-      (value) => value === "" ? undefined : value,
-      z.string().url().refine((value) => {
-        const url = new URL(value);
-        return ["https:", "http:"].includes(url.protocol) && !url.search && !url.hash;
-      }).optional(),
-    ),
-    ASET_SQ_MACHINE_CLIENT_ID: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
-    ASET_SQ_MACHINE_CLIENT_SECRET: z.preprocess((value) => value === "" ? undefined : value, z.string().min(1).optional()),
-    ASET_SQ_SELF_SERVICE_URL: z.preprocess(
-      (value) => value === "" ? undefined : value,
-      z.string().url().refine((value) => ["https:", "http:"].includes(new URL(value).protocol)).optional(),
-    ),
-    // CAL-001 §9.2: `log` sends nothing (dry run). `kirim` hands messages to Kirim SQ on SQ Hub.
-    // SQ Hub KIRIM-IMPL-003 §6: HCIS uses the machine client it already holds for SQ Hub
-    // (SQ_HUB_MACHINE_CLIENT_*), the token endpoint of OIDC_ISSUER and the SQ Hub origin, so no
-    // Kirim credential is copied into final.env. The KIRIM_* values below only override that.
-    WHATSAPP_ADAPTER: z.preprocess((value) => value === "" ? undefined : value, z.enum(["log", "kirim"]).default("log")),
-    KIRIM_BASE_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
-    KIRIM_TOKEN_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
-    KIRIM_CLIENT_ID: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).optional()),
-    KIRIM_CLIENT_SECRET: z.preprocess((value) => value === "" ? undefined : value, z.string().min(1).optional()),
-    KIRIM_AUDIENCE: z.preprocess((value) => value === "" ? undefined : value, z.string().trim().min(1).default("sq-hub-kirim")),
-    // Unset: Kirim SQ sends through the number on the HCIS card (KIRIM-IMPL-003 §5).
-    KIRIM_DEVICE_HCIS: z.preprocess(
-      (value) => value === "" ? undefined : value,
-      z.string().trim().regex(/^[a-z][a-z0-9-]{1,30}$/).optional(),
-    ),
-    // CAL-001 K-17: until the owner declares HCIS live to staff, real WhatsApp goes only to the
-    // employees whose NIP (`employees.employee_number`) is in WHATSAPP_ALLOWLIST; everyone else is
-    // recorded SKIPPED (not_allowlisted). The list holds NIPs, never phone numbers, so no private
-    // number is copied into final.env. `all` is the one switch that lifts it.
-    WHATSAPP_RECIPIENT_MODE: z.preprocess((value) => value === "" ? undefined : value, z.enum(["allowlist", "all"]).default("allowlist")),
-    WHATSAPP_ALLOWLIST: z.preprocess(
-      (value) => value === "" ? undefined : value,
-      z.string().optional().transform((value, ctx) => {
-        const nips = (value ?? "").split(",").map((part) => part.trim()).filter(Boolean);
-        if (nips.some((part) => !/^[A-Za-z0-9.-]{1,40}$/.test(part))) {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, message: "WHATSAPP_ALLOWLIST must be comma-separated NIPs (employee numbers)" });
-          return z.NEVER;
-        }
-        return [...new Set(nips)];
-      }),
-    ),
-    // §9.3: the reminder and WhatsApp runner inside the API process; "0" stops it (e.g. a second instance).
-    MEETING_RUNNER_ENABLED: z.preprocess((value) => value === "" ? undefined : value, z.enum(["0", "1"]).default("1")),
   })
   .superRefine((value, ctx) => {
-    if (value.WHATSAPP_ADAPTER === "kirim") {
-      // The explicit client is a pair: a secret without its id is refused, never silently ignored.
-      if (value.KIRIM_CLIENT_SECRET && !value.KIRIM_CLIENT_ID) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["KIRIM_CLIENT_ID"], message: "KIRIM_CLIENT_ID is required when KIRIM_CLIENT_SECRET is set" });
-      }
-      const settings = kirimSettings(value);
-      for (const [key, present] of [
-        ["KIRIM_BASE_URL", settings.baseUrl], ["KIRIM_TOKEN_URL", settings.tokenUrl],
-        ["KIRIM_CLIENT_ID", settings.clientId], ["KIRIM_CLIENT_SECRET", settings.clientSecret],
-      ] as const) {
-        if (present) continue;
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required when WHATSAPP_ADAPTER=kirim` });
-      }
-    }
-
     const biometricKeyringRequested =
       value.BIOMETRIC_COLLECTION_ENABLED === "1" ||
       value.MOBILE_ATTENDANCE_ENABLED === "1" ||
@@ -196,113 +107,10 @@ const envSchema = z
       }
     }
 
-    if (value.HCIS_ROLE_ADMIN_ENABLED === "1") {
-      for (const key of [
-        "HCIS_ROLE_ADMIN_TOKEN_ISSUER", "HCIS_ROLE_ADMIN_TOKEN_AUDIENCE",
-        "HCIS_ROLE_ADMIN_ALLOWED_CLIENTS", "HCIS_ROLE_ADMIN_ACTOR_AUDIENCE",
-      ] as const) {
-        if (value[key]) continue;
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required when HCIS_ROLE_ADMIN_ENABLED=1` });
-      }
-      // ADR-0006 R-1 point 1: role granting and Keycloak user management live on different machine
-      // accounts on purpose. Naming the same client for both would undo that separation silently.
-      const clients = (value.HCIS_ROLE_ADMIN_ALLOWED_CLIENTS ?? "").split(",").map((item) => item.trim());
-      if (clients.includes("sq-hub-identity-management")) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["HCIS_ROLE_ADMIN_ALLOWED_CLIENTS"],
-          message: "sq-hub-identity-management holds manage-users and must not also grant roles (AUTH-014 §2.2)",
-        });
-      }
-      // §2.4 step 4b re-checks SQ Hub Application Access, which needs the OIDC machine client.
-      // Without it the channel would crash on first use instead of refusing to start.
-      if (value.AUTH_MODE !== "oidc") {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["HCIS_ROLE_ADMIN_ENABLED"],
-          message: "HCIS_ROLE_ADMIN_ENABLED=1 requires AUTH_MODE=oidc (the channel re-checks SQ Hub Application Access)",
-        });
-      }
-      for (const key of ["SQ_HUB_APPLICATION_ACCESS_URL", "SQ_HUB_MACHINE_CLIENT_ID", "SQ_HUB_MACHINE_CLIENT_SECRET"] as const) {
-        if (value[key]) continue;
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required when HCIS_ROLE_ADMIN_ENABLED=1` });
-      }
-      // The actor assertion must be a different audience from the machine token, or a machine token
-      // would verify as an actor assertion.
-      if (value.HCIS_ROLE_ADMIN_ACTOR_AUDIENCE
-        && value.HCIS_ROLE_ADMIN_ACTOR_AUDIENCE === value.HCIS_ROLE_ADMIN_TOKEN_AUDIENCE) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["HCIS_ROLE_ADMIN_ACTOR_AUDIENCE"],
-          message: "HCIS_ROLE_ADMIN_ACTOR_AUDIENCE must differ from HCIS_ROLE_ADMIN_TOKEN_AUDIENCE",
-        });
-      }
-    }
-
     if (value.STAFF_IDENTITY_VERIFY_ENABLED === "1") {
       for (const key of ["STAFF_IDENTITY_TOKEN_ISSUER", "STAFF_IDENTITY_TOKEN_AUDIENCE", "STAFF_IDENTITY_ALLOWED_CLIENTS"] as const) {
         if (value[key]) continue;
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required when STAFF_IDENTITY_VERIFY_ENABLED=1` });
-      }
-    }
-
-    // ORG-010 §3.4: the governance audience must never equal a machine-token audience.
-    if (value.GOVERNANCE_SUMMARY_AUDIENCE) {
-      for (const key of ["ORG_DIRECTORY_TOKEN_AUDIENCE", "STAFF_IDENTITY_TOKEN_AUDIENCE"] as const) {
-        if (value[key] !== value.GOVERNANCE_SUMMARY_AUDIENCE) continue;
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["GOVERNANCE_SUMMARY_AUDIENCE"],
-          message: `GOVERNANCE_SUMMARY_AUDIENCE must differ from ${key}`,
-        });
-      }
-    }
-
-    if (isGovernanceSummaryEnabled(value)) {
-      for (const key of [
-        "GOVERNANCE_SUMMARY_AUDIENCE",
-        "GOVERNANCE_SUMMARY_ALLOWED_CLIENTS",
-        "GOVERNANCE_SUMMARY_APPLICATION_KEY",
-      ] as const) {
-        if (value[key]) continue;
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required when GOVERNANCE_SUMMARY_ENABLED=true` });
-      }
-      // Issuer, identity mapping, Application Access (D3) and the public origin come from the OIDC login config.
-      if (value.AUTH_MODE !== "oidc") {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["GOVERNANCE_SUMMARY_ENABLED"],
-          message: "GOVERNANCE_SUMMARY_ENABLED=true requires AUTH_MODE=oidc",
-        });
-      }
-    }
-
-    const asetSqKeys = ["ASET_SQ_PERSON_CUSTODY_URL", "ASET_SQ_MACHINE_CLIENT_ID", "ASET_SQ_MACHINE_CLIENT_SECRET"] as const;
-    if (asetSqKeys.some((key) => value[key])) {
-      // All or nothing: half a configuration would only fail on first use.
-      for (const key of asetSqKeys) {
-        if (value[key]) continue;
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required when any ASET_SQ_* client setting is set` });
-      }
-      // The token issuer is the staff realm of the OIDC login.
-      if (value.AUTH_MODE !== "oidc") {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["ASET_SQ_MACHINE_CLIENT_ID"],
-          message: "The Aset SQ person custody client requires AUTH_MODE=oidc",
-        });
-      }
-      // A dedicated client (ASSET-001 §7): one leaked secret must not open another channel.
-      if (value.ASET_SQ_MACHINE_CLIENT_ID && [
-        value.SQ_HUB_MACHINE_CLIENT_ID,
-        value.OIDC_CLIENT_ID,
-        "sq-hub-identity-management",
-      ].includes(value.ASET_SQ_MACHINE_CLIENT_ID)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["ASET_SQ_MACHINE_CLIENT_ID"],
-          message: "ASET_SQ_MACHINE_CLIENT_ID must be a dedicated client, not one HCIS or SQ Hub already uses",
-        });
       }
     }
 
@@ -339,33 +147,6 @@ const envSchema = z
 
 export type ApiConfig = z.infer<typeof envSchema>;
 
-type KirimSettingsSource = Pick<
-  ApiConfig,
-  "KIRIM_BASE_URL" | "KIRIM_TOKEN_URL" | "KIRIM_CLIENT_ID" | "KIRIM_CLIENT_SECRET" | "OIDC_ISSUER"
-  | "SQ_HUB_APPLICATION_ACCESS_URL" | "SQ_HUB_MACHINE_CLIENT_ID" | "SQ_HUB_MACHINE_CLIENT_SECRET"
->;
-
-/**
- * KIRIM-IMPL-003 §6 (SQ Hub): Kirim SQ settings derived from what HCIS already has for SQ Hub.
- * An explicit KIRIM_* value wins; the client id and secret are only taken as a pair.
- */
-export function kirimSettings(config: KirimSettingsSource) {
-  const explicitClient = config.KIRIM_CLIENT_ID && config.KIRIM_CLIENT_SECRET;
-  return {
-    // The origin only: SQ Hub serves /internal/kirim at its root, like /internal/v1/application-access.
-    baseUrl: config.KIRIM_BASE_URL
-      ?? (config.SQ_HUB_APPLICATION_ACCESS_URL ? new URL(config.SQ_HUB_APPLICATION_ACCESS_URL).origin : undefined),
-    tokenUrl: config.KIRIM_TOKEN_URL
-      ?? (config.OIDC_ISSUER ? `${config.OIDC_ISSUER.replace(/\/$/, "")}/protocol/openid-connect/token` : undefined),
-    clientId: explicitClient ? config.KIRIM_CLIENT_ID : config.KIRIM_CLIENT_ID ? undefined : config.SQ_HUB_MACHINE_CLIENT_ID,
-    clientSecret: explicitClient ? config.KIRIM_CLIENT_SECRET : config.KIRIM_CLIENT_ID ? undefined : config.SQ_HUB_MACHINE_CLIENT_SECRET,
-  };
-}
-
-export function isGovernanceSummaryEnabled(config: { GOVERNANCE_SUMMARY_ENABLED?: string | undefined }): boolean {
-  return config.GOVERNANCE_SUMMARY_ENABLED === "true" || config.GOVERNANCE_SUMMARY_ENABLED === "1";
-}
-
 export interface OidcRuntimeConfig {
   issuer: string;
   clientId: string;
@@ -373,8 +154,6 @@ export interface OidcRuntimeConfig {
   redirectUri: string;
   postLogoutRedirectUri: string;
   applicationAccessUrl: string;
-  /** AUTH-013 launcher endpoint; null when it cannot be derived and no override is set. */
-  applicationLauncherUrl: string | null;
   machineClientId: string;
   machineClientSecret: string;
 }
@@ -401,19 +180,11 @@ export function getOidcRuntimeConfig(config: ApiConfig): OidcRuntimeConfig {
     redirectUri: config.OIDC_REDIRECT_URI,
     postLogoutRedirectUri: config.OIDC_POST_LOGOUT_REDIRECT_URI,
     applicationAccessUrl: config.SQ_HUB_APPLICATION_ACCESS_URL,
-    applicationLauncherUrl: deriveLauncherUrl(
-      config.SQ_HUB_APPLICATION_ACCESS_URL,
-      config.SQ_HUB_APPLICATION_LAUNCHER_URL,
-    ),
     machineClientId: config.SQ_HUB_MACHINE_CLIENT_ID,
     machineClientSecret: config.SQ_HUB_MACHINE_CLIENT_SECRET,
   };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
-  // SEC-15: the code default is local login; production must state its mode instead of inheriting it.
-  if (env.NODE_ENV === "production" && !env.AUTH_MODE) {
-    throw new Error("AUTH_MODE must be set explicitly when NODE_ENV=production");
-  }
   return envSchema.parse(env);
 }

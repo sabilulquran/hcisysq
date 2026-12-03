@@ -2,10 +2,9 @@
 
 **Status:** ACCEPTED PRODUCT DIRECTION
 **Decision date:** 2026-09-18
-**Updated:** 2026-11-02
+**Updated:** 2026-09-22
 **Related:** UX-001 and `docs/product/feature-parity.yaml`
 **Reference benchmark:** `docs/product/semarthris-benchmark-2026-09-22.md`
-**Legacy parity audit:** `docs/product/legacy-parity-audit-2026-11-02.md` (legacy features not recorded before are listed below as DISCOVERY)
 
 ## Product boundary
 
@@ -39,8 +38,6 @@ ATT-006 may use approved evidence mechanisms such as GPS, geotagging/geofence, p
 
 ATT-007 must not be inferred from raw punches alone. Schedule, holiday, tolerance, leave/permission, and approved policy inputs are prerequisites for lateness/overtime conclusions.
 
-- Work arrangement requests — ATT-015. Package 1 implemented 2026-11-03, `docs/domain/attendance-remote-and-schedule-requests.md`: *tugas luar*, WFH/WFA and an employee's own schedule change, approved through APR-001; HC applies schedule changes. An approved tugas luar or WFH/WFA explains a day without punches (result status `field_assignment` / `remote_work`) and never creates punches. WFH/WFA policy is DRAFT (per day, always approved, no quota).
-
 ### 2. Leave and approval
 
 - Leave and permission submission — LEAVE-001.
@@ -49,17 +46,13 @@ ATT-007 must not be inferred from raw punches alone. Schedule, holiday, toleranc
 
 Approved leave/permission may feed attendance/payroll as a resolved fact. Submission alone must not silently rewrite attendance truth.
 
-- Leave postponement with proposed alternative dates — LEAVE-008 (DISCOVERY). In the legacy app an approver could hold a request and propose other dates, and the employee accepted them. HCIS approvers can only approve or reject today. A postponement must keep the APR-001 snapshot: accepting it records a new request or an explicit amendment, never a silent edit of approved dates or balance.
-- Approver in-app notification and requester cancellation of pending leave — LEAVE-010 (IMPLEMENTED 2026-11-03, `docs/domain/workflows/leave-request.md`). The active line approver is notified in HCIS when their step opens; the employee can cancel Cuti Tahunan and planned leave until it is decided.
-- Critical periods for leave — LEAVE-009 (IMPLEMENTED 2026-11-03, `docs/domain/leave-critical-periods.md`). HC marks periods (for the whole yayasan or one unit) such as exam weeks, PPDB, report cards and year-end; Cuti Tahunan and planned leave in such a period get an HC review after line approval. DRAFT default kept: review only, never block.
-
 ### 3. Compensation and employee financial services
 
 - Payslip import/validation — PAY-001.
 - Employee read-only payslip — PAY-002.
 - Payroll calculation, review, reconciliation, finalization, payment handoff, and publication — PAY-003.
 - Reimbursement — REIMB-001.
-- Employee loans and installments — LOAN-001. Package 1 (request, APR-001 approval, Finance disbursement, interest-free schedule, repayments, payoff, reversal) is implemented; see `docs/domain/employee-loans.md`. Automatic payroll deduction waits for PAY-003 (Package 2).
+- Employee loans and installments — LOAN-001.
 
 PAY-003 is an accepted roadmap domain expansion and must not reinterpret the verified PAY-001/PAY-002 MVP as a payroll engine.
 
@@ -82,10 +75,8 @@ See `docs/domain/payroll-engine-discovery.md`.
 
 ### 4. Performance and development
 
-- Performance review and KPI — PERF-001. Package 1 (cycles, self-assessment, rating by the structural line manager, HC validation, A–D predicate, history and recap) is implemented; see `docs/domain/performance-review.md`. Results do not feed tunjangan kinerja until the PAY-003 link (spec §11).
-- Training / LMS and learning records — TRAIN-001. Package 1 (training record keeping: programs, sessions with time blocking, participants, attendance, internal and external records, certificates, yearly hours) is implemented; see `docs/domain/training.md`. Evaluation and online modules remain discovery.
-
-TRAIN-001 stays inside HCIS (Product Owner decision, 2026-10-20). Discovery direction, including training evaluation and server-hosted video, is in `docs/domain/training-lms-discovery.md`.
+- Performance review and KPI — PERF-001.
+- Training / LMS and learning records — TRAIN-001.
 
 ### 5. Employment administration and employee services
 
@@ -96,38 +87,31 @@ Classic employment administration is an explicit HCIS direction, using effective
 - Education and qualification — EMP-007.
 - Skills and competencies — EMP-008.
 - Family, dependents, and employee relations — EMP-009.
-- Employment basis documents: Perjanjian Kerja and Surat Keputusan — EMP-010.
-
-Package 1 (EMP-005, EMP-006, EMP-010) is specified and accepted by the owner (2026-10-16) in `docs/domain/employment-administration-package1.md`. Package 2 (EMP-007, EMP-008, EMP-009 and addresses/contacts through the EMP-003 data-change flow) is specified in `docs/domain/employment-administration-package2.md` (2026-10-27); its step P2-2 shipped EMP-007 and EMP-008 (education, skills and certificates, with the worklist of certificates about to expire) and P2-3 shipped EMP-009 with dated addresses and P2-4 the employee's own data-change proposal with HC's decision on it (EMP-003 §7.3, §7.4). Package 2 is complete.
 
 EMP-005/EMP-006 should support explicit Human Capital business actions and supporting decision/SK references. Current state must be explainable from historical/effective records.
 
-Job classification/grade is a separate discovery concern from ORG-004 hierarchy/authority — ORG-011 (DRAFT/DISCOVERY, ADR-0004 PROPOSED, `docs/domain/job-classification-grade.md`). A classification is the stable key PAY-003 allowance tables are keyed to; it never grants approval authority and never holds monetary values.
+Job classification/grade is a separate discovery concern from ORG-004 hierarchy/authority. A grade may later influence compensation, but must not grant approval authority implicitly. Final specification ID is TBD.
 
 Employee services continue with:
 
 - Employee data change request — EMP-003.
-- Employment and HR documents — DOC-001 / DOC-002. Package 1 (work certificate request/issuance and warning letters) is implemented; see `docs/domain/hr-documents.md`. The income certificate waits for PAY-003.
-- Business travel / official travel workflow — TRIP-001. Package 1 (request, APR-001 approval, numbered surat tugas, cancellation, completion) is implemented; see `docs/domain/business-travel.md`. Attendance disposition is Package 2; costs stay with REIMB-001.
-- Employee asset assignment and return — ASSET-001. Aset SQ remains the asset/custody system of record; HCIS shows a read-only Asset Saya and an outstanding-asset warning in the Termination dialog (`docs/domain/employee-assets.md`).
-- ~~Desk/workplace booking — WORK-001~~ — removed by the product owner on 2026-11-02; not to be built.
-- Employee document file archive — EMP-011 (DISCOVERY). The legacy app stored scans of identity cards, family cards, diplomas and certificates with an expiry date, uploaded by the employee or by HC. HCIS records the same facts as metadata only (EMP-007, EMP-008, EMP-010) and has been waiting for a "document storage boundary" that no ID owned. EMP-011 owns it: object storage through the ObjectStorage port, encryption, a stated purpose and retention per document kind, and an audit of every read before any upload is accepted.
-- Employee ID card — EMP-012. Package 1 is implemented (`docs/domain/employee-id-card.md`): HC uploads the photo, issues, prints (CR80) and replaces cards with history; the employee sees a digital card and can report it lost; the QR opens a public check page that reads the card's status live.
-- Organization-wide letter numbering — DOC-003 (DISCOVERY). Legacy had the yayasan's general outgoing-letter book: letter types, a number per type and year in the form `TYPE.SEQ/ISSUER/ROMAN-MONTH/YEAR`, issuing unit or committee, print and CSV import/export, and only employees granted access could take a number. The HCIS register from DOC-001 numbers only the letters HCIS issues itself. Whether the general letter book belongs in HCIS or another SQ Core app is an open product decision.
+- Employment and HR documents — DOC-001 / DOC-002.
+- Business travel / official travel workflow — TRIP-001.
+- Employee asset assignment and return — ASSET-001.
+- Desk/workplace booking — WORK-001.
 
 ### 6. Communication
 
 - Delivery adapters for transactional notifications — NOTIF-001. The in-app adapter is implemented through NOTIF-004; external email/WhatsApp adapters remain separate.
 - Recipient-owned in-app notification center — NOTIF-004.
-- Announcements — NOTIF-002. Package 1 is implemented; see `docs/domain/announcements-and-reminders.md`. Scheduled auto-publication and external channels are not included.
+- Announcements — NOTIF-002.
 - Reminders and scheduled notifications — NOTIF-003.
-- Meeting invitations with participant time blocking and a personal calendar — CAL-001. Package 1 is accepted in `docs/domain/meeting-calendar.md` and implemented (menu Kalender, `/me/calendar`, `/me/meetings`): in-app and WhatsApp (Kirim SQ) notifications and a 30-minute reminder; no room booking. WhatsApp runs on the `log` adapter (dry run) until the HCIS number is paired.
 
 ### 7. Talent acquisition
 
 - Recruitment/candidate workflow — REC-001.
 
-Recruitment is a separate SQ Core application outside HCIS (Product Owner decision, 2026-10-16; see SQ Hub `docs/product/roadmap-and-decision-register.md` and ADR-0008). Candidates sign in through an external Akun SQ realm. HCIS keeps the employment side of the hand-off: vacant-position facts going out and the hire -> employment contract coming in.
+Recruitment belongs to HCIS but is an HC/admin workspace capability rather than an employee self-service launcher.
 
 Target integration direction:
 
@@ -147,26 +131,15 @@ Candidate remains distinct from Employee until the accepted hire/activation boun
 
 - Current organization/access foundation — ORG-001.
 - Dynamic organization structure and authority resolution — ORG-004.
-- Organization sites, branches, and work locations — ORG-005 (DRAFT spec `docs/domain/organization-sites-work-locations.md`; ORG-005-1 unit work location built).
+- Organization sites, branches, and work locations — ORG-005.
 - Organization Directory publishing to SQ Hub as a read-only projection/distribution boundary — ORG-006 (ACCEPTED contract; runtime deployment gated).
-- Multi-company / multi-legal-entity boundary above ORG-004 structures — ORG-007 (PROPOSED/DISCOVERY, ADR-0005 PROPOSED).
-- Job classification and grade catalog, separate from structure and from payroll salary scales — ORG-011 (DRAFT/DISCOVERY, ADR-0004 PROPOSED).
-- Committees (kepanitiaan) — ORG-012. Package 1 implemented (`docs/domain/committees.md`).
-
-`ORG-012` covers the time-boxed committees a school runs every year (PPDB, exams, graduation, Ramadhan, events). Legacy let an employee propose a committee, a leader approve it, and the committee then had a chair, secretary, treasurer and members with join and leave dates until it was completed or cancelled; an active committee could also issue numbered letters (DOC-003). Legacy modelled each committee as a virtual unit in the organization tree. HCIS should not copy that without an ADR, because ORG-004 units carry approval authority and a committee should not. Package 1 therefore keeps committees outside the structure: HC records the committee and its line-up from active employees, decrees it with an SK numbered in the DOC-001 register (code `SKP`) or records an SK signed outside HCIS, and keeps the history; employees see "Kepanitiaan Saya", can invite a whole committee to a CAL-001 meeting, and HC reads a yearly participation recap for PERF-001. The proposal/approval flow and committee fees are not included.
+- Multi-company / multi-legal-entity boundary above ORG-004 structures — ORG-007 (PROPOSED/DISCOVERY).
 
 `ORG-005` represents one organization operating across multiple sites/branches/work locations. It is not commercial multi-tenancy. Work location may later participate in schedule assignment, attendance/geofence policy, temporary assignment, and workplace booking.
 
 `ORG-006` keeps HCIS as the workforce-organization authoring/system-of-authority side while SQ Hub is a read-only projection/distribution layer. The accepted v1 contract uses authenticated full-snapshot pull, stable namespaced HCIS identifiers, content-addressed versions, explicit effective/deactivation semantics, privacy minimization, and a default-OFF production export gate. Contract acceptance does not itself claim deployment or runtime activation.
 
-`ORG-007` adds an optional legal-entity/company boundary above ORG-004 without turning HCIS into SaaS multi-tenancy. Each legal entity owns its own organization structure and sites; a person/account may later have separate employment relationships in more than one entity. Existing YSQ remains compatible as the first/default legal entity if this capability is implemented. The readiness assessment, staged plan E1..E6, and DRAFT defaults for the open ORG-007 decisions are in `docs/domain/multi-entity-readiness.md`.
-
-`ORG-011` introduces effective-dated job classification and optional grade catalogs that live outside ORG-004 change sets. They carry no monetary values and no authority; PAY-003 keeps the salary scale (education x MKG) and the versioned allowance policy tables.
-
-### 9. Reporting and user support
-
-- HR reports and exports — RPT-001 (DISCOVERY). Legacy HC could download the employee list, a leave report and a payroll summary as CSV, besides the monthly attendance report. HCIS already has attendance reports (ATT-009, ATT-014) but no employee-list export and no leave report. Every export needs its own permission, scope filtering before the export, an audit event, and leaves out identity and bank numbers by default.
-- In-app help center — HELP-001. Package 1 is implemented (`docs/domain/help-center.md`): FAQ and a short guide per service on a fixed topic list, search, HC contacts, and an HC admin screen with revisions and audit history. The initial content ships as drafts for HC to review before publishing. There is no contact form; a form must not grow into general chat, which stays outside HCIS.
+`ORG-007` adds an optional legal-entity/company boundary above ORG-004 without turning HCIS into SaaS multi-tenancy. Each legal entity owns its own organization structure and sites; a person/account may later have separate employment relationships in more than one entity. Existing YSQ remains compatible as the first/default legal entity if this capability is implemented.
 
 ## UX presentation
 
@@ -176,7 +149,7 @@ Employee-facing services are grouped by user intent rather than implementation p
 2. **Cuti** — Cuti & Izin, Saldo Cuti.
 3. **Keuangan Saya** — Slip Gaji, Reimbursement, Pinjaman.
 4. **Kinerja & Pengembangan** — Kinerja/KPI, Training/LMS.
-5. **Layanan Pegawai** — Data Saya, Dokumen, Perjalanan Dinas, Asset Saya.
+5. **Layanan Pegawai** — Data Saya, Dokumen, Perjalanan Dinas, Asset Saya, Desk Booking.
 6. **Informasi** — Pengumuman, Notifikasi, dan Pengingat. Notifikasi in-app may be available before reminder scheduling or external delivery adapters.
 
 Administrative/HC workspaces expose capabilities such as payroll processing, recruitment, device management, site/branch configuration, attendance policy, and organization operations separately from the employee launcher.

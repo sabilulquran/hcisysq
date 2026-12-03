@@ -55,10 +55,6 @@ export interface EmployeeDetailResponse {
     education: string | null;
     startedOn: string | null;
     endedOn: string | null;
-    /** EMP-005 S2B §8.7: OUTSIDE_HCIS means the record is read-only. */
-    managementScope: "MANAGED" | "OUTSIDE_HCIS";
-    managementScopeReason: string | null;
-    managementScopeNote: string | null;
     managerEmployeeId: string | null;
     managerEmployeeNumber: string | null;
     managerFullName: string | null;
@@ -82,8 +78,6 @@ export interface AccessRole {
   name: string;
   description: string | null;
   permissions: string[];
-  /** AUTH-011 §Scope per peran: the scopes that make this role work, decided by the API. */
-  allowedScopes?: Array<"own" | "unit" | "organization">;
 }
 
 export interface AccessAccount {
@@ -101,9 +95,7 @@ export interface AccessAccount {
 }
 
 export interface AccessAdminResponse {
-  /** One page of accounts with their role assignments (ENG-LIST-001). */
   accounts: AccessAccount[];
-  pagination: { page: number; pageSize: number; total: number; pageCount: number };
   roles: AccessRole[];
   units: Array<{ id: string; name: string }>;
   summary: {
@@ -172,21 +164,8 @@ export async function updateDirectManager(
   return readJson(response);
 }
 
-export interface AccessAdminQuery {
-  q?: string;
-  includeInactive?: boolean;
-  page?: number;
-  pageSize?: number;
-}
-
-export async function getAccessAdmin(query: AccessAdminQuery = {}): Promise<AccessAdminResponse> {
-  const params = new URLSearchParams();
-  if (query.q?.trim()) params.set("q", query.q.trim());
-  if (query.includeInactive) params.set("includeInactive", "true");
-  if (query.page) params.set("page", String(query.page));
-  if (query.pageSize) params.set("pageSize", String(query.pageSize));
-  const suffix = params.size ? `?${params.toString()}` : "";
-  const response = await fetch(`/api/admin/access${suffix}`, {
+export async function getAccessAdmin(): Promise<AccessAdminResponse> {
+  const response = await fetch("/api/admin/access", {
     credentials: "include",
     headers: { Accept: "application/json" },
   });
@@ -252,54 +231,4 @@ export async function removeRoleAssignment(assignmentId: string): Promise<void> 
     headers: { Accept: "application/json" },
   });
   await readJson<void>(response);
-}
-
-/** ORG-008-9: who holds the Kepala HC role against who holds the Kepala HC seat. Read-only. */
-export type RoleSeatStatus =
-  | "SEAT_NOT_SET"
-  | "NO_PUBLISHED_STRUCTURE"
-  | "SEAT_NOT_IN_STRUCTURE"
-  | "SEAT_VACANT"
-  | "CHECKED";
-
-export type RoleSeatMismatch =
-  | { kind: "HOLDER_NOT_SEATED"; accountId: string; employeeId: string | null; name: string }
-  | {
-      kind: "SEATED_WITHOUT_ROLE";
-      employeeId: string;
-      name: string;
-      incumbentKind: "PRIMARY" | "ACTING";
-      reason: "NO_ACCOUNT" | "ACCOUNT_NOT_ACTIVE" | "NO_ROLE";
-    };
-
-export interface RoleSeatCheck {
-  roleKey: string;
-  asOf: string;
-  seat: { positionKey: string; title: string | null; unitName: string | null; reason: string; setAt: string } | null;
-  status: RoleSeatStatus;
-  holders: Array<{ accountId: string; employeeId: string | null; name: string }>;
-  incumbents: Array<{ employeeId: string; name: string; kind: "PRIMARY" | "ACTING"; accountId: string | null; hasRole: boolean }>;
-  mismatches: RoleSeatMismatch[];
-}
-
-export async function getRoleSeatChecks(): Promise<{ items: RoleSeatCheck[] }> {
-  const response = await fetch("/api/admin/access/role-seat-checks", {
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-  return readJson(response);
-}
-
-/** Super Admin only. `positionKey: null` clears the seat; nothing is granted or revoked either way. */
-export async function setRoleSeatLink(
-  roleKey: string,
-  input: { positionKey: string | null; reason: string },
-): Promise<RoleSeatCheck> {
-  const response = await fetch(`/api/admin/access/role-seat-links/${roleKey}`, {
-    method: "PUT",
-    credentials: "include",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(input),
-  });
-  return readJson(response);
 }

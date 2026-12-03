@@ -1,15 +1,6 @@
 import { ArrowLeft, Copy, Network, ShieldCheck, UserRoundCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { EducationSkillsPanel } from "@/components/employment/EducationSkillsPanel";
-import { FamilyAddressPanel } from "@/components/employment/FamilyAddressPanel";
-import { EmploymentActionDialog } from "@/components/employment/EmploymentActionDialog";
-import {
-  EmploymentActionButtons,
-  EmploymentContractPanel,
-  PlacementCareerPanel,
-} from "@/components/employment/EmploymentPanels";
-import type { EmploymentActionType } from "@/lib/employment-actions";
 import { AdminShell } from "@/layouts/AdminShell";
 import {
   AccountActivationApiError,
@@ -23,61 +14,6 @@ import {
   updateEmployeeContact,
   type EmployeeDetailResponse,
 } from "@/lib/adminOrgAccess";
-import { getCurrentSession } from "@/lib/auth";
-import { hasPermission } from "@/lib/authorization";
-import {
-  getEmployeeEmployment,
-  getEmployeeEmploymentTimeline,
-  viewFromError,
-  type EmploymentSummary,
-  type EmploymentTimelineItem,
-  type EmploymentView,
-} from "@/lib/employment";
-
-export type EmployeeDetailTab = "ringkasan" | "kepegawaian" | "penempatan" | "pendidikan" | "keluarga";
-
-const TABS: Array<{ key: EmployeeDetailTab; label: string }> = [
-  { key: "ringkasan", label: "Ringkasan" },
-  { key: "kepegawaian", label: "Kepegawaian & Kontrak" },
-  { key: "penempatan", label: "Penempatan & Karier" },
-  { key: "pendidikan", label: "Pendidikan & Keahlian" },
-  { key: "keluarga", label: "Keluarga & Alamat" },
-];
-
-/**
- * Tab bar. The employment tabs need employment.read; Pendidikan & Keahlian is
- * employee master data, so it follows employees.read.all instead (EMP-007
- * §5.1). The API authorizes either way.
- */
-export function EmployeeDetailTabs({ active, canReadEmployment, canReadProfile = false, onSelect }: {
-  active: EmployeeDetailTab;
-  canReadEmployment: boolean;
-  canReadProfile?: boolean;
-  onSelect: (tab: EmployeeDetailTab) => void;
-}) {
-  const visible = TABS.filter((tab) => {
-    if (tab.key === "pendidikan" || tab.key === "keluarga") return canReadProfile;
-    if (tab.key === "ringkasan") return true;
-    return canReadEmployment;
-  });
-  if (!canReadEmployment && !canReadProfile) return null;
-  return (
-    <div role="tablist" aria-label="Bagian detail pegawai" className="mb-5 flex gap-1 overflow-x-auto rounded-2xl border border-border/70 bg-surface p-1">
-      {visible.map((tab) => (
-        <button
-          key={tab.key}
-          type="button"
-          role="tab"
-          aria-selected={active === tab.key}
-          onClick={() => onSelect(tab.key)}
-          className={`shrink-0 rounded-xl px-4 py-2 text-sm font-bold ${active === tab.key ? "bg-surface-raised text-brand-primary-deep shadow-[var(--shadow-soft)]" : "text-muted-foreground"}`}
-        >
-          {tab.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function accountStatusLabel(status: string | null) {
   if (status === "active") return "Aktif";
@@ -103,40 +39,6 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
   const [issuingActivation, setIssuingActivation] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<EmployeeDetailTab>("ringkasan");
-  const [canReadEmployment, setCanReadEmployment] = useState(false);
-  const [canManageEmployment, setCanManageEmployment] = useState(false);
-  const [canReadProfile, setCanReadProfile] = useState(false);
-  const [canManageProfile, setCanManageProfile] = useState(false);
-  const [employmentAction, setEmploymentAction] = useState<EmploymentActionType | "PLACEMENT_END" | null>(null);
-  const [endingPlacementId, setEndingPlacementId] = useState<string | null>(null);
-  const [employmentView, setEmploymentView] = useState<EmploymentView<EmploymentSummary> | null>(null);
-  const [timelineView, setTimelineView] = useState<EmploymentView<EmploymentTimelineItem[]>>({ kind: "loading" });
-
-  useEffect(() => {
-    let mounted = true;
-    void getCurrentSession().then((session) => {
-      if (!mounted) return;
-      setCanReadEmployment(hasPermission(session, "employment.read"));
-      setCanManageEmployment(hasPermission(session, "employment.manage"));
-      setCanReadProfile(hasPermission(session, "employees.read.all"));
-      setCanManageProfile(hasPermission(session, "employees.manage"));
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (tab === "ringkasan" || tab === "pendidikan" || tab === "keluarga" || employmentView !== null) return;
-    setEmploymentView({ kind: "loading" });
-    void getEmployeeEmployment(employeeId)
-      .then((data) => setEmploymentView({ kind: "ready", data }))
-      .catch((cause: unknown) => setEmploymentView(viewFromError(cause)));
-    void getEmployeeEmploymentTimeline(employeeId)
-      .then((data) => setTimelineView({ kind: "ready", data: data.items }))
-      .catch((cause: unknown) => setTimelineView(viewFromError(cause)));
-  }, [tab, employmentView, employeeId]);
 
   const applyResult = (result: EmployeeDetailResponse) => {
     setData(result);
@@ -263,8 +165,6 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
   };
 
   const employee = data?.employee;
-  // S2B §8.7: a marked record is read-only, so no tab offers a write control.
-  const outsideHcis = employee?.managementScope === "OUTSIDE_HCIS";
 
   return (
     <AdminShell
@@ -277,8 +177,8 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
         Kembali ke daftar pegawai
       </a>
 
-      {error ? <div className="mb-4 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
-      {notice ? <div className="mb-4 rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink">{notice}</div> : null}
+      {error ? <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div> : null}
+      {notice ? <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</div> : null}
 
       {activationLink ? (
         <section className="mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4">
@@ -291,13 +191,13 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
               readOnly
               value={activationLink.url}
               onFocus={(event) => event.currentTarget.select()}
-              className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-surface-raised px-3 text-xs"
+              className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-white px-3 text-xs"
               aria-label="Link aktivasi"
             />
             <button
               type="button"
               onClick={() => void copyActivation()}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-white"
             >
               <Copy className="h-4 w-4" aria-hidden="true" />
               Salin link
@@ -306,103 +206,8 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
         </section>
       ) : null}
 
-      {/* EMP-005 S2B §8.7: say it plainly. Without this the edit forms below
-          invite a write the API answers with a bare 409. */}
-      {employee?.managementScope === "OUTSIDE_HCIS" ? (
-        <section role="status" className="mb-5 rounded-2xl border border-warning-line bg-warning-soft p-4 text-sm text-warning-ink">
-          <p className="font-bold">Di luar pengelolaan HCIS</p>
-          <p className="mt-1">
-            Data ini hanya dapat dibaca
-            {employee.managementScopeReason === "BUMY" ? " (BUMY)" : ""}
-            {employee.managementScopeReason === "PENGURUS_YAYASAN" ? " (Pengurus Yayasan)" : ""}
-            . Riwayatnya tetap tersimpan dan tetap terbaca; perubahan apa pun ditolak.
-          </p>
-          {employee.managementScopeNote ? (
-            <p className="mt-1">Catatan HC: {employee.managementScopeNote}</p>
-          ) : null}
-        </section>
-      ) : null}
-
-      <EmployeeDetailTabs
-        active={tab}
-        canReadEmployment={canReadEmployment}
-        canReadProfile={canReadProfile}
-        onSelect={setTab}
-      />
-
-      {tab === "pendidikan" ? (
-        <EducationSkillsPanel employeeId={employeeId} canManage={canManageProfile && !outsideHcis} />
-      ) : null}
-
-      {tab === "keluarga" ? (
-        <FamilyAddressPanel employeeId={employeeId} canManage={canManageProfile && !outsideHcis} />
-      ) : null}
-
-      {tab === "kepegawaian" ? (
-        <EmploymentContractPanel
-          view={employmentView ?? { kind: "loading" }}
-          actions={
-            employmentView?.kind === "ready" ? (
-              <EmploymentActionButtons
-                mode={employmentView.data.mode}
-                state={employmentView.data.state}
-                canManage={canManageEmployment && !outsideHcis}
-                onStart={setEmploymentAction}
-              />
-            ) : null
-          }
-        />
-      ) : null}
-      {employmentAction ? (
-        <EmploymentActionDialog
-          employeeId={employeeId}
-          employeeName={employee?.fullName ?? "Pegawai"}
-          actionType={employmentAction}
-          {...(endingPlacementId ? { placementId: endingPlacementId } : {})}
-          onClose={() => {
-            setEmploymentAction(null);
-            setEndingPlacementId(null);
-          }}
-          onRecorded={(message) => {
-            setEmploymentAction(null);
-            setEndingPlacementId(null);
-            setNotice(message);
-            // Reload the derived state: the action moved it.
-            setEmploymentView(null);
-            setTimelineView({ kind: "loading" });
-          }}
-        />
-      ) : null}
-      {tab === "penempatan" ? (
-        <PlacementCareerPanel
-          view={employmentView ?? { kind: "loading" }}
-          timeline={timelineView}
-          onEndAdditional={
-            canManageEmployment && employmentView?.kind === "ready" && employmentView.data.mode === "AUTHORITATIVE"
-              ? (placementId) => {
-                  setEndingPlacementId(placementId);
-                  setEmploymentAction("PLACEMENT_END");
-                }
-              : undefined
-          }
-          actions={
-            employmentView?.kind === "ready" ? (
-              <EmploymentActionButtons
-                mode={employmentView.data.mode}
-                state={employmentView.data.state}
-                canManage={canManageEmployment && !outsideHcis}
-                group="career"
-                hasPrimaryPlacement={employmentView.data.current.primaryPlacement !== null}
-                onStart={setEmploymentAction}
-              />
-            ) : null
-          }
-        />
-      ) : null}
-
-      {tab === "ringkasan" ? (<>
       <section className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
-        <article className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
+        <article className="rounded-2xl border border-border/70 bg-white p-5 shadow-[var(--shadow-soft)]">
           <div className="flex items-center gap-3">
             <UserRoundCheck className="h-5 w-5 text-brand-primary-deep" aria-hidden="true" />
             <h2 className="text-base font-bold text-brand-heading">Employee master</h2>
@@ -438,7 +243,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
                   value={contactEmail}
                   onChange={(event) => setContactEmail(event.target.value)}
                   placeholder="pegawai@contoh.id"
-                  className="mt-1 h-10 w-full rounded-xl border border-border bg-surface-raised px-3 text-sm text-foreground outline-none focus:border-brand-primary"
+                  className="mt-1 h-10 w-full rounded-xl border border-border bg-white px-3 text-sm text-foreground outline-none focus:border-brand-primary"
                 />
               </label>
               <label className="text-xs font-semibold text-muted-foreground">
@@ -447,21 +252,21 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
                   value={contactPhone}
                   onChange={(event) => setContactPhone(event.target.value)}
                   placeholder="08xxxxxxxxxx"
-                  className="mt-1 h-10 w-full rounded-xl border border-border bg-surface-raised px-3 text-sm text-foreground outline-none focus:border-brand-primary"
+                  className="mt-1 h-10 w-full rounded-xl border border-border bg-white px-3 text-sm text-foreground outline-none focus:border-brand-primary"
                 />
               </label>
             </div>
             <button
               type="submit"
               disabled={savingContact || !employee}
-              className="mt-3 h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50"
+              className="mt-3 h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-white disabled:opacity-50"
             >
               {savingContact ? "Menyimpan..." : "Simpan kontak"}
             </button>
           </form>
         </article>
 
-        <article className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
+        <article className="rounded-2xl border border-border/70 bg-white p-5 shadow-[var(--shadow-soft)]">
           <div className="flex items-center gap-3">
             <Network className="h-5 w-5 text-brand-primary-deep" aria-hidden="true" />
             <h2 className="text-base font-bold text-brand-heading">Reporting line</h2>
@@ -485,7 +290,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
             <button
               type="submit"
               disabled={savingManager || !employee}
-              className="h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50"
+              className="h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-white disabled:opacity-50"
             >
               {savingManager ? "Menyimpan..." : "Simpan atasan langsung"}
             </button>
@@ -494,7 +299,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
       </section>
 
       <section className="mt-5 grid gap-5 xl:grid-cols-[0.8fr_1.2fr]">
-        <article className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
+        <article className="rounded-2xl border border-border/70 bg-white p-5 shadow-[var(--shadow-soft)]">
           <div className="flex items-center gap-3">
             <ShieldCheck className="h-5 w-5 text-brand-primary-deep" aria-hidden="true" />
             <h2 className="text-base font-bold text-brand-heading">Account akses</h2>
@@ -508,7 +313,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
                   type="button"
                   onClick={() => void issueActivation(employee.accountId!)}
                   disabled={issuingActivation}
-                  className="mt-4 h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50"
+                  className="mt-4 h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-white disabled:opacity-50"
                 >
                   {issuingActivation ? "Membuat link..." : "Buat link aktivasi"}
                 </button>
@@ -530,7 +335,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
                 type="button"
                 onClick={() => void prepareAccount()}
                 disabled={preparingAccount || employee?.status !== "active"}
-                className="h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50"
+                className="h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-white disabled:opacity-50"
               >
                 {preparingAccount ? "Menyiapkan..." : "Siapkan account & link aktivasi"}
               </button>
@@ -541,7 +346,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
           )}
         </article>
 
-        <article className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
+        <article className="rounded-2xl border border-border/70 bg-white p-5 shadow-[var(--shadow-soft)]">
           <h2 className="text-base font-bold text-brand-heading">Role tambahan</h2>
           <p className="mt-1 text-xs text-muted-foreground">Base employee self-service tidak ditampilkan sebagai role; hanya assignment tambahan yang tercatat di sini.</p>
           <div className="mt-4 space-y-3">
@@ -564,7 +369,6 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
           </div>
         </article>
       </section>
-      </>) : null}
     </AdminShell>
   );
 }

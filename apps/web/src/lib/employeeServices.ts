@@ -51,11 +51,6 @@ export const employeeServices: EmployeeServiceDefinition[] = [
     featureIds: ["ATT-003"], stage: "available", category: "time-attendance", href: "/app/attendance",
   },
   {
-    key: "work-arrangements", label: "Tugas Luar & WFH",
-    description: "Ajukan tugas luar, WFH/WFA, atau ubah jadwal agar kehadiran hari itu tercatat jelas.",
-    featureIds: ["ATT-015"], stage: "available", category: "time-attendance", href: "/app/attendance/arrangements",
-  },
-  {
     key: "shift-swap", label: "Tukar Shift",
     description: "Ajukan pertukaran shift dengan rekan satu unit dan persetujuan Human Capital.",
     featureIds: ["ATT-008"], stage: "available", category: "time-attendance", href: "/app/attendance/shift-swap",
@@ -63,7 +58,7 @@ export const employeeServices: EmployeeServiceDefinition[] = [
   {
     key: "attendance-clarification", label: "Klarifikasi Kehadiran",
     description: "Klarifikasi dan izin terkait catatan kehadiran.",
-    featureIds: ["ATT-002"], stage: "available", category: "time-attendance", href: "/app/attendance#clarifications",
+    featureIds: ["ATT-002"], stage: "available", category: "time-attendance", href: "/app/attendance/clock#clarification",
   },
   {
     key: "lateness", label: "Keterlambatan",
@@ -102,23 +97,18 @@ export const employeeServices: EmployeeServiceDefinition[] = [
   },
   {
     key: "loan", label: "Pinjaman",
-    description: "Ajukan pinjaman tanpa bunga dan pantau cicilan serta sisanya.",
-    featureIds: ["LOAN-001"], stage: "available", category: "finance", href: "/app/loans",
+    description: "Pengajuan pinjaman pegawai dan pemantauan angsuran.",
+    featureIds: ["LOAN-001"], stage: "discovery", category: "finance", href: "/app/services/loan",
   },
   {
     key: "performance", label: "Kinerja / KPI",
-    description: "Penilaian diri, hasil penilaian kinerja, dan riwayatnya.",
-    featureIds: ["PERF-001"], stage: "available", category: "development", href: "/app/performance",
+    description: "Sasaran, penilaian kinerja, dan riwayat hasil evaluasi.",
+    featureIds: ["PERF-001"], stage: "discovery", category: "development", href: "/app/services/performance",
   },
   {
-    key: "training", label: "Pelatihan",
-    description: "Jadwal pelatihan, riwayat, sertifikat, dan jam pelatihan Anda.",
-    featureIds: ["TRAIN-001"], stage: "available", category: "development", href: "/app/training",
-  },
-  {
-    key: "committees", label: "Kepanitiaan Saya",
-    description: "Kepanitiaan yang Anda ikuti, susunan panitia, dan SK penetapannya.",
-    featureIds: ["ORG-012"], stage: "available", category: "development", href: "/app/committees",
+    key: "training", label: "Training / LMS",
+    description: "Pelatihan internal, pembelajaran, dan catatan pengembangan.",
+    featureIds: ["TRAIN-001"], stage: "discovery", category: "development", href: "/app/services/training",
   },
   {
     key: "profile-change", label: "Data Saya",
@@ -128,42 +118,32 @@ export const employeeServices: EmployeeServiceDefinition[] = [
   {
     key: "documents", label: "Dokumen",
     description: "Surat keterangan dan dokumen kepegawaian.",
-    featureIds: ["DOC-001", "DOC-002"], stage: "available", category: "employee-services", href: "/app/documents",
-  },
-  {
-    key: "meeting-calendar", label: "Kalender & Rapat",
-    description: "Kalender rapat yayasan, cuti, dan dinas; undang rekan rapat tanpa jadwal bentrok.",
-    featureIds: ["CAL-001"], stage: "available", category: "employee-services", href: "/app/calendar",
+    featureIds: ["DOC-001", "DOC-002"], stage: "discovery", category: "employee-services", href: "/app/services/documents",
   },
   {
     key: "business-travel", label: "Perjalanan Dinas",
     description: "Ajukan dan pantau perjalanan atau penugasan dinas.",
-    featureIds: ["TRIP-001"], stage: "available", category: "employee-services", href: "/app/trips",
+    featureIds: ["TRIP-001"], stage: "planned", category: "employee-services", href: "/app/services/business-travel",
   },
   {
     key: "assets", label: "Asset Saya",
     description: "Lihat aset organisasi yang menjadi tanggung jawab Anda.",
-    featureIds: ["ASSET-001"], stage: "available", category: "employee-services", href: "/app/services/assets",
+    featureIds: ["ASSET-001"], stage: "planned", category: "employee-services", href: "/app/services/assets",
+  },
+  {
+    key: "desk-booking", label: "Desk Booking",
+    description: "Pesan meja atau fasilitas kerja bersama yang tersedia.",
+    featureIds: ["WORK-001"], stage: "planned", category: "employee-services", href: "/app/services/desk-booking",
   },
   {
     key: "announcements", label: "Pengumuman",
     description: "Informasi dan pengumuman penting dari organisasi.",
-    featureIds: ["NOTIF-002"], stage: "available", category: "information", href: "/app/announcements",
+    featureIds: ["NOTIF-002"], stage: "discovery", category: "information", href: "/app/services/announcements",
   },
   {
     key: "notifications", label: "Notifikasi",
     description: "Pusat pemberitahuan transaksi HCIS yang ditujukan khusus untuk akun Anda.",
     featureIds: ["NOTIF-004"], stage: "available", category: "information", href: "/app/notifications",
-  },
-  {
-    key: "employee-card", label: "Kartu Pegawai",
-    description: "Kartu identitas digital dengan QR cek keaslian, dan lapor bila kartu hilang.",
-    featureIds: ["EMP-012"], stage: "available", category: "information", href: "/app/employee-card",
-  },
-  {
-    key: "help", label: "Pusat Bantuan",
-    description: "Panduan singkat tiap layanan, tanya-jawab, dan kontak Human Capital.",
-    featureIds: ["HELP-001"], stage: "available", category: "information", href: "/app/help",
   },
   {
     key: "reminders", label: "Pengingat",

@@ -2,9 +2,7 @@
 
 **Status:** VERIFIED MVP BASELINE  
 **Specification:** ORG-003  
-**Related:** ORG-001, ORG-002, EMP-005, LEAVE-007, ORG-010 (ACCEPTED)
-
-> **ORG-010 (ACCEPTED 2026-10-17, implemented; the summary endpoint is off by default)** adds two extensions: an `EMPLOYEE` account with the board-view role (`board.read`) may also open `/board` (amends ORG-003-A), and HCIS publishes these aggregates to SQ Hub Ringkasan Yayasan through a bearer-only governance summary. It also removes `actor.email` from the `GET /board/dashboard` response (owner decision D7, 2026-10-17). The privacy, attendance and payroll boundaries below are unchanged. See [ORG-010](foundation-board-governance-summary.md).
+**Related:** ORG-001, ORG-002, EMP-005, LEAVE-007
 
 ## Purpose
 
@@ -64,9 +62,9 @@ Real browser UAT verified:
 
 ## Acceptance criteria
 
-- ORG-003-A: `/board` requires an authenticated `FOUNDATION_BOARD` principal. (Amended by ORG-010-A: an active `EMPLOYEE` with an active employee record and effective organization-scope `board.read` is also allowed.)
+- ORG-003-A: `/board` requires an authenticated `FOUNDATION_BOARD` principal.
 - ORG-003-B: all metrics are aggregate and live from the HCIS database.
-- ORG-003-C: initial board dashboard exposes no employee-level PII, evidence, or personal payslip data. (Amended by ORG-013-3: the leave approval inbox returns named request data only for steps owned by that principal; the dashboard itself stays aggregate.)
+- ORG-003-C: initial board dashboard exposes no employee-level PII, evidence, or personal payslip data.
 - ORG-003-D: approval readiness reports direct-manager and Unit Approver coverage without inferring hierarchy from titles.
 - ORG-003-E: leave workflow indicators show current in-review, HC-validation, and unresolved attendance-resolution workload.
 - ORG-003-F: attendance/payroll aggregate metrics remain unavailable until their aggregate semantics and permissions are explicitly specified; raw ATT-001/PAYSLIP-001 data must not be repurposed to fabricate them.

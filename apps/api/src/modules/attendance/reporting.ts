@@ -77,7 +77,7 @@ export function reportDates(from: string, to: string, maximum = 93) {
   return output;
 }
 
-export async function activeEmployees(pool: Pool, filter: Pick<AttendanceReportFilter, "employeeId" | "unitId">) {
+async function activeEmployees(pool: Pool, filter: Pick<AttendanceReportFilter, "employeeId" | "unitId">) {
   const values: unknown[] = [];
   const clauses = ["employee.status = 'active'"];
   if (filter.employeeId) {
@@ -138,7 +138,7 @@ async function latestResults(pool: Pool, date: string, employeeIds: string[]) {
   return new Map(result.rows.map((item) => [item.employeeId, item]));
 }
 
-export async function leaveDisposition(pool: Pool, employeeId: string, workDate: string) {
+async function leaveDisposition(pool: Pool, employeeId: string, workDate: string) {
   const result = await pool.query<{ disposition: "leave" | "absent" }>(
     `WITH candidates AS (
        SELECT 'leave'::text AS disposition, 1 AS priority
@@ -174,22 +174,6 @@ export async function leaveDisposition(pool: Pool, employeeId: string, workDate:
          AND resolution.final_resolution IN ('dispensation', 'annual_conversion', 'unpaid_absence')
      )
      SELECT disposition FROM candidates ORDER BY priority DESC LIMIT 1`,
-    [employeeId, workDate],
-  );
-  return result.rows[0]?.disposition ?? null;
-}
-
-/** ATT-015 §7.1: the approved tugas luar or WFH/WFA covering the day, read the same way as the engine. */
-export async function workArrangementDisposition(pool: Pick<Pool, "query">, employeeId: string, workDate: string) {
-  const result = await pool.query<{ disposition: "field_assignment" | "remote_work" }>(
-    `SELECT CASE arrangement_type WHEN 'FIELD_ASSIGNMENT' THEN 'field_assignment' ELSE 'remote_work' END AS disposition
-     FROM attendance_work_arrangement_requests
-     WHERE employee_id = $1
-       AND status = 'APPROVED'
-       AND arrangement_type IN ('FIELD_ASSIGNMENT', 'REMOTE_WORK')
-       AND $2::date BETWEEN start_on AND end_on
-     ORDER BY submitted_at, id
-     LIMIT 1`,
     [employeeId, workDate],
   );
   return result.rows[0]?.disposition ?? null;
@@ -244,16 +228,11 @@ export async function attendanceDailyReadModel(
     }
 
     const disposition = await leaveDisposition(pool, employee.employeeId, date);
-    // Not materialized means no punch was evaluated yet, so an approved arrangement decides the day (§7.2).
-    const arrangement = disposition || schedule.state !== "scheduled"
-      ? null
-      : await workArrangementDisposition(pool, employee.employeeId, date);
     let status = "configuration_error";
     if (disposition === "leave") status = "leave";
     else if (disposition === "absent") status = "absent";
     else if (schedule.state === "off") status = "off";
     else if (schedule.state === "configuration_error") status = "configuration_error";
-    else if (arrangement) status = arrangement;
     else if (schedule.scheduledStartAt && schedule.scheduledEndAt) {
       if (now < schedule.scheduledStartAt) status = "scheduled";
       else if (now <= schedule.scheduledEndAt) status = "pending";
@@ -457,7 +436,7 @@ export async function buildAttendanceReport(pool: Pool, filter: AttendanceReport
         lateMinutes: 0, earlyLeaveMinutes: 0,
       };
       if (!["off", "configuration_error"].includes(row.status)) item.expectedDays += 1;
-      if (["present", "late", "incomplete", "field_assignment", "remote_work"].includes(row.status)) item.attendanceDays += 1;
+      if (["present", "late", "incomplete"].includes(row.status)) item.attendanceDays += 1;
       if (row.status === "late") item.lateDays += 1;
       if (row.status === "absent") item.absenceDays += 1;
       if (row.status === "leave") item.leaveDays += 1;
@@ -485,7 +464,7 @@ export async function buildAttendanceReport(pool: Pool, filter: AttendanceReport
     };
     item.employeeIds.add(row.employeeId);
     if (!["off", "configuration_error"].includes(row.status)) item.expectedDays += 1;
-    if (["present", "late", "incomplete", "field_assignment", "remote_work"].includes(row.status)) item.attendanceDays += 1;
+    if (["present", "late", "incomplete"].includes(row.status)) item.attendanceDays += 1;
     if (row.status === "late") item.lateDays += 1;
     if (row.status === "absent") item.absenceDays += 1;
     if (row.status === "leave") item.leaveDays += 1;

@@ -21,133 +21,33 @@ import { registerAdmsWave2UserCorrectionRoutes } from "./modules/attendance/adms
 import { registerAdmsWave3AdminRoutes } from "./modules/attendance/adms/wave3-admin-routes.js";
 import { registerAttendanceRoutes } from "./modules/attendance/routes.js";
 import { registerAttendanceShiftSwapRoutes } from "./modules/attendance/shift-swap-routes.js";
-import { registerWorkArrangementRoutes } from "./modules/attendance/work-arrangement-routes.js";
 import { registerAttendanceWorkforceRoutes } from "./modules/attendance/workforce-routes.js";
 import { registerAccountActivationAdminRoutes } from "./modules/auth/admin-account-activation-routes.js";
 import { registerAccountActivationRoutes } from "./modules/auth/activation-routes.js";
-import { isCrossSiteMutation, publicOrigin } from "./modules/auth/csrf.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { registerBoardDashboardRoutes } from "./modules/board/dashboard-routes.js";
 import { registerEmployeeContactAdminRoutes } from "./modules/employees/admin-employee-contact-routes.js";
 import { registerStaffIdentityRoutes } from "./modules/employees/staff-identity-routes.js";
-import { registerRoleAdministrationRoutes } from "./modules/auth/role-administration-routes.js";
-import { registerGovernanceSummaryRoutes } from "./modules/governance/routes.js";
 import { registerEmployeeAdminRoutes } from "./modules/employees/admin-routes.js";
-import { registerTemporaryReactivationRoutes } from "./modules/auth/temporary-reactivation-routes.js";
-import { registerEmployeeManagementScopeRoutes } from "./modules/employees/employee-management-scope-routes.js";
-import { registerEmployeeProfileRoutes } from "./modules/employees/employee-profile-routes.js";
-import { registerEmployeeDataChangeRoutes } from "./modules/employees/employee-data-change-routes.js";
-import { registerEmployeeRelationsRoutes } from "./modules/employees/employee-relations-routes.js";
-import { registerEmploymentActionRoutes } from "./modules/employment/action-routes.js";
-import { registerEmploymentSelfServiceRoutes } from "./modules/employment/self-service-routes.js";
-import { registerDecisionDocumentRoutes } from "./modules/employment/decision-document-routes.js";
-import { registerEmploymentAdminRoutes } from "./modules/employment/admin-routes.js";
 import { registerOrgAccessAdminRoutes } from "./modules/employees/admin-org-access-routes.js";
 import { registerLeaveAdminRoutes } from "./modules/leave/admin-routes.js";
 import { registerAttendanceResolutionRoutes } from "./modules/leave/attendance-resolution-routes.js";
 import { registerLeaveCalendarAdminRoutes } from "./modules/leave/calendar-admin-routes.js";
-import { registerLeaveCriticalPeriodRoutes } from "./modules/leave/critical-period-routes.js";
 import { registerEmployeeLeaveRoutes } from "./modules/leave/employee-routes.js";
 import { registerPlannedEvidenceRoutes } from "./modules/leave/planned-evidence-routes.js";
 import { registerPlannedLeaveRoutes } from "./modules/leave/planned-leave-routes.js";
 import { registerSpecialLeaveRoutes } from "./modules/leave/special-leave-routes.js";
-import { registerPayrollAdminRoutes } from "./modules/payroll/admin-routes.js";
-import { registerPayrollRoutes } from "./modules/payroll/routes.js";
 import { registerPayslipRoutes } from "./modules/payslips/routes.js";
 import { registerNotificationRoutes } from "./modules/notifications/routes.js";
-import { registerAnnouncementRoutes } from "./modules/announcements/routes.js";
-import { registerJobClassificationRoutes } from "./modules/organization/job-classification-routes.js";
-import { registerDocumentRoutes } from "./modules/documents/routes.js";
-import { registerEmployeeAssetRoutes } from "./modules/employee-assets/routes.js";
-import { registerReportRoutes } from "./modules/reports/routes.js";
-import { registerTrainingRoutes } from "./modules/training/routes.js";
-import { registerHelpRoutes } from "./modules/help/routes.js";
-import { registerEmployeeCardRoutes } from "./modules/employee-cards/routes.js";
-import { registerCommitteeRoutes } from "./modules/committees/routes.js";
-import { registerTripRoutes } from "./modules/trips/routes.js";
-import { registerPerformanceRoutes } from "./modules/performance/routes.js";
-import { registerLoanRoutes } from "./modules/loans/routes.js";
-import { registerMeetingRoutes } from "./modules/meetings/routes.js";
-import { registerMeetingRunner } from "./modules/meetings/runner.js";
 import { registerOrganizationAdminRoutes } from "./modules/organization/admin-routes.js";
 import { registerOrganizationDirectoryRoutes } from "./modules/organization-directory/routes.js";
 import { registerSystemRoutes } from "./modules/system/routes.js";
 
-// SEC-09: never write credentials or session material to the log.
-const LOG_REDACT_PATHS = [
-  "req.headers.authorization",
-  "req.headers.cookie",
-  "res.headers[\"set-cookie\"]",
-  "*.password",
-  "*.token",
-  "*.accessToken",
-  "*.refreshToken",
-  "*.idToken",
-  "*.clientSecret",
-  "err.detail",
-];
-
-// SEC-09: query strings can carry search terms with names; device ingress keeps them for protocol diagnosis.
-// EMP-012 §7: an employee card's check code is a bearer of the card's public page; keep it out of the log.
-export function logUrl(url: string) {
-  if (url.startsWith("/iclock/")) return url;
-  const path = url.split("?")[0]!;
-  return path.replace(/^\/public\/employee-cards\/[^/]+/, "/public/employee-cards/[code]");
-}
-
-const INTERNAL_ERROR_BODY = {
-  code: "INTERNAL_ERROR",
-  message: "Terjadi kesalahan pada server. Coba lagi beberapa saat.",
-};
-
-export function securityHeaders(config: Pick<ApiConfig, "NODE_ENV">): Record<string, string> {
-  const headers: Record<string, string> = {
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
-    "X-Frame-Options": "DENY",
-    // The API serves JSON, files and redirects, never pages: it must not be framed. The page CSP belongs to
-    // the SPA static server at the edge (SEC-07 edge part, owner-approved device change).
-    "Content-Security-Policy": "frame-ancestors 'none'",
-  };
-  if (config.NODE_ENV === "production") headers["Strict-Transport-Security"] = "max-age=31536000";
-  return headers;
-}
-
 export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   const pool = injectedPool ?? createPool(config.DATABASE_URL);
   const app = Fastify({
-    logger: config.NODE_ENV !== "test"
-      ? {
-        redact: { paths: LOG_REDACT_PATHS, censor: "[redacted]" },
-        serializers: {
-          req: (request) => ({
-            method: request.method,
-            url: logUrl(request.url),
-            host: request.host,
-            remoteAddress: request.ip,
-            remotePort: request.socket?.remotePort ?? 0,
-          }),
-        },
-      }
-      : false,
+    logger: config.NODE_ENV !== "test",
     trustProxy: true,
-  });
-
-  // SEC-07: baseline headers on every API response; a route that sets its own value keeps it.
-  app.addHook("onSend", async (_request, reply) => {
-    for (const [name, value] of Object.entries(securityHeaders(config))) {
-      if (!reply.hasHeader(name)) reply.header(name, value);
-    }
-  });
-
-  const appOrigin = publicOrigin(config);
-  app.addHook("onRequest", async (request, reply) => {
-    if (!isCrossSiteMutation(request.method, request.url, request.headers, appOrigin)) return;
-    request.log.warn({ method: request.method, url: logUrl(request.url) }, "cross-site mutation rejected");
-    return reply.status(403).send({
-      code: "CROSS_SITE_REQUEST_REJECTED",
-      message: "Permintaan ditolak karena tidak berasal dari aplikasi HCIS.",
-    });
   });
 
   app.addContentTypeParser(
@@ -160,9 +60,6 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
     (_request, body, done) => done(null, body),
   );
 
-  // EMP-005 §8.5: the employment guard is registered before every route, so a
-  // plugin context added later cannot escape it.
-  await registerTemporaryReactivationRoutes(app, pool, config);
   await registerSystemRoutes(app, pool);
   await registerAdmsPhysicalParityDeviceRoutes(app, pool, config);
   await registerAdmsIngressRoutes(app, pool, config);
@@ -170,28 +67,15 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   await registerAccountActivationRoutes(app, pool);
   await registerAccountActivationAdminRoutes(app, pool, config);
   await registerBoardDashboardRoutes(app, pool, config);
-  registerGovernanceSummaryRoutes(app, pool, config);
   await registerEmployeeAdminRoutes(app, pool, config);
-  await registerEmployeeManagementScopeRoutes(app, pool, config);
-  await registerEmployeeProfileRoutes(app, pool, config);
-  await registerEmployeeRelationsRoutes(app, pool, config);
-  await registerEmployeeDataChangeRoutes(app, pool, config);
   await registerOrgAccessAdminRoutes(app, pool, config);
   await registerOrganizationAdminRoutes(app, pool, config);
   await registerOrganizationDirectoryRoutes(app, pool, config);
   registerStaffIdentityRoutes(app, pool, config);
-  // AUTH-014 F4: registered always, inert unless HCIS_ROLE_ADMIN_ENABLED=1.
-  registerRoleAdministrationRoutes(app, pool, config);
   await registerEmployeeContactAdminRoutes(app, pool, config);
-  await registerEmploymentAdminRoutes(app, pool, config);
-  await registerDecisionDocumentRoutes(app, pool, config);
-  await registerEmploymentActionRoutes(app, pool, config);
-  await registerEmploymentSelfServiceRoutes(app, pool, config);
-  await registerEmployeeAssetRoutes(app, pool, config);
   await registerAttendanceRoutes(app, pool, config);
   await registerAttendanceWorkforceRoutes(app, pool, config);
   await registerAttendanceShiftSwapRoutes(app, pool, config);
-  await registerWorkArrangementRoutes(app, pool, config);
   await registerAdmsAdminRoutes(app, pool, config);
   await registerAdmsManagementRoutes(app, pool, config);
   await registerAdmsWave1AdminRoutes(app, pool, config);
@@ -208,32 +92,15 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   await registerAdmsPhysicalParityObservabilityRoutes(app, pool, config);
   await registerLeaveAdminRoutes(app, pool, config);
   await registerLeaveCalendarAdminRoutes(app, pool, config);
-  await registerLeaveCriticalPeriodRoutes(app, pool, config);
   await registerEmployeeLeaveRoutes(app, pool, config);
   await registerPlannedLeaveRoutes(app, pool, config);
   await registerPlannedEvidenceRoutes(app, pool, config);
   await registerSpecialLeaveRoutes(app, pool, config);
   await registerAttendanceResolutionRoutes(app, pool, config);
-  await registerPayrollAdminRoutes(app, pool, config);
-  await registerPayrollRoutes(app, pool, config);
   await registerPayslipRoutes(app, pool, config);
   await registerNotificationRoutes(app, pool, config);
-  await registerAnnouncementRoutes(app, pool, config);
-  await registerJobClassificationRoutes(app, pool, config);
-  await registerDocumentRoutes(app, pool, config);
-  await registerTripRoutes(app, pool, config);
-  await registerPerformanceRoutes(app, pool, config);
-  await registerLoanRoutes(app, pool, config);
-  await registerTrainingRoutes(app, pool, config);
-  await registerReportRoutes(app, pool, config);
-  await registerHelpRoutes(app, pool, config);
-  await registerEmployeeCardRoutes(app, pool, config);
-  await registerCommitteeRoutes(app, pool, config);
-  await registerMeetingRoutes(app, pool, config);
-  // CAL-001 §9.3: reminders and WhatsApp hand-over, inside this process (not in tests).
-  registerMeetingRunner(app, pool, config);
 
-  app.setErrorHandler((error, request, reply) => {
+  app.setErrorHandler((error, _request, reply) => {
     const databaseError = error as Error & { code?: string; constraint?: string };
     if (
       databaseError.code === "23514" &&
@@ -292,12 +159,6 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
         code: "HAJJ_ALREADY_USED",
         message: "Hak Cuti Ibadah Haji Wajib sudah pernah digunakan selama masa kerja.",
       });
-    }
-    // SEC-10: a 5xx body never carries the internal message; details stay in the log.
-    const statusCode = (error as { statusCode?: number }).statusCode ?? 500;
-    if (statusCode >= 500) {
-      request.log.error({ err: error }, "unhandled request error");
-      return reply.status(statusCode).send(INTERNAL_ERROR_BODY);
     }
     return reply.send(error);
   });

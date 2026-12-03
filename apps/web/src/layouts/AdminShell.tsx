@@ -1,25 +1,19 @@
-import { attendanceSectionHref, type AttendanceSectionKey } from "@/lib/attendanceNavigation";
 import { canAccessAdminPath } from "@/lib/authorization";
 import type { ReactNode } from "react";
 import {
+  ArrowLeftRight,
   Building2,
-  Calculator,
   CalendarDays,
   CalendarRange,
-  BadgeCheck,
-  ClipboardCheck,
   Clock3,
-  FileBarChart,
-  FileSignature,
-  FileText,
-  Flag,
   Grid2X2,
   History,
-  Fingerprint,
   KeyRound,
   LayoutDashboard,
-  Settings2,
-  TimerReset,
+  LogOut,
+  Menu,
+  ServerCog,
+  ShieldCheck,
   Upload,
   UsersRound,
   WalletCards,
@@ -27,10 +21,8 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { CoreShell, type ShellNavGroup, type ShellPreviewMode } from "@/layouts/CoreShell";
-import { getCurrentSession } from "@/lib/auth";
-import { getMyNotifications } from "@/lib/notifications";
-import { categoryIconClass, type ServiceCategoryTone } from "@/lib/serviceCategory";
+import ysqMark from "@/assets/brand/ysq-mark.png";
+import { getCurrentSession, logout } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import type { AuthSession } from "@/types/hcis";
 
@@ -39,27 +31,14 @@ export type AdminNavKey =
   | "employees"
   | "import"
   | "history"
-  | "employment-consistency"
-  | "expiring-certificates"
-  | "data-changes"
-  | "decision-documents"
-  | "documents"
   | "organization"
-  | "job-classifications"
-  | "committees"
   | "attendance"
-  | "attendance-shifts"
-  | "attendance-schedules"
-  | "attendance-records"
-  | "attendance-overtime"
   | "attendance-adms"
-  | "attendance-settings"
+  | "attendance-workforce"
+  | "attendance-shift-swaps"
   | "leave"
   | "leave-calendar"
-  | "leave-critical-periods"
   | "payslips"
-  | "payroll"
-  | "reports"
   | "access"
   | "services";
 
@@ -69,14 +48,10 @@ type AdminNavItem = {
   href: string;
   icon: typeof LayoutDashboard;
   authorizationPath?: string;
-  /** ATT-011: the entry opens the first tab of this section the account can load. */
-  attendanceSection?: AttendanceSectionKey;
 };
 
 type AdminNavGroup = {
   label: string | null;
-  /** Service category accent for the group's icon markers (SQ Core direction C). */
-  category?: ServiceCategoryTone;
   items: AdminNavItem[];
 };
 
@@ -91,56 +66,36 @@ const navGroups: AdminNavGroup[] = [
       { key: "employees", label: "Daftar Pegawai", href: "/admin/employees", icon: UsersRound },
       { key: "import", label: "Impor Pegawai", href: "/admin/employees/import", icon: Upload },
       { key: "history", label: "Riwayat Impor", href: "/admin/employees/imports", icon: History },
-      { key: "employment-consistency", label: "Kecocokan Data", href: "/admin/employment/consistency", icon: ClipboardCheck },
-      { key: "expiring-certificates", label: "Sertifikat Akan Berakhir", href: "/admin/employees/certificates/expiring", icon: BadgeCheck },
-      { key: "data-changes", label: "Usulan Perubahan Data", href: "/admin/employees/data-changes", icon: FileSignature },
-      { key: "decision-documents", label: "Perjanjian Kerja & SK", href: "/admin/decision-documents", icon: FileSignature },
-      { key: "documents", label: "Dokumen Kepegawaian", href: "/admin/documents", icon: FileText },
     ],
   },
   {
     label: "Organisasi",
+    items: [{ key: "organization", label: "Struktur Organisasi", href: "/admin/organization", icon: Building2 }],
+  },
+  {
+    label: "Kehadiran",
     items: [
-      { key: "organization", label: "Struktur Organisasi", href: "/admin/organization", icon: Building2 },
-      { key: "job-classifications", label: "Klasifikasi Jabatan", href: "/admin/job-classifications", icon: BadgeCheck },
-      // ORG-012: temporary cross-unit assignments; not part of the structure or its authority.
-      { key: "committees", label: "Kepanitiaan", href: "/admin/committees", icon: Flag },
+      { key: "attendance", label: "Rekaman Kehadiran", href: "/admin/attendance", icon: Clock3 },
+      { key: "attendance-workforce", label: "Operasional Kehadiran", href: "/admin/attendance/workforce", icon: CalendarRange },
+      { key: "attendance-shift-swaps", label: "Persetujuan Tukar Shift", href: "/admin/attendance/workforce/shift-swaps", icon: ArrowLeftRight },
     ],
   },
   {
-    label: "Waktu & Kehadiran",
-    category: "attendance",
+    label: "Perangkat ADMS",
     items: [
-      { key: "attendance", label: "Ringkasan", href: "/admin/attendance", icon: LayoutDashboard, attendanceSection: "summary" },
-      { key: "attendance-shifts", label: "Shift", href: "/admin/attendance/shifts", icon: Clock3, attendanceSection: "shifts" },
-      { key: "attendance-schedules", label: "Jadwal", href: "/admin/attendance/schedules", icon: CalendarRange, attendanceSection: "schedules" },
-      { key: "attendance-records", label: "Kehadiran", href: "/admin/attendance/daily", icon: ClipboardCheck, attendanceSection: "records" },
-      { key: "attendance-overtime", label: "Lembur", href: "/admin/attendance/overtime", icon: TimerReset, attendanceSection: "overtime" },
-      { key: "attendance-adms", label: "Mesin Fingerprint", href: "/admin/attendance/adms", icon: Fingerprint, attendanceSection: "devices" },
-      { key: "attendance-settings", label: "Pengaturan", href: "/admin/attendance/settings/locations", icon: Settings2, attendanceSection: "settings" },
+      { key: "attendance-adms", label: "Manajemen ADMS", href: "/admin/attendance/adms", icon: ServerCog },
     ],
   },
   {
     label: "Cuti",
-    category: "leave",
     items: [
       { key: "leave", label: "Kebijakan Cuti", href: "/admin/leave", icon: CalendarDays },
       { key: "leave-calendar", label: "Kalender Kerja", href: "/admin/leave/calendar", icon: CalendarRange },
-      { key: "leave-critical-periods", label: "Masa Kritis", href: "/admin/leave/critical-periods", icon: CalendarRange },
     ],
   },
   {
     label: "Payslip",
-    category: "pay",
-    items: [
-      { key: "payslips", label: "Pengelolaan Payslip", href: "/admin/payslips", icon: WalletCards },
-      { key: "payroll", label: "Payroll", href: "/admin/payroll", icon: Calculator },
-    ],
-  },
-  {
-    // RPT-001: the report roles' only screen; organization- or unit-scoped.
-    label: "Laporan",
-    items: [{ key: "reports", label: "Laporan HR", href: "/admin/reports", icon: FileBarChart }],
+    items: [{ key: "payslips", label: "Pengelolaan Payslip", href: "/admin/payslips", icon: WalletCards }],
   },
   {
     label: "Sistem",
@@ -148,46 +103,16 @@ const navGroups: AdminNavGroup[] = [
   },
   {
     label: "Modul",
-    category: "service",
     items: [{ key: "services", label: "Katalog Modul", href: "/admin/services", authorizationPath: "/admin", icon: Grid2X2 }],
   },
 ];
 
-function permittedGroups(session: AuthSession | null): AdminNavGroup[] {
-  return navGroups
-    .map((group) => ({
-      ...group,
-      items: group.items.flatMap((item) => {
-        if (item.attendanceSection) {
-          const href = attendanceSectionHref(session, item.attendanceSection);
-          return href ? [{ ...item, href }] : [];
-        }
-        return canAccessAdminPath(session, item.authorizationPath ?? item.href) ? [item] : [];
-      }),
-    }))
-    .filter((group) => group.items.length);
-}
-
-/**
- * Shown in page content, never in the sidebar (sidebars hold navigation only):
- * the account can run attendance operations but cannot open the ADMS back office.
- */
-export function AdminDeviceAccessNote({ session }: { session: AuthSession | null }) {
-  const missingDeviceAccess = canAccessAdminPath(session, "/admin/attendance")
-    && !canAccessAdminPath(session, "/admin/attendance/adms");
-  if (!missingDeviceAccess) return null;
-  return (
-    <div className="mb-5 rounded-xl border border-border bg-surface-raised p-3 text-xs leading-5 text-muted-foreground" role="note">
-      <p className="font-bold text-brand-heading">Mesin Fingerprint belum dapat dibuka dari akun ini</p>
-      <p>Pengelolaan mesin memerlukan izin perangkat. Minta pengelola akses meninjau peran akun ini bila Anda perlu membukanya.</p>
-    </div>
-  );
-}
-
 export function AdminNavigation({ active, session, compact = false }: { active: AdminNavKey; session: AuthSession | null; compact?: boolean }) {
+  const missingDeviceAccess = canAccessAdminPath(session, "/admin/attendance/workforce")
+    && !canAccessAdminPath(session, "/admin/attendance/adms");
   return (
     <nav className={compact ? "space-y-4" : "space-y-5"} aria-label="Navigasi Administrator HCIS">
-      {permittedGroups(session).map((group, groupIndex) => (
+      {navGroups.map((group) => ({ ...group, items: group.items.filter((item) => canAccessAdminPath(session, item.authorizationPath ?? item.href)) })).filter((group) => group.items.length).map((group, groupIndex) => (
         <div key={group.label ?? `root-${groupIndex}`}>
           {group.label ? <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground/80">{group.label}</p> : null}
           <div className="space-y-1">
@@ -198,43 +123,32 @@ export function AdminNavigation({ active, session, compact = false }: { active: 
                 <a key={item.key} href={item.href} aria-current={selected ? "page" : undefined}
                   className={cn("flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     selected ? "bg-brand-primary-pale text-brand-primary-deep" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground")}>
-                  <Icon className={cn("h-[18px] w-[18px] shrink-0", group.category ? categoryIconClass[group.category] : null)} aria-hidden="true" />{item.label}
+                  <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />{item.label}
                 </a>
               );
             })}
           </div>
         </div>
       ))}
+      {missingDeviceAccess ? (
+        <div className="rounded-xl border border-border bg-surface p-3 text-xs leading-5 text-muted-foreground" role="note">
+          <p className="font-bold text-brand-heading">ADMS sudah terpasang</p>
+          <p>Akun ini belum memiliki permission perangkat yang dibutuhkan untuk membuka Back Office ADMS. Minta pengelola akses meninjau role/scope account ini.</p>
+        </div>
+      ) : null}
     </nav>
   );
 }
 
-const attendanceKeys: AdminNavKey[] = [
-  "attendance", "attendance-shifts", "attendance-schedules", "attendance-records",
-  "attendance-overtime", "attendance-adms", "attendance-settings",
-];
-// Phone bottom navigation in admin: Ringkasan, Pegawai, Kehadiran, Cuti, then "Lainnya".
-const mobileKeys: Array<{ key: AdminNavKey; shortLabel: string }> = [
-  { key: "overview", shortLabel: "Ringkasan" },
-  { key: "employees", shortLabel: "Pegawai" },
-  { key: "attendance", shortLabel: "Kehadiran" },
-  { key: "leave", shortLabel: "Cuti" },
-];
-
-function adminDisplayName(email: string) {
-  return email.split("@")[0] || email;
-}
-
-export function AdminShell({ children, active, title, description, previewMode }: {
+export function AdminShell({ children, active, title, description }: {
   children: ReactNode;
   active: AdminNavKey;
   title: string;
   description?: string;
-  previewMode?: ShellPreviewMode;
 }) {
   const navigate = useNavigate();
   const [session, setSession] = useState<AuthSession | null>(null);
-  const [unreadNotifications, setUnreadNotifications] = useState<number | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -242,57 +156,56 @@ export function AdminShell({ children, active, title, description, previewMode }
       if (!mounted) return;
       if (!canAccessAdminPath(current, "/admin")) { void navigate({ to: "/" }); return; }
       setSession(current);
-      if (current?.principal.principalType === "EMPLOYEE") {
-        void getMyNotifications("unread", 1)
-          .then((value) => { if (mounted) setUnreadNotifications(value.unreadCount); })
-          .catch(() => { if (mounted) setUnreadNotifications(0); });
-      }
     });
     return () => { mounted = false; };
   }, [navigate]);
 
-  const groups = permittedGroups(session);
-  const navigation: ShellNavGroup[] = groups.map((group) => ({
-    label: group.label,
-    items: group.items.map((item) => ({
-      key: item.key,
-      label: item.label,
-      href: item.href,
-      icon: item.icon,
-      category: group.category,
-      active: item.key === active,
-    })),
-  }));
-  const flat = navigation.flatMap((group) => group.items);
-  const mobileItems = mobileKeys
-    .map(({ key, shortLabel }) => {
-      const item = flat.find((entry) => entry.key === key);
-      if (!item) return null;
-      const selected = key === "attendance" ? attendanceKeys.includes(active) : item.active;
-      return { ...item, shortLabel, active: selected };
-    })
-    .filter((item): item is NonNullable<typeof item> => item !== null);
-  const activeGroup = groups.find((group) => group.items.some((item) => item.key === active));
-  const email = session?.principal.email ?? "";
-  const name = email ? adminDisplayName(email) : "Administrator";
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try { await logout(); } finally { await navigate({ to: "/" }); setLoggingOut(false); }
+  };
 
   return (
-    <CoreShell
-      space="admin"
-      canSwitchSpace={session?.principal.principalType === "EMPLOYEE"}
-      user={{ name, initials: name.slice(0, 2).toUpperCase(), detail: email || "Memuat sesi...", roles: ["Administrator HCIS"] }}
-      unreadNotifications={unreadNotifications}
-      navigation={navigation}
-      mobileItems={mobileItems}
-      breadcrumb={["Administrasi", activeGroup?.label ?? "Ringkasan"]}
-      previewMode={previewMode}
-    >
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-[-0.02em] text-brand-heading sm:text-[1.75rem]">{title}</h1>
-        {description ? <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p> : null}
-      </header>
-      {active === "attendance" ? <AdminDeviceAccessNote session={session} /> : null}
-      {session ? children : <p>Memuat izin administrasi...</p>}
-    </CoreShell>
+    <div className="min-h-screen bg-[#f5f8f7] text-foreground lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)]">
+      <aside className="border-b border-border/70 bg-white lg:min-h-screen lg:border-b-0 lg:border-r">
+        <div className="flex items-center gap-3 px-5 py-5 lg:px-6">
+          <img src={ysqMark} alt="" className="h-10 w-10 object-contain" />
+          <div className="min-w-0">
+            <p className="text-sm font-bold leading-5 text-brand-heading">Human Capital Information System</p>
+            <p className="text-[11px] text-muted-foreground">Yayasan Sabilul Qur&apos;an</p>
+          </div>
+        </div>
+        <details className="mx-4 mb-4 rounded-xl border border-border bg-surface lg:hidden">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-3 text-sm font-bold text-brand-heading">
+            <Menu className="h-4 w-4" aria-hidden="true" />Menu administrasi
+          </summary>
+          <div className="border-t border-border bg-white p-2"><AdminNavigation session={session} active={active} compact /></div>
+        </details>
+        <div className="hidden px-4 lg:block"><AdminNavigation session={session} active={active} /></div>
+        <div className="hidden px-4 pb-5 pt-8 lg:block">
+          <div className="rounded-2xl border border-border/70 bg-surface p-4">
+            <div className="flex items-center gap-2 text-xs font-bold text-brand-primary-deep"><ShieldCheck className="h-4 w-4" aria-hidden="true" />Administrator HCIS</div>
+            <p className="mt-2 break-all text-xs leading-5 text-muted-foreground">{session?.principal.email ?? "Memuat sesi..."}</p>
+            <button type="button" onClick={() => void handleLogout()} disabled={loggingOut}
+              className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-border bg-white text-xs font-semibold hover:bg-muted/60 disabled:opacity-60">
+              <LogOut className="h-4 w-4" aria-hidden="true" />{loggingOut ? "Keluar..." : "Keluar"}
+            </button>
+          </div>
+        </div>
+      </aside>
+      <div className="min-w-0">
+        <header className="border-b border-border/70 bg-white/90 px-5 py-5 sm:px-7 lg:px-10">
+          <div className="mx-auto max-w-7xl">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Administrasi sistem</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-[-0.02em] text-brand-heading sm:text-[1.75rem]">{title}</h1>
+            {description ? <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p> : null}
+          </div>
+        </header>
+        <main className="mx-auto max-w-7xl px-5 py-6 sm:px-7 lg:px-10 lg:py-8">
+          {session?.principal.principalType === "EMPLOYEE" ? <a href="/app" className="mb-4 inline-block text-sm font-semibold text-brand-primary-deep">Buka ruang pegawai</a> : null}
+          {session ? children : <p>Memuat izin administrasi...</p>}
+        </main>
+      </div>
+    </div>
   );
 }

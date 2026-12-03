@@ -4,181 +4,54 @@ export function hasPermission(session: AuthSession | null, permission: string): 
   return session?.authorization?.organizationPermissions.includes(permission) === true;
 }
 
-/**
- * RPT-001 D-15: the report roles work for the whole organization or for one unit, so either list
- * opens the screen. Only the report keys are ever in unitPermissions; no other check reads it.
- */
-export function hasReportPermission(session: AuthSession | null, permission: "reports.read.organization" | "reports.export.organization"): boolean {
-  return hasPermission(session, permission) || session?.authorization?.unitPermissions?.includes(permission) === true;
-}
-
-const ATTENDANCE_PATH_PERMISSIONS: Record<string, string> = {
-  "/admin/attendance/shifts": "attendance.schedule.manage",
-  "/admin/attendance/schedules": "attendance.schedule.manage",
-  "/admin/attendance/schedules/dates": "attendance.schedule.manage",
-  "/admin/attendance/schedules/swaps": "attendance.shift_swap.manage",
-  "/admin/attendance/daily": "attendance.reports.read",
-  "/admin/attendance/reports": "attendance.reports.read",
-  "/admin/attendance/reports/print": "attendance.reports.read",
-  "/admin/attendance/overtime": "attendance.overtime.manage",
-  "/admin/attendance/settings/locations": "attendance.schedule.manage",
-};
-
-// Ringkasan shows one card per area the account can load, so any attendance permission opens it.
-const ATTENDANCE_SUMMARY_PERMISSIONS = [
-  "attendance.reports.read", "attendance.clarification.manage", "attendance.overtime.manage",
-  "attendance.shift_swap.manage", "attendance.schedule.manage", "attendance.records.manage", "attendance.policy.manage",
-  "attendance.calculation.run",
-];
-
 // UI eligibility only. The API independently authorizes every operation.
 export function canAccessAdminPath(session: AuthSession | null, path: string): boolean {
   if (!session || session.principal.principalType === "FOUNDATION_BOARD") return false;
-  // RPT-001: Pembaca Laporan and Pimpinan (Laporan) hold nothing else that opens the shell.
-  if (path === "/admin" && hasReportPermission(session, "reports.read.organization")) return true;
   if (path === "/admin") return [
     "employees.manage", "organization.manage", "access.manage", "attendance.records.manage",
     "leave.configuration.manage", "payslips.import", "attendance.devices.read",
     "attendance.schedule.manage", "attendance.policy.manage", "attendance.clarification.manage", "attendance.reports.read", "attendance.overtime.manage", "attendance.shift_swap.manage",
-    "attendance.calculation.run",
-    // ORG-011: the catalog permissions are HC-only and belong to no other bundle, so without
-    // them here the shell bounced an account that holds only the catalog straight back to the
-    // home page and the menu entry below could never be reached. Same defect PAY-003 hit.
-    "job_classifications.read", "job_classifications.manage",
-    // PAY-003: payroll roles hold none of the permissions above, so without
-    // these the admin shell bounced a Director or a finance account straight
-    // back to the home page, whatever the payroll rules below said.
-    "payroll.periods.manage", "payroll.approve", "payroll.reopen.approve", "payroll.payments.confirm",
-    "payroll.reports.read.organization", "payroll.policies.manage", "payroll.loans.manage",
-    "payroll.profiles.manage",
-    // DOC-002-F: document_corrector carries only documents.read and documents.correct, so
-    // without this the shell bounced the one role that may revoke a letter (spec §12).
-    "documents.read",
-    // LOAN-001: finance_officer reaches the loan register with loans.read, which no bundle
-    // above carries for that role.
-    "loans.read",
-    // HELP-001: help.manage opens its own screen even for an account holding nothing else.
-    "help.manage",
-    // EMP-012: employee_cards.manage opens its own screen even for an account holding nothing else.
-    "employee_cards.manage",
-    // ORG-012: committees.read opens its own screen even for an account holding nothing else.
-    "committees.read",
   ].some((permission) => hasPermission(session, permission));
-  // EMP-007 §5.1: a read-only worklist over employee master data, so
-  // employees.read.all is enough. It has to come before the rule below, which
-  // would otherwise demand employees.manage for every /admin/employees path.
-  if (path === "/admin/employees/certificates/expiring") return hasPermission(session, "employees.read.all");
-  // EMP-003 §7.4: HC reads the queue with employees.read.all; deciding needs
-  // employees.manage, which the API checks on each decision.
-  if (path === "/admin/employees/data-changes") return hasPermission(session, "employees.read.all");
   if (/^\/admin\/employees(?:\/|$)/.test(path)) return hasPermission(session, "employees.manage");
-  // EMP-005: HC-only; Super Admin legacy compatibility never carries employment.*.
-  if (path === "/admin/employment/consistency") return hasPermission(session, "employment.read");
-  // EMP-010: the PK/SK register is read with employment.read; writes are authorized by the API.
-  if (path === "/admin/decision-documents") return hasPermission(session, "employment.read");
   if (path === "/admin/organization") return hasPermission(session, "organization.manage");
-  // ORG-011: the catalog is HC-only and read is its own permission, so an account that may
-  // publish structure does not automatically see it.
-  if (path === "/admin/job-classifications") return hasPermission(session, "job_classifications.read");
-  // PAY-003: exactly the permissions the API lets read a period
-  // (PERIOD_READ_PERMISSIONS in the payroll lifecycle). Opening the screen to
-  // anyone else would show them a menu entry leading to a 403.
-  // PAY-003 reference data: a different set of permissions from the periods.
-  // Finance holds the loan register and nothing else here; human capital holds
-  // the policy and the profiles. Checked before the period rule below, which
-  // would otherwise answer for this path too. The rule after it is the one
-  // about reading a period (PERIOD_READ_PERMISSIONS in the payroll lifecycle).
-  if (path === "/admin/payroll/reference") {
-    return [
-      "payroll.policies.manage",
-      "payroll.loans.manage",
-      "payroll.profiles.manage",
-    ].some((permission) => hasPermission(session, permission));
-  }
-  if (/^\/admin\/payroll(?:\/|$)/.test(path)) {
-    return [
-      "payroll.periods.manage",
-      "payroll.approve",
-      "payroll.reopen.approve",
-      "payroll.payments.confirm",
-      "payroll.reports.read.organization",
-    ].some((permission) => hasPermission(session, permission));
-  }
   if (/^\/admin\/attendance\/adms(?:\/|$)/.test(path)) return hasPermission(session, "attendance.devices.read");
   if (/^\/admin\/attendance\/devices(?:\/|$)/.test(path)) {
     return hasPermission(session, "attendance.devices.read")
       && (!path.endsWith("/biometrics") || hasPermission(session, "attendance.devices.biometrics"))
       && (!path.endsWith("/settings") || hasPermission(session, "attendance.devices.configure"))
+      && (!path.endsWith("/operations") || hasPermission(session, "attendance.devices.technical"))
       && (!path.endsWith("/diagnostics") || hasPermission(session, "attendance.devices.technical"));
   }
-  // ATT-011-3 Perlu Tindakan: any permission that acts on one of the queue's kinds opens it.
-  if (path === "/admin/attendance/action-queue") {
-    return ["attendance.clarification.manage", "attendance.records.manage", "attendance.reports.read", "attendance.schedule.manage"]
-      .some((permission) => hasPermission(session, permission));
+  if (path === "/admin/attendance") return hasPermission(session, "attendance.records.manage");
+  if (path === "/admin/attendance/workforce") return [
+    "attendance.schedule.manage", "attendance.policy.manage",
+    "attendance.clarification.manage", "attendance.reports.read", "attendance.overtime.manage", "attendance.shift_swap.manage",
+  ].some((permission) => hasPermission(session, permission));
+  if (/^\/admin\/attendance\/workforce\/(locations|schedules|assignments|roster)$/.test(path)) {
+    return hasPermission(session, "attendance.schedule.manage");
   }
-  // ATT-011-5 Jadwal calendar: HC Admin changes it; attendance.reports.read sees it read-only (D-1).
-  if (path === "/admin/attendance/schedules/calendar") {
-    return hasPermission(session, "attendance.schedule.manage") || hasPermission(session, "attendance.reports.read");
+  if (/^\/admin\/attendance\/workforce\/(clarifications|mobile)$/.test(path)) {
+    return hasPermission(session, "attendance.clarification.manage");
   }
-  // ATT-011-3R Perbaikan Absen: deciding requests or entering corrections each open it.
-  if (path === "/admin/attendance/corrections") {
-    return hasPermission(session, "attendance.clarification.manage") || hasPermission(session, "attendance.records.manage");
+  if (path === "/admin/attendance/workforce/overtime") {
+    return hasPermission(session, "attendance.overtime.manage");
   }
-  // ATT-011-1: each screen is offered only to accounts whose permission loads its data (K-8).
-  const attendancePermission = ATTENDANCE_PATH_PERMISSIONS[path];
-  if (attendancePermission) return hasPermission(session, attendancePermission);
-  if (path === "/admin/attendance") return ATTENDANCE_SUMMARY_PERMISSIONS.some((permission) => hasPermission(session, permission));
-  if (path === "/admin/leave" || path === "/admin/leave/calendar" || path === "/admin/leave/critical-periods") {
-    return hasPermission(session, "leave.configuration.manage");
+  if (path === "/admin/attendance/workforce/shift-swaps") {
+    return hasPermission(session, "attendance.shift_swap.manage");
   }
+  if (path === "/admin/attendance/workforce/reports") {
+    return hasPermission(session, "attendance.reports.read");
+  }
+  if (path === "/admin/leave" || path === "/admin/leave/calendar") return hasPermission(session, "leave.configuration.manage");
   if (path === "/admin/payslips") return hasPermission(session, "payslips.import");
-  // DOC-001/DOC-002: HC-only; Super Admin legacy compatibility never carries documents.*.
-  if (path === "/admin/documents") return hasPermission(session, "documents.read");
-  // NOTIF-002: HC-only; Super Admin legacy compatibility never carries announcements.*.
-  if (path === "/admin/announcements") return hasPermission(session, "announcements.read");
-  // TRIP-001: HC-only; Super Admin legacy compatibility never carries trips.*.
-  if (path === "/admin/trips") return hasPermission(session, "trips.read");
-  // ATT-015: HC-only; Super Admin legacy compatibility never carries attendance.arrangements.*.
-  if (path === "/admin/attendance/arrangements") return hasPermission(session, "attendance.arrangements.read");
-  // PERF-001: HC-only; Super Admin legacy compatibility never carries performance.*.
-  if (path === "/admin/performance") return hasPermission(session, "performance.read");
-  // LOAN-001: Finance and HC only; Super Admin legacy compatibility never carries loans.*.
-  if (path === "/admin/loans") return hasPermission(session, "loans.read");
-  // TRAIN-001: HC-only; Super Admin legacy compatibility never carries training.*.
-  if (path === "/admin/training") return hasPermission(session, "training.read");
-  // RPT-001: organization- or unit-scoped; the API narrows every report to the account's units.
-  if (path === "/admin/reports") return hasReportPermission(session, "reports.read.organization");
-  // HELP-001: HC-only; Super Admin legacy compatibility never carries help.manage.
-  if (path === "/admin/help") return hasPermission(session, "help.manage");
-  // EMP-012: HC-only; Super Admin legacy compatibility never carries employee_cards.manage.
-  if (path === "/admin/employee-cards" || path === "/admin/employee-cards/print") {
-    return hasPermission(session, "employee_cards.manage");
-  }
-  // ORG-012: HC-only; Super Admin legacy compatibility never carries committees.*.
-  if (path === "/admin/committees") return hasPermission(session, "committees.read");
   if (path === "/admin/access") return hasPermission(session, "access.manage");
   return false;
 }
 
 
-// UI eligibility only. Owner decision 2026-10-16 (AUTH-011): the API grants or removes roles
-// only for a Super Admin principal holding access.roles.assign; everyone else gets 403.
-export function canManageRoleAssignments(session: AuthSession | null): boolean {
-  return session?.principal.principalType === "SUPER_ADMIN" && hasPermission(session, "access.roles.assign");
-}
-
-// ORG-010 §1.4: UI eligibility for /board only; GET /board/dashboard authorizes independently.
-export function canAccessBoard(session: AuthSession | null): boolean {
-  if (!session) return false;
-  if (session.principal.principalType === "FOUNDATION_BOARD") return true;
-  return session.principal.principalType === "EMPLOYEE" && hasPermission(session, "board.read");
-}
-
 export function canAccessEmployeeHcPath(session: AuthSession | null, path: string): boolean {
   if (!session || session.principal.principalType !== "EMPLOYEE") return false;
-  // LEAVE-009: the critical-leave queue opens for HC; deciding also needs leave.hc.approve,
-  // which the page explains when the API refuses it.
-  if (path === "/app/hc/leave" || path === "/app/hc/planned-leave" || path === "/app/hc/critical-leave") {
+  if (path === "/app/hc/leave" || path === "/app/hc/planned-leave") {
     return hasPermission(session, "leave.validate");
   }
   if (path === "/app/hc/attendance-resolution") {

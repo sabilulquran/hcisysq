@@ -1,11 +1,6 @@
 # Access Model
 
 > AUTH-011 supersedes principal-only administrative eligibility in this document.
-> AUTH-014 (ADR-0006, owner decision 2026-10-27) supersedes "only Super Admin grants roles":
-> role granting moves to the Platform Administrator layer in SQ Hub through an authenticated
-> machine channel, the separate SUPER_ADMIN account becomes a dormant break-glass, and HCIS
-> gains a module-administrator role that never grants roles and never touches accounts.
-> See `docs/domain/sq-core-administrator-layers.md`.
 > See [HCIS authorization modernization](hcis-authorization-modernization.md) for
 > domain/platform boundaries, granular permissions and transitional legacy compatibility.
 
@@ -59,8 +54,6 @@ Default access is aggregate-first and read-only, for example:
 
 This account type does **not** automatically allow employee mutation, operational approval, payroll mutation, role management, or system configuration.
 
-`FOUNDATION_BOARD` is for organ members who are **not** staff. A salaried Pengurus who is an HCIS Employee keeps the `EMPLOYEE` account and receives board access through the board-view role (`board.read`, organization scope) instead. See ORG-010 (ACCEPTED, `foundation-board-governance-summary.md`).
-
 Individual sensitive data is available only through explicit authorization.
 
 ### `SUPER_ADMIN`
@@ -91,8 +84,6 @@ SUPER_ADMIN      -> /admin
 ```
 
 This is navigation behavior, not authorization. Every backend route still performs its own authorization check.
-
-ORG-010 (ACCEPTED): an `EMPLOYEE` with effective `board.read` still lands on `/app` and gets a "Panel Organ Yayasan" entry to `/board`.
 
 ## Employee access: base plus additional authority
 
@@ -242,7 +233,7 @@ suspended
 inactive
 ```
 
-- `invited`: activation not completed where activation flow applies; an administrator may set it `active` once the account has a local password or an exact Akun SQ identity mapping (`iss + sub`, configured issuer) — see AUTH-002 "Aktivasi melalui Akun SQ" in `account-activation.md`;
+- `invited`: activation not completed where activation flow applies;
 - `active`: may authenticate according to available methods and permissions;
 - `suspended`: access temporarily closed without changing employment status;
 - `inactive`: login disabled because the account/mandate ended.
@@ -335,4 +326,4 @@ A stale frontend chart or client-side navigation state must never be an authoriz
 - AUTH-010-I: when ORG-004 is implemented, structural position/incumbency alone does not bypass explicit permission/capability binding.
 - AUTH-010-J: acting structural authority is effective-dated, auditable, scope-bound, and never implies Super Admin access.
 - AUTH-010-K: job-title text and numeric organization level are never authorization inputs by themselves.
-- AUTH-010-L: governance organizational positions and `FOUNDATION_BOARD` account type remain distinct concepts unless an explicit mapping specification is approved. ORG-010 (ACCEPTED) grants board read access to an `EMPLOYEE` only through an explicit, Super Admin-assigned role, never from a position or job title.
+- AUTH-010-L: governance organizational positions and `FOUNDATION_BOARD` account type remain distinct concepts unless an explicit mapping specification is approved.

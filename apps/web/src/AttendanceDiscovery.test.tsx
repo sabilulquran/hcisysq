@@ -1,13 +1,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AppShell, EmployeeHumanCapitalNavigation } from "@/layouts/AppShell";
-import { AdminDeviceAccessNote, AdminNavigation } from "@/layouts/AdminShell";
+import { AdminNavigation } from "@/layouts/AdminShell";
 import { EmployeeAttendanceNavigation } from "@/components/attendance/EmployeeAttendanceNavigation";
-import { AttendanceSectionTabs } from "@/components/attendance/workforce/AttendanceWorkforceShell";
+import { AttendanceWorkforceNavigation } from "@/components/attendance/workforce/AttendanceWorkforceShell";
 import { DeviceDetailNavigation } from "@/components/attendance/device-admin/DeviceDetailShell";
 import { SavedFilterBar } from "@/components/attendance/device-admin/SavedFilterBar";
 import { getEmployeeService } from "@/lib/employeeServices";
-import { getAdminService, lockedNote } from "@/lib/adminServices";
+import { getAdminService } from "@/lib/adminServices";
 import { AdminServiceTile } from "@/pages/AdminServicesPage";
 import { canOpenAvailableAdminService } from "@/pages/AdminComingSoonPage";
 import type { AuthSession } from "@/types/hcis";
@@ -25,14 +25,13 @@ describe("employee attendance discoverability", () => {
     expect(html).toContain('href="/app/attendance/clock"');
     expect(html).toContain('href="/app/attendance/shift-swap"');
     const mobile = html.split('aria-label="Navigasi mobile pegawai"')[1]?.split("</nav>")[0] ?? "";
-    expect(mobile.match(/href=/g)).toHaveLength(4);
-    expect(mobile).toContain(">Lainnya<");
+    expect(mobile.match(/href=/g)).toHaveLength(5);
   });
   it("does not hide attendance actions beyond a horizontal scroll strip", () => {
     const html = renderToStaticMarkup(<EmployeeAttendanceNavigation currentPath="/app/attendance/shift-swap" />);
     expect(html).toContain('href="/app/attendance/shift-swap" aria-current="page"');
     expect(html).toContain('href="/app/attendance#overtime"');
-    expect(html).toContain('href="/app/attendance#clarifications"');
+    expect(html).toContain('href="/app/attendance/clock#clarification"');
     expect(html).not.toContain("overflow-x-auto");
     expect(html).toContain("min-h-11");
   });
@@ -59,7 +58,7 @@ describe("employee attendance discoverability", () => {
   it("links implemented services to real routes while reminders remain a proposal", () => {
     expect(getEmployeeService("overtime")?.stage).toBe("available");
     expect(getEmployeeService("overtime")?.href).toBe("/app/attendance#overtime");
-    expect(getEmployeeService("attendance-clarification")?.href).toBe("/app/attendance#clarifications");
+    expect(getEmployeeService("attendance-clarification")?.href).toBe("/app/attendance/clock#clarification");
     expect(getEmployeeService("work-schedule")?.href).toBe("/app/attendance");
     expect(getEmployeeService("shift-swap")?.href).toBe("/app/attendance/shift-swap");
     expect(getEmployeeService("notifications")?.stage).toBe("available");
@@ -72,7 +71,7 @@ describe("employee attendance discoverability", () => {
 describe("HC and device-operator navigation", () => {
   it("keeps implemented admin attendance modules out of Coming Soon", () => {
     expect(getAdminService("shift-exchange")?.stage).toBe("available");
-    expect(getAdminService("shift-exchange")?.href).toBe("/admin/attendance/schedules/swaps");
+    expect(getAdminService("shift-exchange")?.href).toBe("/admin/attendance/workforce/shift-swaps");
     expect(getAdminService("adms")?.stage).toBe("available");
     expect(getAdminService("adms")?.href).toBe("/admin/attendance/adms");
     expect(getAdminService("mobile-attendance")?.details ?? []).not.toContain("Face recognition");
@@ -124,26 +123,13 @@ describe("HC and device-operator navigation", () => {
   it("keeps available admin modules linked to operational GUI and permission-aware", () => {
     const shift = getAdminService("shift-exchange")!;
     const open = renderToStaticMarkup(<AdminServiceTile service={shift} canOpen />);
-    expect(open).toContain('href="/admin/attendance/schedules/swaps"');
+    expect(open).toContain('href="/admin/attendance/workforce/shift-swaps"');
     expect(open).toContain("Tersedia");
     expect(open).not.toContain("Belum tersedia");
 
     const locked = renderToStaticMarkup(<AdminServiceTile service={getAdminService("adms")!} canOpen={false} />);
     expect(locked).not.toContain('href="/admin/attendance/adms"');
     expect(locked).toContain("akun ini belum memiliki akses");
-  });
-
-  it("names the roles that open a locked module instead of only refusing", () => {
-    // PAY-003: payroll is deliberately outside the HC roles, so an HC admin who
-    // finds the card locked has to be told which role to ask for.
-    const payroll = renderToStaticMarkup(<AdminServiceTile service={getAdminService("payroll")!} canOpen={false} />);
-    expect(payroll).toContain("Kepala Human Capital");
-    expect(payroll).toContain("Direktur");
-    expect(payroll).toContain("Kepala Keuangan");
-    expect(payroll).toContain("administrator akses");
-
-    // A module with no role list keeps the short sentence.
-    expect(lockedNote(getAdminService("adms")!)).toBe("Tersedia di HCIS · akun ini belum memiliki akses");
   });
 
   it("keeps read-only ADMS saved filters non-mutating", () => {
@@ -157,36 +143,27 @@ describe("HC and device-operator navigation", () => {
   });
 
   it.each([false, true])("shows HC shift approval in compact=%s without granting ADMS", (compact) => {
-    const html = renderToStaticMarkup(<AdminNavigation active="attendance-schedules" session={session(["attendance.shift_swap.manage"])} compact={compact} />);
-    // ATT-011: the Jadwal entry opens the only tab this account can load.
-    expect(html).toContain('href="/admin/attendance/schedules/swaps"');
-    expect(html).not.toContain('href="/admin/attendance/schedules"');
-    // Sidebars hold navigation only; the device note is shown in page content instead.
-    expect(html).not.toContain("Mesin Fingerprint belum dapat dibuka");
-    expect(renderToStaticMarkup(<AdminDeviceAccessNote session={session(["attendance.shift_swap.manage"])} />)).toContain("Mesin Fingerprint belum dapat dibuka");
-    expect(renderToStaticMarkup(<AdminDeviceAccessNote session={session(["attendance.devices.read"])} />)).toBe("");
+    const html = renderToStaticMarkup(<AdminNavigation active="attendance-shift-swaps" session={session(["attendance.shift_swap.manage"])} compact={compact} />);
+    expect(html).toContain('href="/admin/attendance/workforce/shift-swaps"');
+    expect(html).toContain("ADMS sudah terpasang");
     expect(html).not.toContain('href="/admin/attendance/devices"');
     expect(html).not.toContain('href="/admin/attendance/adms"');
   });
   it("offers one ADMS management entry to a device reader", () => {
     const html = renderToStaticMarkup(<AdminNavigation active="attendance-adms" session={session(["attendance.devices.read"])} />);
     expect(html).toContain('href="/admin/attendance/adms"');
-    expect(html).toContain("Mesin Fingerprint");
+    expect(html).toContain("Manajemen ADMS");
     expect(html).not.toContain('href="/admin/attendance/devices"');
     expect(html).not.toContain('href="/admin/attendance/adms/transactions"');
-    expect(html).not.toContain('href="/admin/attendance/schedules/swaps"');
-    expect(html).not.toContain('href="/admin/attendance"');
+    expect(html).not.toContain('href="/admin/attendance/workforce/shift-swaps"');
   });
   it("wraps permitted workspace links and fails closed before session resolution", () => {
-    const unresolved = renderToStaticMarkup(<AttendanceSectionTabs tab="swaps" session={null} />);
+    const unresolved = renderToStaticMarkup(<AttendanceWorkforceNavigation section="shift-swaps" session={null} />);
     expect(unresolved).not.toContain("href=");
-    // A single reachable tab needs no sub-navigation.
-    expect(renderToStaticMarkup(<AttendanceSectionTabs tab="swaps" session={session(["attendance.shift_swap.manage"])} />)).toBe("");
-    const html = renderToStaticMarkup(<AttendanceSectionTabs tab="swaps" session={session(["attendance.shift_swap.manage", "attendance.schedule.manage"])} />);
+    const html = renderToStaticMarkup(<AttendanceWorkforceNavigation section="shift-swaps" session={session(["attendance.shift_swap.manage"])} />);
     expect(html).toContain("flex-wrap");
     expect(html).not.toContain("overflow-x-auto");
-    expect(html).toContain('href="/admin/attendance/schedules/swaps"');
-    expect(html).toContain('href="/admin/attendance/schedules/dates"');
-    expect(html).not.toContain('href="/admin/attendance/settings/locations"');
+    expect(html).toContain('href="/admin/attendance/workforce/shift-swaps"');
+    expect(html).not.toContain('href="/admin/attendance/workforce/locations"');
   });
 });

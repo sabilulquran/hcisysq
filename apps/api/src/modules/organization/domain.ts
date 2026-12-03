@@ -1,4 +1,4 @@
-export type OrganizationChangeSetStatus = "DRAFT" | "VALIDATED" | "PUBLISHED" | "DISCARDED";
+export type OrganizationChangeSetStatus = "DRAFT" | "VALIDATED" | "PUBLISHED";
 export type VacancyPolicy = "CLIMB_TO_PARENT" | "REQUIRE_ACTING_OR_BLOCK" | "BLOCK";
 export type IncumbencyKind = "PRIMARY" | "ACTING";
 export type AuthoritySubjectKind = "NODE" | "POSITION";
@@ -31,16 +31,10 @@ export interface OrganizationChangeSet {
   createdAt: string;
   validatedAt: string | null;
   publishedAt: string | null;
-  /** ORG-008-3b: increments on every draft mutation; the If-Match value for concurrent edits. */
-  revision: number;
 }
 
 export interface OrganizationNode extends EffectivePeriod {
   id: string;
-  /** ORG-008-6 (O-9): the imported unit that role scopes point at, when this unit is linked. */
-  legacyUnitId?: string | null;
-  /** ORG-005-1 (DRAFT D-5-2): the work location this unit works at; units below inherit it. */
-  workLocationId?: string | null;
   stableKey: string;
   name: string;
   nodeType: string;
@@ -69,9 +63,6 @@ export interface OrganizationPosition extends EffectivePeriod {
   visualRankOffset: number;
   /** Defaults to EMPLOYEE for snapshots created before migration 0020. */
   holderSource?: "EMPLOYEE" | "ACCOUNT";
-  /** ORG-011: the seat default classification. Null until Human Capital assigns one; it
-   * carries no authority and no money, and a placement of its own overrides it. */
-  jobClassificationCode?: string | null;
 }
 
 export interface OrganizationMembership extends EffectivePeriod {
@@ -229,9 +220,6 @@ export interface OrganizationImpactPreview {
   unresolvedEmployeeIds: string[];
   visualOnly: boolean;
   routingImpact: boolean;
-  /** ORG-011: a seat classification changed. Decides compensation, never routing, so it is
-   * reported apart from routingImpact and still prevents visualOnly. */
-  compensationImpact: boolean;
 }
 
 export type OrganizationResolutionErrorCode =
@@ -265,22 +253,8 @@ export class OrganizationDraftError extends Error {
   constructor(
     public readonly code: string,
     message: string,
-    /** Item identifiers the caller turns into an operator sentence; never employee-sensitive data. */
-    public readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "OrganizationDraftError";
   }
-}
-
-/**
- * ORG-008-3a: a published change set that the draft cannot contain, because it was published after
- * the draft cloned its base and takes effect no later than the draft does. Publishing the draft would
- * replace that content with the older snapshot it was built from.
- */
-export interface OrganizationStaleBaseConflict {
-  changeSetId: string;
-  name: string;
-  effectiveOn: string;
-  publishedAt: string;
 }

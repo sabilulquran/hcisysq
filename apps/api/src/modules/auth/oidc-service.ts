@@ -4,7 +4,6 @@ import type { Pool } from "pg";
 
 import { ApplicationAccessError, SqHubApplicationAccessClient } from "./application-access.js";
 import { OidcProvider, type OidcIdentity } from "./oidc-provider.js";
-import { safeReturnTo } from "./return-to.js";
 import {
   AuthError,
   AuthService,
@@ -14,12 +13,11 @@ import {
   type RequestContext,
 } from "./service.js";
 
-export const TRANSACTION_TTL_MINUTES = 10;
+const TRANSACTION_TTL_MINUTES = 10;
 
 interface OidcTransactionRow {
   codeVerifier: string;
   nonce: string;
-  returnTo: string | null;
 }
 
 interface MappedAccountRow {
@@ -37,8 +35,7 @@ export class OidcLoginService {
     private readonly auth: AuthService,
   ) {}
 
-  /** `returnTo` is validated again here; an unsafe value is dropped, not stored. */
-  async begin(returnTo?: string | null): Promise<{ url: URL; stateHash: string }> {
+  async begin(): Promise<URL> {
     const { url, transaction } = await this.provider.createAuthorizationRequest();
     const stateHash = this.hashState(transaction.state);
 
@@ -46,46 +43,23 @@ export class OidcLoginService {
     await this.pool.query(
       `
         INSERT INTO auth_oidc_transactions (
-          state_hash, code_verifier, nonce, return_to, expires_at
-        ) VALUES ($1, $2, $3, $4, now() + ($5 * interval '1 minute'))
+          state_hash, code_verifier, nonce, expires_at
+        ) VALUES ($1, $2, $3, now() + ($4 * interval '1 minute'))
       `,
-      [
-        stateHash,
-        transaction.codeVerifier,
-        transaction.nonce,
-        safeReturnTo(returnTo),
-        TRANSACTION_TTL_MINUTES,
-      ],
+      [stateHash, transaction.codeVerifier, transaction.nonce, TRANSACTION_TTL_MINUTES],
     );
 
-    return { url, stateHash };
+    return url;
   }
 
-  /**
-   * SEC-05: `isBoundToBrowser` must confirm that this browser started the login for this state
-   * (a per-state cookie set by /auth/oidc/start); otherwise a victim could be signed in to an
-   * attacker's account through a crafted callback link.
-   */
   async complete(
     callbackUrl: URL,
     context: RequestContext,
-    isBoundToBrowser: (stateHash: string) => boolean,
-  ): Promise<{
-    session: AuthSessionResult;
-    setCookie: string;
-    idToken: string | null;
-    returnTo: string | null;
-  }> {
+  ): Promise<{ session: AuthSessionResult; setCookie: string }> {
     const state = callbackUrl.searchParams.get("state");
     if (!state) {
       await this.audit("auth.oidc.callback.invalid", context, null, null);
-      throw new AuthError(401, "OIDC_CALLBACK_INVALID", "Respons Akun SQ tidak valid.");
-    }
-
-    if (!isBoundToBrowser(this.hashState(state))) {
-      // The transaction is left to expire so the browser that started it can still finish.
-      await this.audit("auth.oidc.callback.invalid", context, null, null);
-      throw new AuthError(401, "OIDC_CALLBACK_UNBOUND", "Login Akun SQ harus diselesaikan di browser yang memulainya.");
+      throw new AuthError(401, "OIDC_CALLBACK_INVALID", "Respons SQ Identity tidak valid.");
     }
 
     const transaction = await this.consumeTransaction(state);
@@ -94,7 +68,7 @@ export class OidcLoginService {
       throw new AuthError(
         401,
         "OIDC_CALLBACK_INVALID",
-        "Respons Akun SQ tidak valid atau sudah digunakan.",
+        "Respons SQ Identity tidak valid atau sudah digunakan.",
       );
     }
 
@@ -110,7 +84,7 @@ export class OidcLoginService {
       throw new AuthError(
         401,
         "OIDC_CALLBACK_INVALID",
-        "Respons Akun SQ tidak dapat diverifikasi.",
+        "Respons SQ Identity tidak dapat diverifikasi.",
       );
     }
 
@@ -156,21 +130,15 @@ export class OidcLoginService {
       throw new AuthError(403, "HCIS_ACCESS_DENIED", "Akses ke HCIS tidak diberikan.");
     }
 
-    const result = await this.auth.createSessionForAccountId(
+    return this.auth.createSessionForAccountId(
       account.id,
       context,
       "auth.oidc.login.succeeded",
     );
-    return {
-      ...result,
-      idToken: identity.idToken ?? null,
-      // Taken from the server-side transaction only, never from the callback query.
-      returnTo: safeReturnTo(transaction.returnTo),
-    };
   }
 
-  buildLogoutUrl(idTokenHint?: string | null): Promise<URL> {
-    return this.provider.buildLogoutUrl(idTokenHint);
+  buildLogoutUrl(): Promise<URL> {
+    return this.provider.buildLogoutUrl();
   }
 
   private async consumeTransaction(state: string): Promise<OidcTransactionRow | null> {
@@ -179,7 +147,7 @@ export class OidcLoginService {
         DELETE FROM auth_oidc_transactions
         WHERE state_hash = $1
           AND expires_at > now()
-        RETURNING code_verifier AS "codeVerifier", nonce, return_to AS "returnTo"
+        RETURNING code_verifier AS "codeVerifier", nonce
       `,
       [this.hashState(state)],
     );
@@ -202,7 +170,7 @@ export class OidcLoginService {
     return result.rows[0] ?? null;
   }
 
-  hashState(state: string): string {
+  private hashState(state: string): string {
     return createHash("sha256").update(state, "utf8").digest("hex");
   }
 

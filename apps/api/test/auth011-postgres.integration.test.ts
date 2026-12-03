@@ -4,17 +4,15 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { AuthService, type AuthPrincipal } from "../src/modules/auth/service.js";
-import { ADMIN_PERMISSIONS, HC_ADMIN_PERMISSIONS, HC_LEAD_PERMISSIONS, HC_LEAD_ROLE_KEY, HC_OPERATIONAL_PERMISSIONS, hasOrganizationPermission } from "../src/modules/auth/permissions.js";
+import { ADMIN_PERMISSIONS, HC_ADMIN_PERMISSIONS, hasOrganizationPermission } from "../src/modules/auth/permissions.js";
 import { createRoleAssignment, removeRoleAssignment } from "../src/modules/auth/role-assignment.js";
 import { OidcLoginService } from "../src/modules/auth/oidc-service.js";
-import { PostgresOrganizationRepository } from "../src/modules/organization/repository.js";
 import type { OidcProvider } from "../src/modules/auth/oidc-provider.js";
 import type { SqHubApplicationAccessClient } from "../src/modules/auth/application-access.js";
 
 const databaseUrl = process.env.HCIS_AUTH011_TEST_DATABASE_URL;
 const schema = `auth011_${randomUUID().replaceAll("-", "")}`;
 const context = { ipAddress: "127.0.0.1", userAgent: "synthetic-auth011" };
-const oidcIssuer = "https://identity.example.invalid/realms/synthetic";
 
 describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () => {
   let pool: Pool;
@@ -46,7 +44,7 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     unitId = randomUUID();
     await pool.query("INSERT INTO organizational_units(id, name, normalized_name) VALUES ($1,'Synthetic Unit','synthetic-unit')", [unitId]);
     auth = new AuthService(pool, "11".repeat(32), 8, true);
-    for (const name of ["employee", "hc", "unit_hc", "admin", "board", "legacy", "target", "unit_admin", "delegate", "governance"]) {
+    for (const name of ["employee", "unit_hc", "admin", "board", "legacy", "target", "unit_admin", "delegate", "governance"]) {
       const principalType = name === "board" ? "FOUNDATION_BOARD" : name === "legacy" ? "SUPER_ADMIN" : "EMPLOYEE";
       const id = randomUUID();
       const employeeId = principalType === "EMPLOYEE" ? randomUUID() : null;
@@ -59,7 +57,7 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
       const result = await auth.createSessionForAccountId(id, context);
       actors.set(name, { principal: result.session.principal, cookie: result.setCookie.split(";")[0]!, employeeId });
     }
-    for (const [name, roleId, scope, unit] of [["hc", hcRoleId, "organization", null], ["unit_hc", hcRoleId, "unit", unitId], ["admin", adminRoleId, "organization", null], ["unit_admin", adminRoleId, "unit", unitId]] as const) {
+    for (const [name, roleId, scope, unit] of [["unit_hc", hcRoleId, "unit", unitId], ["admin", adminRoleId, "organization", null], ["unit_admin", adminRoleId, "unit", unitId]] as const) {
       await pool.query(`INSERT INTO account_role_assignments(id,account_id,role_id,scope_type,organizational_unit_id)
         VALUES($1,$2,$3,$4,$5)`, [randomUUID(), actors.get(name)!.principal.id, roleId, scope, unit]);
     }
@@ -101,8 +99,7 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
       [randomUUID(), managedEmployeeId, adminRoleId],
     );
     app = await createApp({ NODE_ENV: "test", HOST: "127.0.0.1", PORT: 3001, DATABASE_URL: databaseUrl!,
-      AUTH_MODE: "local", AUTH_ENCRYPTION_KEY: "11".repeat(32), AUTH_SESSION_TTL_HOURS: 8,
-      OIDC_ISSUER: `${oidcIssuer}/` }, pool);
+      AUTH_MODE: "local", AUTH_ENCRYPTION_KEY: "11".repeat(32), AUTH_SESSION_TTL_HOURS: 8 }, pool);
   }, 60000);
 
   afterAll(async () => {
@@ -121,153 +118,34 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
   it("seeds exactly the intended bundle without any identity assignments or implicit approval", async () => {
     const permissions = await auth.getAuthorizationContext(actors.get("admin")!.principal);
     expect(permissions.organizationPermissions.sort()).toEqual([...HC_ADMIN_PERMISSIONS].sort());
-    // Owner decision 2026-10-16: only Super Admin grants roles. 0057 removes the HC admin grant;
-    // legacy Super Admin compatibility keeps it.
-    expect(HC_ADMIN_PERMISSIONS).not.toContain("access.roles.assign");
-    expect(ADMIN_PERMISSIONS).toContain("access.roles.assign");
-    expect((await auth.getAuthorizationContext(actors.get("legacy")!.principal)).organizationPermissions)
-      .toContain("access.roles.assign");
-    expect((await pool.query(
-      `SELECT role.role_key FROM role_permissions permission JOIN roles role ON role.id = permission.role_id
-       WHERE permission.permission_key = 'access.roles.assign'`,
-    )).rows).toEqual([]);
-    expect((await pool.query("SELECT 1 FROM permissions WHERE permission_key='access.roles.assign'")).rowCount).toBe(1);
     expect((await auth.getAuthorizationContext(actors.get("unit_hc")!.principal)).organizationPermissions).toEqual([]);
     expect((await auth.getAuthorizationContext(actors.get("unit_admin")!.principal)).organizationPermissions).toEqual([]);
     const before = await pool.query("SELECT count(*)::int AS count FROM account_role_assignments");
     await pool.query(await readFile(new URL("../migrations/0045_hcis_human_capital_admin.sql", import.meta.url), "utf8"));
     expect((await pool.query("SELECT count(*)::int AS count FROM account_role_assignments")).rows).toEqual(before.rows);
-    // Replaying 0045 re-adds the grant; 0057 removes it again, idempotently, without touching assignments.
-    const revoke = await readFile(new URL("../migrations/0057_hc_admin_revoke_role_assign.sql", import.meta.url), "utf8");
-    await pool.query(revoke);
-    await pool.query(revoke);
-    expect((await auth.getAuthorizationContext(actors.get("admin")!.principal)).organizationPermissions.sort())
-      .toEqual([...HC_ADMIN_PERMISSIONS].sort());
-    expect((await pool.query("SELECT count(*)::int AS count FROM account_role_assignments")).rows).toEqual(before.rows);
   });
 
-  it("lets only Super Admin grant or remove roles; HC and HC admins get 403 and commit nothing", async () => {
-    // Owner decision 2026-10-16 (AUTH-011): Human Capital may not delegate its role or permissions.
-    const target = actors.get("target")!.principal.id;
-    const roles = (await pool.query<{ id: string }>("SELECT id FROM roles ORDER BY role_key")).rows;
-    const existing = await createRoleAssignment(pool, actors.get("legacy")!.principal, target,
-      { roleId: hcRoleId, scopeType: "unit", organizationalUnitId: unitId, reason: "Synthetic Super Admin grant" });
-    const snapshot = async () => (await pool.query(
-      `SELECT (SELECT count(*)::int FROM account_role_assignments) AS assignments,
-        (SELECT count(*)::int FROM access_audit_events WHERE action LIKE 'role.assignment.%') AS audits`,
-    )).rows[0];
-    const before = await snapshot();
-    for (const name of ["hc", "unit_hc", "admin", "unit_admin", "delegate", "governance", "employee"]) {
-      const actor = actors.get(name)!.principal;
-      for (const role of roles) {
-        for (const body of [
-          { roleId: role.id, scopeType: "organization", reason: "Synthetic delegation attempt" },
-          { roleId: role.id, scopeType: "unit", organizationalUnitId: unitId, reason: "Synthetic delegation attempt" },
-          { roleId: role.id, scopeType: "own" },
-        ]) {
-          for (const account of [target, actor.id]) {
-            const response = await request(name, "POST", `/admin/access/accounts/${account}/role-assignments`, body);
-            expect.soft(response.statusCode, `${name} grant ${JSON.stringify(body)}`).toBe(403);
-          }
-        }
-      }
-      // Denial precedes input validation and resource lookup.
-      expect.soft((await request(name, "POST", `/admin/access/accounts/${target}/role-assignments`, {})).statusCode, name).toBe(403);
-      expect.soft((await request(name, "DELETE", `/admin/access/role-assignments/${existing}`)).statusCode, name).toBe(403);
-      await expect(createRoleAssignment(pool, actor, target, { roleId: hcRoleId, scopeType: "organization" }))
-        .rejects.toMatchObject({ statusCode: 403, code: "ROLE_GRANT_SUPER_ADMIN_ONLY" });
-      await expect(removeRoleAssignment(pool, actor, existing))
-        .rejects.toMatchObject({ statusCode: 403, code: "ROLE_GRANT_SUPER_ADMIN_ONLY" });
-    }
-    expect(await snapshot()).toEqual(before);
-    expect((await pool.query("SELECT 1 FROM account_role_assignments WHERE id=$1", [existing])).rowCount).toBe(1);
-    expect((await request("legacy", "DELETE", `/admin/access/role-assignments/${existing}`)).statusCode).toBe(204);
-  }, 120000);
-
-  it("server-authorizes every manifest route per persona independently of navigation", async () => {
+  it("server-authorizes all 137 transitional administrative routes independently of navigation", async () => {
     const manifest = JSON.parse(await readFile(new URL("../../../docs/domain/AUTH-011-admin-route-permissions.json", import.meta.url), "utf8")) as
-      Array<{ method: "GET" | "POST" | "PATCH" | "DELETE" | "PUT"; url: string;
-        access?: "hc-operational" | "self-service" | "super-admin" | "board" | "governance-bearer";
-        principals?: string[]; permissions: string[]; executePermissions?: string[] }>;
-    // Route completeness against the registered app is enforced by auth011-route-coverage.test.ts.
-    expect(manifest.filter((route) => route.access === undefined)).toHaveLength(405);
-    expect(manifest.filter((route) => route.access === "super-admin")).toHaveLength(3);
-    expect(manifest.filter((route) => route.access === "hc-operational")).toHaveLength(14);
-    expect(manifest.filter((route) => route.access === "self-service")).toHaveLength(119);
-    expect(manifest.filter((route) => route.access === "board")).toHaveLength(1);
-    expect(manifest.filter((route) => route.access === "governance-bearer")).toHaveLength(1);
-    // AUTH-014: the SQ Hub channel. No session and no HCIS permission; an anonymous caller still
-    // gets 401, because the channel demands both credentials before anything else.
-    expect(manifest.filter((route) => route.access === "machine-actor")).toHaveLength(4);
-    const personas = ["employee", "hc", "unit_hc", "unit_admin", "board", "admin", "legacy"];
-    const granted = new Map<string, string[]>();
-    for (const name of personas) {
-      granted.set(name, (await auth.getAuthorizationContext(actors.get(name)!.principal)).organizationPermissions);
+      Array<{ method: "GET" | "POST" | "PATCH" | "DELETE" | "PUT"; url: string; permissions: string[] }>;
+    const routes = manifest.flatMap((route) => route.url.includes("${spec.path}")
+      ? ["clear-attendance", "clear-photo", "clear-all"].map((path) => ({ ...route, url: route.url.replace("${spec.path}", path) })) : [route]);
+    expect(routes).toHaveLength(137);
+    for (const route of routes) {
+      // An invalid object ID tests that authorization precedes business validation.
+      const url = route.url.replace(/:[A-Za-z]+/g, "invalid-resource-id");
+      for (const name of [null, "employee", "unit_hc", "unit_admin", "board"]) {
+        const response = await request(name, route.method, url);
+        expect(response.statusCode, `${name} ${route.method} ${url}`).toBe(name ? 403 : 401);
+      }
+      const allowed = route.permissions.every((key) => (HC_ADMIN_PERMISSIONS as readonly string[]).includes(key));
+      const admin = await request("admin", route.method, url);
+      if (!allowed) expect(admin.statusCode, `admin ${url}`).toBe(403);
+      else expect([401, 403, 500].includes(admin.statusCode), `admin ${route.method} ${url}: ${admin.body}`).toBe(false);
+      const legacy = await request("legacy", route.method, url);
+      expect([401, 403, 500].includes(legacy.statusCode), `legacy ${route.method} ${url}: ${legacy.body}`).toBe(false);
     }
-    // unit_hc and unit_admin hold unit-scoped roles only, which never satisfy organization permissions.
-    expect(granted.get("unit_hc")).toEqual([]);
-    // HC operational handlers check request shape before the HC permission, so they receive
-    // well-formed synthetic IDs and bodies that reach the permission check.
-    const hcNote = "Synthetic AUTH-011 matrix";
-    const hcPayloads: Record<string, object> = {
-      "/leave/hc/tasks/:taskId/decision": { action: "validate" },
-      "/leave/hc/tasks/:taskId/administration-decision": { action: "validate_all", note: hcNote },
-      "/leave/planned/hc/tasks/:taskId/validation-decision": { action: "validate" },
-      "/leave/planned/hc/tasks/:taskId/approval-decision": { decision: "approve" },
-      "/leave/hc/critical-reviews/:reviewId/decision": { decision: "approve" },
-      "/attendance/resolutions/hc/:caseId/decision": { action: "manual_review", note: hcNote },
-    };
-    for (const route of manifest) {
-      // ORG-010: the bearer-only summary is disabled here (404 for everyone, cookies never count);
-      // test/governance-summary.postgres.test.ts covers it enabled.
-      if (route.access === "governance-bearer") {
-        for (const name of [null, ...personas]) {
-          expect.soft((await request(name, route.method, route.url)).statusCode, `${name} ${route.url}`).toBe(404);
-        }
-        continue;
-      }
-      // AUTH-014: the SQ Hub channel is not session-authenticated at all. A browser cookie is not
-      // a credential here whoever it belongs to, so every persona — signed in or not, privileged
-      // or not — gets 401. Asserting that for all of them is the point: it pins down that no
-      // session can ever be mistaken for the machine token and actor assertion this channel wants.
-      if (route.access === "machine-actor") {
-        const url = route.url.replace(/:[A-Za-z]+/g, "invalid-resource-id");
-        for (const name of [null, ...personas]) {
-          const response = await request(name, route.method, url, route.method === "GET" ? undefined : {});
-          expect.soft(response.statusCode, `${name} ${route.method} ${url}`).toBe(401);
-        }
-        continue;
-      }
-      const hc = route.access === "hc-operational";
-      // Elsewhere an invalid object ID tests that authorization precedes business validation.
-      const url = route.url.replace(/:[A-Za-z]+/g, hc ? randomUUID() : "invalid-resource-id");
-      const anonymous = await request(null, route.method, url);
-      if (route.access === "self-service") expect.soft([401, 403], `anonymous ${route.method} ${url}`).toContain(anonymous.statusCode);
-      else expect.soft(anonymous.statusCode, `anonymous ${route.method} ${url}`).toBe(401);
-      if (hc && route.method !== "GET") expect(hcPayloads[route.url], route.url).toBeDefined();
-      // Physical device commands need the technical permission unless the body requests mode "execute".
-      const variants = [{ payload: hc ? hcPayloads[route.url] : undefined, permissions: route.permissions },
-        ...(route.executePermissions ? [{ payload: { mode: "execute" }, permissions: route.executePermissions }] : [])];
-      for (const variant of variants) {
-        for (const name of personas) {
-          const { principalType } = actors.get(name)!.principal;
-          const allowed = route.access === "board"
-            ? principalType === "FOUNDATION_BOARD" || (principalType === "EMPLOYEE" && granted.get(name)!.includes("board.read"))
-            : route.access === "self-service"
-            ? route.principals!.includes(principalType)
-            // HC operational routes require an EMPLOYEE principal; legacy compatibility applies only to admin routes.
-            : (route.access !== "hc-operational" || principalType === "EMPLOYEE")
-              && (route.access !== "super-admin" || principalType === "SUPER_ADMIN")
-              && variant.permissions.every((key) => granted.get(name)!.includes(key));
-          const response = await request(name, route.method, url, variant.payload);
-          const label = `${name} ${route.method} ${url} ${JSON.stringify(variant.payload ?? {})}: ${response.body.slice(0, 160)}`;
-          if (!allowed) expect.soft(response.statusCode, label).toBe(403);
-          else if (route.access === "self-service" || route.access === "board") expect.soft(response.statusCode, label).not.toBe(401);
-          else expect.soft([401, 403, 500], label).not.toContain(response.statusCode);
-        }
-      }
-    }
-  }, 240000);
+  }, 60000);
 
   it("supports intended admin read surfaces, local context, employee self-service and Board isolation", async () => {
     for (const url of ["/admin/employees", "/admin/access", "/admin/organization", "/admin/leave/configuration", "/admin/leave/calendar", "/admin/payslip-imports"]) {
@@ -316,28 +194,26 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
 
   it("blocks self-elevation, admin delegation, changed role bundles and invalid scopes", async () => {
     const admin = actors.get("admin")!.principal;
-    const legacy = actors.get("legacy")!.principal;
     const target = actors.get("target")!.principal.id;
     const api = `/admin/access/accounts/${target}/role-assignments`;
     expect((await request("admin", "POST", `/admin/access/accounts/${admin.id}/role-assignments`, { roleId: hcRoleId, scopeType: "organization" })).statusCode).toBe(403);
     expect((await request("admin", "POST", api, { roleId: adminRoleId, scopeType: "organization", reason: "Synthetic mandate" })).statusCode).toBe(403);
-    expect((await request("legacy", "POST", `/admin/access/accounts/${legacy.id}/role-assignments`, { roleId: hcRoleId, scopeType: "organization" })).statusCode).toBe(403);
-    expect((await request("legacy", "POST", api, { roleId: hcRoleId, scopeType: "unit" })).statusCode).toBe(400);
-    expect((await request("legacy", "POST", api, { roleId: hcRoleId, scopeType: "organization", organizationalUnitId: unitId })).statusCode).toBe(400);
-    // A role carrying a permission outside the HCIS allowlist cannot be granted, even by Super Admin.
-    await pool.query("INSERT INTO role_permissions(role_id,permission_key) VALUES($1,'leave.governance.approve')", [hcRoleId]);
-    expect((await request("legacy", "POST", api, { roleId: hcRoleId, scopeType: "organization" })).statusCode).toBe(403);
-    await pool.query("DELETE FROM role_permissions WHERE role_id=$1 AND permission_key='leave.governance.approve'", [hcRoleId]);
-    const created = await request("legacy", "POST", api, { roleId: hcRoleId, scopeType: "unit", organizationalUnitId: unitId, reason: "Synthetic operation" });
+    const special = await pool.query("SELECT id FROM roles WHERE role_key='special_approver'");
+    expect((await request("admin", "POST", api, { roleId: special.rows[0].id, scopeType: "organization" })).statusCode).toBe(403);
+    expect((await request("admin", "POST", api, { roleId: hcRoleId, scopeType: "unit" })).statusCode).toBe(400);
+    expect((await request("admin", "POST", api, { roleId: hcRoleId, scopeType: "organization", organizationalUnitId: unitId })).statusCode).toBe(400);
+    await pool.query("INSERT INTO role_permissions(role_id,permission_key) VALUES($1,'attendance.devices.destructive')", [hcRoleId]);
+    expect((await request("admin", "POST", api, { roleId: hcRoleId, scopeType: "organization" })).statusCode).toBe(403);
+    await pool.query("DELETE FROM role_permissions WHERE role_id=$1 AND permission_key='attendance.devices.destructive'", [hcRoleId]);
+    const created = await request("admin", "POST", api, { roleId: hcRoleId, scopeType: "unit", organizationalUnitId: unitId, reason: "Synthetic operation" });
     expect(created.statusCode).toBe(201);
-    expect((await request("admin", "DELETE", `/admin/access/role-assignments/${created.json().id}`)).statusCode).toBe(403);
-    expect((await request("legacy", "DELETE", `/admin/access/role-assignments/${created.json().id}`)).statusCode).toBe(204);
+    expect((await request("admin", "DELETE", `/admin/access/role-assignments/${created.json().id}`)).statusCode).toBe(204);
     expect((await request("legacy", "POST", api, { roleId: adminRoleId, scopeType: "unit", organizationalUnitId: unitId, reason: "Synthetic mandate" })).statusCode).toBe(400);
     const promoted = await request("legacy", "POST", api, { roleId: adminRoleId, scopeType: "organization", reason: "Reviewed synthetic mandate" });
     expect(promoted.statusCode).toBe(201);
     expect((await request("target", "GET", "/auth/me")).json().authorization.organizationPermissions).toContain("access.manage");
     expect((await request("admin", "DELETE", `/admin/access/role-assignments/${promoted.json().id}`)).statusCode).toBe(403);
-    await removeRoleAssignment(pool, legacy, promoted.json().id);
+    await removeRoleAssignment(pool, actors.get("legacy")!.principal, promoted.json().id);
   });
 
   it("does not allow account administration to take over privileged invitations", async () => {
@@ -411,92 +287,12 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     expect((await pool.query("SELECT status FROM accounts WHERE id=$1", [targetId])).rows[0].status).toBe("active");
   });
 
-  describe("AUTH-002 activation through a mapped Akun SQ identity", () => {
-    async function invitedBoard(identity: { issuer: string; subject: string } | null) {
-      const id = randomUUID();
-      await pool.query(
-        `INSERT INTO accounts(id,email,principal_type,status,identity_issuer,identity_subject)
-         VALUES($1,$2,'FOUNDATION_BOARD','invited',$3,$4)`,
-        [id, `board-${id}@example.invalid`, identity?.issuer ?? null, identity?.subject ?? null],
-      );
-      return id;
-    }
-    const statusOf = async (id: string) =>
-      (await pool.query<{ status: string }>("SELECT status FROM accounts WHERE id=$1", [id])).rows[0]!.status;
-
-    it("lets a governance manager activate an invited Board account mapped to the configured issuer", async () => {
-      const id = await invitedBoard({ issuer: oidcIssuer, subject: `opaque:${randomUUID()}` });
-      const response = await request("governance", "PATCH", `/admin/access/accounts/${id}/status`, { status: "active" });
-      expect(response.statusCode, response.body).toBe(200);
-      expect(await statusOf(id)).toBe("active");
-      const audit = await pool.query<{ actor: string; payload: { status: string; authenticationMethod: string } }>(
-        `SELECT actor_account_id AS actor, payload FROM access_audit_events
-         WHERE action='account.status.updated' AND entity_id=$1`, [id]);
-      expect(audit.rows).toHaveLength(1);
-      expect(audit.rows[0]!.actor).toBe(actors.get("governance")!.principal.id);
-      expect(audit.rows[0]!.payload).toMatchObject({ status: "active", authenticationMethod: "oidc_identity" });
-    });
-
-    it("lets the legacy Super Admin activate it too", async () => {
-      const id = await invitedBoard({ issuer: oidcIssuer, subject: `opaque:${randomUUID()}` });
-      expect((await request("legacy", "PATCH", `/admin/access/accounts/${id}/status`, { status: "active" })).statusCode).toBe(200);
-      expect(await statusOf(id)).toBe("active");
-    });
-
-    it("refuses activation without a password or identity mapping", async () => {
-      const id = await invitedBoard(null);
-      const response = await request("governance", "PATCH", `/admin/access/accounts/${id}/status`, { status: "active" });
-      expect(response.statusCode).toBe(409);
-      expect(response.json().code).toBe("ACCOUNT_ACTIVATION_NOT_READY");
-      expect(await statusOf(id)).toBe("invited");
-    });
-
-    it("refuses activation when the mapping belongs to another issuer", async () => {
-      const id = await invitedBoard({ issuer: "https://other.example.invalid/realms/x", subject: `opaque:${randomUUID()}` });
-      const response = await request("governance", "PATCH", `/admin/access/accounts/${id}/status`, { status: "active" });
-      expect(response.statusCode).toBe(409);
-      expect(response.json().code).toBe("OIDC_ISSUER_MISMATCH");
-      expect(await statusOf(id)).toBe("invited");
-    });
-
-    it("keeps mapped Board activation forbidden without access.governance.manage", async () => {
-      const id = await invitedBoard({ issuer: oidcIssuer, subject: `opaque:${randomUUID()}` });
-      for (const name of ["delegate", "admin", "hc", "employee", "board"]) {
-        const response = await request(name, "PATCH", `/admin/access/accounts/${id}/status`, { status: "active" });
-        expect.soft(response.statusCode, name).toBe(403);
-      }
-      expect(await statusOf(id)).toBe("invited");
-    });
-
-    it("keeps self-targeted activation forbidden for a governance manager", async () => {
-      const selfId = actors.get("governance")!.principal.id;
-      const response = await request("governance", "PATCH", `/admin/access/accounts/${selfId}/status`, { status: "active" });
-      expect(response.statusCode).toBe(403);
-    });
-
-    it("refuses a mapped Employee account whose employee is no longer active", async () => {
-      const employeeId = randomUUID();
-      const accountId = randomUUID();
-      await pool.query("INSERT INTO employees(id,employee_number,full_name,status) VALUES($1,$2,'Synthetic Resigned','resigned')",
-        [employeeId, `AUTH011-${employeeId}`]);
-      await pool.query(
-        `INSERT INTO accounts(id,employee_id,email,principal_type,status,identity_issuer,identity_subject)
-         VALUES($1,$2,$3,'EMPLOYEE','invited',$4,$5)`,
-        [accountId, employeeId, `resigned-${accountId}@example.invalid`, oidcIssuer, `opaque:${randomUUID()}`],
-      );
-      const response = await request("delegate", "PATCH", `/admin/access/accounts/${accountId}/status`, { status: "active" });
-      expect(response.statusCode).toBe(409);
-      expect(response.json().code).toBe("EMPLOYEE_NOT_ACTIVE");
-      expect(await statusOf(accountId)).toBe("invited");
-    });
-  });
-
   it("rolls back role assignment if the audit insert fails", async () => {
     await pool.query(`CREATE FUNCTION fail_auth011_audit() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN RAISE EXCEPTION 'synthetic audit failure'; END $$;
       CREATE TRIGGER fail_auth011_audit BEFORE INSERT ON access_audit_events FOR EACH ROW EXECUTE FUNCTION fail_auth011_audit()`);
     const before = (await pool.query("SELECT count(*)::int AS count FROM account_role_assignments")).rows;
-    await expect(createRoleAssignment(pool, actors.get("legacy")!.principal, actors.get("target")!.principal.id,
+    await expect(createRoleAssignment(pool, actors.get("admin")!.principal, actors.get("target")!.principal.id,
       { roleId: hcRoleId, scopeType: "organization" })).rejects.toThrow("synthetic audit failure");
     expect((await pool.query("SELECT count(*)::int AS count FROM account_role_assignments")).rows).toEqual(before);
     await pool.query("DROP TRIGGER fail_auth011_audit ON access_audit_events");
@@ -506,7 +302,7 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     const targetId = actors.get("target")!.principal.id;
     await pool.query("UPDATE accounts SET status='invited' WHERE id=$1", [targetId]);
     const issued = await request("admin", "POST", `/admin/access/accounts/${targetId}/activation`);
-    expect(issued.statusCode, issued.body).toBe(201);
+    expect(issued.statusCode).toBe(201);
     const token = issued.json().activationPath.split("#token=")[1];
     const assignmentId = await createRoleAssignment(pool, actors.get("legacy")!.principal, targetId,
       { roleId: adminRoleId, scopeType: "organization", reason: "Synthetic reviewed elevation" });
@@ -526,7 +322,7 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     const access = { isAllowed: vi.fn(async () => true) };
     const oidc = new OidcLoginService(pool, { completeAuthorization: vi.fn(async () => identity) } as unknown as OidcProvider,
       access as unknown as SqHubApplicationAccessClient, auth);
-    const result = await oidc.complete(new URL(`https://hcis.example.invalid/auth/callback?state=${state}`), context, () => true);
+    const result = await oidc.complete(new URL(`https://hcis.example.invalid/auth/callback?state=${state}`), context);
     expect(result.session.principal.id).toBe(principal.id);
     expect(access.isAllowed).toHaveBeenCalledWith(identity);
     const me = await app.inject({ method: "GET", url: "/auth/me", headers: { cookie: result.setCookie.split(";")[0]! } });
@@ -535,209 +331,6 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     expect(result.setCookie).toContain("Secure");
     expect((await auth.getAuthorizationContext(actors.get("legacy")!.principal)).organizationPermissions).toEqual([...ADMIN_PERMISSIONS]);
   });
-
-  it("ORG-008-8: Super Admin grants Kepala HC only with organization scope and a mandate", async () => {
-    // Owner decision 2026-10-24: Kepala HC holds approvals.policy.manage in full, as AUTH-011 defines it.
-    // PAY-003 adds the payroll permissions up to submission; approval and payment stay elsewhere.
-    const leadRoleId = (await pool.query<{ id: string }>(
-      "SELECT id FROM roles WHERE role_key = $1", [HC_LEAD_ROLE_KEY],
-    )).rows[0]!.id;
-    expect((await pool.query<{ permissionKey: string }>(
-      `SELECT permission_key AS "permissionKey" FROM role_permissions WHERE role_id = $1 ORDER BY permission_key`,
-      [leadRoleId],
-    )).rows.map((row) => row.permissionKey)).toEqual([...HC_LEAD_PERMISSIONS].sort());
-
-    // A fresh account, so earlier cases in this suite cannot colour its permissions.
-    const employeeId = randomUUID();
-    const accountId = randomUUID();
-    await pool.query("INSERT INTO employees(id,employee_number,full_name,status) VALUES ($1,$2,'Synthetic Lead','active')",
-      [employeeId, `AUTH011-LEAD-${accountId}`]);
-    await pool.query(`INSERT INTO accounts(id,employee_id,email,principal_type,status)
-      VALUES($1,$2,$3,'EMPLOYEE','active')`, [accountId, employeeId, `lead-${accountId}@example.invalid`]);
-    const legacy = actors.get("legacy")!.principal;
-
-    // A unit-scoped grant would satisfy no organization guard, so it is refused, not stored.
-    await expect(createRoleAssignment(pool, legacy, accountId,
-      { roleId: leadRoleId, scopeType: "unit", organizationalUnitId: unitId, reason: "Synthetic mandate" }))
-      .rejects.toMatchObject({ code: "ADMIN_ORGANIZATION_MANDATE_REQUIRED" });
-    await expect(createRoleAssignment(pool, legacy, accountId,
-      { roleId: leadRoleId, scopeType: "organization" }))
-      .rejects.toMatchObject({ code: "ADMIN_ORGANIZATION_MANDATE_REQUIRED" });
-
-    await createRoleAssignment(pool, legacy, accountId,
-      { roleId: leadRoleId, scopeType: "organization", reason: "Synthetic SK Kepala HC" });
-    const session = await auth.createSessionForAccountId(accountId, context);
-    const granted = await auth.getAuthorizationContext(session.session.principal);
-    expect(granted.organizationPermissions.sort()).toEqual([...HC_LEAD_PERMISSIONS].sort());
-
-    // An HC administrator may not grant it, whatever the scope.
-    await expect(createRoleAssignment(pool, actors.get("admin")!.principal, accountId,
-      { roleId: leadRoleId, scopeType: "organization", reason: "Synthetic delegation attempt" }))
-      .rejects.toMatchObject({ code: "ROLE_GRANT_SUPER_ADMIN_ONLY" });
-  }, 60000);
-
-  it("§Scope per peran: refuses every assignment whose scope the role cannot use, and offers only the working scopes", async () => {
-    const roleIds = new Map((await pool.query<{ id: string; roleKey: string }>(
-      `SELECT id, role_key AS "roleKey" FROM roles`,
-    )).rows.map((row) => [row.roleKey, row.id] as const));
-    const employeeId = randomUUID();
-    const accountId = randomUUID();
-    await pool.query("INSERT INTO employees(id,employee_number,full_name,status) VALUES ($1,$2,'Synthetic Scope','active')",
-      [employeeId, `AUTH011-SCOPE-${accountId}`]);
-    await pool.query(`INSERT INTO accounts(id,employee_id,email,principal_type,status)
-      VALUES($1,$2,$3,'EMPLOYEE','active')`, [accountId, employeeId, `scope-${accountId}@example.invalid`]);
-    const legacy = actors.get("legacy")!.principal;
-    const before = (await pool.query("SELECT count(*)::int AS count FROM account_role_assignments WHERE account_id=$1", [accountId])).rows;
-
-    // Organization-only roles: a unit grant would be stored, shown and grant nothing, so it is refused.
-    // RPT-001 D-02: finance and management are no longer here; the report routes read unit scope.
-    for (const roleKey of ["director", "finance_lead", "finance_officer", "document_corrector"]) {
-      await expect(createRoleAssignment(pool, legacy, accountId,
-        { roleId: roleIds.get(roleKey)!, scopeType: "unit", organizationalUnitId: unitId, reason: "Synthetic" }), roleKey)
-        .rejects.toMatchObject({ statusCode: 400, code: "ROLE_SCOPE_NOT_ALLOWED" });
-    }
-    // Kepala Unit only names who leads a unit; organization-wide it means nothing.
-    await expect(createRoleAssignment(pool, legacy, accountId,
-      { roleId: roleIds.get("unit_manager")!, scopeType: "organization", reason: "Synthetic" }))
-      .rejects.toMatchObject({ code: "ROLE_SCOPE_NOT_ALLOWED", message: "Peran ini hanya berlaku untuk satu unit." });
-    // "own" works for no role.
-    await expect(createRoleAssignment(pool, legacy, accountId,
-      { roleId: roleIds.get("human_capital")!, scopeType: "own" }))
-      .rejects.toMatchObject({ code: "ROLE_SCOPE_NOT_ALLOWED" });
-    expect((await pool.query("SELECT count(*)::int AS count FROM account_role_assignments WHERE account_id=$1", [accountId])).rows)
-      .toEqual(before);
-
-    // The working scopes still succeed.
-    await createRoleAssignment(pool, legacy, accountId,
-      { roleId: roleIds.get("director")!, scopeType: "organization", reason: "Synthetic SK Direktur" });
-    await createRoleAssignment(pool, legacy, accountId,
-      { roleId: roleIds.get("unit_manager")!, scopeType: "unit", organizationalUnitId: unitId, reason: "Synthetic" });
-    for (const roleKey of ["finance", "management"]) {
-      await createRoleAssignment(pool, legacy, accountId,
-        { roleId: roleIds.get(roleKey)!, scopeType: "unit", organizationalUnitId: unitId, reason: "Synthetic RPT-001" });
-    }
-
-    // The access screen is told the same policy, so it never offers a scope the API refuses.
-    const access = await request("legacy", "GET", "/admin/access");
-    expect(access.statusCode, access.body).toBe(200);
-    const offered = new Map((access.json().roles as Array<{ roleKey: string; allowedScopes: string[] }>)
-      .map((role) => [role.roleKey, role.allowedScopes] as const));
-    expect(offered.get("human_capital")).toEqual(["organization", "unit"]);
-    expect(offered.get("unit_manager")).toEqual(["unit"]);
-    expect(offered.get("director")).toEqual(["organization"]);
-    expect(offered.get("finance")).toEqual(["organization", "unit"]);
-    expect(offered.get("management")).toEqual(["organization", "unit"]);
-    for (const scopes of offered.values()) expect(scopes).not.toContain("own");
-  }, 60000);
-
-  it("ORG-008-9: compares Kepala HC role holders with the Kepala HC seat, and only Super Admin sets the seat", async () => {
-    // Before a seat is chosen there is nothing to compare, and the check says so.
-    const before = await request("admin", "GET", "/admin/access/role-seat-checks");
-    expect(before.statusCode, before.body).toBe(200);
-    expect(before.json().items).toMatchObject([{ roleKey: HC_LEAD_ROLE_KEY, status: "SEAT_NOT_SET", mismatches: [] }]);
-
-    // A published structure whose Kepala HC seat is held by the "employee" actor.
-    const organization = new PostgresOrganizationRepository(pool);
-    const draft = await organization.createDraft({
-      name: "Synthetic ORG-008-9", effectiveOn: "2026-01-01", actorAccountId: actors.get("legacy")!.principal.id,
-    });
-    const seatKey = randomUUID();
-    const nodeKey = randomUUID();
-    const seatHolder = actors.get("employee")!.employeeId!;
-    draft.nodes.push({
-      id: randomUUID(), stableKey: nodeKey, name: "Synthetic Human Capital", nodeType: "UNIT", parentNodeKey: null,
-      active: true, effectiveFrom: "2026-01-01", effectiveTo: null, visualRankOffset: 0, integrationCode: null,
-    });
-    draft.positions.push({
-      id: randomUUID(), stableKey: seatKey, nodeKey, title: "Synthetic Kepala HC", parentPositionKey: null,
-      singleIncumbent: true, vacancyPolicy: "CLIMB_TO_PARENT", active: true, effectiveFrom: "2026-01-01",
-      effectiveTo: null, visualRankOffset: 0, holderSource: "EMPLOYEE",
-    });
-    draft.incumbencies.push({
-      id: randomUUID(), positionKey: seatKey, employeeId: seatHolder, accountId: null, kind: "PRIMARY",
-      isPrimaryStructural: false, effectiveFrom: "2026-01-01", effectiveTo: null, reason: null,
-    });
-    await organization.replaceDraftSnapshot(draft);
-    await pool.query(
-      `UPDATE organization_change_sets SET status = 'PUBLISHED', validated_at = now(), published_at = now(),
-         validation_report = '{"valid": true, "issues": []}'::jsonb WHERE id = $1`,
-      [draft.changeSet.id],
-    );
-
-    const link = { positionKey: seatKey, reason: "Synthetic SK Kepala HC" };
-    // Choosing the seat is part of granting the role: everyone but Super Admin is refused first.
-    for (const name of ["admin", "hc", "delegate", "employee"]) {
-      const refused = await request(name, "PUT", `/admin/access/role-seat-links/${HC_LEAD_ROLE_KEY}`, link);
-      expect.soft(refused.statusCode, name).toBe(403);
-    }
-    expect((await request("legacy", "PUT", `/admin/access/role-seat-links/${HC_LEAD_ROLE_KEY}`,
-      { positionKey: randomUUID(), reason: "Synthetic" })).statusCode).toBe(404);
-
-    const set = await request("legacy", "PUT", `/admin/access/role-seat-links/${HC_LEAD_ROLE_KEY}`, link);
-    expect(set.statusCode, set.body).toBe(200);
-    const check = set.json();
-    expect(check).toMatchObject({ status: "CHECKED", seat: { positionKey: seatKey, title: "Synthetic Kepala HC" } });
-    // The seat holder has an account but not the role; nothing was granted to make them match.
-    expect(check.mismatches).toContainEqual(expect.objectContaining({
-      kind: "SEATED_WITHOUT_ROLE", employeeId: seatHolder, incumbentKind: "PRIMARY", reason: "NO_ROLE",
-    }));
-    for (const holder of check.holders as Array<{ accountId: string }>) {
-      expect(check.mismatches).toContainEqual(expect.objectContaining({ kind: "HOLDER_NOT_SEATED", accountId: holder.accountId }));
-    }
-    expect((await pool.query(
-      `SELECT count(*)::int AS count FROM account_role_assignments ara
-       JOIN accounts a ON a.id = ara.account_id JOIN roles r ON r.id = ara.role_id
-       WHERE a.employee_id = $1 AND r.role_key = $2`, [seatHolder, HC_LEAD_ROLE_KEY],
-    )).rows[0].count).toBe(0);
-    expect((await pool.query(
-      "SELECT payload FROM access_audit_events WHERE action = 'role.seat_link.set' ORDER BY occurred_at DESC LIMIT 1",
-    )).rows[0].payload).toMatchObject({ roleKey: HC_LEAD_ROLE_KEY, positionKey: seatKey });
-
-    // Clearing goes back to "no seat chosen" and is audited too.
-    const cleared = await request("legacy", "PUT", `/admin/access/role-seat-links/${HC_LEAD_ROLE_KEY}`,
-      { positionKey: null, reason: "Synthetic reset" });
-    expect(cleared.json()).toMatchObject({ status: "SEAT_NOT_SET" });
-    expect((await pool.query("SELECT 1 FROM access_audit_events WHERE action = 'role.seat_link.cleared'")).rowCount).toBe(1);
-  }, 60000);
-
-  it("ORG-008-10: counts as composers the creator and every editor, never the checker", async () => {
-    const organization = new PostgresOrganizationRepository(pool);
-    const creator = actors.get("admin")!.principal.id;
-    const editor = actors.get("delegate")!.principal.id;
-    const checker = actors.get("hc")!.principal.id;
-    const draft = await organization.createDraft({
-      name: "Synthetic ORG-008-10", effectiveOn: "2027-03-01", actorAccountId: creator,
-    });
-    const event = (actor: string, action: string) => pool.query(
-      `INSERT INTO organization_audit_events (id, actor_account_id, action, entity_type, entity_id, change_set_id, payload)
-       VALUES ($1, $2, $3, 'organization_change_set', $4, $4, '{}'::jsonb)`,
-      [randomUUID(), actor, action, draft.changeSet.id],
-    );
-    await event(editor, "organization.node.updated");
-    await event(checker, "organization.draft.validated");
-    await event(checker, "organization.draft.reopened");
-
-    expect((await organization.listChangeSetComposers(draft.changeSet.id)).sort()).toEqual([creator, editor].sort());
-    await pool.query("UPDATE organization_change_sets SET status = 'DISCARDED' WHERE id = $1", [draft.changeSet.id]);
-  }, 60000);
-
-  it("ORG-005-2: device location and the in-use guard run against PostgreSQL", async () => {
-    const created = await request("admin", "POST", "/admin/attendance/work-locations",
-      { name: "Synthetic Kampus", latitude: -6.2, longitude: 106.8, radiusMeters: 100 });
-    expect(created.statusCode, created.body).toBe(201);
-    const locationId = created.json().id as string;
-
-    // The device profile reads the location name with a correlated subselect.
-    const missing = randomUUID();
-    expect((await request("admin", "GET", `/admin/attendance/adms/devices/${missing}/wdms-profile`)).statusCode).toBe(404);
-    expect((await request("admin", "PATCH", `/admin/attendance/adms/devices/${missing}/wdms-profile`,
-      { workLocationId: locationId })).statusCode).toBe(404);
-
-    // Nothing uses it yet, so it can be switched off; the uses query runs on the real schema.
-    const off = await request("admin", "PATCH", `/admin/attendance/work-locations/${locationId}`, { active: false });
-    expect(off.statusCode, off.body).toBe(200);
-    expect((await pool.query("SELECT active FROM attendance_work_locations WHERE id = $1", [locationId])).rows[0].active).toBe(false);
-  }, 60000);
 });
 
 const migrationCompatibilitySchema = `auth011_migration_${randomUUID().replaceAll("-", "")}`;
@@ -783,14 +376,20 @@ describe.skipIf(!databaseUrl)("AUTH-011 migration 0045 production compatibility"
     )`);
     await pool.query("INSERT INTO schema_migrations(name) SELECT unnest($1::text[])", [priorMigrations]);
 
-    // Production retained this role from 0023_leave_approval_principals.sql, which is part of the
-    // main migration chain again since PR #59; the prior migrations above must have seeded it.
-    expect(
-      (await pool.query(
-        `SELECT role.id FROM roles role JOIN role_permissions grant_row ON grant_row.role_id = role.id
-         WHERE role.role_key='governance_leave_approver' AND grant_row.permission_key='leave.governance.approve'`,
-      )).rows,
-    ).toEqual([{ id: governanceRoleId }]);
+    // Production retained this role from the historical 0023_leave_approval_principals.sql migration,
+    // whose source commit is not an ancestor of the current main migration chain.
+    await pool.query(
+      "INSERT INTO permissions(permission_key,description) VALUES('leave.governance.approve','Synthetic historical permission')",
+    );
+    await pool.query(
+      `INSERT INTO roles(id,role_key,name,description,is_system)
+       VALUES($1,'governance_leave_approver','Governance Leave Approver','Synthetic historical role',true)`,
+      [governanceRoleId],
+    );
+    await pool.query(
+      "INSERT INTO role_permissions(role_id,permission_key) VALUES($1,'leave.governance.approve')",
+      [governanceRoleId],
+    );
 
     const employeeId = randomUUID();
     const accountId = randomUUID();
@@ -868,9 +467,7 @@ describe.skipIf(!databaseUrl)("AUTH-011 migration 0045 production compatibility"
         [humanCapitalAdminRoleId],
       )
     ).rows.map((row) => row.permissionKey);
-    // 0045's own bundle; 0046-0050 extend it to HC_ADMIN_PERMISSIONS, asserted by the suite above.
-    expect(adminPermissions).toEqual([...HC_OPERATIONAL_PERMISSIONS, "organization.manage", "access.manage",
-      "access.roles.assign", "leave.configuration.manage", "attendance.records.manage"].sort());
+    expect(adminPermissions).toEqual([...HC_ADMIN_PERMISSIONS].sort());
     expect(adminPermissions.filter((permission) => sensitiveDevicePermissions.includes(permission))).toEqual([]);
     expect(adminPermissions.filter((permission) => [
       "leave.approve", "leave.hc.approve", "leave.governance.approve",

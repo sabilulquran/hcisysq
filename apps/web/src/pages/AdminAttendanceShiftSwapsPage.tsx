@@ -77,7 +77,7 @@ export function AdminAttendanceShiftSwapsPage() {
       if (decision === "approve") {
         setNotice(
           result.roster
-            ? `Tukar shift disetujui. Jadwal minggu ${dateLabel(result.roster.weekStart)} sudah diperbarui.`
+            ? `Tukar shift disetujui. Roster minggu ${result.roster.weekStart} dipublish sebagai versi ${result.roster.version}.`
             : "Tukar shift disetujui.",
         );
       } else {
@@ -93,29 +93,29 @@ export function AdminAttendanceShiftSwapsPage() {
 
   return (
     <AttendanceWorkforceShell
-      tab="swaps"
-      title="Tukar shift"
-      description="Keputusan akhir Human Capital setelah rekan kerja menyetujui pertukaran shift."
+      section="shift-swaps"
+      title="Tukar Shift"
+      description="Keputusan final Human Capital setelah rekan kerja menyetujui pertukaran shift."
     >
       {error ? (
-        <div className="mb-4 flex gap-3 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">
+        <div className="mb-4 flex gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </div>
       ) : null}
       {notice ? (
-        <div className="mb-4 flex gap-3 rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink">
+        <div className="mb-4 flex gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> {notice}
         </div>
       ) : null}
 
-      <section className="rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]">
+      <section className="rounded-2xl border border-border/70 bg-white shadow-[var(--shadow-soft)]">
         <header className="flex flex-col gap-3 border-b border-border/70 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
             <ArrowLeftRight className="h-5 w-5 text-brand-primary-deep" />
             <div>
               <h2 className="font-bold text-brand-heading">Antrean & riwayat</h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                Persetujuan memperbarui jadwal tanggal itu. Riwayat jadwal sebelumnya tetap tersimpan.
+                Approval akan membuat roster version baru; roster historis tidak diubah.
               </p>
             </div>
           </div>
@@ -153,7 +153,7 @@ export function AdminAttendanceShiftSwapsPage() {
 
                   <div className="mt-4 grid gap-3 md:grid-cols-2">
                     <div className="rounded-2xl bg-surface p-4">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Pengaju</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Requester</p>
                       <p className="mt-1 font-bold text-brand-heading">{item.requesterName}</p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {item.requesterEmployeeNumber} · {item.requesterScheduleName}
@@ -163,7 +163,7 @@ export function AdminAttendanceShiftSwapsPage() {
                       </p>
                     </div>
                     <div className="rounded-2xl bg-surface p-4">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Rekan tukar</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Counterpart</p>
                       <p className="mt-1 font-bold text-brand-heading">{item.counterpartName}</p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {item.counterpartEmployeeNumber} · {item.counterpartScheduleName}
@@ -174,12 +174,17 @@ export function AdminAttendanceShiftSwapsPage() {
                     </div>
                   </div>
 
-                  {item.note ? <p className="mt-3 text-sm">Catatan pengaju: {item.note}</p> : null}
+                  {item.note ? <p className="mt-3 text-sm">Catatan requester: {item.note}</p> : null}
                   {item.counterpartDecisionNote ? (
                     <p className="mt-1 text-xs text-muted-foreground">Catatan rekan: {item.counterpartDecisionNote}</p>
                   ) : null}
                   {item.hcDecisionNote ? (
                     <p className="mt-1 text-xs text-muted-foreground">Catatan HC: {item.hcDecisionNote}</p>
+                  ) : null}
+                  {item.publishedRosterId ? (
+                    <p className="mt-2 font-mono text-[11px] text-muted-foreground">
+                      published roster: {item.publishedRosterId}
+                    </p>
                   ) : null}
                 </div>
 
@@ -189,7 +194,7 @@ export function AdminAttendanceShiftSwapsPage() {
                       type="button"
                       disabled={busy !== null}
                       onClick={() => void decide(item, "reject")}
-                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-danger-line px-3 text-xs font-bold text-danger-ink disabled:opacity-50"
+                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-red-200 px-3 text-xs font-bold text-red-700 disabled:opacity-50"
                     >
                       <XCircle className="h-4 w-4" /> Tolak
                     </button>
@@ -197,7 +202,7 @@ export function AdminAttendanceShiftSwapsPage() {
                       type="button"
                       disabled={busy !== null}
                       onClick={() => void decide(item, "approve")}
-                      className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-primary px-3 text-xs font-bold text-brand-foreground disabled:opacity-50"
+                      className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-primary px-3 text-xs font-bold text-white disabled:opacity-50"
                     >
                       {busy === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                       Setujui & publish roster

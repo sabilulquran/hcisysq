@@ -1,7 +1,7 @@
 version: 1
 status: VERIFIED
 source_system: legacy-hcis
-updated_at: 2026-11-02
+updated_at: 2026-09-22
 verification_checkpoint: docs/product/mvp-release-checkpoint.md
 
 status_values:
@@ -74,10 +74,9 @@ features:
     module: employee
     name: Employee data change request
     legacy_evidence: data change request and notification exist
-    target_status: implemented
-    priority: post-attendance-simplification
+    target_status: discovery
+    priority: later
     risk: medium
-    planning_note: Implemented across Package 2 steps P2-3 and P2-4 (docs/domain/employment-administration-package2.md, 2026-10-27). Addresses are dated records - recording a move closes the previous address rather than overwriting it - and an employee proposes a change to their own address, contact, family, education or skills from Data saya. One HC officer accepts or refuses with a reason from Pegawai -> Usulan Perubahan Data; accepting writes the change in the same transaction as the decision, and the payload is validated again at that moment. No approval chain in this package.
 
   - id: EMP-004
     module: employee
@@ -156,93 +155,15 @@ features:
       - docs/domain/dynamic-organization-structure.md
       - docs/domain/organization-mapping.md
 
-  - id: ORG-008
-    module: organization
-    name: Organization structure designer UX simplification
-    legacy_evidence: owner reported on 2026-10-16 that the ORG-004 Organization Designer is still uncomfortable for HC operators; ATT-011 overtime approval depends on complete direct-manager, Direktur position, HC unit scope and acting data
-    target_status: specified
-    priority: immediate-product-ux
-    risk: high
-    planning_note: UX and workflow layer over ORG-004 only. Does not change resolver semantics, effective dating, approval snapshots or rollout; does not activate SHADOW/STRUCTURE. Owner accepted recommendations O-1..O-10 on 2026-10-16 (HC Admin drafts everything, publish stays with approvals.policy.manage holder; seed from legacy data; one open draft; Direktur picked in overtime rules; structure units linked to legacy units for HC scope; view-only on phone); O-11 pilot unit remains open. Packages ORG-008-1..8 still require their own PRs and owner-approved releases. Includes a publish safety fix for stale-base drafts silently overwriting other published snapshots.
-    docs:
-      - docs/domain/organization-designer-ux-spec.md
-      - docs/domain/organization-designer-ux-gap-analysis.md
-      - docs/domain/dynamic-organization-structure.md
-
-  - id: ORG-010
-    module: organization
-    name: Board view for Employees and governance summary for SQ Hub Ringkasan Yayasan
-    legacy_evidence: Product Owner decisions of 2026-10-17 recorded in SQ Hub ADR-0009 (ACCEPTED) and HUB-IMPL-021 (ACCEPTED), merged to main 2026-10-17; salaried Pengurus are HCIS Employees and need board access; Hub fetches one governance summary per app as the user through Keycloak token exchange
-    target_status: implemented
-    priority: post-mvp-governance
-    risk: high
-    planning_note: ACCEPTED by the Product Owner on 2026-10-17 and implemented in #124. Deployed; GOVERNANCE_SUMMARY_ENABLED is on in production (read-only check 2026-10-22, release hcis-9b8f49a7-20261019). The owner answered all 11 open questions on 2026-10-17 (Super Admin-only grant, unit ranking folds units under 3, trend = last 12 completed months, JWKS unavailable = 503, actor.email removed from /board/dashboard). Adds board.read and a Super Admin-assigned board-view role for EMPLOYEE accounts (FOUNDATION_BOARD unchanged for non-staff members), and a bearer-only GET /governance/summary implementing HUB-IMPL-021 v1 from ORG-003 aggregates. Monthly headcount trend only in EMP-005 AUTHORITATIVE mode; unit ranking from current data. Keeps ORG-003-F (no attendance/payroll aggregates). Endpoint disabled by default in code.
-    docs:
-      - docs/domain/foundation-board-governance-summary.md
-      - docs/domain/foundation-board-dashboard.md
-      - docs/domain/access-model.md
-
-  - id: ORG-012
-    module: organization
-    name: Committees (kepanitiaan) with proposal, approval, members, and lifecycle
-    legacy_evidence: >-
-      Legacy Laravel hcis-ysq: Committee and CommitteeMember models, CommitteeController,
-      CommitteeService (routes committees/propose, approve, reject, complete, cancel,
-      members). States proposed -> approved -> active -> completed / cancelled / rejected;
-      member roles chair, secretary, treasurer, member with joined/left dates; activation
-      creates a virtual unit of type committee with its own letter code, deactivated on
-      completion or cancellation; committees can issue numbered letters.
-    target_status: implemented
-    priority: later
-    risk: medium
-    planning_note: >-
-      Found by the 2026-11-02 legacy parity audit; not recorded before. Schools run many
-      time-boxed committees (PPDB, ujian, wisuda, Ramadhan, events). Must stay outside the
-      ORG-004 authority structure unless an ADR decides otherwise; legacy modelled it as a
-      virtual unit, which should not be copied without review. Related to DOC-003 and
-      CAL-001 (meeting participants).
-    notes: >-
-      Package 1 implemented 2026-11-03 (docs/domain/committees.md): HC records committees and
-      their line-up (chair, vice chair, secretary, treasurer, section coordinator, member) from
-      active employees, decrees them with an SK numbered in the DOC-001 register (code SKP) or
-      records an SK signed outside HCIS, completes or cancels them (an HCIS SK is revoked with
-      the committee), and reads a yearly participation recap; employees see Kepanitiaan Saya and
-      can invite a whole committee to a CAL-001 meeting. Committees stay outside ORG-004: no
-      virtual unit, no approval authority. Proposal/approval flow and fees are not included.
-    docs:
-      - docs/domain/committees.md
-      - docs/api/committees.openapi.yaml
-      - docs/product/legacy-parity-audit-2026-11-02.md
-
-  - id: ORG-013
-    module: organization
-    name: Foundation organ accounts as structural approvers
-    legacy_evidence: >-
-      None in legacy; owner decision 2026-11-03 (production chart has Ketua and Sekretaris
-      positions held by FOUNDATION_BOARD accounts, holder_source ACCOUNT).
-    target_status: specified
-    priority: later
-    risk: medium
-    planning_note: >-
-      Specified in PR #290 under the ID ORG-012, which the registry had already given to
-      committees since the 2026-11-02 audit; renumbered to ORG-013 on 2026-11-03 with no change
-      to its decisions. Reuses the 0023 governance approver principal; no new route or role.
-    docs:
-      - docs/domain/organ-account-approver.md
-      - docs/product/organ-portal-concept.md
-
   - id: EMP-005
     module: employee
     name: Employment relationship and contracts
     legacy_evidence: benchmark HRIS includes contract and employment administration; product owner requested adoption on 2026-09-22
-    target_status: implementing
+    target_status: planned
     priority: post-attendance-simplification
     risk: high
-    planning_note: Package 1 workflow spec (contracts, baseline migration, rollout modes) is accepted with all owner decisions D-01..D-19 closed on 2026-10-16. Steps S1-S3 (history schema and resolver, baseline CLI, read API, employment permissions, admin read screens) are merged (#113, #117, #120) and released in hcis-5e4ddc96-20261017 with rollout mode OFF and empty tables. The contract actions of S5 (hire, contract extension, category change, termination) are implemented on the API side with the projection writer, the idempotent replay, the EMP-004 import guard and the projection-refresh CLI; their dialog (S5B), account deactivation (S5A), reversal/self-service (S7) and the pilot runbook (S8) are not started. AUTHORITATIVE stays refused by the rollout endpoint until S5A, so no action can be recorded in production yet.
     docs:
       - docs/domain/employment-administration.md
-      - docs/domain/employment-administration-package1.md
-      - docs/domain/employment-administration-package1-implementation-plan.md
       - docs/product/roadmap.md
       - docs/product/semarthris-benchmark-2026-09-22.md
 
@@ -250,106 +171,42 @@ features:
     module: employee
     name: Placement and career movement
     legacy_evidence: benchmark HRIS includes placement, promotion, demotion, mutation, and career history
-    target_status: implementing
+    target_status: planned
     priority: post-attendance-simplification
     risk: high
-    planning_note: Package 1 workflow spec (placement, transfer, promotion, demotion, derived career history) is accepted with all owner decisions D-01..D-19 closed on 2026-10-16. The read-only placement/career tab shipped with S3; the career actions of S6 (placement, additional duty and its end, transfer, promotion, demotion) are implemented with their dialog, and the consistency report names both directions of a structure-versus-placement mismatch. ORG-004 is never written by an employment action (D-18).
     docs:
       - docs/domain/employment-administration.md
-      - docs/domain/employment-administration-package1.md
-      - docs/domain/employment-administration-package1-implementation-plan.md
-
-  - id: EMP-010
-    module: employee
-    name: "Employment basis documents: Perjanjian Kerja and Surat Keputusan"
-    legacy_evidence: benchmark HRIS links contracts/career actions to SK; parent direction accepted 2026-09-22 without an ID
-    target_status: implementing
-    priority: post-attendance-simplification
-    risk: medium
-    planning_note: >-
-      Package 1 spec accepted 2026-10-16. Perjanjian Kerja and Surat Keputusan are separate kinds; metadata/reference register only, file attachment waits for an accepted employee-document storage boundary. The register (S4) is implemented: list, record, edit while unlinked, audited correction once linked, and the admin screen Kepegawaian -> Perjanjian Kerja & SK. Linking documents to employment actions arrives with S5/S6; the register follows the same rollout gate and is unavailable while the mode is OFF.
-    docs:
-      - docs/domain/employment-administration.md
-      - docs/domain/employment-administration-package1.md
-      - docs/api/employment.openapi.yaml
 
   - id: EMP-007
     module: employee
     name: Education and qualification
     legacy_evidence: benchmark HRIS includes education management
-    target_status: implemented
-    priority: post-attendance-simplification
+    target_status: planned
+    priority: later
     risk: medium
-    planning_note: Implemented in Package 2 step P2-2 (docs/domain/employment-administration-package2.md, 2026-10-27). Several records per employee with level, institution, years, completion and degree; highest education is derived from verified completed records, never typed in. A record is amended or voided with a reason, never deleted, and taking a verification back keeps who verified it. Metadata only, no file upload. Screen - Pegawai -> detail -> Pendidikan & Keahlian. Reading needs employees.read.all and writing employees.manage; Package 2 adds no permission.
     docs:
       - docs/domain/employment-administration.md
-      - docs/domain/employment-administration-package2.md
-      - docs/api/employment.openapi.yaml
 
   - id: EMP-008
     module: employee
     name: Skills and competencies
     legacy_evidence: benchmark HRIS includes skill management
-    target_status: implemented
-    priority: post-attendance-simplification
+    target_status: planned
+    priority: later
     risk: medium
-    planning_note: Implemented in Package 2 step P2-2 (docs/domain/employment-administration-package2.md, 2026-10-27). Skills and certificates share one record kind; an expired certificate is marked, never changed or removed, and the worklist Pegawai -> Sertifikat Akan Berakhir lists the ones about to expire together with those already past. Job competency matrices stay with PERF-001/TRAIN-001.
     docs:
       - docs/domain/employment-administration.md
-      - docs/domain/employment-administration-package2.md
-      - docs/api/employment.openapi.yaml
 
   - id: EMP-009
     module: employee
     name: Family, dependents, and employee relations
     legacy_evidence: benchmark HRIS roadmap includes employee relations/family data
-    target_status: implemented
-    priority: post-attendance-simplification
+    target_status: planned
+    priority: later
     risk: high
-    planning_note: Implemented in Package 2 step P2-3 (docs/domain/employment-administration-package2.md, 2026-10-27). Privacy-by-purpose applies and the spec names the purpose of every attribute; a family identity number is refused by the request schema and kept out of the column until encryption exists, and audit payloads carry the relation, the flags and field names but never a name, a phone number or a birth date. One spouse and one emergency-contact order per period, enforced by the database. Screen - Pegawai -> detail -> Keluarga & Alamat.
+    planning_note: Privacy-by-purpose applies; do not collect family attributes without a documented HR purpose.
     docs:
       - docs/domain/employment-administration.md
-
-  - id: EMP-011
-    module: employee
-    name: Employee document file archive (KTP, KK, ijazah, sertifikat) with expiry
-    legacy_evidence: >-
-      Legacy Laravel hcis-ysq: EmployeeDocument model (document_type, document_number,
-      file_path, mime_type, issued_at, expires_at), EmployeeDocumentController and
-      routes profile/documents (employee upload) and documents/* (HC, unit-scoped);
-      rule NoExecutableFile guards uploads.
-    target_status: discovery
-    priority: later
-    risk: high
-    planning_note: >-
-      Found by the 2026-11-02 legacy parity audit. HCIS keeps metadata only (EMP-007,
-      EMP-008, EMP-010) and says file upload waits for an employee-document storage
-      boundary, but no ID owned that boundary. Personal identity scans are sensitive data:
-      needs the ObjectStorage port, encryption at rest, purpose and retention rules, and
-      access audit before any upload is accepted.
-    docs:
-      - docs/product/legacy-parity-audit-2026-11-02.md
-
-  - id: EMP-012
-    module: employee
-    name: Employee ID card (printed CR80 and digital) with public QR check page
-    legacy_evidence: >-
-      Cards were designed by hand in Canva (Id Card.pdf, 50 x 85 mm): photo, name, position,
-      a static QR to a third-party link shortener, no NIP, unit, validity or card number.
-    target_status: implemented
-    priority: later
-    risk: high
-    notes: >-
-      Package 1 implemented 2026-11-03 (docs/domain/employee-id-card.md), design style B approved
-      by the owner in chat the same day: HC uploads an encrypted pas foto, issues numbered cards
-      (KP-YYMM-NNNN) valid 24 months, reissues lost or damaged cards with history, revokes, and
-      prints a 54 x 85.6 mm sheet; the employee sees the digital card and can report it lost; the
-      QR opens a public check page that reads card and employment status live and shows no name
-      or photo for a card that does not verify. Permission employee_cards.manage. The Kartu
-      Siswa of Keluarga SQ (KEL-IMPL-005) shares the visual family.
-    docs:
-      - docs/domain/employee-id-card.md
-      - docs/api/employee-cards.openapi.yaml
 
   - id: AUTH-010
     module: authorization
@@ -483,7 +340,7 @@ features:
     target_status: implemented
     priority: later
     risk: high
-    planning_note: Same-date/same-unit exchange with immutable schedule snapshots, counterpart consent, Human Capital approval, conflict/cutoff checks, append-only audit, and new roster-version publication is repository-verified and deployed (migration 0048 applied in production, read-only check 2026-10-22); no real shift-swap request yet.
+    planning_note: Same-date/same-unit exchange with immutable schedule snapshots, counterpart consent, Human Capital approval, conflict/cutoff checks, append-only audit, and new roster-version publication is repository-verified. Production deployment remains a separate gate.
     docs:
       - docs/product/hcis-capability-map.md
       - docs/domain/attendance-shift-exchange.md
@@ -492,14 +349,12 @@ features:
     module: attendance
     name: Attendance operational simplification
     legacy_evidence: product owner reports current HCIS schedule/attendance administration is more complex operationally than classic Shift -> Schedule -> Attendance -> Overtime flows
-    target_status: implementing
+    target_status: specified
     priority: immediate-product-ux
     risk: high
-    planning_note: ATT-011-1 (language and navigation, "Waktu & Kehadiran" menu, legacy route redirects, permission-gated menus, full employee search for overtime) implemented 2026-10-23 without API changes; ATT-011-2..8 not started. Simplify operator and employee information architecture without deleting backend versioning, immutable evidence, provenance, or audit. Primary HC mental model is Shift -> Jadwal -> Kehadiran -> Lembur. Prefer bulk schedule-range/pattern operations with explicit replacement/conflict preview. Human Capital sees one explainable daily result; missing punches remain incomplete and schedule time is never synthesized as attendance evidence. A 2026-10-16 DRAFT specification and gap analysis define screens, schedule change sets, automatic recompute, and packages ATT-011-1..8; owner decisions D-1..D-8 were recorded the same day (D-5 changed overtime to supervisor/employee two-party approval with HC notified), and the second round (D-5a confirmed, D-5b warning-only PP 35/2021 limit, D-5c, D-9 7-day window, D-10 configurable position/role rule excluding the Direktur from overtime, D-11 unit-scoped HC notification) closed all product decisions; implementation packages still require their own PRs and owner-approved releases.
+    planning_note: Simplify operator and employee information architecture without deleting backend versioning, immutable evidence, provenance, or audit. Primary HC mental model is Shift -> Jadwal -> Kehadiran -> Lembur. Prefer bulk schedule-range/pattern operations with explicit replacement/conflict preview. Human Capital sees one explainable daily result; missing punches remain incomplete and schedule time is never synthesized as attendance evidence.
     docs:
       - docs/domain/attendance-operational-simplification.md
-      - docs/domain/attendance-operational-simplification-spec.md
-      - docs/domain/attendance-operational-simplification-gap-analysis.md
       - docs/product/roadmap.md
       - docs/product/semarthris-benchmark-2026-09-22.md
 
@@ -516,32 +371,6 @@ features:
       - docs/domain/attendance-adms-capability-matrix.md
       - docs/domain/attendance-adms-user-experience.md
       - docs/domain/attendance-wdms-full-physical-parity-ledger.md
-
-  - id: ATT-015
-    module: attendance
-    name: Work arrangement requests (tugas luar, WFH/WFA, schedule change request)
-    legacy_evidence: >-
-      Legacy Laravel hcis-ysq: WorkAssignment model with types perjalanan_dinas,
-      tugas_luar, wfh_wfa and perubahan_shift, employee request at work-assignments/*,
-      approval chain and HC review at admin/work-assignments/*, attachment, notifications
-      NewWorkAssignmentNotification and WorkAssignmentReviewedNotification.
-    target_status: implemented
-    priority: later
-    risk: high
-    notes: >-
-      Package 1 implemented 2026-11-03 (docs/domain/attendance-remote-and-schedule-requests.md):
-      employee request for tugas luar, WFH/WFA and own schedule change, APR-001 approval
-      (direct manager then unit approver), HC application of schedule changes as a published
-      roster version, cancellation and history. An approved tugas luar or WFH/WFA becomes the
-      result status field_assignment / remote_work on a working day without punches (never a
-      synthesized punch) and justifies lateness when punches exist. WFH/WFA policy is DRAFT
-      (per day, always approved, no quota); payroll is unchanged.
-    planning_note: >-
-      Found by the 2026-11-02 legacy parity audit. perjalanan_dinas is covered by TRIP-001.
-      ATT-008 is a swap with a colleague, not an employee request to change their own schedule.
-    docs:
-      - docs/domain/attendance-remote-and-schedule-requests.md
-      - docs/product/legacy-parity-audit-2026-11-02.md
 
   - id: LEAVE-001
     module: leave
@@ -570,79 +399,16 @@ features:
       - docs/domain/annual-leave-vertical-slice.md
       - docs/product/mvp.md
 
-  - id: LEAVE-008
-    module: leave
-    name: Leave postponement with proposed alternative dates
-    legacy_evidence: >-
-      Legacy Laravel hcis-ysq: LeaveApprovalService::suspend requires a note and at least
-      one proposed start or end date, sets the request to suspended; the employee accepts
-      through leave/{leaveRequest}/accept-suspension (migrations
-      add_suspension_columns_to_leave_approvals_table, allow_suspended_status_on_leave_requests).
-    target_status: discovery
-    priority: later
-    risk: medium
-    planning_note: >-
-      Found by the 2026-11-02 legacy parity audit. HCIS approvers can only approve or
-      reject, so a manager who wants "not that week, the next one" has to reject. Must keep
-      APR-001 snapshot-on-submit semantics: acceptance should create a new request or a
-      recorded amendment, not silently rewrite the approved dates or the balance.
-    docs:
-      - docs/product/legacy-parity-audit-2026-11-02.md
-
-  - id: LEAVE-010
-    module: leave
-    name: Approver in-app notification and requester cancellation of pending leave
-    legacy_evidence: >-
-      Not a legacy port. Found while writing the HELP-001 help articles (2026-11-03): HCIS only wrote
-      an outbox intent for the approver and had no cancel action for the requester.
-    target_status: implemented
-    priority: mvp
-    risk: medium
-    notes: >-
-      Implemented 2026-11-03 (docs/domain/workflows/leave-request.md "LEAVE-010"). The active line
-      approver gets an in-app notification (NOTIF-004) when their step becomes pending; the requester
-      can cancel Cuti Tahunan and planned leave while in_review at any stage, which closes open steps,
-      the HC task and the critical review (migration 0136) and tells the waiting approver. Special leave
-      reports and approved leave stay with HC (DRAFT).
-    docs:
-      - docs/domain/workflows/leave-request.md
-
-  - id: LEAVE-009
-    module: leave
-    name: Critical periods that require Human Capital approval for leave
-    legacy_evidence: >-
-      Legacy Laravel hcis-ysq: CriticalPeriod model (label, start/end date, optional unit,
-      active), Admin/CriticalPeriodController at admin/critical-periods, and
-      ApprovalChainBuilder::isCriticalPeriodActive appends the HCM step to a leave chain
-      whose start date falls in an active critical period for the employee's unit or for all units.
-    target_status: implemented
-    priority: later
-    risk: medium
-    notes: >-
-      Implemented 2026-11-03 (docs/domain/leave-critical-periods.md). HC Admin manages periods
-      for the whole foundation or one unit; Cuti Tahunan and planned line-approval leave whose
-      dates overlap an active period are never blocked and get an HC review step after line
-      approval, snapshotted at submission (APR-001). Cuti Tanpa Gaji only records the match;
-      special leave is untouched. Periods also show in the CAL-001 calendar. Owner-facing DRAFT
-      defaults: review only (never block), overlap instead of start date, review after the line.
-    docs:
-      - docs/domain/leave-critical-periods.md
-      - docs/api/leave-critical-periods.openapi.yaml
-      - docs/product/legacy-parity-audit-2026-11-02.md
-
   - id: PAY-003
     module: payroll
     name: Payroll calculation, review, reconciliation, payment handoff, and publication
-    legacy_evidence: legacy payroll flow audited 2026-10-23 (seven spreadsheets, three Apps Script projects); product owner decided payroll is calculated in HCIS on 2026-10-23
-    target_status: specified
-    priority: now
+    legacy_evidence: none recorded for the new engine; product owner accepted payroll calculation in HCIS scope on 2026-09-18
+    target_status: planned
+    priority: later
     risk: critical
-    planning_note: Payroll is an explicit HCIS roadmap item but remains discovery. Direction now requires component catalog, effective-dated recurring compensation, period adjustments, resolved attendance/overtime/leave inputs, composable processors, exact-money arithmetic, versioned statutory policies/profiles, employee deductions separated from employer/company cost, review/reconciliation/finalization, controlled reopen/revision, payment handoff, publication, history, and cutover from PAY-001/PAY-002. ADR-0003 is ACCEPTED (2026-10-27) and docs/domain/payroll-calculation-v1.md is the v1 specification, so staged implementation may start. PAY-001/PAY-002 remain authoritative until the PAY-003 parallel run passes.
+    planning_note: Payroll is an explicit HCIS roadmap item but remains discovery. Direction now requires component catalog, effective-dated recurring compensation, period adjustments, resolved attendance/overtime/leave inputs, composable processors, exact-money arithmetic, versioned statutory policies/profiles, employee deductions separated from employer/company cost, review/reconciliation/finalization, controlled reopen/revision, payment handoff, publication, history, and cutover from PAY-001/PAY-002. PAY-001/PAY-002 remain authoritative until PAY-003 is separately implemented and accepted.
     docs:
       - docs/domain/payroll-engine-discovery.md
-      - docs/domain/payroll-legacy-flow-audit.md
-      - docs/domain/payroll-calculation-v1.md
-      - docs/architecture/adr/0003-payroll-calculation-in-hcis.md
       - docs/product/hcis-capability-map.md
       - docs/product/roadmap.md
       - docs/product/semarthris-benchmark-2026-09-22.md
@@ -694,118 +460,51 @@ features:
     module: loan
     name: Employee loan, installments, and approval
     legacy_evidence: loan with installments and multi-approver exists
-    target_status: implemented
+    target_status: discovery
     priority: later
     risk: critical
-    notes: >-
-      Package 1 implemented 2026-11-02 (docs/domain/employee-loans.md): employee request,
-      APR-001 approval (direct manager then unit approver), Finance disbursement with an
-      interest-free schedule, repayments, payoff, payment reversal, balance and history.
-      Automatic payroll deduction is the Package 2 contract with PAY-003 (spec §9); the
-      official slip path PAY-001/PAY-002 is untouched. Legacy loans are archive only (D5).
-    docs:
-      - docs/domain/employee-loans.md
-      - docs/api/employee-loans.openapi.yaml
 
   - id: PERF-001
     module: performance
     name: Performance review and tier
-    legacy_evidence: >-
-      performance review with tier exists (hcysq/hcis-ysq: monthly review, 1-4 scale, weighted
-      aspects, grade A-D, supervisor rater by level, one-step HC approval; not linked to payroll)
-    target_status: implemented
+    legacy_evidence: performance review with tier exists
+    target_status: discovery
     priority: later
     risk: high
-    notes: >-
-      Package 1 implemented 2026-11-02 (docs/domain/performance-review.md): monthly and annual
-      cycles with a per-cycle rubric, self-assessment, rating by the line manager from the
-      structure, HC validation or return, A-D predicate, acknowledgement, history and HC recap.
-      The tunjangan kinerja link to PAY-003 is specified as a contract (spec §11) and not built.
-    docs:
-      - docs/domain/performance-review.md
 
   - id: TRAIN-001
     module: training
     name: Internal training and learning records
-    legacy_evidence: >-
-      internal LMS/training module exists (Laravel hcysq/hcis-ysq @30264ba: modules, lessons with
-      YouTube video, quizzes, evaluation forms, QR session check-in, certificates); GAS-HCIS only
-      lists training names on the profile
-    target_status: implemented
+    legacy_evidence: internal LMS/training module exists
+    target_status: discovery
     priority: later
     risk: medium
-    notes: >-
-      Package 1 implemented 2026-11-02 (docs/domain/training.md): training record keeping, not an
-      LMS. Programs with scheduled sessions blocked against meetings, leave, trips and other
-      training; participants; per-session attendance; internal records on closing; external
-      records verified by HC; encrypted certificates; yearly hours. Evaluation (R3) and online
-      modules (R4) stay in discovery.
-    planning_note: HCIS feature, not a separate SQ Core app (Product Owner, 2026-10-20). Staged R1 training records, R2 offline programs, R3 training evaluation (four-level framework, evaluation plans, form/test/rubric instruments), R4 online modules with server-hosted video that cannot be skipped or sped up, enforced by server-side progress crediting. Storage goes through the ObjectStorage port and must not assume Mi8VPS.
-    docs:
-      - docs/domain/training.md
-      - docs/domain/training-lms-discovery.md
-      - docs/product/hcis-capability-map.md
 
   - id: DOC-001
     module: documents
     name: Work certificate request and issuance
     legacy_evidence: work certificate and notifications exist
-    target_status: implemented
+    target_status: discovery
     priority: later
     risk: high
-    notes: >-
-      Package 1 implemented 2026-10-27 (docs/domain/hr-documents.md): request,
-      HC decision, numbered issuance, register. Income certificate waits for PAY-003.
 
   - id: DOC-002
     module: documents
     name: Warning letters
     legacy_evidence: warning-letter feature is described
-    target_status: implemented
-    priority: later
-    risk: high
-    notes: >-
-      Package 1 implemented 2026-10-27 (docs/domain/hr-documents.md): SP1-SP3 with a
-      date-derived validity window and employee acknowledgement.
-
-  - id: DOC-003
-    module: documents
-    name: Organization-wide outgoing letter numbering register (penomoran surat)
-    legacy_evidence: >-
-      Legacy Laravel hcis-ysq: LetterNumber, LetterType and LetterNumberAccessGrant models,
-      LetterNumberController (letter-numbers create, preview, edit, status, print, CSV
-      export/import via LetterNumberExporter/Importer) and admin/letter-number-access.
-      Number format TYPE.SEQ/ISSUER/ROMAN-MONTH/YEAR (LetterNumber.php line 112), sequence
-      per type and year, issuer unit or committee, subunit letter codes; only employees
-      with an access grant may take numbers.
     target_status: discovery
     priority: later
-    risk: medium
-    planning_note: >-
-      Found by the 2026-11-02 legacy parity audit. The HCIS IssuedDocument register only
-      numbers the letters HCIS itself issues (SKK, SP, surat tugas); the legacy register is
-      the yayasan's general outgoing-letter book for every unit. Product decision needed
-      whether this belongs in HCIS or another SQ Core app. Numbers must never be reused,
-      as in DOC-001 D-03.
-    docs:
-      - docs/product/legacy-parity-audit-2026-11-02.md
-      - docs/domain/hr-documents.md
+    risk: high
 
   - id: TRIP-001
     module: employee-service
     name: Business travel and official trip workflow
     legacy_evidence: none recorded; product owner accepted this HCIS scope on 2026-09-18
-    target_status: implemented
+    target_status: planned
     priority: later
     risk: high
-    notes: >-
-      Package 1 implemented 2026-11-02 (docs/domain/business-travel.md): employee request,
-      APR-001 approval (direct manager then unit approver), numbered surat tugas from the
-      DOC-001 register, cancellation, completion and history. Approved trips are visible in
-      the ATT-014 exceptions tab. Attendance disposition is Package 2; advances, costs and
-      reimbursement stay with REIMB-001.
+    planning_note: Product scope accepted; travel request, approval, assignment letter, attendance interaction, advance/reimbursement boundaries, and document evidence remain to be specified.
     docs:
-      - docs/domain/business-travel.md
       - docs/product/hcis-capability-map.md
 
   - id: ASSET-001
@@ -815,22 +514,18 @@ features:
     target_status: planned
     priority: later
     risk: medium
-    planning_note: >-
-      Specified 2026-11-02 (docs/domain/employee-assets.md). Aset SQ stays the asset and
-      custody system of record; HCIS shows a read-only Asset Saya and an asset warning in
-      the Termination dialog through Aset SQ ASQ-004. No asset tables in HCIS.
+    planning_note: Scope is employee-assigned assets, not a general warehouse or accounting inventory system.
     docs:
       - docs/product/hcis-capability-map.md
-      - docs/domain/employee-assets.md
 
   - id: WORK-001
     module: workplace
     name: Desk and workplace booking
     legacy_evidence: none recorded; product owner accepted this HCIS scope on 2026-09-18
-    target_status: removed
-    priority: none
+    target_status: planned
+    priority: later
     risk: medium
-    planning_note: Removed by the product owner on 2026-11-02 ("ga begitu urgent, hapus aja ga usah dibangun"); desks at YSQ units are fixed, so shared desk booking has no operational need. Not to be built without a new product owner decision.
+    planning_note: Product scope accepted; resource types, availability, conflicts, approval, and location semantics remain to be specified.
     docs:
       - docs/product/hcis-capability-map.md
 
@@ -852,7 +547,7 @@ features:
     target_status: implemented
     priority: immediate-post-attendance
     risk: high
-    planning_note: Inbox/read-unread, account-scoped unread count, shift-swap lifecycle, overtime decision, and payslip publication notifications are repository-verified and deployed (migration 0049 applied in production, read-only check 2026-10-22). External adapters and scheduled reminders remain separate.
+    planning_note: Inbox/read-unread, account-scoped unread count, shift-swap lifecycle, overtime decision, and payslip publication notifications are repository-verified. Production deployment remains separate. External adapters and scheduled reminders remain separate.
     docs:
       - docs/domain/in-app-notification-center.md
 
@@ -860,53 +555,17 @@ features:
     module: notification
     name: Announcement and urgent announcement
     legacy_evidence: announcement notifications exist
-    target_status: implemented
-    priority: later
-    risk: medium
-    notes: >-
-      Package 1 implemented 2026-10-27 (docs/domain/announcements-and-reminders.md):
-      unit or organization audiences, frozen recipient snapshot, read and
-      acknowledgement tracking, corrections. Scheduled auto-publication waits for NOTIF-003.
-
-  - id: NOTIF-003
-    module: notification
-    name: Reminder generation and dispatch
-    legacy_evidence: >-
-      scheduled reminder commands exist. Legacy Laravel hcis-ysq (2026-11-02 audit):
-      reminders:dispatch every minute, reminders:generate-attendance daily 06:30 (check-in
-      reminder for active employees), reminders:generate-domain hourly (pending leave and
-      reimbursement); Reminder types agenda, check-in, check-out, leave expiring,
-      reimbursement pending and custom; per-employee ReminderPreference (enabled, lead time,
-      channels) at account/settings/reminders.
     target_status: discovery
     priority: later
     risk: medium
 
-  - id: CAL-001
-    module: workplace
-    name: Meeting invitations, participant time blocking, and personal calendar
-    legacy_evidence: >-
-      Legacy Laravel HCIS (GitHub hcysq/hcis-ysq @30264ba312d8) has Agenda invitations with
-      participant conflict blocking (AgendaConflictService), in-app and Starsender WhatsApp
-      invitations, 30-minute reminders, cancellation, and a monthly calendar with leave and
-      targeted holidays. No RSVP action, no audit, no leave/trip conflict check; the calendar
-      shows every agenda title to every employee. Older GAS-HCIS has no meeting feature.
-    target_status: implemented
+  - id: NOTIF-003
+    module: notification
+    name: Reminder generation and dispatch
+    legacy_evidence: scheduled reminder commands exist
+    target_status: discovery
     priority: later
     risk: medium
-    planning_note: >-
-      Package 1 ACCEPTED 2026-11-02 (docs/domain/meeting-calendar.md): in-app and WhatsApp
-      (Kirim SQ, ADR-0011) invitations, hard block on overlapping active meetings, approved
-      leave and approved or issued trips, RSVP that frees declined time, organizer-only
-      edit/cancel, yayasan-wide calendar with an optional confidential flag, and a 30-minute
-      reminder as the first NOTIF-003 rule. No room booking (WORK-001 removed).
-      Implemented 2026-11-02: migration 0117 (five tables, no permission), /me/calendar and
-      /me/meetings routes, the in-process reminder/WhatsApp runner, and the Kalender screen.
-      WhatsApp stays on the `log` adapter (dry run) until the HCIS number is paired in Kirim SQ.
-    docs:
-      - docs/domain/meeting-calendar.md
-      - docs/product/hcis-capability-map.md
-      - docs/api/meeting-calendar.openapi.yaml
 
   - id: REC-001
     module: recruitment
@@ -915,59 +574,11 @@ features:
     target_status: discovery
     priority: validate-product-scope
     risk: high
-    planning_note: Separate SQ Core application outside HCIS (Product Owner decision 2026-10-16); candidates use an external Akun SQ realm (SQ Hub ADR-0008, PROPOSED). HCIS owns only the hand-off contracts. Preserve Candidate != Employee. Target future integration is ORG-004 vacant position -> requisition/vacancy -> candidate -> selection -> hire -> EMP-005 employment -> EMP-006 placement. SemartHRIS call-screen is benchmark evidence for screening/evidence/masking only, not proof of a complete ATS.
+    planning_note: Preserve Candidate != Employee. Target future integration is ORG-004 vacant position -> requisition/vacancy -> candidate -> selection -> hire -> EMP-005 employment -> EMP-006 placement. SemartHRIS call-screen is benchmark evidence for screening/evidence/masking only, not proof of a complete ATS.
     docs:
       - docs/domain/employment-administration.md
       - docs/product/hcis-capability-map.md
       - docs/product/semarthris-benchmark-2026-09-22.md
-
-  - id: RPT-001
-    module: reporting
-    name: HR reports and exports (employee list, leave, payroll summary)
-    legacy_evidence: >-
-      Legacy Laravel hcis-ysq: Admin/ReportsController at admin/reports with employeesCsv,
-      attendanceMonthly, leaveCsv and payrollCsv.
-    target_status: implemented
-    priority: later
-    risk: high
-    notes: >-
-      Package 1 implemented 2026-11-03 (docs/domain/hr-reports.md): employee list and leave,
-      overtime, business travel and training recaps, paged on screen and exported as CSV/XLSX.
-      Pembaca Laporan (finance) reads and Pimpinan (Laporan) (management) also exports, each for
-      the whole organization or one unit. Scope filtered before LIMIT and export; every export
-      audited without personal data; no national ID, bank, address, contact or money columns
-      (D-04 DRAFT). Payroll reports stay out until PAY-003 passes its parallel run.
-    planning_note: >-
-      Found by the 2026-11-02 legacy parity audit. HCIS already has attendance reports and
-      CSV/print (ATT-009, ATT-014) and payroll period views, but no employee-list export and
-      no leave report. Exports carry personal data: each needs a permission, scope
-      filtering before export, an audit event, and no national ID or bank numbers by default.
-    docs:
-      - docs/domain/hr-reports.md
-      - docs/product/legacy-parity-audit-2026-11-02.md
-
-  - id: HELP-001
-    module: support
-    name: In-app help center (FAQ, user guide, contact HC/support)
-    legacy_evidence: >-
-      Legacy Laravel hcis-ysq: HelpController with help/faq, help/guide and help/contact
-      (sendSupport form).
-    target_status: implemented
-    priority: before-staff-launch
-    risk: low
-    planning_note: >-
-      Found by the 2026-11-02 legacy parity audit. HCIS is about to be opened to all staff,
-      who will need a short guide per service and a known place to ask. Content can start as
-      static pages; a contact form must not become a general chat (outside HCIS scope).
-    notes: >-
-      Package 1 implemented 2026-11-03 (docs/domain/help-center.md): FAQ and guides on a fixed
-      topic list, search, HC contacts, HC admin with revisions and audit, permission help.manage.
-      Initial content for every live service ships as DRAFT for HC review. The legacy contact
-      form (sendSupport) is not carried over (D-10).
-    docs:
-      - docs/domain/help-center.md
-      - docs/api/help-center.openapi.yaml
-      - docs/product/legacy-parity-audit-2026-11-02.md
 
   - id: MIG-001
     module: migration

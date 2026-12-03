@@ -38,7 +38,11 @@ export type ApprovalSeatState =
   | "POSITION_NOT_IN_FORCE"
   | "VACANT"
   | "SEAT_HELD_BY_REQUESTER"
-  | "ACCOUNT_CAPABILITY_MISSING";
+  | "ACCOUNT_CAPABILITY_MISSING"
+  // ORG-013-1a: dinilai server dengan resolver yang sama dengan pengajuan kasbon.
+  | "HOLDER_ACCOUNT_NOT_ACTIVE"
+  | "HOLDER_NOT_ELIGIBLE"
+  | "NOT_RESOLVABLE";
 
 export interface ApprovalSeatRow {
   seatKey: ApprovalSeatKey;
@@ -48,6 +52,11 @@ export interface ApprovalSeatRow {
   positionTitle: string | null;
   unitName: string | null;
   holderSource: "EMPLOYEE" | "ACCOUNT" | null;
+  /** ORG-013-1a: `ACTING` bila kursi siap lewat Plt karena pejabat tetapnya belum siap. */
+  resolvedIncumbentKind?: "PRIMARY" | "ACTING" | null;
+  seatState?: string | null;
+  notReadyReason?: string | null;
+  resolutionCode?: string | null;
 }
 
 export interface ApprovalSeatMappingHistory {
@@ -95,6 +104,9 @@ export const APPROVAL_SEAT_STATE_LABELS: Readonly<Record<ApprovalSeatState, stri
   VACANT: "Jabatannya kosong",
   SEAT_HELD_BY_REQUESTER: "Diduduki pemohon",
   ACCOUNT_CAPABILITY_MISSING: "Akunnya belum berwenang",
+  HOLDER_ACCOUNT_NOT_ACTIVE: "Akun pejabatnya belum aktif",
+  HOLDER_NOT_ELIGIBLE: "Pejabatnya tidak memenuhi syarat",
+  NOT_RESOLVABLE: "Data kursinya bermasalah",
 };
 
 export const APPROVAL_SEAT_STATE_HINTS: Readonly<Record<ApprovalSeatState, string>> = {
@@ -107,7 +119,28 @@ export const APPROVAL_SEAT_STATE_HINTS: Readonly<Record<ApprovalSeatState, strin
     "Jabatannya diduduki akun Organ Yayasan, tetapi akun itu belum aktif atau belum diberi peran"
     + " penyetuju pinjaman (`governance_loan_approver`). Selama itu setiap kasbon yang sampai ke"
     + " kursi ini ditolak. Perannya diberikan lewat kanal SQ Hub, bukan dari layar ini.",
+  HOLDER_ACCOUNT_NOT_ACTIVE:
+    "Kursi ini berpejabat, tetapi akun pejabatnya belum aktif dan tidak ada Plt yang siap. Kasbon"
+    + " tertahan di kursi ini dan tidak dialihkan ke kursi lain. Aktifkan akunnya lewat SQ Hub, atau"
+    + " tunjuk Plt yang siap di Struktur Organisasi. Bila pejabatnya sudah tidak menjabat, akhiri"
+    + " jabatannya di bagan.",
+  HOLDER_NOT_ELIGIBLE:
+    "Kursi ini berpejabat, tetapi pejabatnya tidak memenuhi syarat menyetujui (misalnya sudah tidak"
+    + " aktif sebagai pegawai) dan tidak ada Plt yang siap. Perbarui jabatannya di Struktur Organisasi.",
+  NOT_RESOLVABLE:
+    "Data kursi ini tidak dapat dibaca dengan pasti (misalnya dua pejabat tetap, atau akun Organ"
+    + " Yayasan yang bentrok dengan data pegawai). Periksa kursinya di Struktur Organisasi.",
 };
+
+/**
+ * ORG-013-1a: keterangan tambahan untuk kursi yang siap lewat Plt, agar HC tahu pejabat tetapnya
+ * belum siap walaupun kasbon tidak terhalang.
+ */
+export function approvalSeatActingNote(row: Pick<ApprovalSeatRow, "state" | "resolvedIncumbentKind">): string | null {
+  return row.state === "READY" && row.resolvedIncumbentKind === "ACTING"
+    ? "Siap lewat Plt: langkah ini akan diputus pelaksana tugas yang menduduki kursi ini."
+    : null;
+}
 
 async function readJson<T>(response: Response): Promise<T> {
   if (response.ok) return (await response.json()) as T;

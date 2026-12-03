@@ -159,6 +159,16 @@ function chainInput(requesterEmployeeId = requester) {
   };
 }
 
+/** ORG-013-1a: readiness runs through the same resolver call as the chain. */
+function ready(
+  mappings: readonly ApprovalSeatMapping[],
+  snapshot: OrganizationSnapshot,
+  requesterInput?: { employeeId: string; accountIds?: string[] },
+  accounts: Record<string, AccountEligibilityResult> = {},
+) {
+  return approvalSeatReadiness(mappings, snapshot, on, resolver(snapshot, accounts).subject, requesterInput);
+}
+
 describe("LOAN-002 seat registry", () => {
   const mappings: ApprovalSeatMapping[] = [
     { seatKey: "KEPALA_KEUANGAN", positionKey: "position-kakeu", seatLabel: "Kepala Keuangan - Keuangan" },
@@ -192,7 +202,7 @@ describe("LOAN-002 seat registry", () => {
     ]);
   });
 
-  it("tells Human Capital which seats are unmapped, gone or vacant, without blocking anything", () => {
+  it("tells Human Capital which seats are unmapped, gone or vacant, without blocking anything", async () => {
     const full: ApprovalSeatMapping[] = APPROVAL_SEAT_KEYS.map((seatKey) => ({
       seatKey,
       positionKey: {
@@ -205,7 +215,7 @@ describe("LOAN-002 seat registry", () => {
     const snapshot = structure({
       incumbencies: structure().incumbencies.filter((item) => item.positionKey !== "position-pembina"),
     });
-    const readiness = approvalSeatReadiness(full.slice(0, 4), snapshot, on);
+    const readiness = await ready(full.slice(0, 4), snapshot);
     expect(readiness.map((item) => [item.seatKey, item.state])).toEqual([
       ["KEPALA_KEUANGAN", "READY"],
       ["DIREKTUR", "READY"],
@@ -213,15 +223,15 @@ describe("LOAN-002 seat registry", () => {
       ["BENDAHARA_YAYASAN", "READY"],
       ["PEMBINA", "UNMAPPED"],
     ]);
-    expect(approvalSeatReadiness(full, snapshot, on).at(-1)).toMatchObject({
+    expect((await ready(full, snapshot)).at(-1)).toMatchObject({
       seatKey: "PEMBINA", state: "VACANT", holderSource: "ACCOUNT",
     });
     // A mapping whose position left the structure reads apart from a vacancy.
-    expect(approvalSeatReadiness(
-      [{ seatKey: "DIREKTUR", positionKey: "position-gone", seatLabel: "Direktur" }], snapshot, on,
-    )[1]).toMatchObject({ seatKey: "DIREKTUR", state: "POSITION_NOT_IN_FORCE" });
+    expect((await ready(
+      [{ seatKey: "DIREKTUR", positionKey: "position-gone", seatLabel: "Direktur" }], snapshot,
+    ))[1]).toMatchObject({ seatKey: "DIREKTUR", state: "POSITION_NOT_IN_FORCE" });
     // ORG-013: an account-held seat is reported as such, so HC knows an organ account is needed.
-    expect(approvalSeatReadiness(full, snapshot, on).find((item) => item.seatKey === "KETUA_YAYASAN"))
+    expect((await ready(full, snapshot)).find((item) => item.seatKey === "KETUA_YAYASAN"))
       .toMatchObject({ state: "READY", holderSource: "ACCOUNT" });
   });
 });
@@ -376,7 +386,7 @@ describe("LOAN-002 chain under STRUCTURE", () => {
     ]);
   });
 
-  it("M4 (D-19): the readiness surface names the seat the requester holds", () => {
+  it("M4 (D-19): the readiness surface names the seat the requester holds", async () => {
     const full: ApprovalSeatMapping[] = APPROVAL_SEAT_KEYS.map((seatKey) => ({
       seatKey,
       positionKey: {
@@ -388,18 +398,18 @@ describe("LOAN-002 chain under STRUCTURE", () => {
     }));
     const snapshot = structure();
     // An employee-held seat the requester sits in.
-    expect(approvalSeatReadiness(full, snapshot, on, { employeeId: direktur })
+    expect((await ready(full, snapshot, { employeeId: direktur }))
       .find((item) => item.seatKey === "DIREKTUR"))
       .toMatchObject({ state: "SEAT_HELD_BY_REQUESTER" });
     // And an account-held seat whose organ account is the same person (ORG-013-1 butir 5).
-    expect(approvalSeatReadiness(full, snapshot, on, { employeeId: requester, accountIds: [ketuaAccount] })
+    expect((await ready(full, snapshot, { employeeId: requester, accountIds: [ketuaAccount] }))
       .find((item) => item.seatKey === "KETUA_YAYASAN"))
       .toMatchObject({ state: "SEAT_HELD_BY_REQUESTER" });
     // Asked about nobody, nothing changes.
-    expect(approvalSeatReadiness(full, snapshot, on).every((item) => item.state === "READY")).toBe(true);
+    expect((await ready(full, snapshot)).every((item) => item.state === "READY")).toBe(true);
   });
 
-  it("N1: the state follows the incumbent the resolver would pick, PRIMARY before ACTING", () => {
+  it("N1: the state follows the incumbent the resolver would pick, PRIMARY before ACTING", async () => {
     const full: ApprovalSeatMapping[] = APPROVAL_SEAT_KEYS.map((seatKey) => ({
       seatKey,
       positionKey: {
@@ -422,14 +432,14 @@ describe("LOAN-002 chain under STRUCTURE", () => {
         },
       ],
     });
-    expect(approvalSeatReadiness(full, withActing, on, { employeeId: direktur })
+    expect((await ready(full, withActing, { employeeId: direktur }))
       .find((item) => item.seatKey === "DIREKTUR"))
       .toMatchObject({ state: "SEAT_HELD_BY_REQUESTER" });
     // And the resolver agrees: it refuses rather than falling through to the acting incumbent.
     expect(withActing.incumbencies.filter((item) => item.positionKey === "position-direktur")).toHaveLength(2);
   });
 
-  it("F2: an account seat whose organ account cannot act is not READY", () => {
+  it("F2: an account seat whose organ account cannot act is not READY", async () => {
     const full: ApprovalSeatMapping[] = APPROVAL_SEAT_KEYS.map((seatKey) => ({
       seatKey,
       positionKey: {
@@ -440,20 +450,22 @@ describe("LOAN-002 chain under STRUCTURE", () => {
       seatLabel: seatKey,
     }));
     const snapshot = structure();
-    const stateOf = (items: ReturnType<typeof approvalSeatReadiness>, seatKey: string) =>
+    const stateOf = (items: Awaited<ReturnType<typeof approvalSeatReadiness>>, seatKey: string) =>
       items.find((item) => item.seatKey === seatKey)!.state;
 
     // Only the Bendahara account holds the capability; the other two sit in their seats unable to act.
-    const capable = new Set([bendaharaAccount]);
-    const judged = approvalSeatReadiness(full, snapshot, on, undefined, capable);
+    const judged = await ready(full, snapshot, undefined, {
+      [ketuaAccount]: { kind: "INELIGIBLE", reason: "CAPABILITY_MISSING" },
+      [pembinaAccount]: { kind: "INELIGIBLE", reason: "CAPABILITY_MISSING" },
+    });
     expect(stateOf(judged, "KETUA_YAYASAN")).toBe("ACCOUNT_CAPABILITY_MISSING");
     expect(stateOf(judged, "PEMBINA")).toBe("ACCOUNT_CAPABILITY_MISSING");
     expect(stateOf(judged, "BENDAHARA_YAYASAN")).toBe("READY");
     // An employee-held seat is never judged against the account capability.
     expect(stateOf(judged, "DIREKTUR")).toBe("READY");
 
-    // Not asking is not an answer: without the set, nothing is reported as missing it.
-    expect(approvalSeatReadiness(full, snapshot, on).every((item) => item.state === "READY")).toBe(true);
+    // Every account able to act: every seat is ready.
+    expect((await ready(full, snapshot)).every((item) => item.state === "READY")).toBe(true);
   });
 
   it("N1: an ACTING incumbent decides the state when the seat has no PRIMARY", async () => {
@@ -470,10 +482,10 @@ describe("LOAN-002 chain under STRUCTURE", () => {
     const full: ApprovalSeatMapping[] = [
       { seatKey: "DIREKTUR", positionKey: "position-direktur", seatLabel: "DIREKTUR" },
     ];
-    expect(approvalSeatReadiness(full, actingOnly, on, { employeeId: direktur })
+    expect((await ready(full, actingOnly, { employeeId: direktur }))
       .find((item) => item.seatKey === "DIREKTUR"))
       .toMatchObject({ state: "SEAT_HELD_BY_REQUESTER" });
-    expect(approvalSeatReadiness(full, actingOnly, on, { employeeId: requester })
+    expect((await ready(full, actingOnly, { employeeId: requester }))
       .find((item) => item.seatKey === "DIREKTUR"))
       .toMatchObject({ state: "READY" });
     // The resolver resolves that seat to the acting incumbent, so READY is the truth there.
@@ -486,6 +498,69 @@ describe("LOAN-002 chain under STRUCTURE", () => {
       ["UNIT_APPROVER", unitHead],
       ["SEAT_DIREKTUR", direktur],
     ]);
+  });
+});
+
+describe("ORG-013-1a readiness follows the resolver", () => {
+  const ketuaOnly: ApprovalSeatMapping[] = [
+    { seatKey: "KETUA_YAYASAN", positionKey: "position-ketua", seatLabel: "KETUA_YAYASAN" },
+  ];
+  const actingAccount = "account-plt-ketua";
+  const withActing = () => structure({
+    incumbencies: [
+      ...structure().incumbencies,
+      {
+        id: "incumbency-ketua-acting", positionKey: "position-ketua",
+        employeeId: null, accountId: actingAccount, kind: "ACTING" as const,
+        effectiveFrom, effectiveTo: null, reason: null,
+      },
+    ],
+  });
+  const ketua = async (
+    snapshot: OrganizationSnapshot, accounts: Record<string, AccountEligibilityResult>,
+  ) => (await ready(ketuaOnly, snapshot, undefined, accounts)).find((item) => item.seatKey === "KETUA_YAYASAN")!;
+
+  it("PRIMARY invited + eligible ACTING reads READY through the acting holder, as the chain does", async () => {
+    const accounts = { [ketuaAccount]: { kind: "INELIGIBLE", reason: "ACCOUNT_NOT_ACTIVE" } } as const;
+    expect(await ketua(withActing(), accounts)).toMatchObject({
+      state: "READY", resolvedIncumbentKind: "ACTING", seatState: null, notReadyReason: null,
+    });
+    const chain = await resolver(withActing(), accounts).subject.resolveLineAuthorities(
+      chainInput(), "UNIT_AND_APPROVAL_SEATS", [{ source: "SEAT_KETUA_YAYASAN", positionKey: "position-ketua" }],
+    );
+    expect(chain.authorities.at(-1)).toMatchObject({ accountId: actingAccount, incumbentKind: "ACTING" });
+  });
+
+  it("PRIMARY invited + ACTING without the capability reads the PRIMARY's reason, held, never vacant", async () => {
+    const accounts = {
+      [ketuaAccount]: { kind: "INELIGIBLE", reason: "ACCOUNT_NOT_ACTIVE" },
+      [actingAccount]: { kind: "INELIGIBLE", reason: "CAPABILITY_MISSING" },
+    } as const;
+    expect(await ketua(withActing(), accounts)).toMatchObject({
+      state: "HOLDER_ACCOUNT_NOT_ACTIVE", seatState: "HELD_NOT_READY",
+      notReadyReason: "ACCOUNT_NOT_ACTIVE", resolutionCode: "AUTHORITY_INELIGIBLE", resolvedIncumbentKind: null,
+    });
+    await expect(resolver(withActing(), accounts).subject.resolveLineAuthorities(
+      chainInput(), "UNIT_AND_APPROVAL_SEATS", [{ source: "SEAT_KETUA_YAYASAN", positionKey: "position-ketua" }],
+    )).rejects.toMatchObject({ code: "AUTHORITY_INELIGIBLE", details: { seatState: "HELD_NOT_READY" } });
+  });
+
+  it("active PRIMARY without the capability and no Plt reads ACCOUNT_CAPABILITY_MISSING", async () => {
+    expect(await ketua(structure(), { [ketuaAccount]: { kind: "INELIGIBLE", reason: "CAPABILITY_MISSING" } }))
+      .toMatchObject({ state: "ACCOUNT_CAPABILITY_MISSING", seatState: "HELD_NOT_READY" });
+  });
+
+  it("a truly empty seat reads VACANT, and a seat whose data cannot resolve reads NOT_RESOLVABLE", async () => {
+    const empty = structure({
+      incumbencies: structure().incumbencies.filter((item) => item.positionKey !== "position-ketua"),
+    });
+    expect(await ketua(empty, {})).toMatchObject({
+      state: "VACANT", seatState: "VACANT", resolutionCode: "AUTHORITY_VACANT",
+    });
+    expect(await ketua(structure(), { [ketuaAccount]: { kind: "CONFLICT", reason: "ACCOUNT_PERSON_IS_EMPLOYEE" } }))
+      .toMatchObject({
+        state: "NOT_RESOLVABLE", resolutionCode: "AUTHORITY_NOT_CONFIGURED", notReadyReason: "ACCOUNT_PERSON_IS_EMPLOYEE",
+      });
   });
 });
 

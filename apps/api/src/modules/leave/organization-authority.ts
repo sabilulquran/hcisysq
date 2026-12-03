@@ -181,6 +181,22 @@ export async function legibleAuthorityError(
   const employeeId = typeof details.ineligibleEmployeeId === "string"
     ? details.ineligibleEmployeeId
     : null;
+  // ORG-013-1a (keputusan Kepala HCM 2026-12-04): kursi pengurus berpejabat yang akunnya belum
+  // siap menahan pengajuan. Kalimat ini sampai ke layar pegawai, jadi ia tidak menyebut siapa
+  // pejabatnya, akun mana, atau syarat mana yang kurang (akun belum aktif versus izin belum
+  // diberikan) — itu urusan Human Capital, yang melihatnya di pratinjau persetujuan bagan
+  // (`details` tetap dibawa untuk log dan permukaan admin). Yang dikatakan: pengajuannya tertahan,
+  // tidak dialihkan ke kursi lain, dan kursinya tidak kosong.
+  if (!employeeId && typeof details.ineligibleAccountId === "string"
+      && (reason === "ACCOUNT_NOT_ACTIVE" || reason === "CAPABILITY_MISSING")) {
+    return new LeaveOrganizationAuthorityError(
+      "APPROVER_ACCOUNT_NOT_READY",
+      `Persetujuan Pengurus Yayasan${seat ? ` pada kursi ${seat}` : ""} belum dapat diproses karena `
+      + "pejabat kursi itu belum siap menyetujui di HCIS. Pengajuan ini tertahan dan tidak dialihkan "
+      + "ke kursi lain. Hubungi Human Capital.",
+      details,
+    );
+  }
   const name = employeeId ? await incumbentName(db, employeeId) : null;
   // Seorang principal akun organ tidak disebut namanya maupun surelnya, mengikuti
   // `hydrateApprovalChain` yang menyebutnya "Penyetuju Pengurus Yayasan".

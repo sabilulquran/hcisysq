@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AppShell, EmployeeHumanCapitalNavigation } from "@/layouts/AppShell";
+import { AppShell, EmployeeHumanCapitalNavigation, attendanceNavState, isAttendancePath } from "@/layouts/AppShell";
 import { AdminDeviceAccessNote, AdminNavigation } from "@/layouts/AdminShell";
 import { EmployeeAttendanceNavigation } from "@/components/attendance/EmployeeAttendanceNavigation";
 import { AttendanceAdvancedLinks, AttendanceAdvancedNotice, AttendanceSectionTabs } from "@/components/attendance/workforce/AttendanceWorkforceShell";
@@ -54,9 +54,10 @@ describe("employee attendance discoverability", () => {
     expect(getEmployeeService("shift-swap")?.href).toBe("/app/attendance/shift-swap");
   });
 
-  // ATT-006-UX3: the active state used to be read from a list of screen names, so a page under
-  // /app/attendance with a label of its own (Tukar Shift, Tugas Luar & WFH) left no menu marked
-  // and no way back. It is read from the path now, and such a page marks Kehadiran.
+  // ATT-006-UX3: a page under /app/attendance with a label of its own (Tukar Shift, Tugas Luar &
+  // WFH) used to leave no menu marked and no way back. These renders run without `window`, so they
+  // exercise the `activeItem` fallback; the path rule itself is covered by `attendanceNavState`
+  // below, which is where the interesting cases live.
   it.each([
     ["Tukar Shift", "/app/attendance/shift-swap"],
     ["Tugas Luar & WFH", "/app/attendance/arrangements"],
@@ -74,6 +75,46 @@ describe("employee attendance discoverability", () => {
     const html = renderToStaticMarkup(<AppShell user={employee} activeItem="Lembur Tim"><p>Synthetic content</p></AppShell>);
     expect(html).not.toContain('aria-label="Kembali ke kehadiran"');
     expect(html).not.toMatch(/href="\/app\/attendance" title="Kehadiran" aria-current="page"/);
+  });
+
+  /**
+   * ATT-006-UX3: the rule the shell really runs in a browser. The component renders here without
+   * `window`, so these go at the function directly — otherwise the path branch ships untested, and
+   * the first version of it read `/app/attendance-resolution` as an attendance screen.
+   */
+  describe("attendanceNavState", () => {
+    it("treats /app/attendance and its children as the Kehadiran section", () => {
+      expect(attendanceNavState("/app/attendance", "Kehadiran")).toEqual({ currentPath: "/app/attendance", attendanceActive: true });
+      expect(attendanceNavState("/app/attendance/clock", "Clock In/Out")).toEqual({ currentPath: "/app/attendance/clock", attendanceActive: true });
+      expect(attendanceNavState("/app/attendance/shift-swap", "Tukar Shift")).toEqual({ currentPath: "/app/attendance/shift-swap", attendanceActive: true });
+      expect(attendanceNavState("/app/attendance/arrangements", "Tugas Luar & WFH")).toEqual({ currentPath: "/app/attendance/arrangements", attendanceActive: true });
+    });
+
+    // A sibling route, not a child: without the "/" boundary it matched the prefix and lit two
+    // menu rows at once while injecting a back link the reader never asked for.
+    it("does not claim /app/attendance-resolution, a route of its own", () => {
+      expect(attendanceNavState("/app/attendance-resolution", "Cuti & Izin")).toEqual({ currentPath: null, attendanceActive: false });
+      expect(isAttendancePath("/app/attendance-resolution")).toBe(false);
+      expect(isAttendancePath("/app/attendance")).toBe(true);
+      expect(isAttendancePath("/app/attendance/clock")).toBe(true);
+    });
+
+    it("reads a trailing slash as the section's own screen, not a child", () => {
+      expect(attendanceNavState("/app/attendance/", "Kehadiran")).toEqual({ currentPath: "/app/attendance", attendanceActive: true });
+    });
+
+    it("keeps Lembur Tim out, by path and by label", () => {
+      expect(attendanceNavState("/app/attendance/team-overtime", "Lembur Tim")).toEqual({ currentPath: "/app/attendance/team-overtime", attendanceActive: false });
+      expect(attendanceNavState(null, "Lembur Tim")).toEqual({ currentPath: null, attendanceActive: false });
+    });
+
+    // Without a readable path (server rendering) the screen's own label decides, and a label that
+    // names no attendance screen must not fall through to Kehadiran.
+    it("falls back to the screen label, and to nothing when it names no attendance screen", () => {
+      expect(attendanceNavState(null, "Tukar Shift")).toEqual({ currentPath: "/app/attendance/shift-swap", attendanceActive: true });
+      expect(attendanceNavState(null, "Beranda")).toEqual({ currentPath: null, attendanceActive: false });
+      expect(attendanceNavState("/app/leave", "Cuti & Izin")).toEqual({ currentPath: null, attendanceActive: false });
+    });
   });
   it("keeps the way back reachable, without a horizontal scroll strip", () => {
     const html = renderToStaticMarkup(<EmployeeAttendanceNavigation />);

@@ -96,6 +96,40 @@ const ATTENDANCE_FALLBACK_PATH: Record<string, string | undefined> = {
   Kehadiran: "/app/attendance",
 };
 
+/** Lembur Tim sits under /app/attendance but belongs to Tugas, so it is never "in Kehadiran". */
+const ATTENDANCE_EXCLUDED = new Set(["/app/attendance/team-overtime"]);
+
+/**
+ * ATT-006-UX3: "Kehadiran" sebagai bagian, bukan sebagai daftar nama layar.
+ *
+ * `/app/attendance` sendiri, atau salah satu anaknya. Pembatas `/` wajib: tanpa itu
+ * `/app/attendance-resolution` — rute cuti yang berdiri sendiri — ikut terbaca sebagai layar
+ * kehadiran, lalu dua menu menyala sekaligus dan muncul tautan "kembali ke Kehadiran" di layar
+ * yang pembacanya tidak datang dari sana.
+ */
+export function isAttendancePath(path: string): boolean {
+  return path === "/app/attendance" || path.startsWith("/app/attendance/");
+}
+
+/**
+ * Keadaan navigasi untuk satu layar: path kehadiran yang sedang dibuka (null bila bukan layar
+ * kehadiran) dan apakah bagian Kehadiran sedang aktif. Dipisah dari komponen supaya aturannya
+ * dapat diuji langsung dengan path — uji komponen berjalan tanpa `window`, jadi cabang path
+ * tidak pernah tersentuh dari sana.
+ */
+export function attendanceNavState(browserPath: string | null, activeItem: string): {
+  currentPath: string | null;
+  attendanceActive: boolean;
+} {
+  // Trailing slash disamakan, agar /app/attendance/ tidak terbaca sebagai layar anak dan
+  // menampilkan tautan kembali ke dirinya sendiri.
+  const normalized = browserPath && browserPath.length > 1 ? browserPath.replace(/\/+$/, "") : browserPath;
+  const currentPath = normalized && isAttendancePath(normalized)
+    ? normalized
+    : ATTENDANCE_FALLBACK_PATH[activeItem] ?? null;
+  return { currentPath, attendanceActive: currentPath !== null && !ATTENDANCE_EXCLUDED.has(currentPath) };
+}
+
 /** The attendance paths that have a menu row of their own. */
 const attendanceHrefs = new Set(
   employeeNavigation.filter((item) => item.href.startsWith("/app/attendance")).map((item) => item.href),
@@ -238,14 +272,12 @@ export function AppShell({
    * ATT-006-UX3: keadaan "sedang di Kehadiran" dibaca dari path, bukan dari daftar nama layar.
    * Daftar nama itu melewatkan /app/attendance/shift-swap dan /app/attendance/arrangements bila
    * halamannya memakai label lain, sehingga di layar itu tidak ada satu pun menu yang aktif dan
-   * jalan kembali tidak muncul. Lembur Tim sengaja di luar: ia tinggal di grup Tugas.
+   * jalan kembali tidak muncul. Aturannya ada di `attendanceNavState`, agar dapat diuji.
    */
-  const browserPath = typeof window !== "undefined" ? window.location.pathname : null;
-  const currentPath = browserPath?.startsWith("/app/attendance")
-    ? browserPath
-    : ATTENDANCE_FALLBACK_PATH[activeItem] ?? null;
-  // Lembur Tim sits under /app/attendance but belongs to Tugas, so it is never "in Kehadiran".
-  const attendanceActive = currentPath !== null && currentPath !== "/app/attendance/team-overtime";
+  const { currentPath, attendanceActive } = attendanceNavState(
+    typeof window !== "undefined" ? window.location.pathname : null,
+    activeItem,
+  );
   const humanCapitalItems = humanCapitalNavigation.filter((item) => canAccessEmployeeHcPath(session, item.href));
   const managementLabel = humanCapitalItems.length ? "Human Capital" : user.additionalRole;
 
@@ -259,7 +291,7 @@ export function AppShell({
     // A path under /app/attendance that has no menu row of its own (Tukar Shift, Tugas Luar &
     // WFH) marks Kehadiran, so the reader always sees where they are.
     active: attendanceActive && item.href.startsWith("/app/attendance")
-      ? item.href === currentPath || (item.href === "/app/attendance" && !attendanceHrefs.has(currentPath))
+      ? item.href === currentPath || (item.href === "/app/attendance" && !attendanceHrefs.has(currentPath ?? ""))
       : item.label === activeItem || (item.label === "Semua Layanan" && activeItem === "Lainnya"),
   }));
   const managementItems = managementNavigation.filter((item) => item.href !== "/app/attendance/team-overtime" || overtimeSupervisor);

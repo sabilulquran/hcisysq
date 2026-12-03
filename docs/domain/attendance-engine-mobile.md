@@ -181,7 +181,15 @@ Semua Layanan, dan dari URL-nya. Keadaan "sedang di Kehadiran" dibaca dari path,
 nama layar, sehingga `/app/attendance/shift-swap` dan `/app/attendance/arrangements` — yang memakai
 label sendiri — kini menandai Kehadiran di sidebar dan "Hadir" di navigasi bawah, dan mendapat satu
 tautan kembali. `/app/attendance/team-overtime` sengaja dikecualikan: ia tinggal di grup Tugas dan
-hanya untuk atasan.
+hanya untuk atasan. Bagian "Kehadiran" adalah `/app/attendance` sendiri atau salah satu anaknya,
+dengan pembatas `/`: tanpa pembatas itu `/app/attendance-resolution` — rute cuti yang berdiri
+sendiri — ikut terbaca sebagai layar kehadiran. Aturannya ada di `attendanceNavState`
+(`apps/web/src/layouts/AppShell.tsx`), terpisah dari komponen agar dapat diuji dengan path,
+karena uji komponen berjalan tanpa `window`.
+
+Nilai `?klarifikasi=` wajib tanggal kalender yang benar-benar ada: jendela klarifikasi
+dibandingkan sebagai string, jadi `2026-11-31` lolos perbandingan itu, judul pop-up menggulung ke
+1 Desember, dan yang terkirim tetap 31 November. `resolveClarificationDate` menolaknya.
 
 **5. Label yang membedakan.** `/app/attendance/shift-swap` = **Tukar Shift dengan Rekan** (dua pegawai
 bertukar, rekan menyetujui lebih dulu). `/app/attendance/arrangements` = **Tugas Luar, WFH & Ubah

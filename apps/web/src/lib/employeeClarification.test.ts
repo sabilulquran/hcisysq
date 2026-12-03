@@ -21,7 +21,8 @@ describe("ATT-006-UX3 clarification window", () => {
     expect(clarificationWindowOpen("2026-10-27", "2026-10-26")).toBe(false);
   });
 
-  it("is the same rule the attendance client exports, so there is no second gate", () => {
+  // The attendance client re-exports the one rule rather than keeping a copy of it.
+  it("is the same function the attendance client exports", () => {
     expect(reexported).toBe(clarificationWindowOpen);
   });
 
@@ -31,6 +32,20 @@ describe("ATT-006-UX3 clarification window", () => {
     expect(resolveClarificationDate(null, "2026-10-26")).toBeNull();
     expect(resolveClarificationDate("", "2026-10-26")).toBeNull();
     expect(resolveClarificationDate("kemarin", "2026-10-26")).toBeNull();
+  });
+
+  /**
+   * The window is a string comparison, so a date that only looks right slips through it: without a
+   * calendar check `?klarifikasi=2026-11-31` opened the form, the title rolled over to 1 December,
+   * and the submission carried 31 November to the server.
+   */
+  it("refuses a date that does not exist, however well formed", () => {
+    expect(resolveClarificationDate("2026-11-31", "2026-12-04")).toBeNull();
+    expect(resolveClarificationDate("2026-02-30", "2026-03-01")).toBeNull();
+    expect(resolveClarificationDate("2026-13-01", "2026-12-04")).toBeNull();
+    expect(resolveClarificationDate("2026-00-10", "2026-12-04")).toBeNull();
+    // A real leap day still passes.
+    expect(resolveClarificationDate("2028-02-29", "2028-03-01")).toBe("2028-02-29");
   });
 
   it("points every entry at the one clarification screen", () => {

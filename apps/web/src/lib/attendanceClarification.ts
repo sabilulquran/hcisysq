@@ -22,6 +22,18 @@ export const CLARIFICATION_TODAY_PARAM = "hari-ini";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * Tanggal kalender yang benar-benar ada. Pola `ISO_DATE` saja meloloskan 2026-11-31, dan karena
+ * jendela klarifikasi dibandingkan sebagai string, tanggal itu lolos ke formulir: judul pop-up
+ * menampilkan "1 Des" (JavaScript menggulungnya) sementara yang dikirim tetap 2026-11-31, dan
+ * server menolaknya saat dicor ke `date`.
+ */
+function realDate(value: string): boolean {
+  if (!ISO_DATE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function shiftDays(value: string, days: number) {
   const date = new Date(`${value}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
@@ -35,7 +47,7 @@ function shiftDays(value: string, days: number) {
 export function resolveClarificationDate(raw: string | null, today: string): string | null {
   if (!raw) return null;
   if (raw === CLARIFICATION_TODAY_PARAM) return today;
-  return ISO_DATE.test(raw) ? raw : null;
+  return realDate(raw) ? raw : null;
 }
 
 /** Aturan sebenarnya: hari ini sampai 7 hari ke belakang, persis seperti yang server terima. */
@@ -43,10 +55,7 @@ export function clarificationWindowOpen(workDate: string, today: string): boolea
   return workDate <= today && workDate >= shiftDays(today, -CLARIFICATION_LOOKBACK_DAYS);
 }
 
-/** Satu pintu masuk klarifikasi: bagian Pengajuan pada Kehadiran. */
-export const CLARIFICATION_ENTRY_HREF = "/app/attendance#pengajuan";
-
-/** Tautan yang membuka formulir klarifikasi satu tanggal di pintu masuk itu. */
+/** Tautan yang membuka formulir klarifikasi satu tanggal di satu-satunya pintu masuknya. */
 export function clarificationHref(workDate: string): string {
   return `/app/attendance?klarifikasi=${encodeURIComponent(workDate)}#pengajuan`;
 }

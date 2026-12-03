@@ -174,7 +174,10 @@ const LOAN_SEAT_CONTEXT = { workflowKey: "LOAN", accountCapability: LOAN_GOVERNA
 
 function refusalReason(details: Record<string, unknown>): string | null {
   if (typeof details.ineligibleReason === "string") return details.ineligibleReason;
-  return typeof details.lastIneligibility === "string" ? details.lastIneligibility : null;
+  if (typeof details.lastIneligibility === "string") return details.lastIneligibility;
+  // CONFLICT akun organ (AUTHORITY_NOT_CONFIGURED): identitas Akun SQ atau surel hilang, atau
+  // surelnya sama dengan pegawai aktif. HC perlu tahu yang mana.
+  return typeof details.reason === "string" ? details.reason : null;
 }
 
 function stateForRefusal(error: OrganizationResolutionError): ApprovalSeatState {

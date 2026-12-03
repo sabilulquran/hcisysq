@@ -558,7 +558,9 @@ describe("ORG-013-1a readiness follows the resolver", () => {
       state: "VACANT", seatState: "VACANT", resolutionCode: "AUTHORITY_VACANT",
     });
     expect(await ketua(structure(), { [ketuaAccount]: { kind: "CONFLICT", reason: "ACCOUNT_PERSON_IS_EMPLOYEE" } }))
-      .toMatchObject({ state: "NOT_RESOLVABLE", resolutionCode: "AUTHORITY_NOT_CONFIGURED" });
+      .toMatchObject({
+        state: "NOT_RESOLVABLE", resolutionCode: "AUTHORITY_NOT_CONFIGURED", notReadyReason: "ACCOUNT_PERSON_IS_EMPLOYEE",
+      });
   });
 });
 

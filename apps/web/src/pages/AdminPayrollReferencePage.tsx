@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { EmploymentPicker } from "@/components/payroll/EmploymentPicker";
 import { PaginationBar } from "@/components/PaginationBar";
+import { PemilihBagian } from "@/components/navigation/SectionNav";
 import { AdminShell } from "@/layouts/AdminShell";
 import { getCurrentSession } from "@/lib/auth";
 import { hasPermission } from "@/lib/authorization";
@@ -789,7 +790,15 @@ export function AdminPayrollReferencePage() {
       description="Kebijakan berversi, kasbon, dan profil kompensasi yang dipakai setiap perhitungan periode."
     >
       <div className="space-y-6">
-        <nav className="flex flex-wrap gap-2" aria-label="Bagian data acuan">
+        {/* 320px: tiga bagian membungkus jadi dua baris (98px). Layar sempit memakai
+            pemilih bagian bersama; keadaan tab tetap ditulis ke URL seperti semula. */}
+        <PemilihBagian
+          label="Bagian data acuan"
+          active={tab ?? ""}
+          items={tabs.map((key) => ({ key, label: TAB_LABELS[key] }))}
+          onSelect={(key) => { setTab(key as Tab); writeUrlState({ tab: key as Tab }); }}
+        />
+        <nav className="hidden flex-wrap gap-2 sm:flex" aria-label="Bagian data acuan">
           {tabs.map((key) => (
             <button
               key={key}

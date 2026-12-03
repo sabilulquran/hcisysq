@@ -1,7 +1,8 @@
-import { AlertTriangle, Database, Fingerprint, Info, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Fingerprint, Info, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { useDeviceAdmin } from "@/components/attendance/device-admin/DeviceAdminContext";
+import { PanelTeknis } from "@/components/attendance/device-admin/PanelTeknis";
 import { hasPermission } from "@/lib/authorization";
 import { commandStatusLabel } from "@/lib/admsAdmin";
 import {
@@ -178,10 +179,12 @@ export function AdminAdmsDeviceDiagnosticsPage() {
         </details>
       </section>
 
-      <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
-        <div className="flex items-center gap-2 text-sm font-bold text-brand-heading"><Database className="h-4 w-4" /> Rekonsiliasi & log aman</div>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">Coverage hanya berdasarkan fakta yang persisted. Expected count dan jumlah duplicate tidak direkayasa.</p>
-        <div className="mt-4 grid gap-4 xl:grid-cols-2">
+      {/* Rincian panjang yang jarang dibaca lebih dulu; kondisi mesin di atas tetap terlihat. */}
+      <PanelTeknis
+        judul="Rekonsiliasi dan log aman"
+        ringkas="Cakupan transaksi per perintah dan ringkasan log, dihitung hanya dari fakta yang tersimpan."
+      >
+        <div className="grid gap-4 xl:grid-cols-2">
           <div className="rounded-xl border border-border/70 p-4">
             <div className="text-xs font-bold text-brand-heading">Rekonsiliasi terbaru</div>
             <div className="mt-3 space-y-2">
@@ -206,7 +209,7 @@ export function AdminAdmsDeviceDiagnosticsPage() {
             <div className="mt-3 rounded-lg bg-surface p-3 text-2xs leading-5 text-muted-foreground">Raw request body exposed: <strong className="text-brand-heading">{logs?.rawRequestBodiesExposed ? "YA" : "TIDAK"}</strong></div>
           </div>
         </div>
-      </section>
+      </PanelTeknis>
 
       {canBiometrics ? (
         <section className="rounded-2xl border border-warning-line bg-surface-raised p-5 shadow-[var(--shadow-soft)]">

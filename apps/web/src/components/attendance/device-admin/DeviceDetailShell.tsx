@@ -1,6 +1,7 @@
 import { ArrowLeft, RefreshCw, Wrench } from "lucide-react";
 import { type ReactNode } from "react";
 
+import { SectionNav } from "@/components/navigation/SectionNav";
 import { AdminShell } from "@/layouts/AdminShell";
 import { canAccessAdminPath } from "@/lib/authorization";
 import type { AuthSession } from "@/types/hcis";
@@ -58,6 +59,16 @@ function connectivityClass(status: AdmsConnectivityStatus | undefined) {
   return "bg-muted text-muted-foreground border-border";
 }
 
+/**
+ * `commands` dan `operations` menampilkan layar Maintenance yang sama dan tidak
+ * punya tab sendiri. Tanpa pemetaan ini tidak ada tab yang ditandai aktif, jadi
+ * pembaca kehilangan petunjuk sedang berada di bagian mana.
+ */
+const TAB_BAGIAN: Partial<Record<DeviceAdminSection, DeviceAdminSection>> = {
+  commands: "maintenance",
+  operations: "maintenance",
+};
+
 export function DeviceDetailNavigation({
   baseHref,
   section,
@@ -69,32 +80,20 @@ export function DeviceDetailNavigation({
 }) {
   const visibleTabs = tabs.filter((tab) => canAccessAdminPath(session, `${baseHref}${tab.suffix}`));
   const canOpenDiagnostics = canAccessAdminPath(session, `${baseHref}/diagnostics`);
+  const bagianTab = TAB_BAGIAN[section] ?? section;
 
   return (
     <div className="mb-6 flex flex-col gap-3 border-b border-border/80 sm:flex-row sm:items-end sm:justify-between">
-      <nav className="flex flex-wrap gap-1" aria-label="Bagian mesin fingerprint">
-        {visibleTabs.map((tab) => {
-          const selected = section === tab.key;
-          return (
-            <a
-              key={tab.key}
-              href={`${baseHref}${tab.suffix}`}
-              aria-current={selected ? "page" : undefined}
-              className={cn(
-                "shrink-0 border-b-2 px-3 py-3 text-sm font-semibold transition-colors",
-                selected
-                  ? "border-brand-primary text-brand-primary-deep"
-                  : "border-transparent text-muted-foreground hover:text-brand-heading",
-              )}
-            >
-              {tab.label}
-            </a>
-          );
-        })}
-      </nav>
+      <SectionNav
+        label="Bagian mesin fingerprint"
+        active={bagianTab}
+        items={visibleTabs.map((tab) => ({ key: tab.key, label: tab.label, href: `${baseHref}${tab.suffix}` }))}
+        className="min-w-0 border-b-0"
+      />
       {canOpenDiagnostics ? (
         <a
           href={`${baseHref}/diagnostics`}
+          aria-current={section === "diagnostics" ? "page" : undefined}
           className={cn(
             "mb-2 inline-flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold",
             section === "diagnostics"

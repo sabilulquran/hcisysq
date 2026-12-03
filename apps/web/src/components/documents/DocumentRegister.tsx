@@ -7,6 +7,7 @@
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 
+import { PemilihBagian } from "@/components/navigation/SectionNav";
 import { PaginationBar } from "@/components/PaginationBar";
 import {
   REVOKE_REASON_MAX,
@@ -140,7 +141,19 @@ export function DocumentRegisterSection({
       <div className="p-5">
         <h2 className="text-sm font-bold text-brand-heading">Register surat terbit</h2>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <div role="tablist" aria-label="Jenis surat" className="flex flex-wrap gap-2">
+          {/* 320px: dua jenis surat berlabel panjang membungkus jadi dua baris (114px).
+              Layar sempit memakai pemilih bersama; pilihannya tetap dihasilkan dari
+              KIND_TABS dan tetap lewat `change()`, jadi URL dan tombol Kembali browser
+              berperilaku persis sama. */}
+          <PemilihBagian
+            className="w-full"
+            prefiks="Jenis"
+            label="Jenis surat"
+            active={filter.kind}
+            items={KIND_TABS.map((tab) => ({ key: tab.kind, label: tab.label }))}
+            onSelect={(key) => change({ kind: key as RegisterKind })}
+          />
+          <div role="tablist" aria-label="Jenis surat" className="hidden flex-wrap gap-2 sm:flex">
             {KIND_TABS.map((tab) => (
               <button
                 key={tab.kind}

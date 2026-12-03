@@ -6,6 +6,7 @@ import { Download, Loader2 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 
 import { PaginationBar } from "@/components/PaginationBar";
+import { PemilihBagian } from "@/components/navigation/SectionNav";
 import { AdminShell } from "@/layouts/AdminShell";
 import {
   currentMonthPeriod,
@@ -128,7 +129,19 @@ export function AdminHrReportsPage() {
 
       {access && definition ? (
         <section className="overflow-hidden rounded-3xl border border-border/75 bg-surface-raised shadow-[var(--shadow-soft)]">
-          <div className="flex gap-2 overflow-x-auto border-b border-border/70 p-3" role="tablist" aria-label="Pilih laporan">
+          {/* Diukur di 320px: strip ini 714px di dalam kotak 286px, jadi tiga laporan
+              berada di luar layar. Layar sempit memakai pemilih bagian; deret tab di
+              layar lebar tidak berubah. */}
+          <div className="border-b border-border/70 p-3 sm:hidden">
+            <PemilihBagian
+              prefiks="Laporan"
+              label="Pilih laporan"
+              active={report}
+              items={access.reports.map((item) => ({ key: item.key, label: item.title }))}
+              onSelect={(key: string) => { setReport(key as typeof report); setPage(1); }}
+            />
+          </div>
+          <div className="hidden gap-2 overflow-x-auto border-b border-border/70 p-3 sm:flex" role="tablist" aria-label="Pilih laporan">
             {access.reports.map((item) => (
               <button key={item.key} type="button" role="tab" aria-selected={item.key === report}
                 onClick={() => { setReport(item.key); setPage(1); }}

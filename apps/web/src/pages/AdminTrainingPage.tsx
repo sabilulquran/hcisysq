@@ -12,6 +12,7 @@ import { PaginationBar } from "@/components/PaginationBar";
 import { InstrumentsTab } from "@/components/training/InstrumentsTab";
 import { ProgramEvaluationPanel } from "@/components/training/ProgramEvaluationPanel";
 import { ProgramModulesPanel } from "@/components/training/ProgramModulesPanel";
+import { PemilihBagian } from "@/components/navigation/SectionNav";
 import { AdminShell } from "@/layouts/AdminShell";
 import { getCurrentSession } from "@/lib/auth";
 import { hasPermission } from "@/lib/authorization";
@@ -137,7 +138,21 @@ export function AdminTrainingPage() {
 
   return (
     <AdminShell active="services" title="Pelatihan" description="Program, jadwal, peserta, kehadiran, evaluasi, catatan, dan jam pelatihan pegawai.">
-      <div role="tablist" className="mb-5 flex flex-wrap gap-2">
+      {/* 320/375px: empat bagian berlabel panjang membungkus jadi dua baris (114px).
+          Layar sempit memakai pemilih bagian bersama; deret tombol desktop tetap. */}
+      <PemilihBagian
+        className="mb-4"
+        label="Bagian Pelatihan"
+        active={tab}
+        items={[
+          { key: "programs", label: "Program" },
+          { key: "records", label: "Catatan & verifikasi" },
+          { key: "instruments", label: "Instrumen evaluasi" },
+          { key: "hours", label: "Rekap jam" },
+        ]}
+        onSelect={(key) => setTab(key as typeof tab)}
+      />
+      <div role="tablist" aria-label="Bagian Pelatihan" className="mb-5 hidden flex-wrap gap-2 sm:flex">
         {([["programs", "Program"], ["records", "Catatan & verifikasi"], ["instruments", "Instrumen evaluasi"], ["hours", "Rekap jam"]] as const).map(([key, text]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={`min-h-11 rounded-xl px-4 text-sm font-bold ${tab === key ? "bg-brand-primary text-brand-foreground" : "border border-border text-brand-heading"}`}>

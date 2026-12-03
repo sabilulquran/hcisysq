@@ -81,7 +81,11 @@ describe("employee list screens show the detail as a pop-up", () => {
 
   it("keeps the team tab of a rater's review link", () => {
     const html = renderAt("/app/performance?tab=team&review=00000000-0000-4000-8000-000000000001", <EmployeePerformancePage />);
-    expect(html).toContain('aria-selected="true" class="min-h-11 rounded-xl px-4 text-sm font-bold bg-brand-primary text-brand-foreground">Tim yang saya nilai');
+    // Yang dijaga adalah tab mana yang terpilih, bukan daftar kelasnya: menguncinya ke
+    // string kelas persis membuat penataan ulang tata letak terbaca sebagai regresi.
+    const tabTim = html.slice(html.indexOf('role="tab"'), html.indexOf("Tim yang saya nilai"));
+    expect(tabTim).toContain('aria-selected="true"');
+    expect(html).toContain('aria-selected="false"');
     expect(html).toContain(DIALOG);
   });
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AttendanceDayPanel } from "@/components/attendance/AttendanceDayPanel";
 import { CorrectionEntryForm } from "@/components/attendance/CorrectionEntryForm";
 import { MobileEvidencePanel } from "@/components/attendance/MobileEvidencePanel";
+import { PemilihBagian } from "@/components/navigation/SectionNav";
 import { DetailDialog, useDialogParam } from "@/components/DetailDialog";
 import { PaginationBar } from "@/components/PaginationBar";
 import { CalculationDialog, ExceptionsTab, OvertimeTab, SummaryTab } from "@/components/attendance/reports/ReportExtraTabs";
@@ -315,7 +316,21 @@ export function AdminAttendanceReportsPage() {
         </p>
 
         <div className="overflow-hidden">
-          <nav className="flex gap-1 overflow-x-auto border-b bg-surface px-3 pt-2" role="tablist" aria-label="Tabel laporan">
+          {/* Diukur di 320px: strip ini 607px di dalam kotak 286px, jadi empat dari enam
+              tabel laporan tidak terlihat. Layar sempit memakai pemilih bagian; deret
+              tab di layar lebar tidak berubah. */}
+          <div className="border-b bg-surface p-3 sm:hidden">
+            <PemilihBagian
+              label="Tabel laporan"
+              active={tab}
+              items={TABS.map(([key, label]) => ({
+                key,
+                label: `${label}${key === "unscheduled" && unscheduled ? ` (${unscheduled.employees.total})` : ""}`,
+              }))}
+              onSelect={(key) => setTab(key as typeof tab)}
+            />
+          </div>
+          <nav className="hidden gap-1 overflow-x-auto border-b bg-surface px-3 pt-2 sm:flex" role="tablist" aria-label="Tabel laporan">
             {TABS.map(([key, label]) => (
               <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
                 className={`shrink-0 rounded-t-lg px-3 py-2 text-xs font-bold ${tab === key ? "bg-surface-raised text-brand-heading" : "text-muted-foreground"}`}>

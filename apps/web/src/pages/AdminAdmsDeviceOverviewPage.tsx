@@ -69,14 +69,17 @@ export function AdminAdmsDeviceOverviewPage() {
       {notice ? <div className="rounded-xl border border-success-line bg-success-soft p-3 text-sm text-success-ink">{notice}</div> : null}
       {actionError ? <div className="rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger-ink">{actionError}</div> : null}
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Ringkasan kondisi mesin">
+      {/* Dua baris ringkasan ini berisi delapan kartu. Satu kolom di bawah 640px membuat
+          semuanya menumpuk dan mendorong "Aksi cepat" jauh ke bawah layar, jadi di HP pun
+          kartunya dua kolom. */}
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Ringkasan kondisi mesin">
         <div className="rounded-2xl border border-border/70 bg-surface-raised p-4 shadow-[var(--shadow-soft)]"><div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><Radio className="h-4 w-4" /> Status koneksi</div><span className={`mt-3 inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${connectivityClass(connectivity)}`}>{connectivityLabel(connectivity)}</span><p className="mt-2 text-xs leading-5 text-muted-foreground">Terakhir terhubung {fmt(health?.lastSuccessfulRequestAt ?? device.lastSuccessfulRequestAt)}</p></div>
         <div className="rounded-2xl border border-border/70 bg-surface-raised p-4 shadow-[var(--shadow-soft)]"><div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><MapPin className="h-4 w-4" /> Lokasi / unit</div><p className="mt-3 text-sm font-bold text-brand-heading">{profile?.workLocationName || profile?.worksiteLabel || profile?.areaContext || "Belum diisi"}</p><p className="mt-1 text-xs text-muted-foreground">Atur pada tab Konfigurasi.</p></div>
         <div className="rounded-2xl border border-border/70 bg-surface-raised p-4 shadow-[var(--shadow-soft)]"><div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><Activity className="h-4 w-4" /> Transaksi terakhir</div><p className="mt-3 text-sm font-bold text-brand-heading">{fmt(health?.lastTransactionActivityAt ?? null)}</p><p className="mt-1 text-xs text-muted-foreground">Aktivitas transaksi terakhir yang tercatat.</p></div>
         <div className="rounded-2xl border border-border/70 bg-surface-raised p-4 shadow-[var(--shadow-soft)]"><div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><Fingerprint className="h-4 w-4" /> Status mesin</div><p className="mt-3 text-lg font-bold text-brand-heading">{lifecycleLabel(device.lifecycle)}</p><p className="mt-1 text-xs text-muted-foreground">{device.model ?? "Model belum terbaca"} · {device.firmwareVersion ?? "Firmware belum terbaca"}</p></div>
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <SummaryCard label="Pengguna terhubung" value={activeMappings} helper="Hubungan aktif dan eksplisit ke pegawai HCIS." />
         <SummaryCard label="PIN belum termap" value={unmappedPins} helper="Perlu dihubungkan ke pegawai bila memang valid." />
         <SummaryCard label="Transaksi ringkasan" value={detail.recentEvents.length} helper="Fakta transaksi terbaru pada detail mesin." />

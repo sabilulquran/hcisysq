@@ -366,7 +366,7 @@ export function AdminAttendanceSchedulesPage() {
             </label>
           ) : null}
           {extraBlocks.length < 2 ? (
-            <button type="button" className="inline-flex w-fit items-center gap-1 text-xs font-bold text-brand-primary-deep" onClick={() => setExtraBlocks([...extraBlocks, { startTime: "", endTime: "" }])}><Plus className="h-3.5 w-3.5" /> Tambah blok</button>
+            <button type="button" className="-ml-2 inline-flex min-h-11 w-fit items-center gap-1 rounded-xl px-2 text-xs font-bold text-brand-primary-deep" onClick={() => setExtraBlocks([...extraBlocks, { startTime: "", endTime: "" }])}><Plus className="h-3.5 w-3.5" /> Tambah blok</button>
           ) : null}
         </div>
         <p className="mt-2 text-xs text-muted-foreground">Blok tambahan untuk pegawai yang bekerja dua atau tiga kali sehari dengan jeda panjang (misalnya 04:00–08:30 dan 14:30–19:30). Setiap blok dinilai sendiri dengan toleransi yang sama. Jeda antarblok minimal 30 menit. Hitungan hari (misalnya 0,5 + 0,5) harus berjumlah 1; kosongkan semuanya untuk bagian yang sama rata.</p>

@@ -57,18 +57,46 @@ export function MappingReviewPanel() {
     [page, pageSize, summary.priorityItems],
   );
 
+  /**
+   * Keadaan antrean harus terbaca tanpa membuka panel: saat tertutup pun pembaca
+   * tahu ada pekerjaan atau tidak, dan berapa banyak.
+   */
+  const ringkasanSingkat = loading
+    ? "Memuat antrean…"
+    : error
+      ? "Antrean tidak dapat dimuat."
+      : summary.totalUnmapped === 0
+        ? "Semua PIN yang teramati sudah terhubung."
+        : [
+            `${summary.totalUnmapped} PIN belum terhubung`,
+            `${summary.exactNameRecommendations} rekomendasi nama sama`,
+            `${summary.withoutRecommendation} tanpa rekomendasi`,
+          ].join(" · ");
+
   return (
-    <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+    <details
+      id="antrean-review-mapping"
+      className="group rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]"
+    >
+      <summary className="cursor-pointer list-none rounded-2xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <SearchCheck className="h-4 w-4 text-brand-primary-deep" aria-hidden="true" />
-            <h2 className="text-base font-bold text-brand-heading">Antrian review mapping</h2>
+            <h2 className="text-base font-bold text-brand-heading">Antrean review mapping</h2>
           </div>
-          <p className="mt-1 max-w-3xl text-xs leading-5 text-muted-foreground">
-            Prioritaskan PIN yang belum terhubung menggunakan fakta punch dan metadata aman yang sudah teramati. Rekomendasi hanya berdasarkan kemiripan nama dan tidak pernah membuat mapping otomatis.
-          </p>
+          <span className="text-xs font-bold text-brand-primary-deep">
+            <span className="group-open:hidden">Buka antrean</span>
+            <span className="hidden group-open:inline">Tutup antrean</span>
+          </span>
         </div>
+        <p className="mt-1 text-xs font-semibold text-brand-heading">{ringkasanSingkat}</p>
+      </summary>
+
+      <div className="border-t border-border/70 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <p className="max-w-3xl text-xs leading-5 text-muted-foreground">
+          Prioritaskan PIN yang belum terhubung menggunakan fakta punch dan metadata aman yang sudah teramati. Rekomendasi hanya berdasarkan kemiripan nama dan tidak pernah membuat mapping otomatis.
+        </p>
         <button
           type="button"
           onClick={() => void load()}
@@ -82,13 +110,13 @@ export function MappingReviewPanel() {
 
       {loading ? (
         <div className="mt-4 flex items-center gap-2 rounded-xl bg-surface p-4 text-xs text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> Memuat backlog mapping…
+          <Loader2 className="h-4 w-4 animate-spin" /> Memuat antrean mapping…
         </div>
       ) : error ? (
         <div className="mt-4 rounded-xl border border-danger-line bg-danger-soft p-3 text-xs text-danger-ink">{error}</div>
       ) : (
         <>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-2 xl:grid-cols-4">
             <div className="rounded-xl bg-surface p-3">
               <div className="text-2xs font-semibold text-muted-foreground">Belum terhubung</div>
               <div className="mt-1 text-xl font-bold text-brand-heading">{summary.totalUnmapped}</div>
@@ -131,7 +159,7 @@ export function MappingReviewPanel() {
                           <>
                             <div className="font-semibold text-brand-heading">{candidate.fullName}</div>
                             <div className="mt-0.5 text-2xs text-muted-foreground">
-                              {candidateLabel(item)} · similarity {candidate.similarity}/100 · {candidate.employeeNumber}
+                              {candidateLabel(item)} · kemiripan {candidate.similarity}/100 · {candidate.employeeNumber}
                             </div>
                           </>
                         ) : (
@@ -168,6 +196,7 @@ export function MappingReviewPanel() {
           </div>
         </>
       )}
-    </section>
+      </div>
+    </details>
   );
 }

@@ -2,7 +2,7 @@
 // my attendance, my evaluation tasks and results (R3), my training history, and an external
 // training with its certificate. Spec: docs/domain/training.md, docs/domain/training-evaluation.md.
 
-import { GraduationCap, Loader2 } from "lucide-react";
+import { GraduationCap, Loader2, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { DetailDialog, useDialogParam } from "@/components/DetailDialog";
@@ -151,6 +151,19 @@ export function EmployeeTrainingPage() {
           Anda catat sendiri lalu diverifikasi Human Capital.
         </p>
 
+        {/* Formulirnya ada di dasar halaman, sekitar y2000 pada ponsel, jadi praktis tidak
+            ditemukan tanpa menggulir seluruh jadwal dan riwayat. Tautan ini membawa ke
+            formulir yang sudah ada — tidak ada formulir atau tombol kirim baru. */}
+        <p className="mt-4">
+          <a
+            href="#catat-pelatihan-luar"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-brand-heading hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Catat pelatihan dari pihak luar
+          </a>
+        </p>
+
         {error && !programId ? <div className="mt-5 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
         {notice && !programId ? <div className="mt-5 rounded-2xl border border-border bg-surface p-4 text-sm text-brand-heading">{notice}</div> : null}
 
@@ -279,7 +292,7 @@ export function EmployeeTrainingPage() {
           ) : null}
         </section>
 
-        <form onSubmit={submit} className={`${card} mt-6 p-5`}>
+        <form id="catat-pelatihan-luar" onSubmit={submit} className={`${card} mt-6 scroll-mt-20 p-5`}>
           <h2 className="text-sm font-bold text-brand-heading">Catat pelatihan dari pihak luar</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="text-sm font-semibold text-brand-heading sm:col-span-2">

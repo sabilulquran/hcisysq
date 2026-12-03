@@ -9,6 +9,7 @@ import { CommitteeDetailPanel } from "@/components/committees/CommitteeDetailPan
 import { DetailDialog, useDialogParam } from "@/components/DetailDialog";
 import { DIALOG_PRINT_CSS, replaceDialogParam } from "@/components/detailDialogUrl";
 import { PaginationBar } from "@/components/PaginationBar";
+import { PemilihBagian } from "@/components/navigation/SectionNav";
 import { AdminShell } from "@/layouts/AdminShell";
 import { getCurrentSession } from "@/lib/auth";
 import { hasPermission } from "@/lib/authorization";
@@ -817,7 +818,16 @@ export function AdminCommitteesPage() {
   ];
   return (
     <AdminShell active="committees" title="Kepanitiaan" description="Panitia kegiatan lintas unit: susunan, SK, riwayat, dan rekap keikutsertaan pegawai.">
-      <div className="mb-5 flex gap-2 overflow-x-auto" role="group" aria-label="Bagian Kepanitiaan">
+      {/* Diukur di 320px: 295px di dalam kotak 288px, jadi tujuan terakhir terpotong di
+          luar layar. Layar sempit memakai pemilih bagian; deret di layar lebar tetap. */}
+      <PemilihBagian
+        className="mb-5"
+        label="Bagian Kepanitiaan"
+        active={tab}
+        items={tabs.map((entry) => ({ key: entry.key, label: entry.label }))}
+        onSelect={(key) => setTab(key as typeof tab)}
+      />
+      <div className="mb-5 hidden gap-2 overflow-x-auto sm:flex" role="group" aria-label="Bagian Kepanitiaan">
         {tabs.map((entry) => (
           <button key={entry.key} type="button" aria-pressed={tab === entry.key} onClick={() => setTab(entry.key)}
             className={cn("min-h-11 shrink-0 rounded-xl border px-4 text-sm font-bold",

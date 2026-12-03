@@ -206,11 +206,12 @@ export function EmployeeShiftSwapPage() {
 
   return (
     <AppShell user={user} activeItem="Tukar Shift">
+      {/* Kepala layar diringkas: tautan kembali di atasnya sudah menyebut Kehadiran, dan
+          penjelasan panjang mendorong tombol ajukan keluar dari layar awal di HP. */}
       <section>
-        <p className="sq-eyebrow text-muted-foreground">Waktu & Kehadiran</p>
-        <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Tukar Shift</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-          Tukar shift dengan rekan satu unit pada tanggal yang sama. Rekan harus menyetujui lebih dulu, kemudian Human Capital memberi keputusan final.
+        <h1 className="text-xl font-bold text-brand-heading sm:text-2xl">Tukar Shift</h1>
+        <p className="mt-1 text-sm leading-6 text-muted-foreground">
+          Tukar dengan rekan satu unit pada tanggal yang sama. Rekan menyetujui lebih dulu, lalu Human Capital memutuskan.
         </p>
       </section>
 
@@ -226,7 +227,7 @@ export function EmployeeShiftSwapPage() {
       ) : null}
 
       {incoming.length > 0 ? (
-        <section className="mt-6 rounded-[2rem] border border-warning-line bg-warning-soft/50 p-5">
+        <section className="mt-6 rounded-2xl border border-warning-line bg-warning-soft/50 p-5">
           <h2 className="text-base font-bold text-brand-heading">Menunggu keputusan Anda</h2>
           <p className="mt-1 text-xs text-muted-foreground">Anda diminta menjadi rekan tukar shift.</p>
           <div className="mt-4 space-y-3">
@@ -269,7 +270,7 @@ export function EmployeeShiftSwapPage() {
       ) : null}
 
       <section className="mt-6 grid gap-5 lg:grid-cols-[1fr_1.2fr]">
-        <article className="rounded-[2rem] border border-border/80 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
+        <article className="rounded-2xl border border-border/80 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
           <div className="flex items-center gap-2">
             <ArrowLeftRight className="h-5 w-5 text-brand-primary-deep" />
             <h2 className="font-bold text-brand-heading">Pengajuan baru</h2>
@@ -311,20 +312,29 @@ export function EmployeeShiftSwapPage() {
             </select>
           </label>
 
+          {/* Nama dan shift rekan sudah terbaca pada pilihan di atas; satu baris cukup,
+              kartu bersarang hanya mengulanginya dan menambah tinggi. */}
           {selectedCandidate ? (
-            <div className="mt-3 rounded-2xl border border-border/70 p-4 text-sm">
-              <p className="font-bold text-brand-heading">{selectedCandidate.fullName}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{selectedCandidate.employeeNumber} · {selectedCandidate.unitName ?? "Unit sama"}</p>
-              <p className="mt-2">Shift {time(selectedCandidate.schedule.scheduledStartAt)}–{time(selectedCandidate.schedule.scheduledEndAt)}</p>
-            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {selectedCandidate.employeeNumber} · {selectedCandidate.unitName ?? "Unit sama"} · shift{" "}
+              {time(selectedCandidate.schedule.scheduledStartAt)}–{time(selectedCandidate.schedule.scheduledEndAt)}
+            </p>
           ) : null}
 
-          <textarea
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="Catatan untuk rekan / Human Capital (opsional)"
-            className="mt-3 min-h-24 w-full rounded-xl border border-border p-3 text-sm"
-          />
+          {/* Catatan memang opsional, jadi ia dilipat dan tidak menahan tombol ajukan. */}
+          <details className="group mt-3">
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center text-xs font-semibold text-brand-primary-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <span className="group-open:hidden">Tambah catatan (opsional)</span>
+              <span className="hidden group-open:inline">Tutup catatan</span>
+            </summary>
+            <textarea
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              aria-label="Catatan untuk rekan atau Human Capital"
+              placeholder="Catatan untuk rekan / Human Capital"
+              className="mt-2 min-h-24 w-full rounded-xl border border-border p-3 text-sm"
+            />
+          </details>
 
           {requesterHasActiveSwap ? (
             <p className="mt-3 rounded-xl bg-warning-soft p-3 text-xs text-warning-ink">
@@ -348,7 +358,7 @@ export function EmployeeShiftSwapPage() {
           </button>
         </article>
 
-        <article className="rounded-[2rem] border border-border/80 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
+        <article className="rounded-2xl border border-border/80 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
           <h2 className="font-bold text-brand-heading">Riwayat pengajuan</h2>
           <div className="mt-4 space-y-3">
             {history.map((item) => {

@@ -12,6 +12,7 @@ import { resolveAuthorizationContext } from "../auth/permissions.js";
 import { AuthError, AuthService, type AuthPrincipal } from "../auth/service.js";
 import {
   LEAVE_GOVERNANCE_CAPABILITY,
+  OrganizationResolutionError,
   type AuthorityBindingType,
 } from "./domain.js";
 import {
@@ -1797,7 +1798,15 @@ export async function registerOrganizationAdminRoutes(
           source: item.incumbentKind })), oversight: null, warnings: [] });
     } catch (error) {
       const item = error as { code?: string; message?: string };
-      return reply.status(409).send({ code: item.code ?? "ORGANIZATION_RESOLUTION_FAILED", message: item.message ?? "Authority cannot be resolved." });
+      // ORG-013-1a: pratinjau draf memberi HC rincian yang sama dengan pratinjau bagan
+      // (`seatState`, kursi, akun pejabat, syarat yang kurang). Route ini hanya untuk
+      // `organization.manage`; permukaan pegawai tidak pernah meneruskan `details`.
+      const details = error instanceof OrganizationResolutionError ? error.details : undefined;
+      return reply.status(409).send({
+        code: item.code ?? "ORGANIZATION_RESOLUTION_FAILED",
+        message: item.message ?? "Authority cannot be resolved.",
+        ...(details ? { details } : {}),
+      });
     }
   });
 

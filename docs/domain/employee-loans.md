@@ -343,7 +343,12 @@ Sistem tidak pernah menebak pemetaannya, dan tidak ada seed: repo tidak memegang
 mana pun.
 
 `approvalSeatReadiness()` (`apps/api/src/modules/organization/approval-seats.ts`) memberi HC keadaan
-tiap kursi terhadap struktur yang berlaku: `READY`, `UNMAPPED`, `POSITION_NOT_IN_FORCE`, atau `VACANT`.
+tiap kursi terhadap struktur yang berlaku (keadaannya di §16.2.1). Sejak ORG-013-1a (2026-12-04),
+setiap kursi yang terpetakan dan berlaku dinilai dengan **panggilan resolver dan validator kelayakan
+yang sama** dengan rantai kasbon saat pengajuan (`resolveApprovalSeatInSnapshot`, `BLOCK`
+dipaksakan): PRIMARY lalu ACTING, kursi berpejabat yang belum siap menahan, kursi tanpa incumbency
+kosong. Layar tidak lagi menghitung keadaannya sendiri dari baris PRIMARY saja, jadi layar dan
+runtime tidak dapat berbeda.
 Ini permukaan baca, dibuka lewat `GET /admin/organization/approval-seats` (permission
 `organization.manage`); ia memperingatkan, tidak pernah memblokir atau menyunting apa pun.
 
@@ -381,12 +386,15 @@ Tiga aturan yang dijaga jalur tulis ini:
 
 | Keadaan | Artinya |
 | --- | --- |
-| `READY` | Terpetakan, jabatannya berlaku, ada yang menduduki, dan — untuk kursi yang dipegang akun — akunnya aktif serta memegang `loans.governance.approve`. |
+| `READY` | Terpetakan, jabatannya berlaku, dan resolver kasbon mendapat pejabat yang layak. `resolvedIncumbentKind` menyebut `PRIMARY` atau `ACTING`; `ACTING` berarti pejabat tetapnya belum siap dan langkah ini akan diputus Plt yang menduduki kursi itu (ORG-013-1a). |
 | `UNMAPPED` | Belum pernah dipetakan. Keadaan awal produksi untuk kelima kursi. |
 | `POSITION_NOT_IN_FORCE` | Jabatan yang dipetakan sudah tidak ada di struktur yang berlaku. |
-| `VACANT` | Jabatannya ada, tetapi belum ada yang menduduki. |
+| `VACANT` | Jabatannya ada, tetapi tidak ada baris PRIMARY/ACTING yang berlaku (`seatState: VACANT`). Kursi berpejabat tidak pernah dilaporkan `VACANT`. |
 | `SEAT_HELD_BY_REQUESTER` | Hanya saat ditanyakan untuk satu pegawai (D-19): ia menduduki kursi ini. |
-| `ACCOUNT_CAPABILITY_MISSING` | Kursinya dipegang akun Organ Yayasan yang belum aktif atau belum memegang `governance_loan_approver`. Setiap kasbon yang sampai ke kursi ini ditolak `APPROVER_ACCOUNT_NOT_READY`. Perannya diberikan lewat kanal SQ Hub (AUTH-014), bukan dari layar ini. |
+| `ACCOUNT_CAPABILITY_MISSING` | Kursi berpejabat, tetapi pejabat yang menahan (pejabat tetap, lalu Plt bila ada) tidak memegang `loans.governance.approve` (`notReadyReason: CAPABILITY_MISSING`, `seatState: HELD_NOT_READY`). Setiap kasbon tertahan di kursi ini dengan `LOAN_APPROVAL_SEAT_UNAVAILABLE`. Perannya diberikan lewat kanal SQ Hub (AUTH-014), bukan dari layar ini. |
+| `HOLDER_ACCOUNT_NOT_ACTIVE` | ORG-013-1a: kursi berpejabat, tetapi akun pejabatnya belum aktif (`invited`/`suspended`/`inactive`) dan tidak ada Plt yang siap (`notReadyReason: ACCOUNT_NOT_ACTIVE`, `seatState: HELD_NOT_READY`). Kasbon tertahan, tidak dialihkan. |
+| `HOLDER_NOT_ELIGIBLE` | Kursi berpejabat, tetapi pejabatnya tidak layak karena alasan lain (misalnya pegawai nonaktif) dan tidak ada Plt yang siap; `notReadyReason` menyebut alasannya. |
+| `NOT_RESOLVABLE` | Data kursi tidak dapat di-resolve dengan pasti (misalnya dua PRIMARY, atau akun Organ Yayasan bentrok dengan data pegawai); `resolutionCode` menyebut kode resolvernya. |
 
 Layar ini menilai **kursi saja**. Rung pertama rantai adalah approver unit si pemohon, yang bukan
 kursi dan tidak pernah diperiksa di sini — jadi kelima kursi yang siap berarti rantai tidak

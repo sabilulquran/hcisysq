@@ -8,6 +8,7 @@ import {
   APPROVAL_SEAT_ORDER,
   APPROVAL_SEAT_STATE_HINTS,
   APPROVAL_SEAT_STATE_LABELS,
+  approvalSeatActingNote,
   approvalSeatSummary,
   dayAfter,
   endApprovalSeatMapping,
@@ -41,6 +42,9 @@ const STATE_TONES: Readonly<Record<ApprovalSeatState, string>> = {
   VACANT: "border-danger-line bg-danger-soft text-danger-ink",
   SEAT_HELD_BY_REQUESTER: "border-info-line bg-info-soft text-info-ink",
   ACCOUNT_CAPABILITY_MISSING: "border-danger-line bg-danger-soft text-danger-ink",
+  HOLDER_ACCOUNT_NOT_ACTIVE: "border-danger-line bg-danger-soft text-danger-ink",
+  HOLDER_NOT_ELIGIBLE: "border-danger-line bg-danger-soft text-danger-ink",
+  NOT_RESOLVABLE: "border-danger-line bg-danger-soft text-danger-ink",
 };
 
 function today(): string {
@@ -244,6 +248,11 @@ export function ApprovalSeatsTab() {
                   <span className="mt-1 block text-xs leading-5 text-muted-foreground">
                     {APPROVAL_SEAT_STATE_HINTS[seat.state]}
                   </span>
+                  {approvalSeatActingNote(seat) ? (
+                    <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                      {approvalSeatActingNote(seat)}
+                    </span>
+                  ) : null}
                 </td>
                 <td className="p-3">
                   {seat.positionKey ? (

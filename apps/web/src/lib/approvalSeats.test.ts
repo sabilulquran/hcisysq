@@ -5,6 +5,7 @@ import {
   APPROVAL_SEAT_LABELS,
   APPROVAL_SEAT_STATE_HINTS,
   APPROVAL_SEAT_STATE_LABELS,
+  approvalSeatActingNote,
   approvalSeatSummary,
   type ApprovalSeatKey,
   type ApprovalSeatReadiness,
@@ -67,6 +68,23 @@ describe("LOAN-002 approval seat screen", () => {
     expect(APPROVAL_SEAT_STATE_HINTS.ACCOUNT_CAPABILITY_MISSING).toContain("SQ Hub");
   });
 
+  it("ORG-013-1a: a held seat whose account is not active is not ready, and is never called empty", () => {
+    const summary = approvalSeatSummary(readiness({ KETUA_YAYASAN: "HOLDER_ACCOUNT_NOT_ACTIVE" }));
+    expect(summary).toContain("1 kursi belum siap");
+    expect(APPROVAL_SEAT_STATE_LABELS.HOLDER_ACCOUNT_NOT_ACTIVE).not.toMatch(/kosong/i);
+    expect(APPROVAL_SEAT_STATE_HINTS.HOLDER_ACCOUNT_NOT_ACTIVE).toContain("berpejabat");
+    expect(APPROVAL_SEAT_STATE_HINTS.HOLDER_ACCOUNT_NOT_ACTIVE).toContain("tidak dialihkan");
+  });
+
+  it("ORG-013-1a: a seat ready through its Plt counts as ready and says so", () => {
+    const acting = { ...readiness({}), items: readiness({}).items.map((item) =>
+      item.seatKey === "KETUA_YAYASAN" ? { ...item, resolvedIncumbentKind: "ACTING" as const } : item) };
+    expect(approvalSeatSummary(acting)).toBe("Kelima kursi siap. Rantai kasbon tidak terhalang di sisi kursi.");
+    expect(approvalSeatActingNote({ state: "READY", resolvedIncumbentKind: "ACTING" })).toContain("Plt");
+    expect(approvalSeatActingNote({ state: "READY", resolvedIncumbentKind: "PRIMARY" })).toBeNull();
+    expect(approvalSeatActingNote({ state: "HOLDER_ACCOUNT_NOT_ACTIVE", resolvedIncumbentKind: null })).toBeNull();
+  });
+
   it("explains a missing structure instead of blaming the seats", () => {
     expect(approvalSeatSummary(readiness({}, false))).toContain("Belum ada struktur organisasi yang berlaku");
   });
@@ -74,7 +92,7 @@ describe("LOAN-002 approval seat screen", () => {
   it("has a label and an instruction for every state the API can return", () => {
     const states: ApprovalSeatState[] = [
       "READY", "UNMAPPED", "POSITION_NOT_IN_FORCE", "VACANT", "SEAT_HELD_BY_REQUESTER",
-      "ACCOUNT_CAPABILITY_MISSING",
+      "ACCOUNT_CAPABILITY_MISSING", "HOLDER_ACCOUNT_NOT_ACTIVE", "HOLDER_NOT_ELIGIBLE", "NOT_RESOLVABLE",
     ];
     for (const state of states) {
       expect(APPROVAL_SEAT_STATE_LABELS[state], state).toBeTruthy();

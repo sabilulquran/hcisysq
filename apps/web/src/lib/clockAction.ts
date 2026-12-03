@@ -89,3 +89,15 @@ export function clockActionFor(snapshot: WorkforceSnapshot): ClockActionView {
   }
   return { state: "not_checked_in", status: "Belum clock in", primary: "check_in", secondary: null, note: null };
 }
+
+const GEOFENCE_LABELS: Record<string, string> = {
+  inside: "di dalam area kerja",
+  outside: "di luar area kerja; HC akan meninjau",
+  uncertain_accuracy: "akurasi GPS perlu ditinjau HC",
+  unassigned_location: "lokasi kerja belum ditetapkan; HC akan meninjau",
+};
+
+export function sentMessage(action: "check_in" | "check_out", result: { duplicate: boolean; geofenceStatus?: string }): string {
+  if (result.duplicate) return "Pengiriman ini sudah tercatat sebelumnya; tidak dibuat presensi kedua.";
+  return `${CLOCK_ACTION_LABEL[action]} tersimpan — ${GEOFENCE_LABELS[result.geofenceStatus ?? ""] ?? "bukti diterima"}.`;
+}

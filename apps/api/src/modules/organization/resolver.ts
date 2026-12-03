@@ -40,11 +40,14 @@ export interface OrganizationSnapshotReader {
  *   memanjat adalah kesinambungan yang benar. Ini juga keputusan EMP-005 S2B §8.7 yang sudah
  *   diterima, dan tidak diubah di sini.
  *
- * Daftar ini hanya berlaku untuk hasil `validate`, yaitu kelayakan seorang **pegawai**. `INELIGIBLE`
- * dari `validateAccount` (kursi akun organ ORG-013) tetap mengikuti kebijakan kekosongan sesuai
- * keputusan ORG-013-1 yang sudah diterima; D-R5 tidak membukanya kembali. `INVALID` dan `CONFLICT`
- * tidak pernah lewat jalan ini sama sekali: keduanya sudah gagal tertutup sebelum kebijakan
- * kekosongan sempat dibaca.
+ * Daftar yang sama kini juga berlaku untuk `INELIGIBLE` dari `validateAccount` (kursi akun organ
+ * ORG-013). Keputusan Kepala HCM 2026-12-04 (ORG-013-1a, menggantikan bagian ORG-013-1 yang
+ * membiarkan kursi akun organ yang belum layak memanjat): kursi pengurus yang **berpejabat** tetapi
+ * akunnya belum aktif atau izinnya kurang menahan persetujuan dengan alasan yang jelas; pejabat
+ * Plt yang menduduki kursi itu secara eksplisit dan layak tetap dipakai lebih dulu (urutan
+ * `PRIMARY` lalu `ACTING` di bawah). Kursi yang benar-benar kosong — tanpa baris incumbency yang
+ * berlaku — tetap mengikuti kebijakan kekosongan. `INVALID` dan `CONFLICT` tidak pernah lewat
+ * jalan ini sama sekali: keduanya sudah gagal tertutup sebelum kebijakan kekosongan sempat dibaca.
  */
 const INELIGIBILITY_REFUSES_CLIMB: ReadonlySet<string> = new Set([
   "ACCOUNT_NOT_ACTIVE",
@@ -498,12 +501,12 @@ export class OrganizationAuthorityResolver {
             );
           }
           if (account.kind === "INELIGIBLE") {
-            // ORG-013-1 tidak dibuka kembali oleh D-R5: `INELIGIBLE` dari `validateAccount` tetap
-            // mengikuti kebijakan kekosongan. Kursi akun organ tidak memuat cerita "orangnya ada
-            // dan bekerja, akunnya saja yang belum diaktifkan" — akun organ yang bukan `active`
-            // lebih dekat ke anggota organ yang sudah tidak menjabat, yaitu sisi yang memang
-            // memanjat. Catatannya hanya direkam supaya penolakan `BLOCK` tetap dapat menyebut
-            // kursinya.
+            // ORG-013-1a (keputusan Kepala HCM 2026-12-04): kursi pengurus yang berpejabat tidak
+            // dilewati karena akun pejabatnya belum siap. Pejabat Plt pada kursi yang sama masih
+            // dicoba (loop `ACTING` berikutnya); bila tidak ada yang layak, kursi ini menahan.
+            // Anggota organ yang sudah tidak menjabat diakhiri baris incumbency-nya, sehingga
+            // kursinya benar-benar kosong dan kebijakan kekosongan yang berlaku.
+            if (INELIGIBILITY_REFUSES_CLIMB.has(account.reason)) refusesHere = true;
             lastIneligibility = account.reason;
             ineligibleHere = {
               reason: account.reason,
@@ -588,17 +591,31 @@ export class OrganizationAuthorityResolver {
         };
       }
 
+      // ORG-013-1a / D-R5: kursi yang berpejabat tetapi pejabatnya (dan Plt-nya, bila ada) belum
+      // layak karena keadaan akun menolak dengan alasan itu, apa pun kebijakan kekosongannya —
+      // termasuk `REQUIRE_ACTING_OR_BLOCK`, yang kalimatnya ("pejabat tetapnya belum ada") keliru
+      // untuk kursi yang pejabatnya tercatat. `seatState` membedakannya dari kursi kosong.
+      if (refusesHere) {
+        throw new OrganizationResolutionError(
+          "AUTHORITY_INELIGIBLE",
+          "The configured incumbent is not eligible for this authority.",
+          { positionKey, lastIneligibility, source, seatState: "HELD_NOT_READY", ...ineligibleDetails(ineligibleHere) },
+        );
+      }
       if (policy === "REQUIRE_ACTING_OR_BLOCK") {
         throw new OrganizationResolutionError(
           "ACTING_AUTHORITY_REQUIRED",
           "The position requires an effective acting incumbent before authority can resolve.",
-          { positionKey, lastIneligibility, source, ...ineligibleDetails(ineligibleHere) },
+          {
+            positionKey, lastIneligibility, source,
+            seatState: ineligibleHere ? "HELD_NOT_ELIGIBLE" : "VACANT",
+            ...ineligibleDetails(ineligibleHere),
+          },
         );
       }
-      // ORG-004 (DRAFT D-R5): `refusesHere` adalah satu-satunya tambahan pada baris ini. Kursi
-      // yang pejabatnya ada tetapi belum layak karena keadaan akunnya menolak sekalipun
-      // kebijakannya `CLIMB_TO_PARENT`; kursi yang benar-benar kosong tetap memanjat seperti dulu.
-      if (policy === "BLOCK" || refusesHere) {
+      // Kursi yang benar-benar kosong, atau yang pejabatnya tidak lagi aktif sebagai pegawai,
+      // mengikuti kebijakan kekosongannya: `BLOCK` menahan di sini, `CLIMB_TO_PARENT` memanjat.
+      if (policy === "BLOCK") {
         throw new OrganizationResolutionError(
           lastIneligibility ? "AUTHORITY_INELIGIBLE" : "AUTHORITY_VACANT",
           lastIneligibility
@@ -606,7 +623,11 @@ export class OrganizationAuthorityResolver {
             : "The configured authority position is vacant.",
           // Hanya kursi ini yang boleh disebut: kursi di bawahnya sudah dilewati, dan menyebutnya
           // akan mengirim petugas membereskan kursi yang bukan penyebab berhentinya rantai.
-          { positionKey, lastIneligibility, source, ...ineligibleDetails(ineligibleHere) },
+          {
+            positionKey, lastIneligibility, source,
+            seatState: ineligibleHere ? "HELD_NOT_ELIGIBLE" : "VACANT",
+            ...ineligibleDetails(ineligibleHere),
+          },
         );
       }
 

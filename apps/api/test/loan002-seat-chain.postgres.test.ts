@@ -349,6 +349,61 @@ describe.skipIf(!allowed)("LOAN-002 seat chain under STRUCTURE (PostgreSQL)", ()
     expect(["LOAN_APPROVAL_SEAT_UNAVAILABLE", "APPROVER_ACCOUNT_NOT_READY"]).toContain(response.json().code);
   });
 
+  // ORG-013-1a (keputusan Kepala HCM 2026-12-04): kursi pengurus yang berpejabat tetapi akun
+  // pejabatnya belum siap menahan pengajuan dengan kalimat yang dapat ditindaklanjuti, tanpa
+  // membuka keadaan akun organ di layar pegawai dan tanpa memperpendek rantai.
+  describe("ORG-013-1a held organ seat", () => {
+    const expectHeld = async (response: Awaited<ReturnType<typeof submit>>) => {
+      expect(response.statusCode, response.body).toBe(409);
+      const body = response.json();
+      expect(body.code).toBe("LOAN_APPROVAL_SEAT_UNAVAILABLE");
+      expect(body.message).toContain("Ketua Yayasan");
+      expect(body.message).toContain("sudah berpejabat");
+      expect(body.message).toContain("tidak dialihkan");
+      expect(body.message).not.toMatch(/kosong/i);
+      // Privasi akun organ: tidak ada id akun, surel, atau syarat yang kurang di permukaan pegawai.
+      expect(response.body).not.toContain(organ.KETUA_YAYASAN);
+      expect(response.body).not.toMatch(/organ-ketua|invited|belum aktif|izin/i);
+      expect(Number((await client.query(
+        "SELECT count(*) AS n FROM employee_loans WHERE employee_id = $1", [employees.requester],
+      )).rows[0].n)).toBe(0);
+    };
+
+    it("an invited organ account holds the request instead of skipping the seat", async () => {
+      await client.query("UPDATE accounts SET status = 'invited' WHERE id = $1", [organ.KETUA_YAYASAN]);
+      await expectHeld(await submit(6_000_000));
+    });
+
+    it("an active organ account without the capability holds the request the same way", async () => {
+      await client.query("DELETE FROM account_role_assignments WHERE account_id = $1", [organ.KETUA_YAYASAN]);
+      await expectHeld(await submit(6_000_000));
+    });
+
+    it("an eligible acting holder of the same seat takes the step; the chain keeps all six steps", async () => {
+      await client.query("UPDATE accounts SET status = 'invited' WHERE id = $1", [organ.KETUA_YAYASAN]);
+      const acting = await addAccount(null, `organ-plt-ketua-${randomUUID()}@example.invalid`, "FOUNDATION_BOARD");
+      await grantLoanCapability(acting);
+      await client.query(
+        `INSERT INTO organization_incumbencies (id, change_set_id, position_key, employee_id, account_id, kind, effective_from)
+         VALUES ($1,$2,$3,NULL,$4,'ACTING','2020-01-01')`,
+        [randomUUID(), changeSet, positions.KETUA_YAYASAN, acting],
+      );
+      const response = await submit(6_000_000);
+      expect(response.statusCode, response.body).toBe(201);
+      const chain = await storedChain(response.json().id);
+      expect(chain).toHaveLength(6);
+      expect(chain[3]).toMatchObject({ sources: ["SEAT_KETUA_YAYASAN"], employeeId: null, accountId: acting });
+
+      // Snapshot-on-submit: pejabat tetap yang kemudian aktif tidak mengambil alih langkah yang
+      // sudah tersimpan untuk Plt.
+      await client.query("UPDATE accounts SET status = 'active' WHERE id = $1", [organ.KETUA_YAYASAN]);
+      await client.query(
+        "UPDATE organization_incumbencies SET effective_to = '2020-12-31' WHERE account_id = $1", [acting],
+      );
+      expect((await storedChain(response.json().id))[3]).toMatchObject({ accountId: acting });
+    });
+  });
+
   it("D-14 finding (e): the organ approver cannot disburse from their employee account either", async () => {
     const submitted = await submit(6_000_000);
     expect(submitted.statusCode, submitted.body).toBe(201);

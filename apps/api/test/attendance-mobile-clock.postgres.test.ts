@@ -12,7 +12,8 @@ const databaseUrl = process.env.DATABASE_URL;
 const allowed = (() => {
   if (!databaseUrl || process.env.NODE_ENV !== "test") return false;
   const url = new URL(databaseUrl);
-  return ["127.0.0.1", "localhost"].includes(url.hostname) && url.pathname === "/hcis_pr";
+  // CI uses hcis_pr; a local run may use its own throwaway sq_test_* database on loopback.
+  return ["127.0.0.1", "localhost"].includes(url.hostname) && (url.pathname === "/hcis_pr" || /^\/sq_test_[a-z0-9_]+$/.test(url.pathname));
 })();
 
 // This test never connects to an arbitrary DATABASE_URL. All fixtures and API
@@ -137,6 +138,35 @@ describe.skipIf(!allowed)("ATT-006 real PostgreSQL mobile clock", () => {
     const photo = await app.inject({ method: "GET", url: `/attendance/mobile/evidence/${response.json().evidenceId}/photo`, headers: { cookie } });
     expect(photo.statusCode, photo.body).toBe(200);
     expect(photo.headers["cache-control"]).toBe("no-store");
+    // The stored photo is byte-for-byte the uploaded square JPEG.
+    expect(Buffer.from(photo.rawPayload).equals(Buffer.from(payload.photoBase64, "base64"))).toBe(true);
+  });
+
+  it("ATT-006-UX2: a refused photo stores no event and no evidence; the legacy 960x540 frame still clocks", async () => {
+    const before = await client.query("SELECT count(*)::int AS total FROM attendance_events WHERE employee_id=$1", [employeeId]);
+    for (const [photoBase64, status] of [
+      [Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64"), 415],
+      [syntheticJpeg(120, 120).toString("base64"), 422],
+      [syntheticJpeg(720, 720, 5 * 1024 * 1024 + 1).toString("base64"), 413],
+    ] as const) {
+      const refused = await app.inject({
+        method: "POST", url: "/attendance/mobile/clock",
+        headers: { cookie, "idempotency-key": randomUUID() },
+        payload: { action: "check_in", latitude: -6.7, longitude: 108.55, accuracyMeters: 10, photoBase64 },
+      });
+      expect(refused.statusCode, refused.body).toBe(status);
+    }
+    const after = await client.query("SELECT count(*)::int AS total FROM attendance_events WHERE employee_id=$1", [employeeId]);
+    expect(after.rows[0].total).toBe(before.rows[0].total);
+    const evidence = await client.query("SELECT count(*)::int AS total FROM attendance_mobile_evidence WHERE employee_id=$1", [employeeId]);
+    expect(evidence.rows[0].total).toBe(0);
+
+    const legacy = await app.inject({
+      method: "POST", url: "/attendance/mobile/clock",
+      headers: { cookie, "idempotency-key": randomUUID() },
+      payload: { action: "check_in", latitude: -6.7, longitude: 108.55, accuracyMeters: 10, photoBase64: syntheticJpeg(960, 540).toString("base64") },
+    });
+    expect(legacy.statusCode, legacy.body).toBe(201);
   });
 
   const photoBase64 = syntheticJpeg(720, 720).toString("base64");

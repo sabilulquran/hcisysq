@@ -113,7 +113,7 @@ describe("ATT-006-UX2 POST /attendance/mobile/clock refuses a bad photo before a
     ["png", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64"), 415, "ATTENDANCE_PHOTO_TYPE"],
     ["tiny", syntheticJpeg(64, 64).toString("base64"), 422, "ATTENDANCE_PHOTO_DIMENSIONS"],
     ["junk", "@@@@", 400, "INVALID_ATTENDANCE_PHOTO"],
-  ])("%s photo -> %s %s", async (_label, photo, status, code) => {
+  ])("%s photo is refused before SQL", async (_label, photo, status, code) => {
     const response = await send(photo);
     expect(response.statusCode, response.body).toBe(status);
     expect(response.json().code).toBe(code);

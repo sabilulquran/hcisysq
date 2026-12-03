@@ -432,7 +432,9 @@ export class OrganizationAuthorityResolver {
        */
       let ineligibleHere: IneligibleIncumbent | null = null;
       /** Benar bila alasan pada kursi ini menolak pendakian (D-R5). */
-      let refusesHere = false;
+      // Pejabat pertama (PRIMARY lebih dulu) yang alasannya menolak memanjat. Disimpan terpisah
+      // dari `ineligibleHere` agar kegagalan Plt sesudahnya tidak menutupi sebab penahanan.
+      let heldBy: IneligibleIncumbent | null = null;
       if (depth >= this.maxTraversalDepth) {
         throw new OrganizationResolutionError(
           "AUTHORITY_TRAVERSAL_LIMIT",
@@ -502,7 +504,6 @@ export class OrganizationAuthorityResolver {
             // dicoba (loop `ACTING` berikutnya); bila tidak ada yang layak, kursi ini menahan.
             // Anggota organ yang sudah tidak menjabat diakhiri baris incumbency-nya, sehingga
             // kursinya benar-benar kosong dan kebijakan kekosongan yang berlaku.
-            if (INELIGIBILITY_REFUSES_CLIMB.has(account.reason)) refusesHere = true;
             lastIneligibility = account.reason;
             ineligibleHere = {
               reason: account.reason,
@@ -511,6 +512,7 @@ export class OrganizationAuthorityResolver {
               employeeId: null,
               accountId: candidate.accountId,
             };
+            if (!heldBy && INELIGIBILITY_REFUSES_CLIMB.has(account.reason)) heldBy = ineligibleHere;
             continue;
           }
           if (account.kind === "ACCOUNT") {
@@ -538,7 +540,7 @@ export class OrganizationAuthorityResolver {
                 employeeId: account.employeeId,
                 accountId: candidate.accountId,
               };
-              if (INELIGIBILITY_REFUSES_CLIMB.has(linked.reason)) refusesHere = true;
+              if (!heldBy && INELIGIBILITY_REFUSES_CLIMB.has(linked.reason)) heldBy = ineligibleHere;
             }
             continue;
           }
@@ -573,7 +575,7 @@ export class OrganizationAuthorityResolver {
               employeeId: candidate.employeeId,
               accountId: null,
             };
-            if (INELIGIBILITY_REFUSES_CLIMB.has(eligibility.reason)) refusesHere = true;
+            if (!heldBy && INELIGIBILITY_REFUSES_CLIMB.has(eligibility.reason)) heldBy = ineligibleHere;
           }
           continue;
         }
@@ -591,11 +593,14 @@ export class OrganizationAuthorityResolver {
       // layak karena keadaan akun menolak dengan alasan itu, apa pun kebijakan kekosongannya —
       // termasuk `REQUIRE_ACTING_OR_BLOCK`, yang kalimatnya ("pejabat tetapnya belum ada") keliru
       // untuk kursi yang pejabatnya tercatat. `seatState` membedakannya dari kursi kosong.
-      if (refusesHere) {
+      if (heldBy) {
         throw new OrganizationResolutionError(
           "AUTHORITY_INELIGIBLE",
           "The configured incumbent is not eligible for this authority.",
-          { positionKey, lastIneligibility, source, seatState: "HELD_NOT_READY", ...ineligibleDetails(ineligibleHere) },
+          {
+            positionKey, lastIneligibility: heldBy.reason, source, seatState: "HELD_NOT_READY",
+            ...ineligibleDetails(heldBy),
+          },
         );
       }
       if (policy === "REQUIRE_ACTING_OR_BLOCK") {

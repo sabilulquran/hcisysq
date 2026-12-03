@@ -259,12 +259,12 @@ describe.skipIf(!allowed)("ORG-013-1a kursi pengurus berpejabat yang belum siap 
     expect(refusal).toMatchObject({ code: "AUTHORITY_VACANT", details: { seatState: "VACANT" } });
   });
 
-  it("snapshot-on-submit: rantai yang sudah tersimpan tidak berubah saat akun pejabat berubah", async () => {
+  // Snapshot-on-submit yang tersimpan dibuktikan lewat jalur keputusan di
+  // loan002-seat-chain.postgres.test.ts (Plt tetap memutus setelah pejabat tetap aktif).
+  it("resolusi berikutnya mengikuti keadaan akun saat itu: yang tadinya siap kini tertahan", async () => {
     const before = await submitChain();
     expect(before.approvalChain[0]).toMatchObject({ accountId: secretaryAccount });
     await client.query("UPDATE accounts SET status = 'invited' WHERE id = $1", [secretaryAccount]);
-    // Resolusi baru tertahan; nilai yang sudah diambil saat submit tetap menunjuk Sekretaris.
     await expect(submitChain()).rejects.toMatchObject({ code: "APPROVER_ACCOUNT_NOT_READY" });
-    expect(before.approvalChain[0]).toMatchObject({ accountId: secretaryAccount });
   });
 });

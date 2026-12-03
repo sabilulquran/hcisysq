@@ -400,7 +400,30 @@ describe.skipIf(!allowed)("LOAN-002 seat chain under STRUCTURE (PostgreSQL)", ()
       await client.query(
         "UPDATE organization_incumbencies SET effective_to = '2020-12-31' WHERE account_id = $1", [acting],
       );
-      expect((await storedChain(response.json().id))[3]).toMatchObject({ accountId: acting });
+      const loanId = response.json().id as string;
+      expect((await storedChain(loanId))[3]).toMatchObject({ accountId: acting });
+
+      // Dibuktikan lewat jalur keputusan, bukan hanya membaca ulang baris: langkah pengurus
+      // dibuka, pejabat tetap yang kini aktif ditolak, dan Plt yang tersimpan yang memutus.
+      const steps = (await client.query<{ id: string }>(
+        "SELECT id FROM employee_loan_approval_steps WHERE loan_id = $1 ORDER BY step_order", [loanId],
+      )).rows;
+      await client.query(
+        "UPDATE employee_loan_approval_steps SET status = 'approved' WHERE id = ANY($1::uuid[])",
+        [[steps[0]!.id, steps[1]!.id, steps[2]!.id]],
+      );
+      await client.query("UPDATE employee_loan_approval_steps SET status = 'pending' WHERE id = $1", [steps[3]!.id]);
+      actAs(organ.KETUA_YAYASAN, [], "FOUNDATION_BOARD");
+      const primaryTries = await app.inject({
+        method: "POST", url: `/loans/approvals/${steps[3]!.id}/decision`, payload: { decision: "approve" },
+      });
+      expect(primaryTries.statusCode, primaryTries.body).toBe(403);
+      actAs(acting, [], "FOUNDATION_BOARD");
+      const actingDecides = await app.inject({
+        method: "POST", url: `/loans/approvals/${steps[3]!.id}/decision`, payload: { decision: "approve" },
+      });
+      expect(actingDecides.statusCode, actingDecides.body).toBe(200);
+      expect(actingDecides.json().nextPendingStepId).toBe(steps[4]!.id);
     });
   });
 

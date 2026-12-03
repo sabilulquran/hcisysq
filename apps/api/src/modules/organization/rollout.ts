@@ -134,7 +134,9 @@ export class OrganizationRolloutService {
     if (input.authorityRequirement !== "UNIT_ONLY") {
       add(input.legacy.directManagerEmployeeId, "DIRECT_MANAGER");
     }
-    add(input.legacy.unitApproverEmployeeId, "UNIT_APPROVER");
+    if (input.authorityRequirement !== "LINE_ONLY") {
+      add(input.legacy.unitApproverEmployeeId, "UNIT_APPROVER");
+    }
     return result;
   }
 }

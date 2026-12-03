@@ -21,6 +21,7 @@ import {
 } from "../manager-assignment.js";
 import type { ManagerAssignmentSourceRow } from "../infrastructure/parse-manager-assignment-csv.js";
 import { resolveChartManagers } from "./manager-assignment-chart.js";
+import { supersededDirectManagerColumns } from "../../organization/legacy-manager-guard.js";
 
 type Db = Pick<Pool, "query"> | PoolClient;
 
@@ -226,7 +227,10 @@ export async function buildManagerAssignmentPreview(
     });
   }
 
-  const outcomes = evaluateManagerAssignments(entries, factsById, currentEdges);
+  // ORG-004 D-R11: baris untuk pegawai yang kolom atasan lamanya sudah tidak dibaca alur mana pun
+  // ditolak, baik pada dry-run maupun pada penerapan (yang memanggil fungsi ini ulang).
+  const superseded = await supersededDirectManagerColumns(db, entries.map((entry) => entry.employeeId));
+  const outcomes = evaluateManagerAssignments(entries, factsById, currentEdges, superseded);
   for (const entry of entries) {
     const outcome = outcomes.get(entry.key)!;
     const row = rows.get(Number(entry.key))!;

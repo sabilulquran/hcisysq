@@ -30,6 +30,12 @@ import {
   type LeaveCalendarException,
 } from "./domain/working-calendar.js";
 import { isoCalendarDate } from "./iso-date.js";
+import { lineManagerOf } from "../organization/structure-line.js";
+import type { OrganizationWorkflowKey } from "../organization/workflow-keys.js";
+
+/** ORG-004 D-R10 (DRAFT): kunci rollout yang scope-nya dipakai notifikasi atasan cuti khusus. */
+const SPECIAL_LEAVE_NOTIFICATION_SCOPE: OrganizationWorkflowKey = "leave.annual";
+
 
 const specialKeySchema = z.enum(SUPPORTED_SPECIAL_LEAVE_KEYS);
 const previewSchema = z.object({
@@ -404,7 +410,24 @@ async function buildPreview(
     hasEvidence: input.hasEvidence,
   });
   const warnings = [...validation.warnings];
-  if (!employee.directManagerEmployeeId || employee.directManagerStatus !== "active") {
+  // ORG-004 D-R10 (DRAFT): cuti khusus tidak punya kunci rollout sendiri; penerima notifikasinya
+  // mengikuti scope `leave.annual` — kolom lama selama LEGACY/SHADOW, bagan bila STRUCTURE.
+  const line = await lineManagerOf(db, {
+    workflowKey: SPECIAL_LEAVE_NOTIFICATION_SCOPE,
+    employeeId: employee.id,
+    effectiveDate: jakartaToday(),
+    legacyManagerEmployeeId: employee.directManagerEmployeeId,
+  });
+  let managerNotification: { employeeId: string; name: string | null } | null = null;
+  if (line.source === "LEGACY") {
+    managerNotification = employee.directManagerEmployeeId && employee.directManagerStatus === "active"
+      ? { employeeId: employee.directManagerEmployeeId, name: employee.directManagerName }
+      : null;
+  } else if (line.employeeId) {
+    const manager = await db.query<{ name: string }>("SELECT full_name AS name FROM employees WHERE id = $1", [line.employeeId]);
+    managerNotification = { employeeId: line.employeeId, name: manager.rows[0]?.name ?? null };
+  }
+  if (!managerNotification) {
     warnings.push({
       code: "LINE_NOTIFICATION_UNRESOLVED",
       message:
@@ -415,9 +438,8 @@ async function buildPreview(
   return {
     calculation,
     validation: { ...validation, warnings },
-    managerNotification: employee.directManagerEmployeeId && employee.directManagerStatus === "active"
-      ? { employeeId: employee.directManagerEmployeeId, name: employee.directManagerName }
-      : null,
+    managerNotification,
+    lineNotificationSource: line.source,
   };
 }
 
@@ -648,6 +670,11 @@ export async function registerSpecialLeaveRoutes(
           policyKey: parsed.data.policyKey,
           workingDays: preview.calculation.workingDays,
           evidencePending: preview.validation.evidencePending,
+          // ORG-004 D-R10: dari mana penerima notifikasi atasan diambil, untuk jejak audit.
+          lineNotification: {
+            source: preview.lineNotificationSource,
+            employeeId: preview.managerNotification?.employeeId ?? null,
+          },
         });
 
         if (preview.managerNotification) {

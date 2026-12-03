@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { DetailDialog, useDialogParam } from "@/components/DetailDialog";
 import { EmployeeDocumentsPanel } from "@/components/employee-documents/EmployeeDocumentsPanel";
+import { LegacyManagerSourceNote, legacyManagerEditable } from "@/components/organization/LegacyManagerSource";
 import { EmployeeJobClassificationCard } from "@/components/job-classifications/EmployeeJobClassificationCard";
 import { EducationSkillsPanel } from "@/components/employment/EducationSkillsPanel";
 import { FamilyAddressPanel } from "@/components/employment/FamilyAddressPanel";
@@ -633,6 +634,9 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
               ? `${employee.managerFullName}${employee.managerEmployeeNumber ? ` · ${employee.managerEmployeeNumber}` : ""}`
               : "Belum ditetapkan"}
           </p>
+          <LegacyManagerSourceNote source={data?.managerSource} />
+          {legacyManagerEditable(data?.managerSource) ? (
+          <>
           <p className="mt-2 text-xs leading-5 text-muted-foreground">
             Atasan langsung dipakai untuk menentukan jalur persetujuan pegawai ini.
             Pilihan yang membuat rantai atasan berputar akan ditolak saat disimpan.
@@ -687,6 +691,8 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
             </button>
           </form>
           </details>
+          </>
+          ) : null}
         </article>
         )}
       </section>

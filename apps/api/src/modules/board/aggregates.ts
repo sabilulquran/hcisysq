@@ -1,5 +1,8 @@
 import type { Pool } from "pg";
 
+import { anyStructureRow, structuralLineManagers } from "../organization/structure-line.js";
+import { jakartaBusinessDate } from "../organization/jakarta-date.js";
+
 // ORG-003 aggregates, shared by GET /board/dashboard and the ORG-010 governance summary.
 // Aggregate only: no names, numbers, contact data or per-person rows leave this module.
 //
@@ -174,6 +177,16 @@ export async function loadBoardAggregates(pool: Pick<Pool, "query">): Promise<Bo
     ),
   ]);
 
+  const approvalReadiness = readiness.rows[0] ?? {
+    activeEmployees: 0,
+    withDirectManager: 0,
+    withoutDirectManager: 0,
+    activeUnits: 0,
+    unitsWithApprover: 0,
+    unitsWithoutApprover: 0,
+  };
+  await countStructuralManagers(pool, approvalReadiness);
+
   return {
     generatedAt: new Date().toISOString(),
     employees: employeeStatus.rows[0] ?? {
@@ -187,14 +200,7 @@ export async function loadBoardAggregates(pool: Pick<Pool, "query">): Promise<Bo
       nonEducation: 0,
       unclassified: 0,
     },
-    approvalReadiness: readiness.rows[0] ?? {
-      activeEmployees: 0,
-      withDirectManager: 0,
-      withoutDirectManager: 0,
-      activeUnits: 0,
-      unitsWithApprover: 0,
-      unitsWithoutApprover: 0,
-    },
+    approvalReadiness,
     workflow: workflow.rows[0] ?? {
       leaveInReview: 0,
       hcValidationPending: 0,
@@ -207,4 +213,38 @@ export async function loadBoardAggregates(pool: Pick<Pool, "query">): Promise<Bo
     unitDistribution: unitDistribution.rows,
     employmentStatus: employmentStatus.rows,
   };
+}
+
+/**
+ * ORG-004 D-R10 (DRAFT): "punya atasan langsung" untuk pegawai yang scope `leave.annual`-nya sudah
+ * `STRUCTURE` dihitung dari bagan, bukan dari kolom lama yang tidak lagi dibaca untuk mereka.
+ * Tanpa baris `STRUCTURE` tidak ada yang berubah. Hanya angka agregat yang disesuaikan.
+ */
+async function countStructuralManagers(pool: Pick<Pool, "query">, counts: ReadinessCounts) {
+  const effectiveDate = jakartaBusinessDate();
+  if (!(await anyStructureRow(pool, "leave.annual", effectiveDate))) return;
+  const staff = await pool.query<{ id: string; hasManager: boolean }>(
+    `SELECT employee.id,
+       EXISTS (
+         SELECT 1 FROM employees manager
+          WHERE manager.id = employee.direct_manager_employee_id
+            AND manager.status = 'active' AND manager.${MANAGED}
+       ) AS "hasManager"
+     FROM employees employee
+     WHERE employee.status = 'active' AND employee.${MANAGED}`,
+  );
+  const structural = await structuralLineManagers(pool, {
+    workflowKey: "leave.annual",
+    employeeIds: staff.rows.map((row) => row.id),
+    effectiveDate,
+  });
+  if (structural.size === 0) return;
+  for (const row of staff.rows) {
+    const answer = structural.get(row.id);
+    if (!answer) continue;
+    const hasStructural = answer.employeeId !== null;
+    if (hasStructural === row.hasManager) continue;
+    counts.withDirectManager += hasStructural ? 1 : -1;
+    counts.withoutDirectManager += hasStructural ? -1 : 1;
+  }
 }

@@ -216,6 +216,18 @@ Tab Kesiapan menampilkan satu angka "atasan belum bisa ditentukan" (97 pegawai a
 
 Endpoint ini baca saja; ia tidak mengaktifkan akun, tidak mengubah mode rollout, dan tidak menulis kolom atasan lama. Ini juga menutup sebagian catatan D-R5 butir 2: tab Kesiapan kini menulis penyebab dengan kalimat, walaupun layar pratinjau ORG-008-2 masih menampilkan kode mentah.
 
+### Alur yang hanya memakai atasan meminta atasan saja (D-R9 `DRAFT`, 2026-12-04)
+
+`OVERTIME`, `PERF`, dan `TRAINING` hanya membaca rung atasan langsung (atau penyetuju tata kelola) dari hasil resolver, tetapi diresolusi dengan `LINE_AND_UNIT`, sehingga pada `STRUCTURE` pengajuan ditolak bila kursi penyetuju unit kosong atau belum layak walaupun rung itu tidak pernah dipakai, dan `SHADOW` mencatat selisih jumlah otoritas. Requirement `LINE_ONLY` menyelesaikan rung atasan langsung saja, dengan pintas tata kelola dan aturan swa-resolusi yang sama; kolom penyetuju unit lama juga tidak dibandingkan. Tabel `ORGANIZATION_WORKFLOW_AUTHORITY_REQUIREMENTS` dan profil diagnosis D-R8 ikut berubah; pemanggil membaca requirement dari tabel itu (diuji), bukan literal. Tidak ada tahap persetujuan yang bertambah atau berkurang.
+
+### Pembaca atasan tanpa kunci rollout mengikuti kunci yang sudah ada (D-R10 `DRAFT`, 2026-12-04)
+
+Daftar bawahan dan perintah lembur dipasangkan pada `OVERTIME`; notifikasi atasan cuti khusus dan metrik atasan Portal Organ pada `leave.annual`. Pegawai `STRUCTURE` pada kunci itu dibaca dari bagan (`organization/structure-line.ts`, resolver dan validator runtime, `LINE_ONLY`); `LEGACY`/`SHADOW` tetap dari kolom lama. Bagan yang tidak menunjuk siapa pun tidak jatuh kembali ke kolom lama. Pengajuan yang sudah dirutekan tetap pada penyetuju tersimpannya (APR-001). Penundaan cuti tidak memerlukan perubahan karena penggantiannya sudah memakai resolusi cuti yang sadar rollout. Rincian: [`approval-source-transition.md`](approval-source-transition.md) §1.
+
+### Kolom atasan lama berhenti menjadi input kedua (D-R11 `DRAFT`, 2026-12-04)
+
+Penulisan `employees.direct_manager_employee_id` (satuan dan berkas) ditolak `LEGACY_MANAGER_SUPERSEDED` hanya ketika **setiap** alur yang membaca kolom itu untuk pegawai tersebut sudah `STRUCTURE`; penulisan `organizational_units.leave_approver_employee_id` ditolak `LEGACY_UNIT_APPROVER_SUPERSEDED` hanya ketika tidak satu pun pegawai aktif yang dikelola HCIS di unit itu masih membacanya. Selama satu alur saja masih `LEGACY` atau `SHADOW`, penulisan tetap terbuka. Kolom tidak dihapus atau dikosongkan, jadi mengakhiri baris rollout (D-R4) membuka kembali penulisan tanpa pengisian ulang. Audit penulisan yang diizinkan tidak berubah. Detail pegawai menyajikan `managerSource` dan Konfigurasi Cuti menyajikan `legacyManagerReadBy`/`approverReadBy`/`approverSuperseded`, sehingga layar menyebut atasan dari bagan dan menyembunyikan input lama sebelum admin mencobanya. Perilaku kursi akun organ (G4) tidak diubah.
+
 ### The preview asks what the runtime asks (D-R3 `DRAFT`, 2026-11-20, extended 2026-11-23)
 
 The ORG-008-2 approval preview and the change-set resolution preview both resolve with exactly the inputs the runtime resolves with, and nothing more.

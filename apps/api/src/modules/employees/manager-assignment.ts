@@ -19,6 +19,10 @@
 import type { Pool, PoolClient } from "pg";
 
 import { OUTSIDE_HCIS_CODE, OUTSIDE_HCIS_MESSAGE } from "./management-scope.js";
+import {
+  LEGACY_MANAGER_SUPERSEDED_CODE,
+  LEGACY_MANAGER_SUPERSEDED_MESSAGE,
+} from "../organization/legacy-manager-guard.js";
 
 type Db = Pick<Pool, "query"> | PoolClient;
 
@@ -38,6 +42,7 @@ export const MANAGER_ASSIGNMENT_MESSAGES = {
   MANAGER_NOT_ACTIVE: "Atasan langsung harus merupakan pegawai aktif.",
   REPORTING_LINE_CYCLE: "Assignment ini akan membentuk siklus pada reporting line.",
   [OUTSIDE_HCIS_CODE]: OUTSIDE_HCIS_MESSAGE,
+  [LEGACY_MANAGER_SUPERSEDED_CODE]: LEGACY_MANAGER_SUPERSEDED_MESSAGE,
 } as const;
 
 export type ManagerAssignmentRefusalCode = keyof typeof MANAGER_ASSIGNMENT_MESSAGES;
@@ -81,6 +86,11 @@ export function evaluateManagerAssignments(
   entries: readonly ManagerAssignmentEntry[],
   facts: ReadonlyMap<string, EmployeeManagerFacts>,
   currentEdges: ReadonlyMap<string, string>,
+  /**
+   * ORG-004 D-R11: pegawai yang kolom atasan lamanya sudah tidak dibaca alur mana pun (semua
+   * pembacanya `STRUCTURE`). Penetapan untuk mereka ditolak; pegawai lain tidak terpengaruh.
+   */
+  supersededEmployeeIds: ReadonlySet<string> = new Set(),
 ): Map<string, ManagerAssignmentOutcome> {
   const outcomes = new Map<string, ManagerAssignmentOutcome>();
   const accepted: ManagerAssignmentEntry[] = [];
@@ -93,6 +103,10 @@ export function evaluateManagerAssignments(
     const employee = facts.get(entry.employeeId);
     if (!employee) {
       outcomes.set(entry.key, refuse("EMPLOYEE_NOT_FOUND"));
+      continue;
+    }
+    if (supersededEmployeeIds.has(entry.employeeId)) {
+      outcomes.set(entry.key, refuse(LEGACY_MANAGER_SUPERSEDED_CODE));
       continue;
     }
     const manager = entry.managerEmployeeId ? facts.get(entry.managerEmployeeId) : null;

@@ -2,7 +2,7 @@
 
 Status: `DRAFT` (2026-12-03). Bagian dari ORG-004 D-R8 ([`dynamic-organization-structure.md`](dynamic-organization-structure.md)). Keputusan Kepala HCM yang mendasarinya: bagan organisasi SQ Suite yang terisi adalah **satu-satunya** sumber penetapan atasan langsung dan dasar rantai approval; kolom atasan manual bukan solusi permanen dan tidak boleh menjadi input kedua setelah sebuah alur pindah ke bagan; SK tidak menjadi prasyarat baru; akun pegawai sengaja belum diaktifkan, sehingga status akun `invited`/nonaktif bukan bukti bagan kosong.
 
-Dokumen ini mencatat tiga hal: (1) setiap alur membaca penyetuju dari mana, (2) apa yang dihitung diagnosis kesiapan, dan (3) urutan transisi yang aman. Bagian (3) belum diimplementasikan.
+Dokumen ini mencatat tiga hal: (1) setiap alur membaca penyetuju dari mana, (2) apa yang dihitung diagnosis kesiapan, dan (3) urutan transisi yang aman. Bagian (3) diimplementasikan di kode sebagai D-R9–D-R11 (2026-12-04, `DRAFT`); tidak ada yang berubah di production selama tabel rollout kosong.
 
 ## 1. Peta alur
 
@@ -13,9 +13,9 @@ Kunci rollout ada di `apps/api/src/modules/organization/workflow-keys.ts`. Mode 
 | `leave.annual`, `leave.employee_marriage`, `leave.child_marriage`, `leave.child_circumcision`, `leave.hajj` | `leave/employee-routes.ts`, `leave/planned-leave-routes.ts` | `employees.direct_manager_employee_id` **wajib** + `organizational_units.leave_approver_employee_id` **wajib** (dibuang bila pemohon sendiri, D-R6) | `LINE_AND_UNIT` | ya, butuh `leave.governance.approve` | — |
 | `leave.unpaid` | `leave/employee-routes.ts` | penyetuju unit saja; pemohon sendiri → `UNIT_APPROVER_SELF` | `UNIT_ONLY` | ya | — |
 | `LOAN` | `loans/routes.ts` | atasan + penyetuju unit | `UNIT_AND_APPROVAL_SEATS`: penyetuju unit lalu kursi tetap (LOAN-002), tidak memanjat, Pembina hanya di atas ambang | ya, butuh `loans.governance.approve` | `SHADOW` juga memakai kursi |
-| `OVERTIME` | `attendance/overtime-approver.ts` | atasan saja | `LINE_AND_UNIT` — rung penyetuju unit harus layak walau tidak dipakai | tidak | G1, G2 |
-| `PERF` | `performance/routes.ts` via `organization/line-manager.ts` | atasan saja; tidak ketemu → disimpan tanpa penilai untuk ditugaskan HC | `LINE_AND_UNIT` (sama) | tidak | G1 |
-| `TRAINING` | `training/evaluation-routes.ts` via `line-manager.ts` | sama dengan `PERF` | `LINE_AND_UNIT` | tidak | G1 |
+| `OVERTIME` | `attendance/overtime-approver.ts`; daftar bawahan dan perintah lembur di `attendance/workforce-routes.ts` (D-R10) | atasan saja | `LINE_ONLY` (D-R9) | tidak | — |
+| `PERF` | `performance/routes.ts` via `organization/line-manager.ts` | atasan saja; tidak ketemu → disimpan tanpa penilai untuk ditugaskan HC | `LINE_ONLY` (D-R9) | tidak | — |
+| `TRAINING` | `training/evaluation-routes.ts` via `line-manager.ts` | sama dengan `PERF` | `LINE_ONLY` (D-R9) | tidak | — |
 | `REIMBURSEMENT` | `reimbursements/routes.ts` | atasan + penyetuju unit, keduanya wajib | `LINE_AND_UNIT` | tidak | — |
 | `TRIP` | `trips/routes.ts` (uang muka di `trip-advances/routes.ts` memakai snapshot rantai perjalanan) | atasan + penyetuju unit | `LINE_AND_UNIT` | tidak | — |
 | `WORK_ARRANGEMENT` | `attendance/work-arrangement-routes.ts` | atasan + penyetuju unit | `LINE_AND_UNIT` | tidak | — |
@@ -24,22 +24,22 @@ Tidak satu pun alur lini meminta kapabilitas khusus dari **pegawai** penyetuju; 
 
 ### Pembaca kolom lama tanpa kunci rollout
 
-Bagian ini tidak ikut pindah walau sebuah unit sudah `STRUCTURE`:
+D-R10 (`DRAFT`, 2026-12-04) memasangkan setiap pembaca ini pada satu kunci yang sudah ada, lewat `organization/structure-line.ts`. Pegawai yang mode kunci itu `STRUCTURE` dibaca dari bagan dengan resolver dan validator runtime (rantai `LINE_ONLY`, termasuk pintas tata kelola); pegawai `LEGACY`/`SHADOW` tetap dari kolom lama. Tanpa baris `STRUCTURE` untuk kunci itu tidak ada resolusi bagan sama sekali.
 
-| Pembaca | Membaca | Akibat bila unit sudah `STRUCTURE` |
-|---|---|---|
-| `attendance/workforce-routes.ts` `isOvertimeSupervisor` dan `/attendance/team-overtime/subordinates` | bawahan = `direct_manager_employee_id = saya` | daftar bawahan untuk perintah lembur tetap dari kolom lama (G2) |
-| `leave/special-leave-routes.ts` | atasan lama untuk notifikasi cuti khusus | notifikasi ke orang yang bisa berbeda dari bagan (G3) |
-| `leave/postponement-routes.ts` | konteks lama saat resolusi ulang penundaan | perlu dicek ulang sebelum `STRUCTURE` dinyalakan untuk cuti (G3) |
-| `board/aggregates.ts` (metrik `without_direct_manager`) | kolom lama | angka Portal Organ menghitung kolom, bukan bagan (G3) |
+| Pembaca | Dipasangkan pada | `LEGACY`/`SHADOW` | `STRUCTURE` |
+|---|---|---|---|
+| `attendance/workforce-routes.ts` `isOvertimeSupervisor`, `/attendance/team-overtime/subordinates`, perintah lembur | `OVERTIME` | kolom lama | bawahan menurut bagan; atasan lama tidak lagi melihat pegawai itu sebagai bawahan. Pengajuan yang sudah dirutekan ke atasan lama tetap dapat ia putus (snapshot-on-submit) |
+| `leave/special-leave-routes.ts` notifikasi atasan cuti khusus | `leave.annual` (`DRAFT`) | kolom lama | atasan menurut bagan; peristiwa `submitted` mencatat `lineNotification.source`. Bagan tidak menunjuk siapa pun → tidak ada penerima, tanpa jatuh ke kolom lama |
+| `leave/postponement-routes.ts` | — | bukan celah: penggantian memakai `insertAnnualRequest`/`buildAnnualPreview` → `resolveLeaveAuthorities` yang sudah sadar rollout | sama |
+| `board/aggregates.ts` metrik atasan langsung | `leave.annual` (`DRAFT`) | kolom lama | dihitung dari bagan untuk pegawai `STRUCTURE` |
 | `employment/admin-routes.ts`, `leave/admin-routes.ts` | tampilan; Konfigurasi Cuti sudah membawa `approvalSource` per pegawai (D-R6) | hanya tampilan |
 | `organization/seed-from-legacy.ts`, `employees/application/manager-assignment-chart.ts` | pembantu satu arah lama → bagan dan bagan → saran kolom | bukan pembaca approval |
 
 ### Celah yang tercatat
 
-- **G1.** `OVERTIME`, `PERF`, dan `TRAINING` hanya memakai atasan langsung, tetapi pada `STRUCTURE` meminta `LINE_AND_UNIT`, jadi pengajuan ditolak bila penyetuju unit belum layak walaupun rung itu tidak dipakai. Belum diubah: mengubah requirement adalah keputusan perilaku runtime (lihat §4).
-- **G2.** Daftar bawahan lembur membaca kolom lama di semua mode.
-- **G3.** Notifikasi cuti khusus, penundaan cuti, dan metrik Portal Organ masih membaca kolom lama.
+- **G1 — ditutup oleh D-R9.** `OVERTIME`, `PERF`, dan `TRAINING` hanya memakai rung atasan langsung (atau penyetuju tata kelola); rung penyetuju unit dari `LINE_AND_UNIT` tidak pernah dibaca pemanggilnya, tetapi tetap divalidasi sehingga pengajuan ditolak bila kursi unit kosong, dan `SHADOW` mencatat selisih jumlah otoritas. Requirement baru `LINE_ONLY` menghapus validasi yang tidak dipakai itu. Tidak ada tahap persetujuan yang bertambah atau berkurang; perbandingan `SHADOW` untuk tiga alur ini juga tidak lagi menimbang kolom penyetuju unit.
+- **G2 — ditutup oleh D-R10** (dipasangkan pada `OVERTIME`).
+- **G3 — ditutup oleh D-R10** (notifikasi cuti khusus dan metrik pada `leave.annual`, `DRAFT`); penundaan cuti ternyata bukan celah.
 - **G4.** Kursi akun organ yang belum layak masih memanjat sesuai kebijakan kekosongan (ORG-013-1), berbeda dari kursi pegawai (D-R5). Diagnosis menampilkannya sebagai "melewati kursi berpejabat", bukan menyembunyikannya.
 
 ## 2. Diagnosis kesiapan (D-R8, diimplementasikan)
@@ -68,13 +68,17 @@ Hitungan disajikan dua kali dan tidak pernah dijumlahkan silang:
 
 Tab Kesiapan ringkasan bagan juga dipisah: `unresolvedManager` kini hanya pegawai yang atasannya **belum ditunjuk bagan**; pegawai yang atasannya ditunjuk tetapi belum bisa menyetujui dihitung terpisah di `managerCandidateNotReady` (`accountNotActive`, `capabilityMissing`) dan dapat disaring dengan `issue=CANDIDATE_NOT_READY`. Label tunggal "atasan belum bisa ditentukan" tidak dipakai lagi di daftar itu.
 
-## 3. Urutan transisi (`DRAFT`, belum diimplementasikan)
+## 3. Urutan transisi (`DRAFT`, diimplementasikan di kode 2026-12-04)
 
-1. **Selama `LEGACY`** kolom atasan manual tetap ditulis dan dibaca, tetapi diberi label sebagai data lama dengan daftar alur yang masih membacanya untuk pegawai itu.
+1. **Selama `LEGACY`** kolom atasan manual tetap ditulis dan dibaca. Detail pegawai (`managerSource.legacyReadBy`) dan Konfigurasi Cuti (`legacyManagerReadBy`, `approverReadBy`) menyebut alur yang masih membacanya; pada mode campuran layar detail pegawai menyebut atasan Cuti Tahunan menurut bagan di samping data lama.
 2. **Pindah per alur dan per unit** lewat saklar rollout (D-R7), dimulai `SHADOW` lalu `STRUCTURE`, hanya setelah diagnosis alur itu menunjukkan `READY` untuk unit tersebut. Mode campuran per alur/unit adalah keadaan normal selama transisi.
-3. **Begitu semua alur yang membaca kolom lama untuk seorang pegawai sudah `STRUCTURE`**, tulis manual ke kolom itu (`PATCH /admin/employees/:employeeId/manager`, `POST /admin/employees/manager-assignments/apply`, `PATCH /admin/leave/units/:unitId/approver`) ditolak `409` dengan kode yang menyebut alasannya, dan layarnya diganti tampilan atasan dari bagan. Pembaca tanpa kunci (G2, G3) dihitung sebagai "masih membaca kolom lama" sampai masing-masing dipindahkan.
+3. **Begitu semua alur yang membaca kolom lama untuk seorang pegawai sudah `STRUCTURE`** (D-R11, `organization/legacy-manager-guard.ts`), tulis manual ke kolom itu ditolak:
+   - `PATCH /admin/employees/:employeeId/manager` dan baris berkas `POST /admin/employees/manager-assignments/{preview,apply}` → `LEGACY_MANAGER_SUPERSEDED` (`409` pada jalur satuan; baris `refused` pada berkas, sehingga penerapan menolak berkas seperti penolakan baris lain);
+   - `PATCH /admin/leave/units/:unitId/approver` → `409 LEGACY_UNIT_APPROVER_SUPERSEDED`, hanya bila unit itu punya pegawai aktif yang dikelola HCIS dan tidak satu pun dari mereka masih membaca kolom penyetuju unit. Unit tanpa pegawai aktif tidak dijaga.
+
+   "Alur yang membaca" diturunkan dari `WORKFLOW_APPROVAL_PROFILES` (kolom atasan: semua kecuali `leave.unpaid` dan `LOAN`; kolom penyetuju unit: alur yang memakainya), sehingga alur baru otomatis ikut menahan penjagaan. Pembaca tanpa kunci sudah termasuk lewat pemasangan D-R10. Mengosongkan juga ditolak: kolom lama adalah jalur kembali. Tanggal penilaian: hari ini (Asia/Jakarta). Layar detail pegawai menyembunyikan form ubah atasan dan menampilkan "Dari bagan organisasi: …"; Konfigurasi Cuti menampilkan penyetuju unit yang tergantikan sebagai teks, bukan pilihan. Audit `employee.manager.updated` dan `leave.unit_approver.changed` tetap ditulis pada setiap penulisan yang diizinkan; penolakan tidak menulis apa pun.
 4. **Pengajuan yang sudah berjalan tidak berubah**: rantai disnapshot saat submit (APR-001), jadi mengganti mode tidak mengubah penyetuju pengajuan lama.
-5. **Jalan kembali**: mengakhiri baris rollout (D-R4) mengembalikan unit ke `LEGACY`; kolom lama tidak dihapus sampai alur terakhir stabil di `STRUCTURE`, sehingga kembali tidak memerlukan pengisian ulang.
+5. **Jalan kembali**: mengakhiri baris rollout (D-R4) mengembalikan unit ke `LEGACY`; kolom lama tidak dihapus atau dikosongkan, sehingga kembali tidak memerlukan pengisian ulang dan penjagaan langkah 3 otomatis terangkat (diuji di `org004-legacy-manager-guard.postgres.test.ts`).
 
 Langkah 3 menyentuh izin dan audit, jadi wajib satu putaran review independen sebelum merge.
 
@@ -83,6 +87,10 @@ Langkah 3 menyentuh izin dan audit, jadi wajib satu putaran review independen se
 | Pertanyaan | Default yang dipakai sementara (`DRAFT`) |
 |---|---|
 | Kapan akun atasan yang ditunjuk bagan diaktifkan | tidak ada yang diaktifkan; diagnosis hanya menghitung |
-| Apakah `OVERTIME`/`PERF`/`TRAINING` pada `STRUCTURE` cukup atasan langsung (G1) | tidak diubah; tercatat sebagai celah |
-| Pembaca tanpa kunci (G2, G3): ikut kunci `OVERTIME`/`leave.annual` atau tetap kolom lama | tetap kolom lama, dihitung menghalangi penghentian tulis manual |
+| Notifikasi atasan cuti khusus dan metrik atasan Portal Organ mengikuti kunci `leave.annual`, atau butuh kunci sendiri | ikut `leave.annual` (D-R10) |
+| Saat bagan belum menunjuk atasan pada `STRUCTURE`, notifikasi cuti khusus dikirim ke siapa | tidak ada penerima; tidak jatuh ke kolom lama |
+| Penjagaan D-R11 juga melarang **mengosongkan** kolom lama | ya, dilarang (kolom adalah jalur kembali) |
+| Kursi akun organ yang belum layak tetap memanjat (G4) | tidak diubah; menunggu jawaban Kepala HCM |
 | Unit pilot pertama untuk `SHADOW`/`STRUCTURE` | belum dipilih |
+
+`OVERTIME`/`PERF`/`TRAINING` cukup atasan langsung (G1) tidak lagi menjadi pertanyaan: pemanggilnya memang tidak pernah membaca rung penyetuju unit, jadi D-R9 hanya menghapus validasi yang tidak dipakai.

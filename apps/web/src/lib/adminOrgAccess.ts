@@ -66,6 +66,20 @@ export interface EmployeeDetailResponse {
     accountEmail: string | null;
     accountStatus: "invited" | "active" | "suspended" | "inactive" | null;
   };
+  /**
+   * ORG-004 D-R11: dari mana atasan langsung dibaca. `legacyReadBy` adalah alur yang masih membaca
+   * kolom lama; kosong (`superseded`) berarti atasan datang dari bagan untuk semua alur dan kolom
+   * lama tidak dapat diubah. `structural` diisi bila Cuti Tahunan orang ini sudah `STRUCTURE`.
+   */
+  managerSource?: {
+    asOf: string;
+    legacyReadBy: string[];
+    superseded: boolean;
+    structural: {
+      manager: { employeeId: string; employeeNumber: string; fullName: string } | null;
+      unresolvedCode: string | null;
+    } | null;
+  };
   managerCandidates: Array<{
     id: string;
     employeeNumber: string;

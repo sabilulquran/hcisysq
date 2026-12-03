@@ -36,6 +36,12 @@ import { jakartaBusinessDate } from "../organization/jakarta-date.js";
 import { PostgresOrganizationRepository } from "../organization/index.js";
 import { leaveWorkflowKey } from "../organization/workflow-keys.js";
 import { isoCalendarDate } from "./iso-date.js";
+import {
+  LEGACY_UNIT_APPROVER_SUPERSEDED_CODE,
+  LEGACY_UNIT_APPROVER_SUPERSEDED_MESSAGE,
+  legacyColumnReaders,
+  unitApproverColumnReaders,
+} from "../organization/legacy-manager-guard.js";
 
 const unitIdSchema = z.object({ unitId: z.string().uuid() });
 const employeeIdSchema = z.object({ employeeId: z.string().uuid() });
@@ -207,11 +213,24 @@ export async function registerLeaveAdminRoutes(
       employees.rows.map((employee) => employee.id),
       jakartaBusinessDate(),
     );
+    // ORG-004 D-R11: alur mana yang masih membaca kolom lama untuk tiap pegawai dan tiap unit.
+    // Daftar kosong berarti kolom itu sudah tidak dibaca siapa pun dan tidak dapat diubah lagi.
+    const employeeIds = employees.rows.map((employee) => employee.id);
+    const [managerReaders, unitApproverReaders] = await Promise.all([
+      legacyColumnReaders(pool, "DIRECT_MANAGER", employeeIds),
+      legacyColumnReaders(pool, "UNIT_APPROVER", employeeIds),
+    ]);
     const employeeRows = employees.rows.map((employee) => ({
       ...employee,
       /** `STRUCTURE` berarti penyetujunya datang dari bagan, bukan dari kolom di baris ini. */
       approvalSource: modes.get(employee.id) ?? "LEGACY",
+      legacyManagerReadBy: managerReaders.get(employee.id) ?? [],
     }));
+    const unitRows = units.rows.map((unit) => {
+      const members = employees.rows.filter((employee) => employee.unitId === unit.id);
+      const readBy = [...new Set(members.flatMap((employee) => unitApproverReaders.get(employee.id) ?? []))];
+      return { ...unit, approverReadBy: readBy, approverSuperseded: members.length > 0 && readBy.length === 0 };
+    });
 
     const unitApproverConfigured = units.rows.filter(
       (unit) => unit.approverEmployeeId !== null,
@@ -247,7 +266,7 @@ export async function registerLeaveAdminRoutes(
     return reply.send({
       policies: LEAVE_POLICY_CATALOG,
       annualQuota,
-      units: units.rows,
+      units: unitRows,
       employees: employeeRows,
       summary: {
         activeUnits: units.rows.filter((unit) => unit.activeEmployeeCount > 0).length,
@@ -282,6 +301,16 @@ export async function registerLeaveAdminRoutes(
       return reply.status(404).send({
         code: "UNIT_NOT_FOUND",
         message: "Unit organisasi tidak ditemukan.",
+      });
+    }
+
+    // ORG-004 D-R11: kolom penyetuju unit lama yang tidak lagi dibaca pegawai mana pun di unit ini
+    // (semua alur pembacanya STRUCTURE) tidak boleh menjadi input kedua di samping bagan.
+    const unitReaders = await unitApproverColumnReaders(pool, params.data.unitId);
+    if (unitReaders.superseded) {
+      return reply.status(409).send({
+        code: LEGACY_UNIT_APPROVER_SUPERSEDED_CODE,
+        message: LEGACY_UNIT_APPROVER_SUPERSEDED_MESSAGE,
       });
     }
 

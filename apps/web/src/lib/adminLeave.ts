@@ -32,6 +32,12 @@ export interface LeaveUnitConfiguration {
   activeEmployeeCount: number;
   approverEmployeeId: string | null;
   approverName: string | null;
+  /**
+   * ORG-004 D-R11: alur yang masih membaca penyetuju unit lama untuk pegawai di unit ini. Kosong
+   * dengan `approverSuperseded` berarti penyetuju datang dari bagan dan kolom ini tidak dapat diubah.
+   */
+  approverReadBy?: string[];
+  approverSuperseded?: boolean;
 }
 
 export interface LeaveEmployeeConfiguration {
@@ -52,6 +58,8 @@ export interface LeaveEmployeeConfiguration {
    * lembur, perjalanan dinas) dapat tetap `LEGACY` pada orang yang sama dan masih membacanya.
    */
   approvalSource?: "LEGACY" | "SHADOW" | "STRUCTURE";
+  /** ORG-004 D-R11: alur yang masih membaca kolom atasan lama orang ini. */
+  legacyManagerReadBy?: string[];
 }
 
 /**

@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import type { ApiConfig } from "../src/config/env.js";
 import type { AuthPrincipal } from "../src/modules/auth/service.js";
-import { DEFAULT_RUBRIC } from "../src/modules/performance/domain.js";
+import { DEFAULT_RUBRIC, objectionDueOn } from "../src/modules/performance/domain.js";
 import { registerPerformanceRoutes } from "../src/modules/performance/routes.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -64,6 +64,7 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
   let app: ReturnType<typeof Fastify>;
   let principal: AuthPrincipal;
   let permissions: string[];
+  let unitId: string;
   const people = {} as Record<"hc" | "manager" | "employee" | "other" | "outsider", { employeeId: string; accountId: string }>;
 
   async function insertEmployee(name: string, unitId: string) {
@@ -118,6 +119,42 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
     return { cycleId, reviewOf };
   }
 
+  /**
+   * ORG-011: a live employment with one placement carrying a job classification code, which is
+   * what D-20 resolves a participant's rubric from. No catalog row is needed: the binding reads
+   * the code off the placement.
+   */
+  async function bindJob(employeeId: string, classificationCode: string) {
+    const employmentId = randomUUID();
+    const actionId = randomUUID();
+    await client.query(
+      `INSERT INTO employments(id, employee_id, staff_type, started_on, start_basis, service_start_on, source, opened_by_action_id)
+       VALUES ($1, $2, 'PENDIDIK', '2020-01-06'::date, 'RECORDED', '2020-01-06'::date, 'BASELINE_FROM_MASTER', $3)`,
+      [employmentId, employeeId, actionId],
+    );
+    await client.query(
+      `INSERT INTO employment_actions(id, employee_id, employment_id, action_type, recorded_at)
+       VALUES ($1, $2, $3, 'BASELINE', now())`,
+      [actionId, employeeId, employmentId],
+    );
+    await client.query(
+      `INSERT INTO employment_placements
+         (id, employment_id, kind, legacy_unit_id, job_title_label, effective_from, effective_from_basis,
+          opened_by_action_id, job_classification_code)
+       VALUES ($1, $2, 'PRIMARY', $3, 'Jabatan sintetis', '2020-01-06'::date, 'RECORDED', $4, $5)`,
+      [randomUUID(), employmentId, unitId, actionId, classificationCode],
+    );
+  }
+
+  /**
+   * D-17: HC may not finalize while the employee could still object. The employee accepting the
+   * score closes that window, which is what most of these scenarios want before validating.
+   */
+  async function waiveObjection(reviewId: string, who: keyof typeof people = "employee") {
+    actAs(who);
+    return app.inject({ method: "POST", url: `/performance/me/${reviewId}/objection/waive` });
+  }
+
   async function reviewRow(id: string) {
     return (await client.query<{ status: string; predicateCode: string | null; finalScore: string | null; raterEmployeeId: string | null }>(
       `SELECT status, predicate_code AS "predicateCode", final_score AS "finalScore", rater_employee_id AS "raterEmployeeId"
@@ -145,7 +182,7 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
   beforeEach(async () => {
     client = await pool.connect();
     await client.query("BEGIN");
-    const unitId = randomUUID();
+    unitId = randomUUID();
     await client.query(
       "INSERT INTO organizational_units(id, normalized_name, name) VALUES ($1,$2,'Unit Kinerja Sintetis')",
       [unitId, `unit-perf-${unitId}`],
@@ -193,7 +230,7 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
       method: "POST", url: `/admin/performance/cycles/${cycleId}/participants`,
       payload: { employeeIds: [people.employee.employeeId, people.other.employeeId] },
     });
-    expect(added.json()).toEqual({ added: 2, readded: 0, alreadyIn: 0, withoutRater: 1 });
+    expect(added.json()).toEqual({ added: 2, readded: 0, alreadyIn: 0, withoutRater: 1, withoutJobRubric: 0 });
 
     const reviews = await app.inject({ method: "GET", url: `/admin/performance/cycles/${cycleId}/reviews?raterMissing=false` });
     expect(reviews.json().pagination.total).toBe(1);
@@ -241,10 +278,19 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
     const rated = await rate(reviewId, { TASK_RESULT: 4, DISCIPLINE: 3, AKHLAK: 4, TEAMWORK: 3, INITIATIVE: 3 });
     expect(rated.json()).toMatchObject({ status: "HC_VALIDATION", finalScore: 3.5, predicateCode: "A" });
 
-    // PERF-001-A: the employee does not see the result before it is validated.
+    // PERF-001-A, as D-17 amends it: the employee reads the score once it reaches HC, because
+    // that is what they may object to, and not one step earlier.
     actAs("employee");
     const pending = await app.inject({ method: "GET", url: `/performance/me/${reviewId}` });
-    expect(pending.json()).toMatchObject({ status: "HC_VALIDATION", finalScore: null, predicateCode: null, rating: null });
+    expect(pending.json()).toMatchObject({ status: "HC_VALIDATION", finalScore: 3.5, predicateCode: "A" });
+    expect(pending.json().allowedActions).toEqual(["object", "waive-objection"]);
+
+    // D-17: validation waits while the employee may still object.
+    actAs("hc", HC);
+    const tooSoon = await app.inject({ method: "POST", url: `/admin/performance/reviews/${reviewId}/finalize` });
+    expect(tooSoon.statusCode).toBe(409);
+    expect(tooSoon.json().code).toBe("PERFORMANCE_OBJECTION_WINDOW_OPEN");
+    expect((await waiveObjection(reviewId)).statusCode).toBe(200);
 
     actAs("hc", HC);
     const finalized = await app.inject({ method: "POST", url: `/admin/performance/reviews/${reviewId}/finalize` });
@@ -267,7 +313,7 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
     const detail = await app.inject({ method: "GET", url: `/admin/performance/reviews/${reviewId}` });
     expect(detail.json().events.map((event: { eventType: string }) => event.eventType)).toEqual([
       "performance.review.added", "performance.review.self_submitted", "performance.review.rated",
-      "performance.review.finalized", "performance.review.acknowledged",
+      "performance.review.objection_waived", "performance.review.finalized", "performance.review.acknowledged",
     ]);
     const events = await client.query<{ actor: string | null; metadata: Record<string, unknown> }>(
       `SELECT actor_account_id AS actor, metadata FROM performance_events WHERE cycle_id = $1`,
@@ -368,6 +414,8 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
     actAs("hc", HC);
     const blocked = await app.inject({ method: "POST", url: `/admin/performance/cycles/${cycleId}/close` });
     expect(blocked.json().code).toBe("PERFORMANCE_CYCLE_HAS_PENDING_VALIDATION");
+    expect((await waiveObjection(reviewOf("employee"))).statusCode).toBe(200);
+    actAs("hc", HC);
     expect((await app.inject({ method: "POST", url: `/admin/performance/reviews/${reviewOf("employee")}/finalize` })).statusCode).toBe(200);
     const closed = await app.inject({ method: "POST", url: `/admin/performance/cycles/${cycleId}/close` });
     expect(closed.json()).toMatchObject({ status: "CLOSED", finalized: 1, unrated: 1 });
@@ -417,10 +465,13 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
     expect((await rate(own, all(2))).statusCode).toBe(200);
 
     actAs("hc", HC);
+    // D-17: they read their own review exactly as its employee does — score included, now that
+    // it is with HC — but every HC action on it stays closed to them.
     const detail = await app.inject({ method: "GET", url: `/admin/performance/reviews/${own}` });
-    expect(detail.json()).toMatchObject({ status: "HC_VALIDATION", finalScore: null, predicateCode: null, rating: null, allowedActions: [] });
+    expect(detail.json()).toMatchObject({ status: "HC_VALIDATION", finalScore: 2, predicateCode: "C" });
+    expect(detail.json().allowedActions).toEqual(["object", "waive-objection"]);
     const table = await app.inject({ method: "GET", url: `/admin/performance/cycles/${cycleId}/reviews?employeeId=${people.hc.employeeId}` });
-    expect(table.json().items[0]).toMatchObject({ predicateCode: null, finalScore: null });
+    expect(table.json().items[0]).toMatchObject({ predicateCode: "C" });
     for (const [url, payload] of [
       [`/admin/performance/reviews/${own}/finalize`, {}],
       [`/admin/performance/reviews/${own}/remove`, { reason: "Keluar sendiri" }],
@@ -441,6 +492,275 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
     actAs("outsider");
     const raterView = await app.inject({ method: "GET", url: `/performance/team/${other}` });
     expect(raterView.json().events.find((event: { eventType: string }) => event.eventType === "performance.review.rater_assigned").note).toBeNull();
+  });
+
+  it("D-19: migration 0175 seeds version 1, and the database refuses a rubric that does not add up to 100", async () => {
+    const seeded = await client.query<{ version: number; scope: string; total: string }>(
+      `SELECT version, scope, performance_rubric_weight_total(payload)::text AS total
+         FROM performance_rubric_versions ORDER BY version ASC LIMIT 1`,
+    );
+    expect(seeded.rows[0]).toMatchObject({ version: 1, scope: "DEFAULT", total: "100" });
+    // The seeded payload is exactly the rubric the code has been using, so nothing moved.
+    const payload = await client.query<{ payload: typeof DEFAULT_RUBRIC }>(
+      "SELECT payload FROM performance_rubric_versions WHERE version = 1",
+    );
+    expect(payload.rows[0]!.payload).toEqual(DEFAULT_RUBRIC);
+
+    // A refused statement aborts the transaction, so each one runs inside its own savepoint.
+    async function refused(sql: string, params: unknown[] = []) {
+      await client.query("SAVEPOINT refused_statement");
+      try {
+        await client.query(sql, params);
+        throw new Error(`statement was accepted but should not be: ${sql}`);
+      } catch (cause) {
+        await client.query("ROLLBACK TO SAVEPOINT refused_statement");
+        return cause as { code?: string };
+      } finally {
+        await client.query("RELEASE SAVEPOINT refused_statement");
+      }
+    }
+
+    const insert = `INSERT INTO performance_rubric_versions (id, version, scope, name, effective_from, payload, source)
+       VALUES (gen_random_uuid(), 99, 'DEFAULT', 'Rubrik tidak sah', '2026-12-01'::date,
+               jsonb_build_object('indicators', $1::jsonb, 'predicates', '[]'::jsonb), 'uji')`;
+    // 90, not 100; a payload with no indicators at all; and a weight that is not a number.
+    for (const indicators of [[{ code: "A", weight: 90 }], [], [{ code: "A", weight: "seratus" }]]) {
+      expect((await refused(insert, [JSON.stringify(indicators)])).code, JSON.stringify(indicators)).toBe("23514");
+    }
+
+    // Append-only: a version is never edited or deleted, only superseded.
+    expect((await refused("UPDATE performance_rubric_versions SET source = 'diubah' WHERE version = 1")).code).toBe("23514");
+    expect((await refused("DELETE FROM performance_rubric_versions WHERE version = 1")).code).toBe("23514");
+  });
+
+  it("PERF-001-L/D-18: a semester cycle follows the school calendar and owns its period", async () => {
+    actAs("hc", HC);
+    const bad = await app.inject({
+      method: "POST", url: "/admin/performance/cycles",
+      payload: { name: "Semester salah", kind: "SEMESTER", periodStart: "2026-04-01", periodEnd: "2026-09-30", selfDueOn: "2026-09-30", reviewDueOn: "2026-09-30" },
+    });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().code).toBe("PERFORMANCE_PERIOD_INVALID");
+
+    const ganjil = await app.inject({
+      method: "POST", url: "/admin/performance/cycles",
+      payload: { name: "Penilaian semester ganjil 2026", kind: "SEMESTER", periodStart: "2026-07-01", periodEnd: "2026-12-31", selfDueOn: "2026-12-20", reviewDueOn: "2026-12-31" },
+    });
+    expect(ganjil.statusCode, ganjil.body).toBe(201);
+    // D-19: a cycle created without its own rubric records the DEFAULT version it copied.
+    expect(ganjil.json().rubricVersion).toBe(1);
+    // D-02 still holds for the new kind: one non-cancelled cycle per kind and period.
+    const twice = await app.inject({
+      method: "POST", url: "/admin/performance/cycles",
+      payload: { name: "Penilaian semester ganjil 2026 (lagi)", kind: "SEMESTER", periodStart: "2026-07-01", periodEnd: "2026-12-31", selfDueOn: "2026-12-20", reviewDueOn: "2026-12-31" },
+    });
+    expect(twice.json().code).toBe("PERFORMANCE_CYCLE_PERIOD_TAKEN");
+    // An annual cycle starting the same day is a different kind and is accepted.
+    const annual = await app.inject({
+      method: "POST", url: "/admin/performance/cycles",
+      payload: { name: "Penilaian tahun ajaran 2026/2027", kind: "ANNUAL", periodStart: "2026-07-01", periodEnd: "2027-06-30", selfDueOn: "2027-06-20", reviewDueOn: "2027-06-30" },
+    });
+    expect(annual.statusCode, annual.body).toBe(201);
+  });
+
+  it("PERF-001-M/N D-20: each job group is scored against its own rubric, and a later version leaves existing reviews alone", async () => {
+    const suffix = randomUUID().slice(0, 8).toUpperCase().replace(/[^A-Z0-9]/g, "X");
+    const tahfizh = `GURU_TAHFIZH_${suffix}`;
+    await bindJob(people.employee.employeeId, tahfizh);
+
+    actAs("hc", HC);
+    // Akhlak weighs more for a guru tahfizh than in the default rubric (the owner's example).
+    const akhlakHeavy = {
+      indicators: [
+        { code: "TASK_RESULT", label: "Hasil kerja", description: "", weight: 40 },
+        { code: "AKHLAK", label: "Akhlak dan adab", description: "", weight: 60 },
+      ],
+      predicates: DEFAULT_RUBRIC.predicates,
+    };
+    const rejected = await app.inject({
+      method: "POST", url: "/admin/performance/rubric-versions",
+      payload: { name: "Rubrik guru tahfizh", scope: "JOB_GROUP", effectiveFrom: "2026-11-18", source: "Keputusan owner 18 Nov 2026", ...akhlakHeavy },
+    });
+    // A JOB_GROUP version must name the jobs it covers.
+    expect(rejected.statusCode).toBe(400);
+
+    const created = await app.inject({
+      method: "POST", url: "/admin/performance/rubric-versions",
+      payload: {
+        name: "Rubrik guru tahfizh", scope: "JOB_GROUP", effectiveFrom: "2026-11-18",
+        source: "Keputusan owner 18 Nov 2026", jobClassificationCodes: [tahfizh], ...akhlakHeavy,
+      },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const scopedVersion = created.json().version as number;
+
+    // Weights that do not add up to 100 never reach the database.
+    const unbalanced = await app.inject({
+      method: "POST", url: "/admin/performance/rubric-versions",
+      payload: {
+        name: "Rubrik tidak seimbang", scope: "DEFAULT", effectiveFrom: "2026-11-18", source: "uji",
+        indicators: [{ code: "TASK_RESULT", label: "Hasil kerja", description: "", weight: 99 }],
+        predicates: DEFAULT_RUBRIC.predicates,
+      },
+    });
+    expect(unbalanced.json().code).toBe("PERFORMANCE_RUBRIC_INVALID");
+
+    // A version that would start before the newest one would move a day already scored.
+    const backdated = await app.inject({
+      method: "POST", url: "/admin/performance/rubric-versions",
+      payload: { name: "Rubrik mundur", scope: "DEFAULT", effectiveFrom: "2026-11-04", source: "uji", ...DEFAULT_RUBRIC },
+    });
+    expect(backdated.json().code).toBe("PERFORMANCE_RUBRIC_VERSION_BACKDATED");
+
+    const { cycleId, reviewOf } = await openCycleWith(0, ["employee", "other"]);
+    const mine = reviewOf("employee");
+    const theirs = reviewOf("other");
+    actAs("hc", HC);
+    const detail = await app.inject({ method: "GET", url: `/admin/performance/reviews/${mine}` });
+    expect(detail.json().rubricVersion).toBe(scopedVersion);
+    expect(detail.json().rubric.indicators.map((item: { code: string }) => item.code)).toEqual(["TASK_RESULT", "AKHLAK"]);
+    // The colleague has no classification at all and still gets scored, on the DEFAULT version.
+    const other = await app.inject({ method: "GET", url: `/admin/performance/reviews/${theirs}` });
+    expect(other.json().rubricVersion).toBe(1);
+    expect(other.json().rubric).toEqual(DEFAULT_RUBRIC);
+
+    const recap = await app.inject({ method: "GET", url: `/admin/performance/cycles/${cycleId}` });
+    expect(recap.json().recap.byRubricVersion.map((item: { version: number }) => item.version).sort())
+      .toEqual([1, scopedVersion]);
+
+    // The employee is held to this review's rubric just as the rater is.
+    expect((await selfAssess(mine, all(3))).json().code).toBe("PERFORMANCE_SCORES_INVALID");
+    expect((await selfAssess(mine, { TASK_RESULT: 3, AKHLAK: 4 })).statusCode).toBe(200);
+    // The rater likewise: the default five indicators do not fit this rubric.
+    expect((await rate(mine, all(4))).json().code).toBe("PERFORMANCE_SCORES_INVALID");
+    // 40x4 + 60x3 = 340 -> 3.40, which is B under the same predicate bands.
+    const rated = await rate(mine, { TASK_RESULT: 4, AKHLAK: 3 });
+    expect(rated.json()).toMatchObject({ finalScore: 3.4, predicateCode: "B" });
+
+    // A rubric added now does not reach a review that already exists.
+    actAs("hc", HC);
+    const newer = await app.inject({
+      method: "POST", url: "/admin/performance/rubric-versions",
+      payload: {
+        name: "Rubrik guru tahfizh, revisi", scope: "JOB_GROUP", effectiveFrom: "2026-11-18",
+        source: "uji", jobClassificationCodes: [tahfizh],
+        indicators: [{ code: "AKHLAK", label: "Akhlak dan adab", description: "", weight: 100 }],
+        predicates: DEFAULT_RUBRIC.predicates,
+      },
+    });
+    expect(newer.statusCode, newer.body).toBe(201);
+    const after = await app.inject({ method: "GET", url: `/admin/performance/reviews/${mine}` });
+    expect(after.json()).toMatchObject({ rubricVersion: scopedVersion, finalScore: 3.4 });
+
+    const versions = await app.inject({ method: "GET", url: "/admin/performance/rubric-versions" });
+    expect(versions.json().defaultVersion).toBe(1);
+    expect(versions.json().items[0]).toMatchObject({ scope: "JOB_GROUP", jobClassificationCodes: [tahfizh] });
+  });
+
+  it("PERF-001-O/D-17: the employee objects once, HC decides, and nothing is finalized meanwhile", async () => {
+    const { cycleId, reviewOf } = await openCycleWith(0, ["employee"]);
+    const reviewId = reviewOf("employee");
+    expect((await selfAssess(reviewId)).statusCode).toBe(200);
+
+    // Too early: there is no score to object to yet.
+    actAs("employee");
+    const early = await app.inject({
+      method: "POST", url: `/performance/me/${reviewId}/objection`, payload: { reason: "Nilai belum ada sama sekali" },
+    });
+    expect(early.json().code).toBe("PERFORMANCE_OBJECTION_NOT_ALLOWED");
+
+    const rated = await rate(reviewId, all(2));
+    expect(rated.json()).toMatchObject({ predicateCode: "C" });
+    expect(rated.json().objectionDueOn).toBe(objectionDueOn(jakartaToday()));
+
+    actAs("employee");
+    expect((await app.inject({ method: "POST", url: `/performance/me/${reviewId}/objection`, payload: { reason: "pendek" } })).statusCode).toBe(400);
+    const objected = await app.inject({
+      method: "POST", url: `/performance/me/${reviewId}/objection`,
+      payload: { reason: "Dua kelas tambahan yang saya ampu belum dihitung pada hasil kerja." },
+    });
+    expect(objected.statusCode, objected.body).toBe(200);
+    // One objection per cycle, whichever way the employee tries to use it again.
+    expect((await app.inject({ method: "POST", url: `/performance/me/${reviewId}/objection`, payload: { reason: "Alasan kedua yang panjang" } })).json().code)
+      .toBe("PERFORMANCE_OBJECTION_ALREADY_RAISED");
+    expect((await waiveObjection(reviewId)).json().code).toBe("PERFORMANCE_OBJECTION_ALREADY_RAISED");
+
+    actAs("hc", HC);
+    // Neither validating nor returning may step over an open objection.
+    for (const [url, payload] of [
+      [`/admin/performance/reviews/${reviewId}/finalize`, {}],
+      [`/admin/performance/reviews/${reviewId}/return`, { reason: "Mohon tinjau ulang nilai disiplin" }],
+    ] as const) {
+      const blocked = await app.inject({ method: "POST", url, payload });
+      expect(blocked.statusCode, url).toBe(409);
+      expect(blocked.json().code).toBe("PERFORMANCE_OBJECTION_OPEN");
+    }
+    const recap = await app.inject({ method: "GET", url: `/admin/performance/cycles/${cycleId}` });
+    expect(recap.json().recap.objectionsOpen).toBe(1);
+    const filtered = await app.inject({ method: "GET", url: `/admin/performance/cycles/${cycleId}/reviews?objection=OPEN` });
+    expect(filtered.json().pagination.total).toBe(1);
+
+    // D-07: the rater does not decide an objection against their own score.
+    actAs("manager", HC);
+    const byRater = await app.inject({
+      method: "POST", url: `/admin/performance/reviews/${reviewId}/objection/reject`, payload: { reason: "Nilai saya sudah benar" },
+    });
+    expect(byRater.statusCode).toBe(403);
+    expect(byRater.json().code).toBe("PERFORMANCE_SELF_VALIDATION");
+
+    // Upheld: back to the rater, with the result cleared, exactly as a return does.
+    actAs("hc", HC);
+    expect((await app.inject({ method: "POST", url: `/admin/performance/reviews/${reviewId}/objection/uphold`, payload: { reason: "ya" } })).statusCode).toBe(400);
+    const upheld = await app.inject({
+      method: "POST", url: `/admin/performance/reviews/${reviewId}/objection/uphold`,
+      payload: { reason: "Kelas tambahan memang belum masuk; penilai menilai ulang." },
+    });
+    expect(upheld.statusCode, upheld.body).toBe(200);
+    expect(await reviewRow(reviewId)).toMatchObject({ status: "MANAGER_REVIEW", predicateCode: null, finalScore: null });
+    expect((await app.inject({ method: "POST", url: `/admin/performance/reviews/${reviewId}/objection/reject`, payload: { reason: "Sudah diputuskan sebelumnya" } })).json().code)
+      .toBe("PERFORMANCE_NOT_IN_VALIDATION");
+
+    // The re-rating opens a new window but never a second objection.
+    expect((await rate(reviewId, all(3))).json().predicateCode).toBe("B");
+    actAs("employee");
+    const again = await app.inject({
+      method: "POST", url: `/performance/me/${reviewId}/objection`, payload: { reason: "Masih belum sesuai menurut saya" },
+    });
+    expect(again.json().code).toBe("PERFORMANCE_OBJECTION_ALREADY_RAISED");
+    const mine = await app.inject({ method: "GET", url: `/performance/me/${reviewId}` });
+    expect(mine.json().objection).toMatchObject({ status: "UPHELD" });
+    expect(mine.json().objection.decisionReason).toContain("menilai ulang");
+    expect(mine.json().allowedActions).toEqual([]);
+
+    // A decided objection no longer holds the result, so HC validates without waiting the window out.
+    actAs("hc", HC);
+    const finalized = await app.inject({ method: "POST", url: `/admin/performance/reviews/${reviewId}/finalize` });
+    expect(finalized.statusCode, finalized.body).toBe(200);
+    const history = await app.inject({ method: "GET", url: `/admin/performance/reviews/${reviewId}` });
+    expect(history.json().events.map((event: { eventType: string }) => event.eventType)).toContain("performance.review.objected");
+    expect(history.json().events.find((event: { eventType: string }) => event.eventType === "performance.review.objection_upheld").note)
+      .toContain("menilai ulang");
+  });
+
+  it("D-17: an objection is refused once the window has closed", async () => {
+    const { reviewOf } = await openCycleWith(0, ["employee"]);
+    const reviewId = reviewOf("employee");
+    expect((await selfAssess(reviewId)).statusCode).toBe(200);
+    expect((await rate(reviewId)).statusCode).toBe(200);
+    // Move the window into the past, as the clock would.
+    await client.query("UPDATE performance_reviews SET objection_due_on = current_date - 1 WHERE id = $1", [reviewId]);
+
+    actAs("employee");
+    const late = await app.inject({
+      method: "POST", url: `/performance/me/${reviewId}/objection`, payload: { reason: "Terlambat mengajukan keberatan" },
+    });
+    expect(late.statusCode).toBe(409);
+    expect(late.json().code).toBe("PERFORMANCE_OBJECTION_WINDOW_CLOSED");
+    expect((await app.inject({ method: "GET", url: `/performance/me/${reviewId}` })).json().allowedActions).toEqual([]);
+
+    // With the window closed and no objection raised, HC validates as before.
+    actAs("hc", HC);
+    expect((await app.inject({ method: "POST", url: `/admin/performance/reviews/${reviewId}/finalize` })).statusCode).toBe(200);
   });
 
   it("adds every active employee at once and skips those already in", async () => {

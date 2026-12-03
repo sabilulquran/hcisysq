@@ -20,25 +20,35 @@ import type { PerformancePermission } from "../auth/permissions.js";
 import { AUTH_COOKIE_NAME, AuthService, readCookie, type AuthPrincipal } from "../auth/service.js";
 import { jakartaDate } from "../documents/service.js";
 import { notifyEmployee } from "../notifications/service.js";
+// ORG-011: the classification codes bound to an employment, SUPPORT ones included. The two-slot
+// resolver beside it drops SUPPORT, and an office boy's rubric is exactly what must not be lost.
+import { bindingsOn } from "../organization/job-classification-resolver.js";
 import { resolveLineManager } from "../organization/line-manager.js";
 import {
   ACTIVE_REVIEW_STATUSES,
+  canFinalize,
+  canObject,
   canRaterReview,
   CYCLE_KINDS,
   CYCLE_STATUSES,
   DEFAULT_RUBRIC,
   finalScore,
+  objectionDueOn,
   PerformancePolicyError,
   predicateFor,
   REVIEW_STATUSES,
+  RUBRIC_SCOPES,
+  selectRubricVersion,
   trendFrom,
   validateCyclePeriod,
   validateRubric,
   validateScores,
   type CycleKind,
   type CycleStatus,
+  type ObjectionStatus,
   type ReviewStatus,
   type Rubric,
+  type RubricVersion,
 } from "./domain.js";
 
 type Queryable = Pool | PoolClient;
@@ -92,10 +102,25 @@ const ratingBody = z.object({
   note: z.string().trim().max(2000).nullable().optional(),
 });
 const acknowledgeBody = z.object({ comment: z.string().trim().max(1000).nullable().optional() });
+// D-17: a real reason, the same length HC's own return reason must have.
+const objectionBody = z.object({ reason: z.string().trim().min(10).max(1000) });
 const reasonBody = z.object({ reason: z.string().trim().min(5).max(500) });
 const cancelCycleBody = z.object({ reason: z.string().trim().min(10).max(500) });
 const returnBody = z.object({ reason: z.string().trim().min(10).max(1000) });
 const raterBody = z.object({ raterEmployeeId: z.string().uuid(), reason: z.string().trim().min(5).max(500) });
+// D-19/D-20: a new rubric version. `effectiveFrom` is the day it starts applying to reviews
+// created from then on; `jobClassificationCodes` is the group it covers (empty means DEFAULT).
+const jobClassificationCode = z.string().trim().regex(/^[A-Z][A-Z0-9_]{0,47}$/);
+const rubricVersionBody = z.object({
+  name: z.string().trim().min(3).max(120),
+  scope: z.enum(RUBRIC_SCOPES),
+  effectiveFrom: isoDate,
+  source: z.string().trim().min(1).max(200),
+  note: z.string().trim().min(1).max(500).nullable().optional(),
+  jobClassificationCodes: z.array(jobClassificationCode).max(50).optional(),
+  indicators: rubricSchema.shape.indicators,
+  predicates: rubricSchema.shape.predicates,
+});
 const idParams = z.object({ id: z.string().uuid() });
 const employeeParams = z.object({ employeeId: z.string().uuid() });
 const cycleListQuery = pageQuerySchema.extend({ status: z.enum(CYCLE_STATUSES).optional() });
@@ -104,6 +129,7 @@ const adminReviewQuery = reviewStatusQuery.extend({
   predicate: code.optional(),
   employeeId: z.string().uuid().optional(),
   raterMissing: z.enum(["true", "false"]).optional(),
+  objection: z.enum(["OPEN"]).optional(),
   q: z.string().trim().min(2).max(100).optional(),
 });
 
@@ -117,6 +143,9 @@ class PerformanceError extends Error {
 const NOT_FOUND = () => new PerformanceError(404, "PERFORMANCE_REVIEW_NOT_FOUND", "Penilaian kinerja tidak ditemukan.");
 const CYCLE_NOT_FOUND = () => new PerformanceError(404, "PERFORMANCE_CYCLE_NOT_FOUND", "Siklus penilaian tidak ditemukan.");
 const CYCLE_NOT_OPEN = () => new PerformanceError(409, "PERFORMANCE_CYCLE_NOT_OPEN", "Siklus penilaian ini sedang tidak dibuka.");
+const NOT_IN_VALIDATION = () =>
+  new PerformanceError(409, "PERFORMANCE_NOT_IN_VALIDATION", "Penilaian ini tidak sedang menunggu pengesahan.");
+const OBJECTION_OPEN = (message: string) => new PerformanceError(409, "PERFORMANCE_OBJECTION_OPEN", message);
 
 function send(reply: FastifyReply, status: number, body: unknown) {
   reply.header("Cache-Control", "no-store");
@@ -131,6 +160,9 @@ function knownError(error: unknown): PerformanceError | null {
   if (error instanceof PerformanceError) return error;
   if (error instanceof PerformancePolicyError) return new PerformanceError(400, error.code, error.message);
   const database = error as { code?: string; constraint?: string };
+  if (database?.code === "23505" && database.constraint === "performance_rubric_versions_version_key") {
+    return new PerformanceError(409, "PERFORMANCE_RUBRIC_VERSION_RACE", "Versi rubrik lain baru saja disimpan. Muat ulang daftar lalu simpan kembali.");
+  }
   if (database?.code === "23505" && database.constraint === "performance_cycles_period_idx") {
     return new PerformanceError(409, "PERFORMANCE_CYCLE_PERIOD_TAKEN", "Periode ini sudah memiliki siklus penilaian dengan jenis yang sama.");
   }
@@ -176,12 +208,81 @@ interface CycleRow {
   reviewDueOn: string;
   status: CycleStatus;
   rubric: Rubric;
+  rubricVersion: number | null;
 }
 
 const CYCLE_COLUMNS = `
   cycle.id, cycle.name, cycle.kind, cycle.status,
   to_char(cycle.period_start, 'YYYY-MM-DD') AS "periodStart", to_char(cycle.period_end, 'YYYY-MM-DD') AS "periodEnd",
-  to_char(cycle.self_due_on, 'YYYY-MM-DD') AS "selfDueOn", to_char(cycle.review_due_on, 'YYYY-MM-DD') AS "reviewDueOn"`;
+  to_char(cycle.self_due_on, 'YYYY-MM-DD') AS "selfDueOn", to_char(cycle.review_due_on, 'YYYY-MM-DD') AS "reviewDueOn",
+  cycle.rubric_version AS "rubricVersion"`;
+
+/**
+ * D-19/D-20: every rubric version that has already started on `date`, with the job classification
+ * codes it covers. The table is append-only and small (one row per rubric decision), so reading
+ * the whole in-force set and choosing in the domain rules keeps the choice testable without a
+ * database.
+ */
+async function rubricVersionsInForce(db: Queryable, date: string): Promise<RubricVersion[]> {
+  const result = await db.query<RubricVersion>(
+    `SELECT version.id, version.version, version.scope, version.name,
+            to_char(version.effective_from, 'YYYY-MM-DD') AS "effectiveFrom",
+            version.payload AS rubric,
+            COALESCE(
+              (SELECT array_agg(job.job_classification_code ORDER BY job.job_classification_code)
+                 FROM performance_rubric_version_jobs job WHERE job.rubric_version_id = version.id),
+              ARRAY[]::text[]
+            ) AS "jobCodes"
+       FROM performance_rubric_versions version
+      WHERE version.effective_from <= $1::date
+      ORDER BY version.version ASC`,
+    [date],
+  );
+  return result.rows;
+}
+
+/**
+ * D-20: the job classification codes bound to an employee on `date`, across every employment they
+ * hold then. Codes only — the catalog carries no authority (ADR-0004) and this never reads one.
+ */
+async function jobCodesOf(db: Queryable, employeeId: string, date: string): Promise<string[]> {
+  const employments = await db.query<{ id: string }>(
+    `SELECT id FROM employments
+      WHERE employee_id = $1 AND voided_by_action_id IS NULL
+        AND (started_on IS NULL OR started_on <= $2::date)
+        AND (ended_on IS NULL OR ended_on >= $2::date)
+      ORDER BY started_on NULLS FIRST, id`,
+    [employeeId, date],
+  );
+  const codes = new Set<string>();
+  for (const employment of employments.rows) {
+    for (const binding of await bindingsOn(db, employment.id, date)) codes.add(binding.code);
+  }
+  return [...codes].sort();
+}
+
+interface ResolvedRubric {
+  rubric: Rubric;
+  versionId: string | null;
+  version: number | null;
+  jobCodes: string[];
+}
+
+/**
+ * D-20: the rubric one participant is scored against, frozen onto their review. The cycle's own
+ * rubric is the last resort: HC may have typed one for this cycle, and before any version exists
+ * it is the seeded default.
+ */
+async function resolveRubricFor(
+  db: Queryable, input: { employeeId: string; date: string; versions: RubricVersion[]; cycle: CycleRow },
+): Promise<ResolvedRubric> {
+  const jobCodes = input.versions.some((version) => version.scope === "JOB_GROUP")
+    ? await jobCodesOf(db, input.employeeId, input.date)
+    : [];
+  const chosen = selectRubricVersion(input.versions, jobCodes, input.date);
+  if (!chosen) return { rubric: input.cycle.rubric, versionId: null, version: null, jobCodes };
+  return { rubric: chosen.rubric, versionId: chosen.id, version: chosen.version, jobCodes };
+}
 
 async function loadCycle(db: Queryable, id: string, lock: "" | "FOR UPDATE" | "FOR SHARE" = ""): Promise<CycleRow> {
   const result = await db.query<CycleRow>(
@@ -200,6 +301,10 @@ interface LockedReview {
   status: ReviewStatus;
   raterEmployeeId: string | null;
   predicateCode: string | null;
+  /** D-20: the rubric frozen onto this review, which is what its scores are read against. */
+  rubric: Rubric;
+  objectionStatus: ObjectionStatus | null;
+  objectionDueOn: string | null;
 }
 
 /**
@@ -220,7 +325,8 @@ async function lockReview(
   const cycle = await loadCycle(db, cycleId.rows[0].cycleId, "FOR SHARE");
   const found = await db.query<LockedReview>(
     `SELECT id, cycle_id AS "cycleId", employee_id AS "employeeId", status,
-            rater_employee_id AS "raterEmployeeId", predicate_code AS "predicateCode"
+            rater_employee_id AS "raterEmployeeId", predicate_code AS "predicateCode", rubric,
+            objection_status AS "objectionStatus", to_char(objection_due_on, 'YYYY-MM-DD') AS "objectionDueOn"
        FROM performance_reviews
       WHERE id = $1 AND ($2::uuid IS NULL OR employee_id = $2) AND ($3::uuid IS NULL OR rater_employee_id = $3)
       FOR UPDATE`,
@@ -236,7 +342,26 @@ type View = "employee" | "rater" | "hc";
 const EMPLOYEE_VISIBLE_EVENTS = [
   "performance.review.added", "performance.review.readded", "performance.review.self_submitted",
   "performance.review.finalized", "performance.review.acknowledged", "performance.review.unrated",
+  // D-17: the employee's own objection and what HC decided about it.
+  "performance.review.objected", "performance.review.objection_waived",
+  "performance.review.objection_upheld", "performance.review.objection_rejected",
 ];
+
+/**
+ * D-17: the one place that refuses an objection, so raising and waiving one answer alike. Each
+ * refusal names its own cause: already used, too late, or not with HC at all.
+ */
+function assertMayObject(review: LockedReview) {
+  if (review.objectionStatus !== null) {
+    throw new PerformanceError(409, "PERFORMANCE_OBJECTION_ALREADY_RAISED", "Keberatan untuk penilaian ini sudah pernah diajukan.");
+  }
+  if (review.status !== "HC_VALIDATION" || review.objectionDueOn === null) {
+    throw new PerformanceError(409, "PERFORMANCE_OBJECTION_NOT_ALLOWED", "Keberatan hanya dapat diajukan setelah penilai mengirim nilai dan sebelum Human Capital mengesahkannya.");
+  }
+  if (today() > review.objectionDueOn) {
+    throw new PerformanceError(409, "PERFORMANCE_OBJECTION_WINDOW_CLOSED", `Masa keberatan berakhir pada ${review.objectionDueOn}.`);
+  }
+}
 
 const REVIEW_COLUMNS = `
   review.id, review.status, review.cycle_id AS "cycleId",
@@ -248,7 +373,9 @@ const REVIEW_COLUMNS = `
   review.rater_employee_id AS "raterEmployeeId", rater.full_name AS "raterName", review.rater_source AS "raterSource",
   (rater_account.status = 'active') AS "raterAccountReady",
   review.self_submitted_at AS "selfSubmittedAt", review.rated_at AS "ratedAt",
-  review.finalized_at AS "finalizedAt", review.acknowledged_at AS "acknowledgedAt", review.trend`;
+  review.finalized_at AS "finalizedAt", review.acknowledged_at AS "acknowledgedAt", review.trend,
+  review.rubric_version AS "rubricVersion",
+  to_char(review.objection_due_on, 'YYYY-MM-DD') AS "objectionDueOn", review.objection_status AS "objectionStatus"`;
 const REVIEW_JOINS = `
   JOIN performance_cycles cycle ON cycle.id = review.cycle_id
   JOIN employees employee ON employee.id = review.employee_id
@@ -257,15 +384,19 @@ const REVIEW_JOINS = `
   LEFT JOIN accounts rater_account ON rater_account.employee_id = rater.id AND rater_account.principal_type = 'EMPLOYEE'`;
 
 /**
- * The result columns; an employee sees them only once the review is FINALIZED (D-09). In the HC
- * views `viewerParam` names the viewer's employee id, so an HC admin who is a participant does not
- * see their own result early either.
+ * The result columns. D-17 (18 Nov 2026) amends D-09 and PERF-001-A: the employee sees the rater's
+ * score once it reaches HC (`HC_VALIDATION`), because that is what they may object to; before
+ * that there is still nothing to show. In the HC views `viewerParam` names the viewer's employee
+ * id, so an HC admin who is a participant sees their own review exactly as the employee does and
+ * never earlier.
  */
+const EMPLOYEE_RESULT_VISIBLE = "review.status IN ('HC_VALIDATION', 'FINALIZED')";
+
 function resultColumns(view: View, viewerParam?: string) {
   const visible = view === "employee"
-    ? "review.status = 'FINALIZED'"
+    ? EMPLOYEE_RESULT_VISIBLE
     : view === "hc" && viewerParam
-      ? `(review.status = 'FINALIZED' OR review.employee_id IS DISTINCT FROM ${viewerParam}::uuid)`
+      ? `(${EMPLOYEE_RESULT_VISIBLE} OR review.employee_id IS DISTINCT FROM ${viewerParam}::uuid)`
       : "TRUE";
   return `
     CASE WHEN ${visible} THEN review.final_score::float8 END AS "finalScore",
@@ -293,11 +424,15 @@ async function loadReviewDetail(
     status: ReviewStatus; cycleStatus: CycleStatus; selfDueOn: string; rubric: Rubric;
     selfScores: unknown; selfNote: string | null; raterScores: unknown; strengths: string | null;
     improvements: string | null; raterNote: string | null; acknowledgementComment: string | null;
+    objectionStatus: ObjectionStatus | null; objectionDueOn: string | null; objectionReason: string | null;
+    objectionRaisedAt: string | null; objectionDecidedAt: string | null; objectionDecisionReason: string | null;
   }>(
-    `SELECT ${REVIEW_COLUMNS}, ${resultColumns(view, "$5")}, cycle.rubric,
+    `SELECT ${REVIEW_COLUMNS}, ${resultColumns(view, "$5")}, review.rubric,
             review.self_scores AS "selfScores", review.self_note AS "selfNote",
             review.rater_scores AS "raterScores", review.strengths, review.improvements, review.rater_note AS "raterNote",
-            review.acknowledgement_comment AS "acknowledgementComment", review.removed_reason AS "removedReason"
+            review.acknowledgement_comment AS "acknowledgementComment", review.removed_reason AS "removedReason",
+            review.objection_reason AS "objectionReason", review.objection_raised_at AS "objectionRaisedAt",
+            review.objection_decided_at AS "objectionDecidedAt", review.objection_decision_reason AS "objectionDecisionReason"
        FROM performance_reviews review
        ${REVIEW_JOINS}
       WHERE review.id = $1
@@ -326,21 +461,36 @@ async function loadReviewDetail(
       ORDER BY event.occurred_at ASC, event.id ASC`,
     [id, restricted ? EMPLOYEE_VISIBLE_EVENTS : null, view === "hc" && !ownReview, view === "rater"],
   );
-  const { rubric, selfScores, selfNote, raterScores, strengths, improvements, raterNote, ...rest } = row;
-  const showRating = !restricted || row.status === "FINALIZED";
+  const {
+    rubric, selfScores, selfNote, raterScores, strengths, improvements, raterNote,
+    objectionReason, objectionRaisedAt, objectionDecidedAt, objectionDecisionReason, ...rest
+  } = row;
+  // D-17: the written feedback is part of what the employee may object to, so it opens with the
+  // score rather than after validation.
+  const showRating = !restricted || row.status === "HC_VALIDATION" || row.status === "FINALIZED";
   const open = row.cycleStatus === "OPEN";
   const date = today();
+  const objectionState = {
+    status: row.status, objectionStatus: row.objectionStatus, objectionDueOn: row.objectionDueOn, today: date,
+  };
+  const mayObject = open && canObject(objectionState);
+  const mayFinalize = open && canFinalize(objectionState);
+  const employeeActions = [
+    ...(mayObject ? ["object", "waive-objection"] : []),
+    ...(row.status === "FINALIZED" && !row.acknowledgedAt ? ["acknowledge"] : []),
+  ];
   const allowedActions = view === "employee"
-    ? [
-        ...(open && row.status === "SELF_ASSESSMENT" ? ["self-assessment"] : []),
-        ...(row.status === "FINALIZED" && !row.acknowledgedAt ? ["acknowledge"] : []),
-      ]
+    ? [...(open && row.status === "SELF_ASSESSMENT" ? ["self-assessment"] : []), ...employeeActions]
     : view === "rater"
       ? (open && canRaterReview({ status: row.status, selfDueOn: row.selfDueOn, today: date }) ? ["rate"] : [])
       : ownReview
-        ? []
+        // An HC admin acts on their own review only as its employee: object or waive, never validate.
+        ? employeeActions
         : [
-            ...(open && row.status === "HC_VALIDATION" && !viewerIsRater ? ["finalize", "return"] : []),
+            ...(open && row.status === "HC_VALIDATION" && !viewerIsRater && row.objectionStatus === "OPEN"
+              ? ["uphold-objection", "reject-objection"] : []),
+            ...(mayFinalize && !viewerIsRater ? ["finalize"] : []),
+            ...(open && row.status === "HC_VALIDATION" && !viewerIsRater && row.objectionStatus !== "OPEN" ? ["return"] : []),
             ...((open || row.cycleStatus === "DRAFT") && ["SELF_ASSESSMENT", "MANAGER_REVIEW"].includes(row.status) ? ["assign-rater"] : []),
             ...((open || row.cycleStatus === "DRAFT") && ACTIVE_REVIEW_STATUSES.includes(row.status) ? ["remove"] : []),
           ];
@@ -349,6 +499,16 @@ async function loadReviewDetail(
     rubric,
     selfAssessment: selfScores ? { scores: selfScores, note: selfNote } : null,
     rating: showRating && raterScores ? { scores: raterScores, strengths, improvements, note: raterNote } : null,
+    // D-17: the employee reads HC's decision here; the history carries no notes for them (§9).
+    objection: row.objectionStatus
+      ? {
+          status: row.objectionStatus,
+          reason: objectionReason,
+          raisedAt: objectionRaisedAt,
+          decidedAt: objectionDecidedAt,
+          decisionReason: objectionDecisionReason,
+        }
+      : null,
     allowedActions,
     events: events.rows,
   };
@@ -497,7 +657,8 @@ export async function registerPerformanceRoutes(
       if (review.status !== "SELF_ASSESSMENT") {
         throw new PerformanceError(409, "PERFORMANCE_SELF_NOT_ALLOWED", "Penilaian diri sudah dikirim atau penilai sudah menilai.");
       }
-      const scores = validateScores(cycle.rubric, body.data.scores);
+      // D-20: the review's own rubric, not the cycle's, since one cycle holds several.
+      const scores = validateScores(review.rubric, body.data.scores);
       await client.query(
         `UPDATE performance_reviews
             SET status = 'MANAGER_REVIEW', self_scores = $2::jsonb, self_note = $3, self_submitted_at = now(), updated_at = now()
@@ -543,6 +704,65 @@ export async function registerPerformanceRoutes(
         metadata: { withComment: Boolean(body.data.comment) },
       });
       return [200, { id: review.id, status: "FINALIZED", acknowledged: true }];
+    });
+  });
+
+  /**
+   * D-17: the employee's single objection to the rater's score, raised while HC has not validated
+   * it. The score does not change here — HC decides (§7.12) — but an open objection blocks
+   * finalization, so a result can never be made final behind the employee's back.
+   */
+  app.post("/performance/me/:id/objection", async (request, reply) => {
+    const principal = await requireEmployee(request, reply);
+    if (!principal) return;
+    const params = idParams.safeParse(request.params);
+    const body = objectionBody.safeParse(request.body);
+    if (!params.success || !body.success) return invalid(reply, "Alasan keberatan 10 sampai 1000 karakter.");
+    return transact(reply, async (client) => {
+      const employee = await loadEmployee(client, principal.id);
+      const { review, cycle } = await lockReview(client, params.data.id, { employeeId: employee.id });
+      if (review.status === "REMOVED") throw NOT_FOUND();
+      if (cycle.status !== "OPEN") throw CYCLE_NOT_OPEN();
+      assertMayObject(review);
+      await client.query(
+        `UPDATE performance_reviews
+            SET objection_status = 'OPEN', objection_reason = $2, objection_raised_at = now(), updated_at = now()
+          WHERE id = $1`,
+        [review.id, body.data.reason],
+      );
+      // The reason stays on the review rather than in the event note: HC reads it from the
+      // review, and the history is also what the rater and the employee see (spec §9).
+      await addEvent(client, {
+        cycleId: cycle.id, reviewId: review.id, actorAccountId: principal.id, eventType: "performance.review.objected",
+        metadata: { predicateCode: review.predicateCode },
+      });
+      return [200, { id: review.id, objectionStatus: "OPEN" }];
+    });
+  });
+
+  /** D-17: the employee accepts the score and closes their own window, so HC need not wait it out. */
+  app.post("/performance/me/:id/objection/waive", async (request, reply) => {
+    const principal = await requireEmployee(request, reply);
+    if (!principal) return;
+    const params = idParams.safeParse(request.params);
+    if (!params.success) return invalid(reply);
+    return transact(reply, async (client) => {
+      const employee = await loadEmployee(client, principal.id);
+      const { review, cycle } = await lockReview(client, params.data.id, { employeeId: employee.id });
+      if (review.status === "REMOVED") throw NOT_FOUND();
+      if (cycle.status !== "OPEN") throw CYCLE_NOT_OPEN();
+      assertMayObject(review);
+      await client.query(
+        `UPDATE performance_reviews
+            SET objection_status = 'WAIVED', objection_raised_at = now(), updated_at = now()
+          WHERE id = $1`,
+        [review.id],
+      );
+      await addEvent(client, {
+        cycleId: cycle.id, reviewId: review.id, actorAccountId: principal.id,
+        eventType: "performance.review.objection_waived",
+      });
+      return [200, { id: review.id, objectionStatus: "WAIVED" }];
     });
   });
 
@@ -599,27 +819,125 @@ export async function registerPerformanceRoutes(
           ? `Penilaian dapat dikirim setelah pegawai mengisi penilaian diri atau setelah ${cycle.selfDueOn}.`
           : "Penilaian ini sudah dinilai.");
       }
-      const scores = validateScores(cycle.rubric, body.data.scores);
-      const score = finalScore(cycle.rubric, scores);
-      const predicate = predicateFor(cycle.rubric, score);
+      // D-20: scored against the rubric frozen onto this review when its employee joined.
+      const scores = validateScores(review.rubric, body.data.scores);
+      const score = finalScore(review.rubric, scores);
+      const predicate = predicateFor(review.rubric, score);
+      // D-17: the objection window opens on the day the employee can first read this score. A
+      // review HC returned and the rater scored again gets a fresh window, not a second objection.
+      const dueOn = objectionDueOn(today());
       await client.query(
         `UPDATE performance_reviews
             SET status = 'HC_VALIDATION', rater_scores = $2::jsonb, strengths = $3, improvements = $4, rater_note = $5,
                 rated_by_account_id = $6, rated_at = now(), final_score = $7, predicate_code = $8, predicate_label = $9,
-                updated_at = now()
+                objection_due_on = $10::date, updated_at = now()
           WHERE id = $1`,
         [review.id, JSON.stringify(scores), body.data.strengths || null, body.data.improvements || null, body.data.note || null,
-          principal.id, score, predicate.code, predicate.label],
+          principal.id, score, predicate.code, predicate.label, dueOn],
       );
       await addEvent(client, {
         cycleId: cycle.id, reviewId: review.id, actorAccountId: principal.id, eventType: "performance.review.rated",
-        metadata: { predicateCode: predicate.code, withoutSelfAssessment: review.status === "SELF_ASSESSMENT" },
+        metadata: { predicateCode: predicate.code, withoutSelfAssessment: review.status === "SELF_ASSESSMENT", objectionDueOn: dueOn },
       });
-      return [200, { id: review.id, status: "HC_VALIDATION", finalScore: score, predicateCode: predicate.code, predicateLabel: predicate.label }];
+      // The employee is told the score is readable and until when they may object. Like every
+      // other performance notification it carries no score or predicate (spec §10).
+      await notifyEmployee(client, review.employeeId, {
+        eventKey: `performance.${review.id}.rated.${randomUUID()}`,
+        category: "system",
+        title: "Nilai kinerja Anda dapat dilihat",
+        body: `Penilai sudah mengirim nilai ${cycle.name}. Anda dapat mengajukan keberatan paling lambat ${dueOn}.`,
+        href: `/app/performance?review=${review.id}`,
+        actorAccountId: principal.id,
+      });
+      return [200, {
+        id: review.id, status: "HC_VALIDATION", finalScore: score,
+        predicateCode: predicate.code, predicateLabel: predicate.label, objectionDueOn: dueOn,
+      }];
     });
   });
 
   // ------------------------------------------------------------------- admin
+
+  /**
+   * D-19/D-20: the rubric HC manages, as dated versions, each covering every job or a group of
+   * job classification codes. Append-only, so the list is also the history.
+   */
+  app.get("/admin/performance/rubric-versions", async (request, reply) => {
+    if (!(await requirePermission(request, reply, "performance.read"))) return;
+    const query = pageQuerySchema.safeParse(request.query);
+    if (!query.success) return invalid(reply, "Filter tidak valid.");
+    const result = await pool.query<{ total: number }>(
+      `SELECT version.id, version.version, version.scope, version.name,
+              to_char(version.effective_from, 'YYYY-MM-DD') AS "effectiveFrom",
+              version.payload AS rubric, version.source, version.note, version.created_at AS "createdAt",
+              author.full_name AS "createdByName",
+              COALESCE(
+                (SELECT array_agg(job.job_classification_code ORDER BY job.job_classification_code)
+                   FROM performance_rubric_version_jobs job WHERE job.rubric_version_id = version.id),
+                ARRAY[]::text[]
+              ) AS "jobClassificationCodes",
+              (SELECT count(*)::int FROM performance_reviews review WHERE review.rubric_version_id = version.id) AS "reviewCount",
+              count(*) OVER ()::int AS total
+         FROM performance_rubric_versions version
+         LEFT JOIN accounts account ON account.id = version.created_by_account_id
+         LEFT JOIN employees author ON author.id = account.employee_id
+        ORDER BY version.version DESC
+        LIMIT $1 OFFSET $2`,
+      [query.data.pageSize, pageOffset(query.data)],
+    );
+    const inForce = await rubricVersionsInForce(pool, today());
+    return send(reply, 200, {
+      items: result.rows.map(listItem),
+      pagination: pagination(query.data, result.rows[0]?.total ?? 0),
+      // What a participant with no covered job would be scored against today.
+      defaultVersion: selectRubricVersion(inForce, [], today())?.version ?? null,
+    });
+  });
+
+  app.post("/admin/performance/rubric-versions", async (request, reply) => {
+    const principal = await requirePermission(request, reply, "performance.manage");
+    if (!principal) return;
+    const body = rubricVersionBody.safeParse(request.body);
+    if (!body.success) return invalid(reply, "Nama, indikator, predikat, tanggal berlaku, atau cakupan jabatan rubrik tidak valid.");
+    const jobCodes = [...new Set(body.data.jobClassificationCodes ?? [])].sort();
+    if ((body.data.scope === "JOB_GROUP") !== (jobCodes.length > 0)) {
+      return invalid(reply, "Rubrik bercakupan jabatan menyebut minimal satu kode klasifikasi; rubrik dasar tidak menyebut satu pun.");
+    }
+    return transact(reply, async (client) => {
+      // D-19: the same rules a cycle rubric obeys, whole-percent weights summing to 100 included.
+      const rubric = validateRubric({ indicators: body.data.indicators, predicates: body.data.predicates });
+      // Serializes the version numbering: two HC admins saving at once must not both take n+1.
+      const latest = await client.query<{ version: number; effectiveFrom: string }>(
+        `SELECT version, to_char(effective_from, 'YYYY-MM-DD') AS "effectiveFrom" FROM performance_rubric_versions
+          ORDER BY version DESC LIMIT 1 FOR UPDATE`,
+      );
+      const previous = latest.rows[0];
+      // A version that starts before the newest one would change which rubric was in force on a
+      // day already scored. New rubrics start from the newest start date onward.
+      if (previous && body.data.effectiveFrom < previous.effectiveFrom) {
+        throw new PerformanceError(409, "PERFORMANCE_RUBRIC_VERSION_BACKDATED",
+          `Versi rubrik baru berlaku paling awal ${previous.effectiveFrom}, tanggal berlaku versi terakhir.`);
+      }
+      const id = randomUUID();
+      const version = (previous?.version ?? 0) + 1;
+      await client.query(
+        `INSERT INTO performance_rubric_versions (
+           id, version, scope, name, effective_from, payload, source, note, created_by_account_id
+         ) VALUES ($1, $2, $3, $4, $5::date, $6::jsonb, $7, $8, $9)`,
+        [id, version, body.data.scope, body.data.name, body.data.effectiveFrom, JSON.stringify(rubric),
+          body.data.source, body.data.note || null, principal.id],
+      );
+      if (jobCodes.length > 0) {
+        await client.query(
+          `INSERT INTO performance_rubric_version_jobs (rubric_version_id, job_classification_code)
+           SELECT $1, code FROM unnest($2::text[]) AS code`,
+          [id, jobCodes],
+        );
+      }
+      // The row itself is the audit record: append-only, carrying its author and time (spec §9).
+      return [201, { id, version, scope: body.data.scope, effectiveFrom: body.data.effectiveFrom, jobClassificationCodes: jobCodes }];
+    });
+  });
 
   app.get("/admin/performance/cycles", async (request, reply) => {
     if (!(await requirePermission(request, reply, "performance.read"))) return;
@@ -646,17 +964,26 @@ export async function registerPerformanceRoutes(
     if (!body.success) return invalid(reply, "Nama, jenis, tanggal, atau rubrik siklus tidak valid.");
     return transact(reply, async (client) => {
       validateCyclePeriod(body.data);
-      const rubric = validateRubric(body.data.rubric ?? DEFAULT_RUBRIC);
+      // D-19: the cycle's own rubric is the fallback for participants no scoped version covers.
+      // Unless HC types one here, it is the DEFAULT version in force today, recorded by number.
+      const fallback = body.data.rubric
+        ? null
+        : selectRubricVersion(await rubricVersionsInForce(client, today()), [], today());
+      const rubric = validateRubric(body.data.rubric ?? fallback?.rubric ?? DEFAULT_RUBRIC);
       const id = randomUUID();
       await client.query(
         `INSERT INTO performance_cycles (
-           id, name, kind, period_start, period_end, self_due_on, review_due_on, status, rubric, created_by_account_id
-         ) VALUES ($1, $2, $3, $4::date, $5::date, $6::date, $7::date, 'DRAFT', $8::jsonb, $9)`,
+           id, name, kind, period_start, period_end, self_due_on, review_due_on, status, rubric,
+           rubric_version_id, rubric_version, created_by_account_id
+         ) VALUES ($1, $2, $3, $4::date, $5::date, $6::date, $7::date, 'DRAFT', $8::jsonb, $9, $10, $11)`,
         [id, body.data.name, body.data.kind, body.data.periodStart, body.data.periodEnd, body.data.selfDueOn,
-          body.data.reviewDueOn, JSON.stringify(rubric), principal.id],
+          body.data.reviewDueOn, JSON.stringify(rubric), fallback?.id ?? null, fallback?.version ?? null, principal.id],
       );
-      await addEvent(client, { cycleId: id, actorAccountId: principal.id, eventType: "performance.cycle.created", metadata: { kind: body.data.kind } });
-      return [201, { id, status: "DRAFT" }];
+      await addEvent(client, {
+        cycleId: id, actorAccountId: principal.id, eventType: "performance.cycle.created",
+        metadata: { kind: body.data.kind, rubricVersion: fallback?.version ?? null },
+      });
+      return [201, { id, status: "DRAFT", rubricVersion: fallback?.version ?? null }];
     });
   });
 
@@ -666,7 +993,7 @@ export async function registerPerformanceRoutes(
     if (!params.success) return invalid(reply);
     return handle(reply, async () => {
       const cycle = await loadCycle(pool, params.data.id);
-      const [byStatus, byPredicate, raters, events] = await Promise.all([
+      const [byStatus, byPredicate, byRubric, objections, raters, events] = await Promise.all([
         pool.query<{ status: ReviewStatus; count: number }>(
           `SELECT status, count(*)::int AS count FROM performance_reviews WHERE cycle_id = $1 GROUP BY status`,
           [cycle.id],
@@ -674,6 +1001,22 @@ export async function registerPerformanceRoutes(
         pool.query<{ code: string; count: number }>(
           `SELECT predicate_code AS code, count(*)::int AS count FROM performance_reviews
             WHERE cycle_id = $1 AND status = 'FINALIZED' GROUP BY predicate_code`,
+          [cycle.id],
+        ),
+        pool.query<{ version: number | null; name: string | null; count: number }>(
+          // D-20: which rubrics this cycle actually scores against, so HC sees the groups at work.
+          `SELECT review.rubric_version AS version, version.name, count(*)::int AS count
+             FROM performance_reviews review
+             LEFT JOIN performance_rubric_versions version ON version.id = review.rubric_version_id
+            WHERE review.cycle_id = $1 AND review.status <> 'REMOVED'
+            GROUP BY review.rubric_version, version.name
+            ORDER BY count(*) DESC, review.rubric_version NULLS LAST`,
+          [cycle.id],
+        ),
+        pool.query<{ open: number }>(
+          // D-17: HC's queue of objections waiting for a decision on this cycle.
+          `SELECT count(*)::int AS open FROM performance_reviews
+            WHERE cycle_id = $1 AND objection_status = 'OPEN'`,
           [cycle.id],
         ),
         pool.query<{ missing: number; notReady: number }>(
@@ -705,6 +1048,8 @@ export async function registerPerformanceRoutes(
           participants: REVIEW_STATUSES.filter((status) => status !== "REMOVED").reduce((sum, status) => sum + statusCounts[status], 0),
           byStatus: statusCounts,
           byPredicate: cycle.rubric.predicates.map((predicate) => ({ ...predicate, count: predicateCounts.get(predicate.code) ?? 0 })),
+          byRubricVersion: byRubric.rows.map(listItem),
+          objectionsOpen: objections.rows[0]?.open ?? 0,
           raterMissing: raters.rows[0]?.missing ?? 0,
           raterAccountNotReady: raters.rows[0]?.notReady ?? 0,
         },
@@ -731,9 +1076,13 @@ export async function registerPerformanceRoutes(
       await client.query(
         `UPDATE performance_cycles
             SET name = $2, kind = $3, period_start = $4::date, period_end = $5::date, self_due_on = $6::date,
-                review_due_on = $7::date, rubric = $8::jsonb, updated_at = now()
+                review_due_on = $7::date, rubric = $8::jsonb, updated_at = now(),
+                -- D-19: a rubric HC types here is this cycle's own, no longer a version.
+                rubric_version_id = CASE WHEN $9::boolean THEN NULL ELSE rubric_version_id END,
+                rubric_version = CASE WHEN $9::boolean THEN NULL ELSE rubric_version END
           WHERE id = $1`,
-        [cycle.id, next.name, next.kind, next.periodStart, next.periodEnd, next.selfDueOn, next.reviewDueOn, JSON.stringify(rubric)],
+        [cycle.id, next.name, next.kind, next.periodStart, next.periodEnd, next.selfDueOn, next.reviewDueOn,
+          JSON.stringify(rubric), body.data.rubric !== undefined],
       );
       await addEvent(client, {
         cycleId: cycle.id, actorAccountId: principal.id, eventType: "performance.cycle.updated",
@@ -787,7 +1136,10 @@ export async function registerPerformanceRoutes(
         throw new PerformanceError(403, "PERFORMANCE_SELF_VALIDATION", "Anda tidak dapat memasukkan kembali penilaian Anda sendiri.");
       }
       const effectiveDate = today() < cycle.periodEnd ? today() : cycle.periodEnd;
-      const summary = { added: 0, readded: 0, alreadyIn: 0, withoutRater: 0 };
+      // D-20: one read of the rubric versions in force, then one rubric per participant from the
+      // job they hold on the same effective date the rater is resolved against.
+      const versions = await rubricVersionsInForce(client, effectiveDate);
+      const summary = { added: 0, readded: 0, alreadyIn: 0, withoutRater: 0, withoutJobRubric: 0 };
       for (const employeeId of candidates) {
         const current = byEmployee.get(employeeId);
         if (current && current.status !== "REMOVED") {
@@ -796,31 +1148,44 @@ export async function registerPerformanceRoutes(
         }
         const rater = await resolveLineManager(client, { workflowKey: PERFORMANCE_WORKFLOW_KEY, employeeId, effectiveDate });
         if (!rater.employeeId) summary.withoutRater += 1;
+        const resolved = await resolveRubricFor(client, { employeeId, date: effectiveDate, versions, cycle });
+        if (resolved.version === null) summary.withoutJobRubric += 1;
         const reviewId = current?.id ?? randomUUID();
         if (current) {
-          // D-14: re-adding revives the same review from the start.
+          // D-14: re-adding revives the same review from the start, including its rubric: the
+          // employee may have changed jobs since, and the next scoring must use the job they
+          // hold now.
           await client.query(
             `UPDATE performance_reviews
                 SET status = 'SELF_ASSESSMENT', rater_employee_id = $2, rater_source = $3, rater_snapshot = $4::jsonb,
                     self_scores = NULL, self_note = NULL, self_submitted_at = NULL, rater_scores = NULL, strengths = NULL,
                     improvements = NULL, rater_note = NULL, rated_by_account_id = NULL, rated_at = NULL, final_score = NULL,
-                    predicate_code = NULL, predicate_label = NULL, removed_reason = NULL, updated_at = now()
+                    predicate_code = NULL, predicate_label = NULL, removed_reason = NULL,
+                    rubric = $5::jsonb, rubric_version_id = $6, rubric_version = $7, updated_at = now()
               WHERE id = $1`,
-            [reviewId, rater.employeeId, rater.source, JSON.stringify(rater.snapshot)],
+            [reviewId, rater.employeeId, rater.source, JSON.stringify(rater.snapshot),
+              JSON.stringify(resolved.rubric), resolved.versionId, resolved.version],
           );
           summary.readded += 1;
         } else {
           await client.query(
-            `INSERT INTO performance_reviews (id, cycle_id, employee_id, status, rater_employee_id, rater_source, rater_snapshot)
-             VALUES ($1, $2, $3, 'SELF_ASSESSMENT', $4, $5, $6::jsonb)`,
-            [reviewId, cycle.id, employeeId, rater.employeeId, rater.source, JSON.stringify(rater.snapshot)],
+            `INSERT INTO performance_reviews (
+               id, cycle_id, employee_id, status, rater_employee_id, rater_source, rater_snapshot,
+               rubric, rubric_version_id, rubric_version
+             ) VALUES ($1, $2, $3, 'SELF_ASSESSMENT', $4, $5, $6::jsonb, $7::jsonb, $8, $9)`,
+            [reviewId, cycle.id, employeeId, rater.employeeId, rater.source, JSON.stringify(rater.snapshot),
+              JSON.stringify(resolved.rubric), resolved.versionId, resolved.version],
           );
           summary.added += 1;
         }
         await addEvent(client, {
           cycleId: cycle.id, reviewId, actorAccountId: principal.id,
           eventType: current ? "performance.review.readded" : "performance.review.added",
-          metadata: { raterEmployeeId: rater.employeeId, raterSource: rater.source, unresolved: rater.snapshot.unresolved ?? null },
+          metadata: {
+            raterEmployeeId: rater.employeeId, raterSource: rater.source, unresolved: rater.snapshot.unresolved ?? null,
+            // D-20: why this review got this rubric, so a past result stays explainable.
+            rubricVersion: resolved.version, jobClassificationCodes: resolved.jobCodes,
+          },
         });
         if (cycle.status === "OPEN") await notifyParticipant(client, cycle, employeeId, reviewId, principal.id);
       }
@@ -940,11 +1305,13 @@ export async function registerPerformanceRoutes(
           AND ($4::uuid IS NULL OR review.employee_id = $4)
           AND ($5::boolean IS NULL OR (review.rater_employee_id IS NULL) = $5)
           AND ($6::text IS NULL OR employee.full_name ILIKE '%' || $6 || '%' OR employee.employee_number ILIKE '%' || $6 || '%')
+          -- D-17: HC's queue of objections waiting for a decision.
+          AND ($10::text IS NULL OR review.objection_status = $10)
         ORDER BY employee.full_name ASC, review.id ASC
         LIMIT $7 OFFSET $8`,
       [params.data.id, filter.status ?? null, filter.predicate ?? null, filter.employeeId ?? null,
         filter.raterMissing === undefined ? null : filter.raterMissing === "true", filter.q ?? null,
-        filter.pageSize, pageOffset(filter), viewer],
+        filter.pageSize, pageOffset(filter), viewer, filter.objection ?? null],
     );
     return send(reply, 200, { items: result.rows.map(listItem), pagination: pagination(filter, result.rows[0]?.total ?? 0) });
   });
@@ -998,10 +1365,16 @@ export async function registerPerformanceRoutes(
     if (!params.success) return invalid(reply);
     return transact(reply, async (client) => {
       const { review, cycle } = await lockReview(client, params.data.id);
-      if (cycle.status !== "OPEN" || review.status !== "HC_VALIDATION") {
-        throw new PerformanceError(409, "PERFORMANCE_NOT_IN_VALIDATION", "Penilaian ini tidak sedang menunggu pengesahan.");
-      }
+      if (cycle.status !== "OPEN" || review.status !== "HC_VALIDATION") throw NOT_IN_VALIDATION();
       await assertNotPartyTo(client, principal.id, review);
+      // D-17: an open objection, or a window the employee may still use, holds the result back.
+      if (review.objectionStatus === "OPEN") {
+        throw OBJECTION_OPEN("Putuskan keberatan pegawai sebelum mengesahkan hasil ini.");
+      }
+      if (!canFinalize({ status: review.status, objectionStatus: review.objectionStatus, objectionDueOn: review.objectionDueOn, today: today() })) {
+        throw new PerformanceError(409, "PERFORMANCE_OBJECTION_WINDOW_OPEN",
+          `Masa keberatan pegawai berjalan sampai ${review.objectionDueOn}. Hasil dapat disahkan sesudahnya, atau setelah pegawai menerima nilainya.`);
+      }
       const scores = await client.query<{ current: number; previous: number | null }>(
         `SELECT review.final_score::float8 AS current,
                 (SELECT earlier.final_score::float8
@@ -1045,10 +1418,12 @@ export async function registerPerformanceRoutes(
     if (!params.success || !body.success) return invalid(reply, "Alasan pengembalian 10 sampai 1000 karakter.");
     return transact(reply, async (client) => {
       const { review, cycle } = await lockReview(client, params.data.id);
-      if (cycle.status !== "OPEN" || review.status !== "HC_VALIDATION") {
-        throw new PerformanceError(409, "PERFORMANCE_NOT_IN_VALIDATION", "Penilaian ini tidak sedang menunggu pengesahan.");
-      }
+      if (cycle.status !== "OPEN" || review.status !== "HC_VALIDATION") throw NOT_IN_VALIDATION();
       await assertNotPartyTo(client, principal.id, review);
+      // D-17: an open objection is decided, not bypassed; accepting it is what returns the review.
+      if (review.objectionStatus === "OPEN") {
+        throw OBJECTION_OPEN("Putuskan keberatan pegawai lebih dulu; keberatan yang diterima mengembalikan penilaian ke penilai.");
+      }
       // The rater's indicator scores stay as the starting point; the result is cleared (D-07).
       await client.query(
         `UPDATE performance_reviews
@@ -1074,6 +1449,73 @@ export async function registerPerformanceRoutes(
       return [200, { id: review.id, status: "MANAGER_REVIEW" }];
     });
   });
+
+  /**
+   * D-17: HC decides the objection. Accepting it returns the review to the rater exactly as
+   * `return` does, because the module's authority model (D-07) is that HC never types a score:
+   * an upheld objection is a re-rating by the manager, not a correction by HC. Rejecting it keeps
+   * the score and gives the employee HC's reason; the review stays with HC to finalize.
+   */
+  async function decideObjection(request: FastifyRequest, reply: FastifyReply, decision: "UPHELD" | "REJECTED") {
+    const principal = await requirePermission(request, reply, "performance.manage");
+    if (!principal) return;
+    const params = idParams.safeParse(request.params);
+    const body = objectionBody.safeParse(request.body);
+    if (!params.success || !body.success) return invalid(reply, "Alasan keputusan keberatan 10 sampai 1000 karakter.");
+    return transact(reply, async (client) => {
+      const { review, cycle } = await lockReview(client, params.data.id);
+      if (cycle.status !== "OPEN" || review.status !== "HC_VALIDATION") throw NOT_IN_VALIDATION();
+      if (review.objectionStatus !== "OPEN") {
+        throw new PerformanceError(409, "PERFORMANCE_OBJECTION_NOT_OPEN", "Tidak ada keberatan yang sedang menunggu keputusan pada penilaian ini.");
+      }
+      // D-07: neither the employee being reviewed nor their rater decides their own objection.
+      await assertNotPartyTo(client, principal.id, review);
+      const upheld = decision === "UPHELD";
+      await client.query(
+        `UPDATE performance_reviews
+            SET objection_status = $2, objection_decided_at = now(), objection_decided_by_account_id = $3,
+                objection_decision_reason = $4,
+                status = CASE WHEN $5::boolean THEN 'MANAGER_REVIEW' ELSE status END,
+                final_score = CASE WHEN $5::boolean THEN NULL ELSE final_score END,
+                predicate_code = CASE WHEN $5::boolean THEN NULL ELSE predicate_code END,
+                predicate_label = CASE WHEN $5::boolean THEN NULL ELSE predicate_label END,
+                rated_by_account_id = CASE WHEN $5::boolean THEN NULL ELSE rated_by_account_id END,
+                rated_at = CASE WHEN $5::boolean THEN NULL ELSE rated_at END,
+                updated_at = now()
+          WHERE id = $1`,
+        [review.id, decision, principal.id, body.data.reason, upheld],
+      );
+      await addEvent(client, {
+        cycleId: cycle.id, reviewId: review.id, actorAccountId: principal.id,
+        eventType: upheld ? "performance.review.objection_upheld" : "performance.review.objection_rejected",
+        note: body.data.reason, metadata: { previousPredicateCode: review.predicateCode },
+      });
+      await notifyEmployee(client, review.employeeId, {
+        eventKey: `performance.${review.id}.objection.${randomUUID()}`,
+        category: "system",
+        title: upheld ? "Keberatan Anda diterima" : "Keberatan Anda ditolak",
+        body: upheld
+          ? `Human Capital menerima keberatan Anda pada ${cycle.name}; penilaian dikembalikan ke penilai.`
+          : `Human Capital menolak keberatan Anda pada ${cycle.name}. Alasannya ada di detail penilaian.`,
+        href: `/app/performance?review=${review.id}`,
+        actorAccountId: principal.id,
+      });
+      if (upheld && review.raterEmployeeId) {
+        await notifyEmployee(client, review.raterEmployeeId, {
+          eventKey: `performance.${review.id}.objection_rerate.${randomUUID()}`,
+          category: "system",
+          title: "Penilaian kinerja dikembalikan",
+          body: `Human Capital menerima keberatan pegawai pada ${cycle.name}; mohon tinjau ulang nilainya.`,
+          href: `/app/performance?tab=team&review=${review.id}`,
+          actorAccountId: principal.id,
+        });
+      }
+      return [200, { id: review.id, objectionStatus: decision, status: upheld ? "MANAGER_REVIEW" : "HC_VALIDATION" }];
+    });
+  }
+
+  app.post("/admin/performance/reviews/:id/objection/uphold", (request, reply) => decideObjection(request, reply, "UPHELD"));
+  app.post("/admin/performance/reviews/:id/objection/reject", (request, reply) => decideObjection(request, reply, "REJECTED"));
 
   app.post("/admin/performance/reviews/:id/rater", async (request, reply) => {
     const principal = await requirePermission(request, reply, "performance.manage");

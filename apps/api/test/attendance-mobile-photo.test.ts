@@ -18,6 +18,15 @@ describe("ATT-006-UX2 jpegDimensions", () => {
     expect(jpegDimensions(syntheticJpeg(720, 720))).toEqual({ width: 720, height: 720 });
     expect(jpegDimensions(syntheticJpeg(960, 540, 0, 0xc2))).toEqual({ width: 960, height: 540 });
   });
+  it("returns null, never throws, for fill bytes that run off the end (review finding)", () => {
+    for (const bytes of [[0xff, 0xd8, 0xff, 0xff, 0xff, 0xff], [0xff, 0xd8, 0xff, 0xff, 0xff, 0xc0], [0xff, 0xd8, 0xff, 0xff, 0xff, 0xff, 0xff, 0xc0], [0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08]]) {
+      expect(() => jpegDimensions(Buffer.from(bytes))).not.toThrow();
+      expect(jpegDimensions(Buffer.from(bytes))).toBeNull();
+      const check = checkMobileAttendancePhoto(Buffer.from(bytes).toString("base64"));
+      expect(check.ok).toBe(false);
+      if (!check.ok) expect(check.rejection.status).toBe(415);
+    }
+  });
   it("returns null for a JPEG that declares no frame size or is truncated", () => {
     expect(jpegDimensions(Buffer.from([0xff, 0xd8, 0xff, 0xdb, 0x00, 0x43, 0xff, 0xd9]))).toBeNull();
     expect(jpegDimensions(Buffer.from([0xff, 0xd8, 0xff, 0xd9]))).toBeNull();

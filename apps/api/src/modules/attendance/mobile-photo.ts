@@ -32,8 +32,17 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 /** Start-of-frame markers that carry the image size (baseline, extended, progressive, lossless...). */
 const SOF_MARKERS = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 
-/** Width and height from the first SOF segment, or null when the JPEG carries none. */
+/** Width and height from the first SOF segment, or null when the JPEG carries none or is malformed. */
 export function jpegDimensions(data: Buffer): { width: number; height: number } | null {
+  try {
+    return readJpegDimensions(data);
+  } catch {
+    // Any out-of-range read on a crafted file means "no usable frame header", never a 500.
+    return null;
+  }
+}
+
+function readJpegDimensions(data: Buffer): { width: number; height: number } | null {
   if (data.length < 4 || data[0] !== 0xff || data[1] !== 0xd8) return null;
   let offset = 2;
   while (offset + 4 <= data.length) {
@@ -44,6 +53,8 @@ export function jpegDimensions(data: Buffer): { width: number; height: number } 
       offset += 1;
       marker = data[offset + 1]!;
     }
+    // The fill bytes moved the cursor: re-check that a marker and its length still fit.
+    if (offset + 4 > data.length) return null;
     // Markers without a length: TEM and RST0-7. SOS/EOI before a SOF means no size is declared.
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { offset += 2; continue; }
     if (marker === 0xd9 || marker === 0xda) return null;

@@ -105,4 +105,40 @@ describe("ATT-006-UX2 clock submitter shared by Beranda and /app/attendance/cloc
     expect(listener).toHaveBeenCalled();
     stop();
   });
+  it("while sending, nothing is 'unconfirmed' yet and every screen sees it is in flight (review #3)", async () => {
+    const mod = await load();
+    let release: (value: string) => void = () => undefined;
+    const submitter = mod.createClockSubmitter(() => new Promise<string>((resolve) => { release = resolve; }), () => "synthetic-key-0000006");
+    const pending = submitter.submit(input);
+    expect(mod.getClockSending()).toBe(true);
+    expect(mod.getOutstandingClockAttempt()).toBeNull();
+    // A submitter created by another screen (a remounted pop-up) is refused too (review #2).
+    expect(await mod.createClockSubmitter(vi.fn()).submit(input)).toEqual({ kind: "busy" });
+    const before = mod.getClockSettledCount();
+    release("ok");
+    await pending;
+    expect(mod.getClockSending()).toBe(false);
+    expect(mod.getClockSettledCount()).toBe(before + 1);
+  });
+
+  it("a late settle never clears or replaces another attempt's record (review #6)", async () => {
+    const mod = await load();
+    const first = mod.createClockSubmitter(vi.fn().mockRejectedValue(new TypeError("offline")), () => "synthetic-key-000000A");
+    await first.submit(input);
+    mod.discardOutstandingClockAttempt();
+    const failB = mod.createClockSubmitter(vi.fn().mockRejectedValue(new TypeError("offline")), () => "synthetic-key-000000B");
+    await failB.submit({ ...input, latitude: -6.71 });
+    expect(mod.getOutstandingClockAttempt()?.idempotencyKey).toBe("synthetic-key-000000B");
+  });
+
+  it("never throws: a mismatching new capture over an unconfirmed one is a refusal (review #10)", async () => {
+    const mod = await load();
+    await mod.createClockSubmitter(vi.fn().mockRejectedValue(new TypeError("offline")), () => "synthetic-key-000000C").submit(input);
+    const outcome = await mod.createClockSubmitter(vi.fn()).submit({ ...input, action: "check_out" });
+    expect(outcome).toMatchObject({ kind: "failed", retryable: false });
+    expect(mod.getOutstandingClockAttempt()?.idempotencyKey).toBe("synthetic-key-000000C");
+    mod.discardOutstandingClockAttempt();
+    // Nothing left to retry: a refusal, not a throw.
+    expect(await mod.createClockSubmitter(vi.fn()).submit(null)).toMatchObject({ kind: "failed", retryable: false });
+  });
 });

@@ -55,23 +55,43 @@ export function mobileRequestError(cause: unknown): string {
 }
 
 /**
- * ATT-006-UX2: one outstanding clock attempt for this browser tab, in memory only.
+ * ATT-006-UX2: the clock attempt of this browser tab, in memory only, shared by every screen.
  *
- * The clock form lives both on /app/attendance/clock and in the Beranda dialog. If a send ends
- * ambiguously and the dialog is closed (or the page left), the next open must offer "Coba ulang
- * pengiriman yang sama" with the same Idempotency-Key instead of minting a second clock. Nothing
- * here touches localStorage/sessionStorage: a reload forgets it, like the page always did.
+ * The clock form lives both on /app/attendance/clock and in the Beranda pop-up. One module-level
+ * record means: a second send while one is in flight is refused on any screen; an ambiguous result
+ * survives closing the pop-up, so the next open offers "Coba ulang pengiriman yang sama" with the
+ * same Idempotency-Key; and a screen can follow a send it did not start. Nothing touches
+ * localStorage/sessionStorage: a reload forgets it, as the page always did.
  */
-let outstandingAttempt: MobileClockAttempt | null = null;
+type ClockSendState = Readonly<{ attempt: MobileClockAttempt; sending: boolean }> | null;
+let sendState: ClockSendState = null;
+let settledCount = 0;
 const listeners = new Set<() => void>();
 
-export function getOutstandingClockAttempt(): MobileClockAttempt | null {
-  return outstandingAttempt;
+function setSendState(next: ClockSendState) {
+  if (sendState?.sending && !next?.sending) settledCount += 1;
+  sendState = next;
+  for (const listener of listeners) listener();
 }
 
-export function setOutstandingClockAttempt(attempt: MobileClockAttempt | null) {
-  outstandingAttempt = attempt;
-  for (const listener of listeners) listener();
+/** The attempt whose result is unknown (an ambiguous failure), or null. Not set while sending. */
+export function getOutstandingClockAttempt(): MobileClockAttempt | null {
+  return sendState && !sendState.sending ? sendState.attempt : null;
+}
+
+/** True while a clock request of this tab is in flight, whichever screen sent it. */
+export function getClockSending(): boolean {
+  return sendState?.sending ?? false;
+}
+
+/** Increments each time a send settles (success or failure); screens reload on change. */
+export function getClockSettledCount(): number {
+  return settledCount;
+}
+
+/** Explicit "Mulai pengambilan baru": forget an unconfirmed attempt. Never while sending. */
+export function discardOutstandingClockAttempt() {
+  if (sendState && !sendState.sending) setSendState(null);
 }
 
 export function subscribeOutstandingClockAttempt(listener: () => void): () => void {
@@ -91,38 +111,42 @@ export type ClockSubmitOutcome<R> =
   | { kind: "failed"; cause: unknown; retryable: boolean };
 
 /**
- * Sends one clock attempt. A second call while one is in flight answers `busy` without a request
- * (double tap, Enter + click). An ambiguous failure keeps the attempt for an identical retry; a
- * definitive refusal clears it so the employee starts a fresh capture.
+ * Sends one clock attempt. A second call while any send of this tab is in flight answers `busy`
+ * without a request (double tap, Enter + click, the other screen). An ambiguous failure keeps the
+ * attempt for an identical retry; a definitive refusal clears it so the employee starts a fresh
+ * capture. `input === null` resends the unconfirmed attempt. Never throws.
  */
 export function createClockSubmitter<R>(
   send: (attempt: MobileClockAttempt) => Promise<R>,
   createKey?: () => string,
 ) {
-  let inFlight = false;
   return {
-    get inFlight() { return inFlight; },
+    get inFlight() { return getClockSending(); },
     async submit(input: MobileCaptureInput | null): Promise<ClockSubmitOutcome<R>> {
-      if (inFlight) return { kind: "busy" };
-      inFlight = true;
+      if (getClockSending()) return { kind: "busy" };
+      let attempt: MobileClockAttempt;
       try {
         const previous = getOutstandingClockAttempt();
-        const attempt = input === null
-          ? previous
-          : prepareMobileClockAttempt(input, previous, createKey);
-        if (!attempt) throw new Error("Tidak ada pengiriman yang bisa diulang.");
-        setOutstandingClockAttempt(attempt);
-        try {
-          const result = await send(attempt);
-          setOutstandingClockAttempt(null);
-          return { kind: "sent", result, attempt };
-        } catch (cause) {
-          const retryable = !isDefinitiveRefusal(cause);
-          if (!retryable) setOutstandingClockAttempt(null);
-          return { kind: "failed", cause, retryable };
+        if (input === null) {
+          if (!previous) throw new Error("Tidak ada pengiriman yang bisa diulang.");
+          attempt = previous;
+        } else {
+          attempt = prepareMobileClockAttempt(input, previous, createKey);
         }
-      } finally {
-        inFlight = false;
+      } catch (cause) {
+        return { kind: "failed", cause, retryable: false };
+      }
+      setSendState(Object.freeze({ attempt, sending: true }));
+      // Only the record of this very attempt is ever replaced or cleared here.
+      const settle = (next: ClockSendState) => { if (sendState?.attempt === attempt) setSendState(next); };
+      try {
+        const result = await send(attempt);
+        settle(null);
+        return { kind: "sent", result, attempt };
+      } catch (cause) {
+        const retryable = !isDefinitiveRefusal(cause);
+        settle(retryable ? Object.freeze({ attempt, sending: false }) : null);
+        return { kind: "failed", cause, retryable };
       }
     },
   };

@@ -27,13 +27,13 @@ function snapshot(over: Partial<WorkforceSnapshot> = {}, result: Partial<Workfor
 
 describe("clockActionFor", () => {
   it("belum absen: Clock in is the primary action", () => {
-    expect(clockActionFor(snapshot())).toMatchObject({ state: "not_checked_in", primary: "check_in", secondary: null, status: "Belum clock in" });
+    expect(clockActionFor(snapshot())).toMatchObject({ state: "not_checked_in", primary: "check_in", secondary: "check_out", status: "Belum clock in", note: null });
   });
 
   it("sudah masuk: Clock out, with the check-in time", () => {
     const view = clockActionFor(snapshot({}, { firstCheckInAt: "2099-01-05T00:04:00Z", incompleteSession: true,
       sessions: [{ sequence: 1, checkInAt: "2099-01-05T00:04:00Z", checkOutAt: null, workedMinutes: null, complete: false, sourceSummary: "mobile" }] }));
-    expect(view).toMatchObject({ state: "checked_in", primary: "check_out", status: "Sudah clock in 07.04" });
+    expect(view).toMatchObject({ state: "checked_in", primary: "check_out", secondary: "check_in", status: "Sudah clock in 07.04" });
   });
 
   it("sudah masuk without session detail still means Clock out", () => {
@@ -60,12 +60,19 @@ describe("clockActionFor", () => {
     expect(clockActionFor(off)).toMatchObject({ state: "off", primary: null, secondary: "check_in", status: "Libur / tanpa jadwal" });
   });
 
+  it("configuration_error: Clock in stays primary, with a warning (review finding)", () => {
+    const broken = snapshot({ schedule: { state: "configuration_error", scheduleTemplateId: null, rosterId: null, scheduledStartAt: null, scheduledEndAt: null, workLocation: null } });
+    const view = clockActionFor(broken);
+    expect(view).toMatchObject({ primary: "check_in", secondary: "check_out" });
+    expect(view.note).toContain("perlu diperiksa HC");
+  });
+
   it("cuti / izin: no primary action, clocking anyway stays possible", () => {
     expect(clockActionFor(snapshot({}, { status: "leave" }))).toMatchObject({ state: "leave", primary: null, secondary: "check_in" });
   });
 
   it("presensi HP off for this account: no action at all", () => {
-    expect(clockActionFor(snapshot({ mobileEnabled: false }))).toMatchObject({ state: "unavailable", primary: null, secondary: null });
+    expect(clockActionFor(snapshot({ mobileEnabled: false }))).toMatchObject({ state: "unavailable", primary: null, secondary: null, secondaryLabel: null });
   });
 });
 

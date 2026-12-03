@@ -122,21 +122,21 @@ Shipped web client:
 
 Permintaan owner 2026-12-03. Satu alur bersama (`apps/web/src/components/attendance/ClockFlow.tsx`) dipakai di dua tempat; tidak ada alur atau sumber data kedua:
 
-- **Beranda** (`/app`): kartu Kehadiran menampilkan satu tombol utama menurut status hari ini (`apps/web/src/lib/clockAction.ts`): belum clock in → **Clock in**; sesi terbuka → **Clock out**; sudah clock out → tanpa tombol utama, tautan "Clock in lagi"; libur/tanpa jadwal atau cuti/izin → tanpa tombol utama, tautan "Tetap clock in" (server tetap menerima dan HC meninjau, sama seperti sebelumnya); presensi HP tidak aktif → tanpa aksi. Tombol membuka pop-up (`?presensi=masuk|pulang`, tombol Kembali menutupnya) berisi `ClockFlow` yang sama.
+- **Beranda** (`/app`): kartu Kehadiran menampilkan satu tombol utama menurut status hari ini (`apps/web/src/lib/clockAction.ts`): belum clock in → **Clock in** (juga bila jadwal `configuration_error`, dengan peringatan; `DRAFT`); sesi terbuka → **Clock out**; sudah clock out → tanpa tombol utama, tautan "Clock in lagi"; libur/tanpa jadwal atau cuti/izin → tanpa tombol utama, tautan "Tetap clock in"; presensi HP tidak aktif → tanpa aksi. Aksi kebalikannya selalu tersedia sebagai tautan sekunder ("Clock out (belum ada clock in)", "Clock in sesi baru"), karena server menerima keduanya kapan saja — layar hanya menyarankan, tidak memutuskan. Tombol membuka pop-up (`?presensi=masuk|pulang`, tombol Kembali menutupnya) berisi `ClockFlow` yang sama. Pop-up hanya dibuka oleh ketukan: `?presensi=` dari tautan atau refresh dibuang saat halaman dimuat, sehingga kamera dan GPS tidak menyala sendiri. Selama pengiriman berjalan, pop-up tidak dapat ditutup dengan Escape/tombol tutup, dan kartu Beranda dimuat ulang setiap kali sebuah pengiriman selesai.
 - **`/app/attendance/clock`** tetap ada. Ringkasan status dan tombol utama yang sama ada di langkah awal; alurnya memakai `?langkah=foto|atur|kirim|selesai` (UX-FLOW-001). Di pop-up langkah disimpan di state.
 
 Langkah, satu per layar: **Ambil foto** (kamera langsung dalam bingkai persegi) → **Atur foto** (geser dengan seret/tombol panah, perbesar 1–3×, atau Ambil ulang) → **Kirim** (pratinjau foto final, status lokasi, tombol Kirim clock in/out) → **Selesai**. Lokasi dibaca sekali saat aksi Clock in/out dimulai, dengan tombol Baca ulang; tidak ada pelacakan latar.
 
 Foto:
 
-- keluaran persegi 1:1, sisi 720 px (lebih kecil bila kamera lebih kecil; tidak diperbesar);
+- keluaran persegi 1:1, sisi 720 px; bila sisi pendek kamera di bawah 720, sisi keluaran = sisi pendek kamera. Perbesaran (zoom) tidak mengecilkan keluaran: potongan yang diperbesar di-resample ke ukuran yang sama;
 - bingkai kamera langsung, bingkai atur, dan hasil memakai potongan yang sama: bingkai langsung menampilkan persegi tengah (`object-cover`), lalu bingkai atur dan hasil digambar oleh satu fungsi (`drawSquareCrop`);
 - tidak dicerminkan di mana pun (pratinjau langsung, atur, hasil), sama dengan perilaku lama, sehingga tulisan di latar tetap terbaca benar; orientasi mengikuti bingkai video yang sudah tegak dan JPEG kanvas tidak membawa EXIF;
 - dikompresi di perangkat ke JPEG (server hanya menerima JPEG): kualitas 0,85 → 0,55 bertahap sampai ≤ 200 KB, lalu sisi 600/480 bila perlu; bila di bawah 100 KB dicoba 0,92. Ukuran nyata ditampilkan di layar Kirim dan diukur di bukti browser, bukan dijanjikan;
 - pratinjau di layar Kirim merender Blob final itu sendiri (object URL), dan unggahan memakai base64 dari byte Blob yang sama;
 - hanya kamera (getUserMedia); tetap tidak ada pemilih berkas/galeri.
 
-Pengiriman: satu percobaan dalam proses pada satu waktu (ketuk ganda tidak mengirim dua kali). Hasil yang belum pasti (jaringan/5xx/401) menyimpan percobaan di memori tab — dipakai bersama Beranda dan halaman Clock — sehingga membuka lagi menawarkan "Coba ulang pengiriman yang sama" dengan Idempotency-Key yang sama. Penolakan pasti (400/403/409/413/415/422) menghapusnya agar pegawai mengambil foto baru.
+Pengiriman: satu percobaan dalam proses pada satu waktu untuk seluruh tab (ketuk ganda, atau layar lain, tidak mengirim dua kali). Setelah terkirim, foto dan lokasi dibuang dan tombol Kembali dari layar Selesai tidak membuka lagi langkah yang bisa dikirim. Hasil yang belum pasti (jaringan/5xx/401) menyimpan percobaan di memori tab — dipakai bersama Beranda dan halaman Clock — sehingga membuka lagi menawarkan "Coba ulang pengiriman yang sama" dengan Idempotency-Key yang sama. Penolakan pasti (400/403/409/413/415/422) menghapusnya agar pegawai mengambil foto baru.
 
 Backend tidak mengklaim dapat membuktikan asal kamera hanya dari JPEG. "Camera-only" adalah kontrak client yang dapat diuji; anti-spoof/liveness dan face recognition berada di luar ATT-006 ini.
 
@@ -164,7 +164,7 @@ Outside-geofence tidak dibuang karena evidence tersebut penting untuk tugas lapa
 
 ### Foto
 
-- hanya JPEG; diperiksa sebelum database disentuh (`apps/api/src/modules/attendance/mobile-photo.ts`, ATT-006-UX2): base64 ketat (400 `INVALID_ATTENDANCE_PHOTO`), tanda JPEG dengan header SOF (415 `ATTENDANCE_PHOTO_TYPE`), maksimum 5 MiB setelah didekode (413 `ATTENDANCE_PHOTO_TOO_LARGE`), dan setiap sisi 240–4096 px (422 `ATTENDANCE_PHOTO_DIMENSIONS`; batas `DRAFT`, dipilih longgar agar bingkai lama 960×540 tetap diterima). Sebelumnya foto bukan-JPEG gagal di dalam transaksi sebagai HTTP 500;
+- hanya JPEG; diperiksa sebelum database disentuh (`apps/api/src/modules/attendance/mobile-photo.ts`, ATT-006-UX2): base64 ketat (400 `INVALID_ATTENDANCE_PHOTO`), tanda JPEG dengan header SOF (415 `ATTENDANCE_PHOTO_TYPE`), maksimum 5 MiB setelah didekode (413 `ATTENDANCE_PHOTO_TOO_LARGE`), dan setiap sisi 240–4096 px (422 `ATTENDANCE_PHOTO_DIMENSIONS`; batas `DRAFT`, dipilih longgar agar bingkai lama 960×540 tetap diterima). Sebelumnya foto bukan-JPEG gagal di dalam transaksi sebagai HTTP 500. Karena pemeriksaan ini berjalan sebelum pencarian Idempotency-Key, pengulangan atas percobaan lama yang fotonya tidak lolos pemeriksaan kini dijawab 4xx, bukan 200 duplikat; foto kamera nyata selalu lolos, jadi praktis hanya payload uji sintetis yang terdampak;
 - maksimum 5 MiB server-side;
 - disimpan AES-256-GCM menggunakan restricted-media keyring yang sama dengan safety boundary foto attendance device;
 - plaintext tidak disimpan;

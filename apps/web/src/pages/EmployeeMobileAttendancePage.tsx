@@ -182,7 +182,7 @@ export function EmployeeMobileAttendancePage() {
                 snapshot={snapshot}
                 action={action ?? outstanding!.action}
                 step={flowStep}
-                onStepChange={(next, options) => goTo(next, options)}
+                onStepChange={goTo}
                 onSent={async (message) => { setNotice(message); await load(); }}
                 onFinish={() => { setAction(null); goTo("mulai", { replace: true }); }}
                 finishLabel="Selesai"
@@ -203,7 +203,7 @@ export function EmployeeMobileAttendancePage() {
                 ) : null}
                 {!outstanding && today.secondary ? (
                   <button type="button" onClick={() => begin(today.secondary!)} className="mt-2 block min-h-11 text-sm font-semibold text-brand-primary-deep hover:underline">
-                    {today.state === "checked_out" ? "Clock in lagi (sesi berikutnya)" : "Tetap clock in"}
+                    {today.secondaryLabel}
                   </button>
                 ) : null}
               </div>

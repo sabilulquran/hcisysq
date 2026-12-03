@@ -21,8 +21,13 @@ export interface ClockActionView {
   status: string;
   /** The single primary action, or null when today asks for none. */
   primary: "check_in" | "check_out" | null;
-  /** A quieter way to clock anyway (another session, an off day, leave), or null. */
-  secondary: "check_in" | null;
+  /**
+   * A quieter way to send the other action, or null. The server accepts either action at any time
+   * (forgotten clock in, a scan not yet calculated, a new session); this screen only suggests.
+   */
+  secondary: "check_in" | "check_out" | null;
+  /** Label for the secondary action. */
+  secondaryLabel: string | null;
   /** Short explanation under the status, or null. */
   note: string | null;
 }
@@ -62,32 +67,39 @@ export function clockActionFor(snapshot: WorkforceSnapshot): ClockActionView {
       status: open ? `Sudah clock in ${inAt}` : outAt ? `Sudah clock out ${outAt}` : "Presensi HP belum tersedia",
       primary: null,
       secondary: null,
+      secondaryLabel: null,
       note: "Presensi HP belum siap untuk akun ini. Gunakan mesin absensi atau hubungi pengelola HCIS.",
     };
   }
   if (open) {
-    return { state: "checked_in", status: `Sudah clock in ${inAt ?? ""}`.trim(), primary: "check_out", secondary: null, note: null };
+    return { state: "checked_in", status: `Sudah clock in ${inAt ?? ""}`.trim(), primary: "check_out", secondary: "check_in", secondaryLabel: "Clock in sesi baru", note: null };
   }
   if (result?.status === "leave") {
     return {
-      state: "leave", status: "Cuti / izin hari ini", primary: null, secondary: "check_in",
+      state: "leave", status: "Cuti / izin hari ini", primary: null, secondary: "check_in", secondaryLabel: "Tetap clock in",
       note: "Anda tercatat cuti atau izin. Clock in tetap bisa dikirim dan akan diperiksa HC.",
     };
   }
   if (result?.firstCheckInAt && result.lastCheckOutAt) {
     return {
-      state: "checked_out", status: `Sudah clock out ${outAt}`, primary: null, secondary: "check_in",
+      state: "checked_out", status: `Sudah clock out ${outAt}`, primary: null, secondary: "check_in", secondaryLabel: "Clock in lagi",
       note: "Presensi hari ini lengkap.",
     };
   }
-  if (snapshot.schedule.state !== "scheduled" && !result?.firstCheckInAt) {
-    const offLabel = snapshot.schedule.state === "off" ? "Libur / tanpa jadwal" : "Jadwal perlu diperiksa";
+  if (snapshot.schedule.state === "off" && !result?.firstCheckInAt) {
     return {
-      state: "off", status: offLabel, primary: null, secondary: "check_in",
+      state: "off", status: "Libur / tanpa jadwal", primary: null, secondary: "check_in", secondaryLabel: "Tetap clock in",
       note: "Hari ini belum terbaca sebagai hari kerja Anda. Clock in tetap bisa dikirim dan akan diperiksa HC.",
     };
   }
-  return { state: "not_checked_in", status: "Belum clock in", primary: "check_in", secondary: null, note: null };
+  // configuration_error is an HC setup problem on what is usually a real workday (DRAFT): Clock in
+  // stays the primary action, with a warning, as on the old /app/attendance/clock.
+  const misconfigured = snapshot.schedule.state === "configuration_error";
+  return {
+    state: "not_checked_in", status: "Belum clock in", primary: "check_in",
+    secondary: "check_out", secondaryLabel: "Clock out (belum ada clock in)",
+    note: misconfigured ? "Jadwal Anda hari ini perlu diperiksa HC. Presensi tetap bisa dikirim dan akan ditinjau." : null,
+  };
 }
 
 const GEOFENCE_LABELS: Record<string, string> = {

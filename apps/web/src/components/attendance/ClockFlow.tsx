@@ -20,10 +20,11 @@ import { CLOCK_ACTION_LABEL, sentMessage } from "@/lib/clockAction";
 import {
   cameraErrorMessage,
   createClockSubmitter,
+  discardOutstandingClockAttempt,
+  getClockSending,
   getOutstandingClockAttempt,
   locationErrorMessage,
   mobileRequestError,
-  setOutstandingClockAttempt,
   subscribeOutstandingClockAttempt,
   type MobileClockAttempt,
 } from "@/lib/mobileCapture";
@@ -124,6 +125,11 @@ export function ClockFlow({
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
 
   const outstanding = useSyncExternalStore(subscribeOutstandingClockAttempt, getOutstandingClockAttempt, () => null);
+  // A send of this tab in flight, possibly started by the other screen (Beranda vs. halaman Clock).
+  const sendingAnywhere = useSyncExternalStore(subscribeOutstandingClockAttempt, getClockSending, () => false);
+  const [retrying, setRetrying] = useState(false);
+  const lastRetryRef = useRef<MobileClockAttempt | null>(null);
+  const doneShownRef = useRef(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const cropCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -156,10 +162,14 @@ export function ClockFlow({
 
   // UX-FLOW-001 rule 7: a later step without its data goes back to the first step.
   useEffect(() => {
+    if (step === "selesai" && doneMessage) { doneShownRef.current = true; return; }
+    // Back from the done screen never reopens a sendable step (UX-FLOW-001 rule 6).
+    if (doneShownRef.current) { onFinish(); return; }
+    if (sendingAnywhere || outstanding) return;
     if (step === "atur" && !frame) goTo("foto", { replace: true });
-    else if (step === "kirim" && !photo && !outstanding) goTo("foto", { replace: true });
+    else if (step === "kirim" && !photo) goTo("foto", { replace: true });
     else if (step === "selesai" && !doneMessage) goTo("foto", { replace: true });
-  }, [step, frame, photo, outstanding, doneMessage, goTo]);
+  }, [step, frame, photo, outstanding, sendingAnywhere, doneMessage, goTo, onFinish]);
 
   // Each step change moves focus to the new step's heading (keyboard and screen reader users).
   // Not on first mount: a dialog records the focused element as its opener in its own effect,
@@ -219,9 +229,9 @@ export function ClockFlow({
 
   // The camera runs only on the photo step; leaving it always releases the device.
   useEffect(() => {
-    if (step === "foto" && !outstanding && autoStartCamera) void startCamera();
+    if (step === "foto" && !outstanding && !sendingAnywhere && autoStartCamera) void startCamera();
     return () => { if (step === "foto") stopCamera(); };
-  }, [step, outstanding, autoStartCamera, startCamera, stopCamera]);
+  }, [step, outstanding, sendingAnywhere, autoStartCamera, startCamera, stopCamera]);
 
   const capture = () => {
     const video = videoRef.current;
@@ -312,6 +322,8 @@ export function ClockFlow({
     if (busy || submitter.inFlight) return;
     if (!retrySame && (!photo || !location)) return;
     setBusy(true);
+    setRetrying(retrySame);
+    if (retrySame) lastRetryRef.current = outstanding;
     setError(null);
     const input = retrySame ? null : {
       action,
@@ -321,14 +333,21 @@ export function ClockFlow({
       photoBase64: photo!.base64,
     };
     const outcome = await submitter.submit(input);
+    // Unmounted mid-send: the shared store already recorded the outcome, and the screen that is
+    // still open reloads on the settle count, so nothing is lost here.
     if (!mountedRef.current) return;
     setBusy(false);
+    setRetrying(false);
     if (outcome.kind === "busy") return;
     if (outcome.kind === "failed") {
       setError(mobileRequestError(outcome.cause));
       return;
     }
     const message = sentMessage(outcome.attempt.action, outcome.result);
+    // The sent evidence is done with: Back cannot resend it with a new key.
+    setPhoto(null);
+    setFrame(null);
+    setLocation(null);
     setDoneMessage(message);
     goTo("selesai", { replace: true });
     await onSent?.(message, outcome.result);
@@ -337,7 +356,7 @@ export function ClockFlow({
   const startOver = () => {
     if (busy) return;
     if (!window.confirm("Hasil pengiriman sebelumnya belum pasti. Periksa riwayat kehadiran dahulu agar tidak membuat presensi kedua. Tetap mulai pengambilan baru?")) return;
-    setOutstandingClockAttempt(null);
+    discardOutstandingClockAttempt();
     retake();
     readLocation();
   };
@@ -346,9 +365,22 @@ export function ClockFlow({
   const ActionIcon = action === "check_in" ? LogIn : LogOut;
   const stepIndex = step === "foto" ? 0 : step === "atur" ? 1 : 2;
 
-  // An attempt whose result is unknown takes over the flow until it is resolved.
-  if (outstanding && step !== "selesai") {
-    return <RetryOutstanding attempt={outstanding} busy={busy} error={error} onRetry={() => void send(true)} onStartOver={startOver} headingRef={headingRef} />;
+  // An attempt whose result is unknown takes over the flow until it is resolved (also while its
+  // retry is in flight, so the screen does not jump).
+  const unconfirmed = outstanding ?? (retrying ? lastRetryRef.current : null);
+  if (unconfirmed && step !== "selesai") {
+    return <RetryOutstanding attempt={unconfirmed} busy={busy} error={error} onRetry={() => void send(true)} onStartOver={startOver} headingRef={headingRef} />;
+  }
+
+  // A send started on the other screen is still running: wait for it, offer nothing to send.
+  if (sendingAnywhere && !busy && step !== "selesai") {
+    return (
+      <section className="py-6 text-center" aria-live="polite">
+        <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" />
+        <h3 ref={headingRef} tabIndex={-1} className="mt-3 text-base font-bold text-brand-heading outline-none">Presensi sedang dikirim</h3>
+        <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">Tunggu jawaban server. Jangan mengirim presensi lagi.</p>
+      </section>
+    );
   }
 
   if (step === "selesai" && doneMessage) {

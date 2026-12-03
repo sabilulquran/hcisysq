@@ -53,3 +53,77 @@ export function mobileRequestError(cause: unknown): string {
   }
   return "Sambungan ke server terputus atau respons belum dapat dibaca. Hasil pengiriman belum pasti; gunakan Coba ulang pengiriman yang sama.";
 }
+
+/**
+ * ATT-006-UX2: one outstanding clock attempt for this browser tab, in memory only.
+ *
+ * The clock form lives both on /app/attendance/clock and in the Beranda dialog. If a send ends
+ * ambiguously and the dialog is closed (or the page left), the next open must offer "Coba ulang
+ * pengiriman yang sama" with the same Idempotency-Key instead of minting a second clock. Nothing
+ * here touches localStorage/sessionStorage: a reload forgets it, like the page always did.
+ */
+let outstandingAttempt: MobileClockAttempt | null = null;
+const listeners = new Set<() => void>();
+
+export function getOutstandingClockAttempt(): MobileClockAttempt | null {
+  return outstandingAttempt;
+}
+
+export function setOutstandingClockAttempt(attempt: MobileClockAttempt | null) {
+  outstandingAttempt = attempt;
+  for (const listener of listeners) listener();
+}
+
+export function subscribeOutstandingClockAttempt(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** A refusal the server made on purpose: nothing was stored, so resending the same is pointless. */
+export function isDefinitiveRefusal(cause: unknown): boolean {
+  if (!cause || typeof cause !== "object" || !("status" in cause)) return false;
+  return [400, 403, 409, 413, 415, 422].includes(Number(cause.status));
+}
+
+export type ClockSubmitOutcome<R> =
+  | { kind: "sent"; result: R; attempt: MobileClockAttempt }
+  | { kind: "busy" }
+  | { kind: "failed"; cause: unknown; retryable: boolean };
+
+/**
+ * Sends one clock attempt. A second call while one is in flight answers `busy` without a request
+ * (double tap, Enter + click). An ambiguous failure keeps the attempt for an identical retry; a
+ * definitive refusal clears it so the employee starts a fresh capture.
+ */
+export function createClockSubmitter<R>(
+  send: (attempt: MobileClockAttempt) => Promise<R>,
+  createKey?: () => string,
+) {
+  let inFlight = false;
+  return {
+    get inFlight() { return inFlight; },
+    async submit(input: MobileCaptureInput | null): Promise<ClockSubmitOutcome<R>> {
+      if (inFlight) return { kind: "busy" };
+      inFlight = true;
+      try {
+        const previous = getOutstandingClockAttempt();
+        const attempt = input === null
+          ? previous
+          : prepareMobileClockAttempt(input, previous, createKey);
+        if (!attempt) throw new Error("Tidak ada pengiriman yang bisa diulang.");
+        setOutstandingClockAttempt(attempt);
+        try {
+          const result = await send(attempt);
+          setOutstandingClockAttempt(null);
+          return { kind: "sent", result, attempt };
+        } catch (cause) {
+          const retryable = !isDefinitiveRefusal(cause);
+          if (!retryable) setOutstandingClockAttempt(null);
+          return { kind: "failed", cause, retryable };
+        }
+      } finally {
+        inFlight = false;
+      }
+    },
+  };
+}

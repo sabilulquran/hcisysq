@@ -55,6 +55,7 @@ import {
   encryptMobileAttendancePhoto,
   restrictedMediaReady,
 } from "./restricted-media-crypto.js";
+import { checkMobileAttendancePhoto } from "./mobile-photo.js";
 import { registerScheduleChangeRoutes } from "./schedule-change-routes.js";
 import { attendanceTodayReadModel } from "./today.js";
 import { jakartaBusinessDate } from "../organization/jakarta-date.js";
@@ -897,6 +898,14 @@ export async function registerAttendanceWorkforceRoutes(
         if (!body.success || typeof idempotencyKey !== "string" || idempotencyKey.length < 16 || idempotencyKey.length > 128) {
           throw new WorkforceAttendanceError(400, "INVALID_MOBILE_ATTENDANCE", "Evidence presensi HP tidak valid.");
         }
+        // ATT-006-UX2: type, byte size and dimensions are checked before any database read, so a
+        // refused photo never reaches the event or evidence tables and never ends as HTTP 500.
+        const photoCheck = checkMobileAttendancePhoto(body.data.photoBase64);
+        if (!photoCheck.ok) {
+          const { status, code, message } = photoCheck.rejection;
+          throw new WorkforceAttendanceError(status, code, message);
+        }
+        const photo = photoCheck.photo;
         const employee = await employeeForAccount(pool, principal.id);
         const duplicate = await pool.query<{ id: string; eventId: string }>(
           `SELECT id, event_id AS "eventId"
@@ -913,12 +922,6 @@ export async function registerAttendanceWorkforceRoutes(
           });
         }
 
-        let photo: Buffer;
-        try {
-          photo = Buffer.from(body.data.photoBase64, "base64");
-        } catch {
-          throw new WorkforceAttendanceError(400, "INVALID_ATTENDANCE_PHOTO", "Foto kehadiran tidak valid.");
-        }
         const now = new Date();
         const { workDate, schedule } = await resolveMobileWorkDate(pool, employee.id, now);
         // ORG-005-3 (DRAFT D-5-8): the shift's location wins; else the employee's unit location.

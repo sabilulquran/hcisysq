@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import type { ApiConfig } from "../src/config/env.js";
 import { registerAttendanceWorkforceRoutes } from "../src/modules/attendance/workforce-routes.js";
+import { syntheticJpeg } from "./synthetic-jpeg.js";
 import { AuthService } from "../src/modules/auth/service.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -112,7 +113,7 @@ describe.skipIf(!allowed)("ATT-006 real PostgreSQL mobile clock", () => {
     const key = randomUUID();
     const payload = {
       action: "check_in", latitude: -6.7, longitude: 108.55, accuracyMeters: 10,
-      photoBase64: Buffer.from([0xff, 0xd8, 0xff, 0xdb, 0x00, 0x43, 0xff, 0xd9]).toString("base64"),
+      photoBase64: syntheticJpeg(720, 720).toString("base64"),
     };
     const snapshot = await app.inject({ method: "GET", url: "/attendance/me/workforce", headers: { cookie } });
     expect(snapshot.statusCode, snapshot.body).toBe(200);
@@ -138,7 +139,7 @@ describe.skipIf(!allowed)("ATT-006 real PostgreSQL mobile clock", () => {
     expect(photo.headers["cache-control"]).toBe("no-store");
   });
 
-  const photoBase64 = Buffer.from([0xff, 0xd8, 0xff, 0xdb, 0x00, 0x43, 0xff, 0xd9]).toString("base64");
+  const photoBase64 = syntheticJpeg(720, 720).toString("base64");
 
   /** A published structure: a school unit naming `locationId`, and a sub-unit (no location) the employee is in. */
   async function placeEmployeeUnder(locationId: string) {

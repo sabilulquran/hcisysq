@@ -37,10 +37,13 @@ export const employeeServiceCategories: Array<{
 ];
 
 export const employeeServices: EmployeeServiceDefinition[] = [
+  // ATT-006-UX3: Kehadiran, "Jadwal & Shift" dan "Keterlambatan" dulu tiga kartu yang membuka
+  // halaman yang sama persis. Ketiganya menjadi satu kartu; kuncinya tetap dikenali lewat
+  // `employeeServiceAliases`, jadi tautan dan penanda lama tidak putus.
   {
-    key: "attendance", label: "Kehadiran",
-    description: "Lihat rekaman jam masuk dan jam keluar yang sudah tercatat.",
-    featureIds: ["ATT-001"], stage: "available", category: "time-attendance", href: "/app/attendance",
+    key: "attendance", label: "Kehadiran Saya",
+    description: "Riwayat jam masuk dan keluar, jadwal dua minggu, hasil keterlambatan, dan pengajuan Anda.",
+    featureIds: ["ATT-001", "ATT-003", "ATT-007"], stage: "available", category: "time-attendance", href: "/app/attendance",
   },
   {
     key: "clock-in", label: "Clock In/Out",
@@ -48,33 +51,23 @@ export const employeeServices: EmployeeServiceDefinition[] = [
     featureIds: ["ATT-006"], stage: "available", category: "time-attendance", href: "/app/attendance/clock",
   },
   {
-    key: "work-schedule", label: "Jadwal & Shift",
-    description: "Jadwal kerja, hari libur, dan penugasan shift.",
-    featureIds: ["ATT-003"], stage: "available", category: "time-attendance", href: "/app/attendance",
-  },
-  {
-    key: "work-arrangements", label: "Tugas Luar & WFH",
-    description: "Ajukan tugas luar, WFH/WFA, atau ubah jadwal agar kehadiran hari itu tercatat jelas.",
+    key: "work-arrangements", label: "Tugas Luar, WFH & Ubah Jadwal",
+    description: "Ubah cara atau jadwal kerja Anda sendiri: tugas di luar lokasi, WFH/WFA, atau penggantian shift tanpa rekan.",
     featureIds: ["ATT-015"], stage: "available", category: "time-attendance", href: "/app/attendance/arrangements",
   },
   {
-    key: "shift-swap", label: "Tukar Shift",
-    description: "Ajukan pertukaran shift dengan rekan satu unit dan persetujuan Human Capital.",
+    key: "shift-swap", label: "Tukar Shift dengan Rekan",
+    description: "Bertukar shift dengan rekan satu unit pada tanggal yang sama; rekan menyetujui lebih dulu, lalu Human Capital.",
     featureIds: ["ATT-008"], stage: "available", category: "time-attendance", href: "/app/attendance/shift-swap",
   },
   {
     key: "attendance-clarification", label: "Klarifikasi Kehadiran",
-    description: "Klarifikasi dan izin terkait catatan kehadiran.",
+    description: "Jelaskan atau usulkan perbaikan jam pada hari ini dan 7 hari sebelumnya.",
     featureIds: ["ATT-002"], stage: "available", category: "time-attendance", href: "/app/attendance#clarifications",
   },
   {
-    key: "lateness", label: "Keterlambatan",
-    description: "Lihat hasil evaluasi keterlambatan berbasis jadwal dan kebijakan.",
-    featureIds: ["ATT-007"], stage: "available", category: "time-attendance", href: "/app/attendance",
-  },
-  {
-    key: "overtime", label: "Lembur",
-    description: "Pengajuan, persetujuan, dan hasil lembur berbasis kebijakan.",
+    key: "overtime", label: "Lembur Saya",
+    description: "Ajukan lembur Anda sendiri dan jawab perintah lembur dari atasan. Persetujuan lembur tim ada di menu Tugas.",
     featureIds: ["ATT-007"], stage: "available", category: "time-attendance", href: "/app/attendance#overtime",
   },
   {
@@ -194,8 +187,18 @@ export const employeeServices: EmployeeServiceDefinition[] = [
   },
 ];
 
+/**
+ * ATT-006-UX3: kunci layanan yang dulu berdiri sendiri dan kini menyatu. Dipertahankan agar
+ * tautan, penanda halaman dan notifikasi lama yang menyebut kuncinya tetap menemukan kartunya.
+ */
+export const employeeServiceAliases: Record<string, string> = {
+  "work-schedule": "attendance",
+  lateness: "attendance",
+};
+
 export function getEmployeeService(key: string) {
-  return employeeServices.find((service) => service.key === key) ?? null;
+  const canonical = employeeServiceAliases[key] ?? key;
+  return employeeServices.find((service) => service.key === canonical) ?? null;
 }
 
 export function employeeServiceStageLabel(stage: EmployeeServiceStage) {

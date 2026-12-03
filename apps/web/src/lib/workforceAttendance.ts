@@ -754,14 +754,12 @@ export async function cancelMyAttendanceClarification(clarificationId: string) {
   await readJson<never>(response);
 }
 
-/** ATT-011-7: an employee may clarify today and the 7 days before it, never a future date (D-7). */
-export const CLARIFICATION_LOOKBACK_DAYS = 7;
-export function canClarifyDate(workDate: string, today: string, status: string | undefined) {
-  const oldest = new Date(`${today}T00:00:00Z`);
-  oldest.setUTCDate(oldest.getUTCDate() - CLARIFICATION_LOOKBACK_DAYS);
-  return workDate <= today && workDate >= oldest.toISOString().slice(0, 10)
-    && (status === "incomplete" || status === "late" || status === "absent");
-}
+/**
+ * ATT-011-7 / ATT-006-UX3 (D-7): an employee may clarify today and the 7 days before it, never a
+ * future date. The rule lives in `@/lib/attendanceClarification` so both screens that offer
+ * clarification read one source; re-exported here because this module is the attendance client.
+ */
+export { CLARIFICATION_LOOKBACK_DAYS, clarificationWindowOpen } from "@/lib/attendanceClarification";
 
 export async function cancelAttendanceOvertime(overtimeId: string) {
   const response = await fetch(`/api/attendance/overtime/${encodeURIComponent(overtimeId)}/cancel`, {

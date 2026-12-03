@@ -242,11 +242,17 @@ export function EmployeeWorkArrangementsPage() {
   return (
     <AppShell user={user} activeItem="Tugas Luar & WFH">
       <section className="mx-auto max-w-5xl">
-        <p className="sq-eyebrow text-brand-primary-deep">Layanan Pegawai</p>
-        <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Tugas Luar &amp; WFH</h1>
+        <p className="sq-eyebrow text-brand-primary-deep">Waktu &amp; Kehadiran</p>
+        <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Tugas Luar, WFH &amp; Ubah Jadwal</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
           Ajukan tugas di luar lokasi kerja, bekerja dari rumah atau lokasi lain, atau ubah shift Anda. Atasan langsung lalu
           approver unit menyetujui. Yang disetujui menjelaskan hari tanpa scan di rekap kehadiran; jam absen tidak diisi otomatis.
+        </p>
+        {/* ATT-006-UX3: dua layar ini mudah tertukar. "Ubah jadwal" di sini mengubah jadwal Anda
+            sendiri; menukarnya dengan jadwal rekan adalah Tukar Shift. */}
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+          Di sini jadwal Anda sendiri yang berubah, tanpa melibatkan rekan. Untuk bertukar shift dengan rekan satu unit,
+          gunakan <a href="/app/attendance/shift-swap" className="font-semibold text-brand-primary-deep hover:underline">Tukar Shift dengan Rekan</a>.
         </p>
 
         {error && !arrangementId ? <div className="mt-5 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
@@ -413,7 +419,7 @@ export function EmployeeWorkArrangementsPage() {
             </button>
             <button type="button" onClick={() => { setSubmitted(null); goTo("pilih", { replace: true }); }}
               className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border px-5 text-sm font-semibold">
-              Kembali ke Tugas Luar &amp; WFH
+              Kembali ke Tugas Luar, WFH &amp; Ubah Jadwal
             </button>
           </WizardDone>
         ) : null}

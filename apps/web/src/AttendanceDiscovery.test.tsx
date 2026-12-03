@@ -6,7 +6,7 @@ import { EmployeeAttendanceNavigation } from "@/components/attendance/EmployeeAt
 import { AttendanceAdvancedLinks, AttendanceAdvancedNotice, AttendanceSectionTabs } from "@/components/attendance/workforce/AttendanceWorkforceShell";
 import { DeviceDetailNavigation } from "@/components/attendance/device-admin/DeviceDetailShell";
 import { SavedFilterBar } from "@/components/attendance/device-admin/SavedFilterBar";
-import { getEmployeeService } from "@/lib/employeeServices";
+import { employeeServices, getEmployeeService } from "@/lib/employeeServices";
 import { getAdminService, lockedNote } from "@/lib/adminServices";
 import { AdminServiceTile } from "@/pages/AdminServicesPage";
 import { canOpenAvailableAdminService } from "@/pages/AdminComingSoonPage";
@@ -33,15 +33,47 @@ describe("employee attendance discoverability", () => {
   });
 
   // The attendance page carries these destinations itself (one primary Clock In/Out, Tukar Shift
-  // beside it, and tabs for Riwayat, Jadwal and Pengajuan), so repeating the service row above its
-  // heading put a second Clock In/Out on the screen and crowded out the summary.
+  // and Tugas Luar beside it, and tabs for Riwayat, Jadwal and Pengajuan), so repeating the service
+  // row above its heading put a second Clock In/Out on the screen and crowded out the summary.
   it("drops the service row on /app/attendance without losing the destinations", () => {
     const html = renderToStaticMarkup(<AppShell user={employee} activeItem="Kehadiran"><p>Synthetic content</p></AppShell>);
     expect(html).not.toContain('aria-label="Layanan kehadiran pegawai"');
     expect(html).toContain('href="/app/attendance/clock"');
-    expect(html).toContain('href="/app/attendance/shift-swap"');
     const mobile = html.split('aria-label="Navigasi mobile pegawai"')[1]?.split("</nav>")[0] ?? "";
     expect(mobile.match(/href=/g)).toHaveLength(4);
+  });
+
+  // ATT-006-UX3: three attendance rows in the sidebar repeated what /app/attendance already shows
+  // as buttons. Tukar Shift leaves the sidebar; it stays reachable from Kehadiran and Semua Layanan.
+  it("keeps one attendance pair in the sidebar and Tukar Shift out of it", () => {
+    const html = renderToStaticMarkup(<AppShell user={employee} activeItem="Kehadiran"><p>Synthetic content</p></AppShell>);
+    const sidebar = html.split('aria-label="Navigasi utama pegawai"')[1]?.split("</aside>")[0] ?? "";
+    expect(sidebar).toContain('href="/app/attendance"');
+    expect(sidebar).toContain('href="/app/attendance/clock"');
+    expect(sidebar).not.toContain('href="/app/attendance/shift-swap"');
+    expect(getEmployeeService("shift-swap")?.href).toBe("/app/attendance/shift-swap");
+  });
+
+  // ATT-006-UX3: the active state used to be read from a list of screen names, so a page under
+  // /app/attendance with a label of its own (Tukar Shift, Tugas Luar & WFH) left no menu marked
+  // and no way back. It is read from the path now, and such a page marks Kehadiran.
+  it.each([
+    ["Tukar Shift", "/app/attendance/shift-swap"],
+    ["Tugas Luar & WFH", "/app/attendance/arrangements"],
+  ])("marks Kehadiran and offers the way back on %s", (activeItem) => {
+    const html = renderToStaticMarkup(<AppShell user={employee} activeItem={activeItem}><p>Synthetic content</p></AppShell>);
+    expect(html).toContain('aria-label="Kembali ke kehadiran"');
+    expect(html).toMatch(/href="\/app\/attendance" title="Kehadiran" aria-current="page"/);
+    const mobile = html.split('aria-label="Navigasi mobile pegawai"')[1]?.split("</nav>")[0] ?? "";
+    expect(mobile).toMatch(/href="\/app\/attendance" aria-current="page"/);
+  });
+
+  // Lembur Tim is a supervisor screen that lives in Tugas, not an employee attendance screen,
+  // even though its path sits under /app/attendance.
+  it("leaves Lembur Tim out of the Kehadiran group", () => {
+    const html = renderToStaticMarkup(<AppShell user={employee} activeItem="Lembur Tim"><p>Synthetic content</p></AppShell>);
+    expect(html).not.toContain('aria-label="Kembali ke kehadiran"');
+    expect(html).not.toMatch(/href="\/app\/attendance" title="Kehadiran" aria-current="page"/);
   });
   it("keeps the way back reachable, without a horizontal scroll strip", () => {
     const html = renderToStaticMarkup(<EmployeeAttendanceNavigation />);
@@ -75,12 +107,36 @@ describe("employee attendance discoverability", () => {
     expect(getEmployeeService("overtime")?.stage).toBe("available");
     expect(getEmployeeService("overtime")?.href).toBe("/app/attendance#overtime");
     expect(getEmployeeService("attendance-clarification")?.href).toBe("/app/attendance#clarifications");
-    expect(getEmployeeService("work-schedule")?.href).toBe("/app/attendance");
     expect(getEmployeeService("shift-swap")?.href).toBe("/app/attendance/shift-swap");
     expect(getEmployeeService("notifications")?.stage).toBe("available");
     expect(getEmployeeService("notifications")?.href).toBe("/app/notifications");
     expect(getEmployeeService("reminders")?.stage).toBe("available");
     expect(getEmployeeService("clock-in")?.details ?? []).not.toContain("Face recognition");
+  });
+
+  // ATT-006-UX3: "Kehadiran", "Jadwal & Shift" and "Keterlambatan" were three cards opening the
+  // same page. One card now, with the old keys still resolving to it so links keep working.
+  it("offers one Kehadiran Saya card and keeps the retired keys resolvable", () => {
+    const attendanceCards = employeeServices.filter((service) => service.href === "/app/attendance");
+    expect(attendanceCards).toHaveLength(1);
+    expect(attendanceCards[0]!.key).toBe("attendance");
+    expect(attendanceCards[0]!.label).toBe("Kehadiran Saya");
+    expect(attendanceCards[0]!.featureIds).toEqual(expect.arrayContaining(["ATT-001", "ATT-003", "ATT-007"]));
+    for (const retired of ["work-schedule", "lateness"]) {
+      expect(getEmployeeService(retired)?.key).toBe("attendance");
+      expect(getEmployeeService(retired)?.href).toBe("/app/attendance");
+    }
+  });
+
+  // ATT-006-UX3: swapping with a colleague and changing one's own schedule are different asks;
+  // the labels have to say which is which, and each screen has to point at the other.
+  it("separates Tukar Shift from Ubah Jadwal in the catalogue", () => {
+    expect(getEmployeeService("shift-swap")?.label).toBe("Tukar Shift dengan Rekan");
+    expect(getEmployeeService("work-arrangements")?.label).toBe("Tugas Luar, WFH & Ubah Jadwal");
+    expect(getEmployeeService("work-arrangements")?.href).toBe("/app/attendance/arrangements");
+    // Personal overtime, not the supervisor's queue, which keeps its own route.
+    expect(getEmployeeService("overtime")?.label).toBe("Lembur Saya");
+    expect(getEmployeeService("overtime")?.href).toBe("/app/attendance#overtime");
   });
 });
 

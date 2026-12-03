@@ -2,9 +2,8 @@ import { AlertTriangle, CheckCircle2, Loader2, LogIn, LogOut } from "lucide-reac
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { AppShell } from "@/layouts/AppShell";
-import { ClarificationForm } from "@/components/attendance/ClarificationForm";
 import { ClockFlow, type ClockAction, type ClockStep } from "@/components/attendance/ClockFlow";
-import { DetailDialog, useDialogParam } from "@/components/DetailDialog";
+import { clarificationHref } from "@/lib/attendanceClarification";
 import { CLOCK_ACTION_LABEL, clockActionFor } from "@/lib/clockAction";
 import { useWizardStep } from "@/lib/useWizardStep";
 import { getMyWorkforceAttendance, type WorkforceSnapshot } from "@/lib/workforceAttendance";
@@ -49,35 +48,26 @@ export function EmployeeMobileAttendancePage() {
   const [action, setAction] = useState<ClockAction | null>(null);
   const outstanding = useSyncExternalStore(subscribeOutstandingClockAttempt, getOutstandingClockAttempt, () => null);
   const mountedRef = useRef(true);
-  // Klarifikasi hari ini tetap bisa diajukan dari sini, tetapi sebagai pop-up atas
-  // permintaan — bukan formulir yang selalu terbuka di bawah layar transaksi.
-  const [klarifikasiDibuka, bukaKlarifikasi, tutupKlarifikasi] = useDialogParam("klarifikasi");
+
   /**
-   * Kegagalan kirim klarifikasi punya tempatnya sendiri di dalam pop-up. Bila ia dialirkan
-   * ke `error` halaman, pesannya dirender di balik pop-up yang menutup seluruh layar HP,
-   * sehingga pengguna tidak pernah melihat sebabnya. State terpisah juga menjaga galat GPS
-   * dan Clock tetap berada di halaman.
+   * ATT-006-UX3: klarifikasi tidak lagi punya formulir kedua di sini. Layar ini adalah layar
+   * presensi; pintu masuk klarifikasi satu-satunya ada di Kehadiran › Pengajuan. Tautan lama
+   * `/app/attendance/clock#clarification` dan `?klarifikasi=` tetap hidup: keduanya dialihkan ke
+   * pintu masuk itu dengan tanggal yang sama, jadi penanda halaman dan tautan notifikasi lama
+   * tetap sampai pada formulir yang benar.
    */
-  const [galatKlarifikasi, setGalatKlarifikasi] = useState<string | null>(null);
-
-  // Dibersihkan setiap kali pop-up dibuka atau ditutup, agar galat lama tidak muncul lagi.
   useEffect(() => {
-    setGalatKlarifikasi(null);
-  }, [klarifikasiDibuka]);
-
-  // Tautan lama /app/attendance/clock#clarification tetap berfungsi: ia membuka pop-up yang sama.
-  useEffect(() => {
-    const bukaDariHash = () => {
-      if (window.location.hash !== "#clarification") return;
+    const alihkan = () => {
       const url = new URL(window.location.href);
-      url.hash = "";
-      url.searchParams.set("klarifikasi", "hari-ini");
-      window.history.replaceState(window.history.state, "", url);
-      window.dispatchEvent(new Event("sq:dialog"));
+      const diminta = url.searchParams.get("klarifikasi");
+      if (url.hash !== "#clarification" && diminta === null) return;
+      // `hari-ini` dibiarkan apa adanya: Kehadiran yang memetakannya ke hari kerja hari ini,
+      // karena layar ini belum tentu sudah memuat snapshot saat tautan dibuka.
+      window.location.replace(clarificationHref(diminta || "hari-ini"));
     };
-    bukaDariHash();
-    window.addEventListener("hashchange", bukaDariHash);
-    return () => window.removeEventListener("hashchange", bukaDariHash);
+    alihkan();
+    window.addEventListener("hashchange", alihkan);
+    return () => window.removeEventListener("hashchange", alihkan);
   }, []);
 
   const load = useCallback(async () => {
@@ -133,51 +123,12 @@ export function EmployeeMobileAttendancePage() {
         </div>
       ) : (
         <>
-          {/* Status hari ini sebagai satu baris: tanggal, keadaan, jadwal dan jam aktual.
-              Rincian jadwal, lokasi, dan kesiapan server dilipat agar aksi tetap di atas. */}
-          <section className="mt-4 rounded-2xl border border-border/80 bg-surface-raised p-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h2 className="text-base font-bold text-brand-heading">{statusLabel(snapshot.result?.status ?? snapshot.schedule.state)}</h2>
-              <p className="text-xs text-muted-foreground">Hari kerja {snapshot.workDate}</p>
-            </div>
-            <p className="mt-2 text-sm tabular-nums text-foreground">
-              Jadwal {formatTime(snapshot.schedule.scheduledStartAt)}–{formatTime(snapshot.schedule.scheduledEndAt)}
-              {snapshot.result ? ` · aktual ${formatTime(snapshot.result.firstCheckInAt)}–${formatTime(snapshot.result.lastCheckOutAt)}` : ""}
-              {snapshot.result && snapshot.result.lateMinutes > 0 ? ` · telat ${snapshot.result.lateMinutes} menit` : ""}
-              {snapshot.result?.justified ? " · justifikasi disetujui" : ""}
-            </p>
-            {snapshot.schedule.state !== "scheduled" ? (
-              <p className="mt-3 rounded-xl bg-warning-soft p-3 text-xs leading-5 text-warning-ink">
-                Tanggal ini belum terbaca sebagai hari kerja Anda. Presensi tetap dapat dikirim, tetapi hasilnya perlu diperiksa HC.
-              </p>
-            ) : null}
-            <details className="group mt-3">
-              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center text-xs font-semibold text-brand-primary-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <span className="group-open:hidden">Rincian jadwal dan lokasi</span>
-                <span className="hidden group-open:inline">Tutup rincian</span>
-              </summary>
-              <div className="mt-2 space-y-2 border-t border-border pt-3 text-xs leading-5 text-muted-foreground">
-                <p>
-                  Lokasi pada jadwal: {snapshot.schedule.workLocation?.name ?? "belum terhubung"}
-                  {snapshot.schedule.workLocation ? ` · radius ${snapshot.schedule.workLocation.radiusMeters} m` : ""}
-                </p>
-                {snapshot.schedule.workLocation ? null : (
-                  <p>Lokasi kerja belum dipilih pada jadwal Anda, jadi presensi ini akan ditandai untuk ditinjau.</p>
-                )}
-                <p>
-                  Kesiapan server: {mobileReadinessMessage(snapshot.mobileReadiness.captureReason)}
-                  {" "}Evaluasi jadwal: {statusLabel(snapshot.mobileReadiness.scheduleState)}
-                  {snapshot.mobileReadiness.scheduleReason ? ` · ${snapshot.mobileReadiness.scheduleReason}` : ""}.
-                </p>
-                <p>Jadwal dan lokasi tidak mematikan tombol di layar ini; keduanya menentukan hasil evaluasi dan pemeriksaan area.</p>
-              </div>
-            </details>
-          </section>
-
-          {/* ATT-006-UX2: one primary action from today's status; the form itself is the shared
-              ClockFlow (also used by the Beranda pop-up), one step per screen. */}
-          <section className="mt-4 rounded-2xl border border-border/80 bg-surface-raised p-4">
-            {flowStep && (action || outstanding) ? (
+          {/* ATT-006-UX3: saat alur presensi berjalan, layar ini hanya berisi alur itu.
+              Ringkasan hari ini sebelumnya tetap berdiri di atas setiap langkah — kartu ketiga
+              yang mengulang Beranda dan Kehadiran, dan mendorong aksi langkah ke bawah lipatan.
+              Tidak ada kemampuan yang hilang: ringkasan penuh ada di Kehadiran, ringkas di Beranda. */}
+          {flowStep && (action || outstanding) ? (
+            <section className="mt-4 rounded-2xl border border-border/80 bg-surface-raised p-4">
               <ClockFlow
                 snapshot={snapshot}
                 action={action ?? outstanding!.action}
@@ -187,59 +138,83 @@ export function EmployeeMobileAttendancePage() {
                 onFinish={() => { setAction(null); goTo("mulai", { replace: true }); }}
                 finishLabel="Selesai"
               />
-            ) : today ? (
-              <div>
-                <p className="text-sm font-bold text-brand-heading">{today.status}</p>
-                {today.note ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{today.note}</p> : null}
-                {outstanding ? (
-                  <button type="button" onClick={() => begin(outstanding.action)} className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground sm:w-auto">
-                    Selesaikan pengiriman yang tertunda
-                  </button>
-                ) : today.primary ? (
-                  <button type="button" onClick={() => begin(today.primary!)} className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-5 text-sm font-bold text-brand-foreground sm:w-auto">
-                    {today.primary === "check_in" ? <LogIn className="h-4 w-4" aria-hidden="true" /> : <LogOut className="h-4 w-4" aria-hidden="true" />}
-                    {CLOCK_ACTION_LABEL[today.primary]}
-                  </button>
+            </section>
+          ) : (
+            <>
+              {/* Satu baris keadaan hari ini, bukan kartu: cukup untuk tahu apakah sudah telat
+                  atau sudah clock in, lalu aksinya langsung di bawahnya. Rincian jadwal, lokasi
+                  dan kesiapan server tetap ada, dilipat. */}
+              <section aria-label="Hari ini" className="mt-4 rounded-2xl border border-border/80 bg-surface-raised p-4">
+                <p className="text-sm text-foreground">
+                  <span className="font-semibold text-brand-heading">{statusLabel(snapshot.result?.status ?? snapshot.schedule.state)}</span>
+                  <span className="sq-nums text-muted-foreground">
+                    {" · "}Jadwal {formatTime(snapshot.schedule.scheduledStartAt)}–{formatTime(snapshot.schedule.scheduledEndAt)}
+                    {snapshot.result ? ` · aktual ${formatTime(snapshot.result.firstCheckInAt)}–${formatTime(snapshot.result.lastCheckOutAt)}` : ""}
+                    {snapshot.result && snapshot.result.lateMinutes > 0 ? ` · telat ${snapshot.result.lateMinutes} menit` : ""}
+                    {snapshot.result?.justified ? " · justifikasi disetujui" : ""}
+                  </span>
+                </p>
+                {snapshot.schedule.state !== "scheduled" ? (
+                  <p className="mt-3 rounded-xl bg-warning-soft p-3 text-xs leading-5 text-warning-ink">
+                    Tanggal ini belum terbaca sebagai hari kerja Anda. Presensi tetap dapat dikirim, tetapi hasilnya perlu diperiksa HC.
+                  </p>
                 ) : null}
-                {!outstanding && today.secondary ? (
-                  <button type="button" onClick={() => begin(today.secondary!)} className="mt-2 block min-h-11 text-sm font-semibold text-brand-primary-deep hover:underline">
-                    {today.secondaryLabel}
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-          </section>
+                <details className="group mt-3">
+                  <summary className="inline-flex min-h-11 cursor-pointer list-none items-center text-xs font-semibold text-brand-primary-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <span className="group-open:hidden">Rincian jadwal dan lokasi</span>
+                    <span className="hidden group-open:inline">Tutup rincian</span>
+                  </summary>
+                  <div className="mt-2 space-y-2 border-t border-border pt-3 text-xs leading-5 text-muted-foreground">
+                    <p>Hari kerja {snapshot.workDate}</p>
+                    <p>
+                      Lokasi pada jadwal: {snapshot.schedule.workLocation?.name ?? "belum terhubung"}
+                      {snapshot.schedule.workLocation ? ` · radius ${snapshot.schedule.workLocation.radiusMeters} m` : ""}
+                    </p>
+                    {snapshot.schedule.workLocation ? null : (
+                      <p>Lokasi kerja belum dipilih pada jadwal Anda, jadi presensi ini akan ditandai untuk ditinjau.</p>
+                    )}
+                    <p>
+                      Kesiapan server: {mobileReadinessMessage(snapshot.mobileReadiness.captureReason)}
+                      {" "}Evaluasi jadwal: {statusLabel(snapshot.mobileReadiness.scheduleState)}
+                      {snapshot.mobileReadiness.scheduleReason ? ` · ${snapshot.mobileReadiness.scheduleReason}` : ""}.
+                    </p>
+                    <p>Jadwal dan lokasi tidak mematikan tombol di layar ini; keduanya menentukan hasil evaluasi dan pemeriksaan area.</p>
+                  </div>
+                </details>
+              </section>
 
-          {/* Klarifikasi tidak lagi menjadi formulir tetap di layar transaksi. Alur utamanya ada di
-              Pengajuan pada Kehadiran; tautan kedua membuka formulir hari ini sebagai pop-up, karena
-              alur Pengajuan hanya menawarkannya untuk hari berstatus terlambat, belum lengkap, atau
-              tidak hadir — menghapusnya dari sini akan menghilangkan tindakan hari ini yang selama
-              ini sah. */}
-          <section className="mt-4 text-sm leading-6">
-            <a href="/app/attendance#pengajuan" className="font-semibold text-brand-primary-deep hover:underline">Riwayat dan pengajuan kehadiran</a>
-            <span className="text-muted-foreground"> · </span>
-            <button type="button" onClick={() => bukaKlarifikasi("hari-ini")} className="font-semibold text-brand-primary-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              Ajukan klarifikasi hari ini
-            </button>
-          </section>
-
-          {klarifikasiDibuka ? (
-            <DetailDialog
-              title="Klarifikasi kehadiran hari ini"
-              description={`Hari kerja ${snapshot.workDate}. Justifikasi mempertahankan jam aktual; koreksi mengusulkan jam baru tanpa mengubah bukti.`}
-              onClose={tutupKlarifikasi}
-            >
-              {galatKlarifikasi ? (
-                <div role="alert" className="mb-4 flex gap-3 rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger-ink">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  {galatKlarifikasi}
-                </div>
+              {/* Satu aksi utama dari status hari ini; formulirnya adalah ClockFlow yang sama
+                  dengan pop-up Beranda, satu langkah per layar. */}
+              {today ? (
+                <section className="mt-4 rounded-2xl border border-border/80 bg-surface-raised p-4">
+                  <p className="text-sm font-bold text-brand-heading">{today.status}</p>
+                  {today.note ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{today.note}</p> : null}
+                  {outstanding ? (
+                    <button type="button" onClick={() => begin(outstanding.action)} className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground sm:w-auto">
+                      Selesaikan pengiriman yang tertunda
+                    </button>
+                  ) : today.primary ? (
+                    <button type="button" onClick={() => begin(today.primary!)} className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-5 text-sm font-bold text-brand-foreground sm:w-auto">
+                      {today.primary === "check_in" ? <LogIn className="h-4 w-4" aria-hidden="true" /> : <LogOut className="h-4 w-4" aria-hidden="true" />}
+                      {CLOCK_ACTION_LABEL[today.primary]}
+                    </button>
+                  ) : null}
+                  {!outstanding && today.secondary ? (
+                    <button type="button" onClick={() => begin(today.secondary!)} className="mt-2 block min-h-11 text-sm font-semibold text-brand-primary-deep hover:underline">
+                      {today.secondaryLabel}
+                    </button>
+                  ) : null}
+                </section>
               ) : null}
-              {/* Isi formulir tidak direset saat gagal, jadi pengiriman dapat langsung diulang. */}
-              <ClarificationForm workDate={snapshot.workDate} onError={setGalatKlarifikasi}
-                onSubmitted={async (message) => { setGalatKlarifikasi(null); setError(null); setNotice(message); tutupKlarifikasi(); await load(); }} />
-            </DetailDialog>
-          ) : null}
+
+              {/* Keduanya menuju Kehadiran: riwayat, dan pintu masuk klarifikasi yang sama. */}
+              <section className="mt-4 text-sm leading-6">
+                <a href="/app/attendance" className="font-semibold text-brand-primary-deep hover:underline">Riwayat kehadiran</a>
+                <span className="text-muted-foreground"> · </span>
+                <a href={clarificationHref("hari-ini")} className="font-semibold text-brand-primary-deep hover:underline">Ajukan klarifikasi hari ini</a>
+              </section>
+            </>
+          )}
         </>
       )}
     </AppShell>

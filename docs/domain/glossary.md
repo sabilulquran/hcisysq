@@ -16,11 +16,9 @@ Istilah pada UI, API, database, dokumentasi, dan test harus menggunakan definisi
 | Placement / Penempatan | Record effective-dated yang menyatakan unit dan jabatan tempat employee bekerja dalam satu employment (utama atau tambahan). Bukan authority ORG-004; incumbency tetap milik ORG-004. DRAFT (EMP-006 Package 1). |
 | Baseline / Data Awal Kepegawaian | Record employment/term/placement pertama yang dibentuk dari employee master saat migrasi; menandai bahwa riwayat sebelum tanggal baseline tidak tercatat. DRAFT. |
 | Legal Entity / Badan Hukum | Boundary organisasi formal yang dapat memiliki struktur ORG-004, site, employment, payroll, leave, dan attendance scope sendiri bila ORG-007 diaktifkan. Bukan sinonim tenant SaaS. |
-| Entity Context / Konteks Entitas | Legal entity yang berlaku untuk satu data bisnis, selalu diturunkan dari employment dan tidak pernah dari account/employee. Konteks yang tidak terselesaikan berarti akses ditolak. DRAFT (ORG-007, ADR-0005). |
 | Unit | Bagian organisasi tempat pegawai ditugaskan. Struktur dan kewenangannya perlu diverifikasi. |
 | Position / Posisi | Jabatan atau fungsi organisasi yang dapat memengaruhi akses dan approval. |
-| Job Classification / Klasifikasi Jabatan | Kelas pekerjaan effective-dated dengan kode stabil (mis. `FUNC_GURU`) yang menjadi kunci tabel tunjangan payroll. Hidup di luar change set ORG-004, tidak menyimpan nilai uang, dan tidak memberi approval authority. DRAFT (ORG-011). |
-| Grade / Golongan | Tingkat klasifikasi yang opsional dan hanya membawa urutan (`rank_order`) untuk tampilan dan laporan. Tidak menyimpan nominal dan tidak menjadi dasar gaji pokok; skala gaji pokok tetap pendidikan terakhir x MKG (PAY-003). DRAFT (ORG-011). |
+| Job Classification / Grade | Klasifikasi pekerjaan/kompensasi yang terpisah dari hierarchy dan authority ORG-004. Grade tidak otomatis memberi approval authority. |
 | Direct Manager / Atasan Langsung | Pegawai yang ditetapkan sebagai atasan operasional utama untuk approval tertentu. Tidak selalu identik dengan role aplikasi. |
 | Organization Snapshot | Satu change set ORG-004 yang memuat struktur efektif bertanggal; identitas snapshot tidak sama dengan ordered external version/cursor. |
 | Organization Directory | Projection read-only fakta struktur yang bersumber dari HCIS untuk pencarian, navigasi, integrasi, dan distribusi lintas aplikasi; bukan editor/master kedua dan bukan pemilik workflow aplikasi. |
@@ -50,31 +48,8 @@ Istilah pada UI, API, database, dokumentasi, dan test harus menggunakan definisi
 | Payroll Period | Periode perhitungan dan penerbitan payroll; window input dapat memakai cutoff yang berbeda dari bulan kalender bila kebijakan menetapkan. |
 | Payslip | Dokumen hasil payroll untuk satu pegawai dan satu periode dengan akses sangat terbatas. |
 | Loan | Pinjaman pegawai dengan principal, tenor/cicilan, status, approval, dan rekonsiliasi. |
-| Masa kritis | LEAVE-009: rentang tanggal (pekan ujian, PPDB, pembagian rapor, akhir tahun ajaran) yang ditetapkan HC untuk seluruh yayasan atau satu unit. Cuti Tahunan dan cuti terencana yang beririsan dengannya tidak diblokir, tetapi mendapat tahap tinjauan HC setelah persetujuan atasan. |
-| Tinjauan masa kritis | LEAVE-009: keputusan setuju/tolak oleh HC pemegang mandat persetujuan (`leave.hc.approve`) atas cuti di masa kritis. Disnapshot saat pengajuan dikirim. |
-| Pinjaman / Kasbon | LOAN-001: pinjaman pegawai tanpa bunga. Pokok (principal) dibayar dalam tenor 3/6/12 cicilan bulanan. "Kasbon" dan "pinjaman" adalah hal yang sama. |
-| Pencairan | LOAN-001: Keuangan menyerahkan uang pinjaman yang sudah disetujui; saat itu jadwal cicilan ditetapkan dan tidak dapat diubah. |
-| Cicilan / Angsuran | LOAN-001: satu baris jadwal per bulan. Pembayaran mengisi cicilan paling awal lebih dulu. |
-| Sisa pinjaman | LOAN-001: pokok dikurangi jumlah pembayaran yang berlaku (tidak dikoreksi). |
-| Pelunasan | LOAN-001: pembayaran sebesar sisa pinjaman; pinjaman menjadi Lunas. |
 | Reimbursement | Penggantian biaya berdasarkan bukti dan kebijakan. |
-| Field Assignment / Tugas Luar | Tugas harian pegawai di luar lokasi kerja tanpa menginap (paling lama 7 hari), diajukan pegawai dan disetujui lewat APR-001 (ATT-015). Yang disetujui menjadi status kehadiran `field_assignment` pada hari kerja tanpa scan; tidak pernah membuat punch. |
-| Remote Work / WFH/WFA | Bekerja dari rumah atau lokasi lain untuk satu hari, diajukan per hari dan disetujui lewat APR-001 (ATT-015). Yang disetujui menjadi status kehadiran `remote_work` pada hari kerja tanpa scan. |
-| Schedule Change Request / Ubah Jadwal | Permintaan pegawai mengganti shift-nya sendiri pada satu tanggal (ATT-015), berbeda dari Tukar Shift dengan rekan (ATT-008). Setelah disetujui, HC menerapkannya sebagai versi roster terbit. |
-| Business Trip / Perjalanan Dinas | Penugasan pegawai ke luar tempat kerja untuk jangka tertentu, diajukan pegawai dan disetujui lewat APR-001 (TRIP-001). Tidak memuat biaya; biaya milik REIMB-001. |
-| Performance Review Cycle / Siklus Penilaian | Satu periode penilaian kinerja (bulanan atau tahun ajaran) dengan rubrik yang dibekukan saat siklus dibuka (PERF-001). |
-| Rater / Penilai | Pegawai yang menilai kinerja seorang pegawai pada satu siklus: atasan langsung menurut struktur yang disnapshot saat pegawai masuk siklus, atau pegawai yang ditunjuk HC. |
-| Predicate / Predikat Kinerja | Hasil akhir penilaian kinerja (A Sangat baik, B Baik, C Cukup, D Kurang) yang dihitung dari rata-rata berbobot skala 1–4 dan berlaku setelah disahkan HC. Belum dipakai payroll. |
-| Assignment Letter / Surat Tugas | Surat bernomor yang diterbitkan HC untuk perjalanan dinas yang sudah disetujui. Tercatat di register dokumen DOC-001 (`document_kind = ASSIGNMENT`); nomor tidak pernah didaur ulang. |
-| Training Program / Program Pelatihan | Wadah pelatihan internal dengan sesi terjadwal, peserta, dan daftar hadir per sesi (TRAIN-001). Kehadiran sesi bukan presensi kerja. |
-| Employee Card / Kartu Pegawai | EMP-012: kartu identitas pegawai ukuran CR80 (cetak dan digital) bernomor `KP-YYMM-NNNN` dengan cetakan ke-n, masa berlaku, dan QR ke halaman cek keaslian. Datanya dibekukan saat terbit; status `ACTIVE`, `REPLACED`, `REPORTED_LOST`, atau `REVOKED`. |
-| Card Check Code / Kode Cek Kartu | EMP-012: kode acak 10 karakter Crockford base32 pada QR kartu pegawai; membuka halaman cek keaslian publik yang membaca status kartu dan status kepegawaian saat itu juga. Tidak diturunkan dari NIP. |
-| Training Record / Catatan Pelatihan | Riwayat resmi pelatihan per pegawai: internal (dibuat saat program ditutup) atau eksternal (diajukan pegawai, diverifikasi HC), dengan jam pelatihan dan sertifikat opsional (TRAIN-001). |
 | Notification | Pesan yang dipicu event melalui kanal seperti in-app, email, atau WhatsApp. |
-| Help Article / Artikel Bantuan | HELP-001: FAQ (tanya-jawab) atau panduan singkat satu layanan di Pusat Bantuan, pada satu topik tetap, berstatus draf, terbit, atau arsip. Pegawai hanya membaca yang terbit. |
-| Committee / Kepanitiaan | ORG-012: penugasan sementara lintas unit untuk satu kegiatan (PPDB, ujian, wisuda, Ramadhan, acara) dengan periode, susunan panitia dari pegawai, dan SK penetapan. Bukan unit organisasi, bukan tugas tambahan (`ADDITIONAL` placement), dan tidak memberi kewenangan persetujuan. |
-| SK Panitia | ORG-012: surat keputusan penetapan susunan panitia; terbit di register DOC-001 dengan kode nomor `SKP`, atau dicatat nomor dan tanggalnya bila ditandatangani di luar HCIS. |
-| Help Contact / Kontak HC | HELP-001: kanal resmi Human Capital (WhatsApp, telepon, email, atau lokasi) yang ditampilkan di Pusat Bantuan; dikelola HC, paling banyak 20. |
 | Legacy HCIS | Implementasi sebelumnya yang digunakan untuk discovery dan sumber migrasi. |
 | Synthetic Data | Data buatan yang tidak berasal dari atau sengaja menyerupai data individu nyata. |
 

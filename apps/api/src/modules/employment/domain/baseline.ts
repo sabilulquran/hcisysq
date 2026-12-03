@@ -244,9 +244,6 @@ export function planBaseline(
         employmentId: employment.id,
         kind: "PRIMARY",
         unitRef: { kind: "LEGACY_UNIT", id: source.legacyUnitId },
-        // ORG-011: a baseline states only what the employee master recorded, and the master
-        // never held a classification. Human Capital assigns one later, deliberately.
-        jobClassificationCode: null,
         positionRef: source.legacyPositionId ? { kind: "LEGACY_POSITION", id: source.legacyPositionId } : null,
         jobTitleLabel: label ?? "Jabatan belum diisi",
         effectiveFrom: startedOn && startedOn > cutoff ? startedOn : cutoff,
@@ -288,10 +285,7 @@ export type ConsistencyIssueCode =
   | "BASELINE_NOT_LOADED"
   | "HISTORY_DIFFERS_FROM_MASTER"
   | "ACTIVE_WITHOUT_PLACEMENT"
-  | "CONTRACT_EXPIRED_WITHOUT_FOLLOW_UP"
-  // EMP-006 S6: the two records of the same working life disagree.
-  | "STRUCTURE_SEAT_WITHOUT_PLACEMENT"
-  | "PLACEMENT_WITHOUT_STRUCTURE_SEAT";
+  | "CONTRACT_EXPIRED_WITHOUT_FOLLOW_UP";
 
 export interface ConsistencyFinding {
   employeeId: string;

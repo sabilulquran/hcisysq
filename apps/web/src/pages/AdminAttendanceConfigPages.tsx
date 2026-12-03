@@ -1,10 +1,9 @@
 import { AlertTriangle, CheckCircle2, Pencil, Plus, Save, X } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { AttendanceWorkforceShell } from "@/components/attendance/workforce/AttendanceWorkforceShell";
 import { listEmployees, type AdminEmployeeListItem } from "@/lib/adminEmployees";
 import {
-  backdateAttendanceSchedule,
   createAttendanceSchedule,
   createAttendanceScheduleAssignment,
   createAttendanceWorkLocation,
@@ -14,8 +13,7 @@ import {
   updateAttendanceSchedule,
   updateAttendanceScheduleAssignment,
   updateAttendanceWorkLocation,
-  type AttendanceScheduleAssignmentItem, shiftHoursText,
-  type ShiftBlock,
+  type AttendanceScheduleAssignmentItem,
 } from "@/lib/workforceAttendance";
 
 async function loadActiveEmployees() {
@@ -46,50 +44,6 @@ function Notice({ error, notice }: { error: string | null; notice: string | null
   );
 }
 
-/** The latest date "Mundurkan awal berlaku" accepts: strictly earlier than the current start. */
-function dayBefore(date: string) {
-  const value = new Date(`${date}T00:00:00Z`);
-  value.setUTCDate(value.getUTCDate() - 1);
-  return value.toISOString().slice(0, 10);
-}
-
-function todayJakarta() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date()); }
-function tomorrowJakarta() { const value = new Date(`${todayJakarta()}T00:00:00Z`); value.setUTCDate(value.getUTCDate() + 1); return value.toISOString().slice(0, 10); }
-
-type ScheduleItem = Awaited<ReturnType<typeof listAttendanceSchedules>>["items"][number];
-type ScheduleEditForm = { name: string; startTime: string; endTime: string; endDayOffset: string; lateGraceMinutes: string; earlyLeaveToleranceMinutes: string; workLocationId: string; active: boolean; effectiveFrom: string };
-// ATT-011-4a: editing starts from a scheduled change when there is one, so saving does not undo it.
-function scheduleEditForm(item: ScheduleItem): ScheduleEditForm {
-  const pending = item.pendingVersion;
-  return {
-    name: item.name, startTime: pending?.startTime ?? item.startTime, endTime: pending?.endTime ?? item.endTime,
-    endDayOffset: String(item.endDayOffset ?? 0), lateGraceMinutes: String(pending?.lateGraceMinutes ?? item.lateGraceMinutes),
-    earlyLeaveToleranceMinutes: String(pending?.earlyLeaveToleranceMinutes ?? item.earlyLeaveToleranceMinutes),
-    workLocationId: item.workLocationId ?? "", active: item.active, effectiveFrom: pending?.effectiveFrom ?? tomorrowJakarta(),
-  };
-}
-function hoursChanges(item: ScheduleItem, form: ScheduleEditForm) {
-  const changes: { startTime?: string; endTime?: string; endDayOffset?: number; lateGraceMinutes?: number; earlyLeaveToleranceMinutes?: number; workLocationId?: string | null } = {};
-  if (form.startTime.slice(0, 5) !== item.startTime.slice(0, 5)) changes.startTime = form.startTime;
-  if (form.endTime.slice(0, 5) !== item.endTime.slice(0, 5)) changes.endTime = form.endTime;
-  if (Number(form.endDayOffset) !== (item.endDayOffset ?? 0)) changes.endDayOffset = Number(form.endDayOffset);
-  if (Number(form.lateGraceMinutes) !== item.lateGraceMinutes) changes.lateGraceMinutes = Number(form.lateGraceMinutes);
-  if (Number(form.earlyLeaveToleranceMinutes) !== item.earlyLeaveToleranceMinutes) changes.earlyLeaveToleranceMinutes = Number(form.earlyLeaveToleranceMinutes);
-  if ((form.workLocationId || null) !== (item.workLocationId ?? null)) changes.workLocationId = form.workLocationId || null;
-  return changes;
-}
-function hoursChanged(item: ScheduleItem, form: ScheduleEditForm) { return Object.keys(hoursChanges(item, form)).length > 0; }
-// Only what changed is sent: hours and location from "Berlaku mulai", a rename or deactivation from now.
-function scheduleChanges(item: ScheduleItem, form: ScheduleEditForm) {
-  const hours = hoursChanges(item, form);
-  return {
-    ...hours,
-    ...(Object.keys(hours).length ? { effectiveFrom: form.effectiveFrom || todayJakarta() } : {}),
-    ...(form.name !== item.name ? { name: form.name } : {}),
-    ...(form.active !== item.active ? { active: form.active } : {}),
-  };
-}
-
 export function AdminAttendanceLocationsPage() {
   const [items, setItems] = useState<Array<{ id: string; name: string; latitude: number; longitude: number; radiusMeters: number; active: boolean }>>([]);
   const [form, setForm] = useState({ name: "", latitude: "", longitude: "", radiusMeters: "150" });
@@ -100,17 +54,17 @@ export function AdminAttendanceLocationsPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = async () => setItems((await listAttendanceWorkLocations()).items);
-  useEffect(() => { void load().catch((cause) => setError(cause instanceof Error ? cause.message : "Lokasi kerja tidak dapat dimuat.")); }, []);
+  useEffect(() => { void load().catch((cause) => setError(cause instanceof Error ? cause.message : "Lokasi tidak dapat dimuat.")); }, []);
 
   const run = async (action: () => Promise<unknown>, message: string) => {
     setBusy(true); setError(null); setNotice(null);
     try { await action(); await load(); setNotice(message); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Lokasi kerja gagal disimpan."); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Operasi lokasi gagal."); }
     finally { setBusy(false); }
   };
 
   return (
-    <AttendanceWorkforceShell tab="locations" title="Lokasi kerja" description="Titik kerja dan radius untuk absen dari HP. Absen di luar radius tetap tersimpan dan ditandai untuk ditinjau.">
+    <AttendanceWorkforceShell section="locations" title="Lokasi & Geofence" description="Kelola titik kerja yang dipakai untuk evaluasi GPS mobile attendance.">
       <Notice error={error} notice={notice} />
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="font-bold text-brand-heading">Tambah lokasi</h2>
@@ -172,79 +126,43 @@ export function AdminAttendanceLocationsPage() {
 
 export function AdminAttendanceSchedulesPage() {
   const [locations, setLocations] = useState<Array<{ id: string; name: string; active: boolean }>>([]);
-  const [items, setItems] = useState<Awaited<ReturnType<typeof listAttendanceSchedules>>["items"]>([]);
-  const [form, setForm] = useState({ name: "", startTime: "08:00", endTime: "16:00", endDayOffset: "0", lateGraceMinutes: "10", earlyLeaveToleranceMinutes: "0", workLocationId: "", effectiveFrom: "" });
-  // ATT-013: blocks 2-3 of a shift with more than one work block per day.
-  const [extraBlocks, setExtraBlocks] = useState<ShiftBlock[]>([]);
-  // ATT-013 D-13-6: "Hitungan hari" per block; empty = an equal share for every block.
-  const [firstWeight, setFirstWeight] = useState("");
-  // ATT-014 §20.10 "Mundurkan awal berlaku": one shift at a time, date + reason, audited by the API.
-  const [backdating, setBackdating] = useState<{ id: string; effectiveFrom: string; reason: string } | null>(null);
+  const [items, setItems] = useState<Array<{ id: string; name: string; startTime: string; endTime: string; endDayOffset: number; lateGraceMinutes: number; earlyLeaveToleranceMinutes: number; active: boolean; workLocationId: string | null; workLocationName: string | null }>>([]);
+  const [form, setForm] = useState({ name: "", startTime: "08:00", endTime: "16:00", endDayOffset: "0", lateGraceMinutes: "10", earlyLeaveToleranceMinutes: "0", workLocationId: "" });
   const [editing, setEditing] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<ScheduleEditForm>({ name: "", startTime: "08:00", endTime: "16:00", endDayOffset: "0", lateGraceMinutes: "0", earlyLeaveToleranceMinutes: "0", workLocationId: "", active: true, effectiveFrom: "" });
+  const [editForm, setEditForm] = useState({ name: "", startTime: "08:00", endTime: "16:00", endDayOffset: "0", lateGraceMinutes: "0", earlyLeaveToleranceMinutes: "0", workLocationId: "", active: true });
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [notice, setNotice] = useState<string | null>(null);
 
   const load = async () => {
     const [scheduleResult, locationResult] = await Promise.all([listAttendanceSchedules(), listAttendanceWorkLocations()]);
     setItems(scheduleResult.items); setLocations(locationResult.items);
   };
-  useEffect(() => { void load().catch((cause) => setError(cause instanceof Error ? cause.message : "Shift tidak dapat dimuat.")); }, []);
-  const run = async (action: () => Promise<unknown>, message: string) => { setBusy(true); setError(null); setNotice(null); try { await action(); await load(); setNotice(message); } catch (cause) { setError(cause instanceof Error ? cause.message : "Shift gagal disimpan."); } finally { setBusy(false); } };
+  useEffect(() => { void load().catch((cause) => setError(cause instanceof Error ? cause.message : "Jadwal tidak dapat dimuat.")); }, []);
+  const run = async (action: () => Promise<unknown>, message: string) => { setBusy(true); setError(null); setNotice(null); try { await action(); await load(); setNotice(message); } catch (cause) { setError(cause instanceof Error ? cause.message : "Operasi jadwal gagal."); } finally { setBusy(false); } };
 
   return (
-    <AttendanceWorkforceShell tab="shifts" title="Shift" description="Jam kerja, toleransi terlambat, toleransi pulang cepat, dan lokasi kerja. Shift yang melewati tengah malam selesai keesokan harinya.">
+    <AttendanceWorkforceShell section="schedules" title="Jadwal & Shift" description="Template jam kerja, grace keterlambatan, toleransi pulang, lokasi, dan shift overnight.">
       <Notice error={error} notice={notice} />
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
-        <h2 className="font-bold text-brand-heading">Tambah shift</h2>
+        <h2 className="font-bold text-brand-heading">Tambah template</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <input className="h-11 rounded-xl border px-3 text-sm" placeholder="Nama shift" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <input className="h-11 rounded-xl border px-3 text-sm" placeholder="Nama jadwal" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <input className="h-11 rounded-xl border px-3 text-sm" type="time" value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
           <input className="h-11 rounded-xl border px-3 text-sm" type="time" value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
           <select className="h-11 rounded-xl border px-3 text-sm" value={form.endDayOffset} onChange={(e) => setForm({ ...form, endDayOffset: e.target.value })}><option value="0">Selesai hari yang sama</option><option value="1">Selesai hari berikutnya (+1)</option></select>
-          <input className="h-11 rounded-xl border px-3 text-sm" type="number" min="0" max="240" placeholder="Toleransi terlambat (menit)" aria-label="Toleransi terlambat (menit)" value={form.lateGraceMinutes} onChange={(e) => setForm({ ...form, lateGraceMinutes: e.target.value })} />
-          <input className="h-11 rounded-xl border px-3 text-sm" type="number" min="0" max="240" placeholder="Toleransi pulang cepat (menit)" aria-label="Toleransi pulang cepat (menit)" value={form.earlyLeaveToleranceMinutes} onChange={(e) => setForm({ ...form, earlyLeaveToleranceMinutes: e.target.value })} />
+          <input className="h-11 rounded-xl border px-3 text-sm" type="number" min="0" max="240" placeholder="Grace menit" value={form.lateGraceMinutes} onChange={(e) => setForm({ ...form, lateGraceMinutes: e.target.value })} />
+          <input className="h-11 rounded-xl border px-3 text-sm" type="number" min="0" max="240" placeholder="Toleransi pulang" value={form.earlyLeaveToleranceMinutes} onChange={(e) => setForm({ ...form, earlyLeaveToleranceMinutes: e.target.value })} />
           <select className="h-11 rounded-xl border px-3 text-sm" value={form.workLocationId} onChange={(e) => setForm({ ...form, workLocationId: e.target.value })}><option value="">Tanpa lokasi</option>{locations.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-          <label className="text-xs font-semibold text-muted-foreground">Berlaku sejak
-            <input className="mt-1 h-11 w-full rounded-xl border px-3 text-sm" type="date" max={todayJakarta()} value={form.effectiveFrom} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} />
-          </label>
         </div>
-        <div className="mt-3 grid gap-2">
-          {extraBlocks.map((block, index) => (
-            <div key={index} className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-xs font-semibold text-muted-foreground">Blok {index + 2}</span>
-              <input className="h-10 rounded-xl border px-3" type="time" aria-label={`Mulai blok ${index + 2}`} value={block.startTime} onChange={(e) => setExtraBlocks(extraBlocks.map((item, at) => at === index ? { ...item, startTime: e.target.value } : item))} />
-              <input className="h-10 rounded-xl border px-3" type="time" aria-label={`Selesai blok ${index + 2}`} value={block.endTime} onChange={(e) => setExtraBlocks(extraBlocks.map((item, at) => at === index ? { ...item, endTime: e.target.value } : item))} />
-              <input className="h-10 w-28 rounded-xl border px-3" type="number" min="0.01" max="1" step="0.01" placeholder="Hitungan hari" aria-label={`Hitungan hari blok ${index + 2}`} value={block.workdayWeight ?? ""} onChange={(e) => setExtraBlocks(extraBlocks.map((item, at) => {
-                if (at !== index) return item;
-                const { workdayWeight: _old, ...rest } = item;
-                void _old;
-                return e.target.value ? { ...rest, workdayWeight: Number(e.target.value) } : rest;
-              }))} />
-              <button type="button" className="rounded-lg border p-2" aria-label={`Hapus blok ${index + 2}`} onClick={() => setExtraBlocks(extraBlocks.filter((_, at) => at !== index))}><X className="h-4 w-4" /></button>
-            </div>
-          ))}
-          {extraBlocks.length ? (
-            <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">Hitungan hari blok 1
-              <input className="h-10 w-28 rounded-xl border px-3 text-sm" type="number" min="0.01" max="1" step="0.01" value={firstWeight} onChange={(e) => setFirstWeight(e.target.value)} />
-            </label>
-          ) : null}
-          {extraBlocks.length < 2 ? (
-            <button type="button" className="inline-flex w-fit items-center gap-1 text-xs font-bold text-brand-primary-deep" onClick={() => setExtraBlocks([...extraBlocks, { startTime: "", endTime: "" }])}><Plus className="h-3.5 w-3.5" /> Tambah blok</button>
-          ) : null}
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">Blok tambahan untuk pegawai yang bekerja dua atau tiga kali sehari dengan jeda panjang (misalnya 04:00–08:30 dan 14:30–19:30). Setiap blok dinilai sendiri dengan toleransi yang sama. Jeda antarblok minimal 30 menit. Hitungan hari (misalnya 0,5 + 0,5) harus berjumlah 1; kosongkan semuanya untuk bagian yang sama rata.</p>
-        <p className="mt-2 text-xs text-muted-foreground">Pilih "Selesai hari berikutnya" untuk shift malam. "Berlaku sejak" menentukan tanggal pertama shift ini dipakai (kosong = sejak disimpan); pola jadwal pada tanggal sebelumnya tidak dinilai. Perubahan jam shift langsung berlaku sejak disimpan, termasuk untuk hari ini.</p>
-        <button className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50" disabled={busy || !form.name || extraBlocks.some((block) => !block.startTime || !block.endTime)} onClick={() => void run(async () => {
-          await createAttendanceSchedule({ name: form.name, startTime: form.startTime, endTime: form.endTime, endDayOffset: Number(form.endDayOffset), lateGraceMinutes: Number(form.lateGraceMinutes), earlyLeaveToleranceMinutes: Number(form.earlyLeaveToleranceMinutes), workLocationId: form.workLocationId || null, ...(form.effectiveFrom ? { effectiveFrom: form.effectiveFrom } : {}), ...(extraBlocks.length ? { extraBlocks, ...(firstWeight ? { firstBlockWorkdayWeight: Number(firstWeight) } : {}) } : {}) });
-          setForm({ name: "", startTime: "08:00", endTime: "16:00", endDayOffset: "0", lateGraceMinutes: "10", earlyLeaveToleranceMinutes: "0", workLocationId: "", effectiveFrom: "" });
-          setExtraBlocks([]);
-          setFirstWeight("");
-        }, "Shift ditambahkan.")}><Plus className="h-4 w-4" /> Tambah shift</button>
+        <p className="mt-2 text-xs text-muted-foreground">Hari selesai disimpan eksplisit. Ini menjaga shift historis tetap benar, termasuk shift yang berakhir hari berikutnya meski jam akhirnya lebih besar dari jam mulai.</p>
+        <button className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50" disabled={busy || !form.name} onClick={() => void run(async () => {
+          await createAttendanceSchedule({ name: form.name, startTime: form.startTime, endTime: form.endTime, endDayOffset: Number(form.endDayOffset), lateGraceMinutes: Number(form.lateGraceMinutes), earlyLeaveToleranceMinutes: Number(form.earlyLeaveToleranceMinutes), workLocationId: form.workLocationId || null });
+          setForm({ name: "", startTime: "08:00", endTime: "16:00", endDayOffset: "0", lateGraceMinutes: "10", earlyLeaveToleranceMinutes: "0", workLocationId: "" });
+        }, "Template jadwal ditambahkan.")}><Plus className="h-4 w-4" /> Tambah jadwal</button>
       </section>
 
       <section className="mt-5 overflow-hidden rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]">
-        <div className="border-b p-4"><h2 className="font-bold text-brand-heading">Daftar shift</h2></div>
-        <div className="overflow-x-auto"><table className="min-w-[950px] w-full text-left text-sm"><thead className="bg-surface text-xs text-muted-foreground"><tr><th className="p-3">Shift</th><th className="p-3">Jam</th><th className="p-3">Toleransi terlambat</th><th className="p-3">Toleransi pulang cepat</th><th className="p-3">Lokasi</th><th className="p-3">Berlaku sejak</th><th className="p-3">Status</th><th className="p-3">Aksi</th></tr></thead><tbody className="divide-y">
+        <div className="border-b p-4"><h2 className="font-bold text-brand-heading">Template tersedia</h2></div>
+        <div className="overflow-x-auto"><table className="min-w-[950px] w-full text-left text-sm"><thead className="bg-surface text-xs text-muted-foreground"><tr><th className="p-3">Jadwal</th><th className="p-3">Jam</th><th className="p-3">Grace</th><th className="p-3">Pulang</th><th className="p-3">Lokasi</th><th className="p-3">Status</th><th className="p-3">Aksi</th></tr></thead><tbody className="divide-y">
           {items.map((item) => editing === item.id ? (
             <tr key={item.id}>
               <td className="p-3"><input className="h-9 w-full rounded-lg border px-2" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} /></td>
@@ -252,29 +170,11 @@ export function AdminAttendanceSchedulesPage() {
               <td className="p-3"><div className="grid gap-1"><select className="h-9 rounded-lg border px-2 text-xs" value={editForm.endDayOffset} onChange={(e) => setEditForm({ ...editForm, endDayOffset: e.target.value })}><option value="0">Hari sama</option><option value="1">+1 hari</option></select><input className="h-9 w-20 rounded-lg border px-2" type="number" value={editForm.lateGraceMinutes} onChange={(e) => setEditForm({ ...editForm, lateGraceMinutes: e.target.value })} /></div></td>
               <td className="p-3"><input className="h-9 w-20 rounded-lg border px-2" type="number" value={editForm.earlyLeaveToleranceMinutes} onChange={(e) => setEditForm({ ...editForm, earlyLeaveToleranceMinutes: e.target.value })} /></td>
               <td className="p-3"><select className="h-9 rounded-lg border px-2" value={editForm.workLocationId} onChange={(e) => setEditForm({ ...editForm, workLocationId: e.target.value })}><option value="">Tanpa lokasi</option>{locations.map((loc) => <option key={loc.id} value={loc.id}>{loc.name}</option>)}</select></td>
-              <td className="p-3 text-xs"><label className="grid gap-1">Berlaku mulai<input className="h-9 rounded-lg border px-2" type="date" min={todayJakarta()} value={editForm.effectiveFrom} onChange={(e) => setEditForm({ ...editForm, effectiveFrom: e.target.value })} /></label><span className="mt-1 block text-muted-foreground">Dipakai {item.employeeCount ?? 0} pegawai; jadwal sebelum tanggal ini tidak berubah.</span></td>
               <td className="p-3"><label className="flex gap-2"><input type="checkbox" checked={editForm.active} onChange={(e) => setEditForm({ ...editForm, active: e.target.checked })} /> Aktif</label></td>
-              <td className="p-3"><div className="flex gap-2"><button className="rounded-lg bg-brand-primary p-2 text-brand-foreground" onClick={() => void run(async () => { const changes = scheduleChanges(item, editForm); if (Object.keys(changes).length) await updateAttendanceSchedule(item.id, changes); setEditing(null); }, editForm.effectiveFrom > todayJakarta() && hoursChanged(item, editForm) ? `Shift diperbarui mulai ${editForm.effectiveFrom}.` : "Shift diperbarui.")}><Save className="h-4 w-4" /></button><button className="rounded-lg border p-2" onClick={() => setEditing(null)}><X className="h-4 w-4" /></button></div></td>
+              <td className="p-3"><div className="flex gap-2"><button className="rounded-lg bg-brand-primary p-2 text-brand-foreground" onClick={() => void run(async () => { await updateAttendanceSchedule(item.id, { name: editForm.name, startTime: editForm.startTime, endTime: editForm.endTime, endDayOffset: Number(editForm.endDayOffset), lateGraceMinutes: Number(editForm.lateGraceMinutes), earlyLeaveToleranceMinutes: Number(editForm.earlyLeaveToleranceMinutes), workLocationId: editForm.workLocationId || null, active: editForm.active }); setEditing(null); }, "Jadwal diperbarui.")}><Save className="h-4 w-4" /></button><button className="rounded-lg border p-2" onClick={() => setEditing(null)}><X className="h-4 w-4" /></button></div></td>
             </tr>
           ) : (
-            <Fragment key={item.id}>
-            <tr><td className="p-3 font-semibold">{item.name}</td><td className="p-3">{shiftHoursText(item)}{item.pendingVersion ? <span className="block text-xs text-warning-ink">Mulai {item.pendingVersion.effectiveFrom}: {item.pendingVersion.startTime.slice(0, 5)}–{item.pendingVersion.endTime.slice(0, 5)}</span> : null}<span className="block text-xs text-muted-foreground">Dipakai {item.employeeCount ?? 0} pegawai</span></td><td className="p-3">{item.lateGraceMinutes} mnt</td><td className="p-3">{item.earlyLeaveToleranceMinutes} mnt</td><td className="p-3">{item.workLocationName ?? "—"}</td><td className="p-3 tabular-nums">{item.effectiveFrom ?? "—"}</td><td className="p-3">{item.active ? "Aktif" : "Nonaktif"}</td><td className="p-3"><div className="flex flex-wrap gap-3"><button className="inline-flex items-center gap-1 text-xs font-bold text-brand-primary-deep" onClick={() => { setEditing(item.id); setEditForm(scheduleEditForm(item)); }}><Pencil className="h-3.5 w-3.5" /> Edit</button><button className="text-xs font-bold text-brand-primary-deep" onClick={() => setBackdating({ id: item.id, effectiveFrom: "", reason: "" })}>Mundurkan awal berlaku</button></div></td></tr>
-            {backdating?.id === item.id ? (
-              <tr><td colSpan={8} className="bg-surface p-3">
-                <div className="flex flex-wrap items-end gap-3 text-sm">
-                  <label className="text-xs font-semibold text-muted-foreground">Berlaku sejak (lebih awal dari {item.effectiveFrom ?? "sekarang"})
-                    <input className="mt-1 h-9 rounded-lg border px-2" type="date" max={dayBefore(item.effectiveFrom ?? todayJakarta())} value={backdating.effectiveFrom} onChange={(e) => setBackdating({ ...backdating, effectiveFrom: e.target.value })} />
-                  </label>
-                  <label className="min-w-[16rem] flex-1 text-xs font-semibold text-muted-foreground">Alasan
-                    <input className="mt-1 h-9 w-full rounded-lg border px-2" maxLength={500} value={backdating.reason} onChange={(e) => setBackdating({ ...backdating, reason: e.target.value })} placeholder="Mis. shift ini sudah dipakai sejak Juli 2021" />
-                  </label>
-                  <button className="h-9 rounded-lg bg-brand-primary px-3 text-xs font-bold text-brand-foreground disabled:opacity-50" disabled={busy || !backdating.effectiveFrom || backdating.reason.trim().length < 3} onClick={() => void run(async () => { await backdateAttendanceSchedule(item.id, { effectiveFrom: backdating.effectiveFrom, reason: backdating.reason.trim() }); setBackdating(null); }, "Awal berlaku shift dimundurkan. Jalankan Kalkulasi untuk menghitung ulang tanggal yang baru tercakup.")}>Simpan</button>
-                  <button className="h-9 rounded-lg border px-3 text-xs font-bold" onClick={() => setBackdating(null)}>Batal</button>
-                </div>
-                <p className="mt-2 text-xs text-muted-foreground">Jam dan toleransi versi pertama shift ini akan berlaku juga untuk tanggal sebelumnya. Pola jadwal pegawai tetap harus mencakup tanggal tersebut. Perubahan dicatat di audit.</p>
-              </td></tr>
-            ) : null}
-            </Fragment>
+            <tr key={item.id}><td className="p-3 font-semibold">{item.name}</td><td className="p-3">{item.startTime.slice(0,5)}–{item.endTime.slice(0,5)}{item.endDayOffset === 1 ? " · +1 hari" : ""}</td><td className="p-3">{item.lateGraceMinutes} mnt</td><td className="p-3">{item.earlyLeaveToleranceMinutes} mnt</td><td className="p-3">{item.workLocationName ?? "—"}</td><td className="p-3">{item.active ? "Aktif" : "Nonaktif"}</td><td className="p-3"><button className="inline-flex items-center gap-1 text-xs font-bold text-brand-primary-deep" onClick={() => { setEditing(item.id); setEditForm({ name: item.name, startTime: item.startTime, endTime: item.endTime, endDayOffset: String(item.endDayOffset ?? 0), lateGraceMinutes: String(item.lateGraceMinutes), earlyLeaveToleranceMinutes: String(item.earlyLeaveToleranceMinutes), workLocationId: item.workLocationId ?? "", active: item.active }); }}><Pencil className="h-3.5 w-3.5" /> Edit</button></td></tr>
           ))}
         </tbody></table></div>
       </section>
@@ -306,27 +206,27 @@ export function AdminAttendanceAssignmentsPage() {
     setEmployeeId((current) => current || employeeResult[0]?.id || "");
     setScheduleId((current) => current || scheduleResult.items.find((item) => item.active)?.id || "");
   };
-  useEffect(() => { void load().catch((cause) => setError(cause instanceof Error ? cause.message : "Pola jadwal tidak dapat dimuat.")); }, []);
-  const run = async (action: () => Promise<unknown>, message: string) => { setBusy(true); setError(null); setNotice(null); try { await action(); await load(); setNotice(message); } catch (cause) { setError(cause instanceof Error ? cause.message : "Pola jadwal gagal disimpan."); } finally { setBusy(false); } };
+  useEffect(() => { void load().catch((cause) => setError(cause instanceof Error ? cause.message : "Assignment tidak dapat dimuat.")); }, []);
+  const run = async (action: () => Promise<unknown>, message: string) => { setBusy(true); setError(null); setNotice(null); try { await action(); await load(); setNotice(message); } catch (cause) { setError(cause instanceof Error ? cause.message : "Operasi assignment gagal."); } finally { setBusy(false); } };
 
   return (
-    <AttendanceWorkforceShell tab="patterns" title="Pola jadwal" description="Pegawai mengikuti satu shift pada hari-hari yang dipilih, mulai tanggal tertentu.">
+    <AttendanceWorkforceShell section="assignments" title="Assignment Jadwal" description="Hubungkan pegawai ke jadwal default secara effective-dated dan pilih hari kerja Senin–Minggu.">
       <Notice error={error} notice={notice} />
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
-        <h2 className="font-bold text-brand-heading">Pola jadwal baru</h2>
+        <h2 className="font-bold text-brand-heading">Assignment baru</h2>
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           <select className="h-11 rounded-xl border px-3 text-sm" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>{employees.map((item) => <option key={item.id} value={item.id}>{item.fullName} · {item.employeeNumber}</option>)}</select>
           <select className="h-11 rounded-xl border px-3 text-sm" value={scheduleId} onChange={(e) => setScheduleId(e.target.value)}>{schedules.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">{weekdayLabels.map((label,index) => { const day=index+1; const active=weekdays.includes(day); return <button type="button" key={label} onClick={() => setWeekdays((current) => active ? current.filter((value) => value !== day) : [...current, day].sort())} className={"h-9 rounded-xl border px-3 text-xs font-bold " + (active ? "border-brand-primary bg-brand-primary-pale text-brand-primary-deep" : "border-border")}>{label}</button>; })}</div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-muted-foreground">Berlaku mulai<input className="mt-1 h-11 w-full rounded-xl border px-3 text-sm" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} /></label><label className="text-xs font-semibold text-muted-foreground">Berakhir (opsional)<input className="mt-1 h-11 w-full rounded-xl border px-3 text-sm" type="date" value={effectiveTo} onChange={(e) => setEffectiveTo(e.target.value)} /></label></div>
-        <button disabled={busy || !employeeId || !scheduleId || weekdays.length === 0} className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50" onClick={() => void run(() => createAttendanceScheduleAssignment({ employeeId, scheduleTemplateId: scheduleId, weekdays, effectiveFrom, effectiveTo: effectiveTo || null }), "Pola jadwal ditambahkan.")}><Plus className="h-4 w-4" /> Tambah pola jadwal</button>
+        <button disabled={busy || !employeeId || !scheduleId || weekdays.length === 0} className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50" onClick={() => void run(() => createAttendanceScheduleAssignment({ employeeId, scheduleTemplateId: scheduleId, weekdays, effectiveFrom, effectiveTo: effectiveTo || null }), "Assignment jadwal ditambahkan.")}><Plus className="h-4 w-4" /> Tambah assignment</button>
       </section>
 
       <section className="mt-5 overflow-hidden rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]">
-        <div className="border-b p-4"><h2 className="font-bold text-brand-heading">Riwayat pola jadwal</h2><p className="mt-1 text-xs text-muted-foreground">Pola yang tumpang tindih membuat hari itu berstatus "Jadwal bermasalah". Akhiri pola lama sebelum memulai pola baru pada tanggal yang sama.</p></div>
-        <div className="overflow-x-auto"><table className="min-w-[1000px] w-full text-left text-sm"><thead className="bg-surface text-xs text-muted-foreground"><tr><th className="p-3">Pegawai</th><th className="p-3">Unit</th><th className="p-3">Shift</th><th className="p-3">Hari</th><th className="p-3">Periode</th><th className="p-3">Akhiri</th></tr></thead><tbody className="divide-y">
-          {items.map((item) => <tr key={item.id}><td className="p-3"><p className="font-semibold">{item.employeeName}</p><p className="text-xs text-muted-foreground">{item.employeeNumber}</p></td><td className="p-3">{item.unitName ?? "—"}</td><td className="p-3">{item.scheduleName}</td><td className="p-3">{maskDays(item.weekdayMask)}</td><td className="p-3">{item.effectiveFrom} → {item.effectiveTo ?? "seterusnya"}</td><td className="p-3">{item.effectiveTo ? <span className="text-xs text-muted-foreground">Selesai</span> : <div className="flex gap-2"><input className="h-9 rounded-lg border px-2 text-xs" type="date" value={endDates[item.id] ?? ""} onChange={(e) => setEndDates({ ...endDates, [item.id]: e.target.value })} /><button disabled={!endDates[item.id]} className="rounded-lg border px-3 text-xs font-bold disabled:opacity-50" onClick={() => void run(() => updateAttendanceScheduleAssignment(item.id, endDates[item.id] || null), "Pola jadwal diakhiri.")}>Akhiri</button></div>}</td></tr>)}
+        <div className="border-b p-4"><h2 className="font-bold text-brand-heading">Riwayat assignment</h2><p className="mt-1 text-xs text-muted-foreground">Assignment tumpang tindih akan ditandai configuration error oleh engine; akhiri assignment lama sebelum membuat periode baru yang bentrok.</p></div>
+        <div className="overflow-x-auto"><table className="min-w-[1000px] w-full text-left text-sm"><thead className="bg-surface text-xs text-muted-foreground"><tr><th className="p-3">Pegawai</th><th className="p-3">Unit</th><th className="p-3">Jadwal</th><th className="p-3">Hari</th><th className="p-3">Periode</th><th className="p-3">Akhiri</th></tr></thead><tbody className="divide-y">
+          {items.map((item) => <tr key={item.id}><td className="p-3"><p className="font-semibold">{item.employeeName}</p><p className="text-xs text-muted-foreground">{item.employeeNumber}</p></td><td className="p-3">{item.unitName ?? "—"}</td><td className="p-3">{item.scheduleName}</td><td className="p-3">{maskDays(item.weekdayMask)}</td><td className="p-3">{item.effectiveFrom} → {item.effectiveTo ?? "seterusnya"}</td><td className="p-3">{item.effectiveTo ? <span className="text-xs text-muted-foreground">Selesai</span> : <div className="flex gap-2"><input className="h-9 rounded-lg border px-2 text-xs" type="date" value={endDates[item.id] ?? ""} onChange={(e) => setEndDates({ ...endDates, [item.id]: e.target.value })} /><button disabled={!endDates[item.id]} className="rounded-lg border px-3 text-xs font-bold disabled:opacity-50" onClick={() => void run(() => updateAttendanceScheduleAssignment(item.id, endDates[item.id] || null), "Assignment diakhiri.")}>Akhiri</button></div>}</td></tr>)}
         </tbody></table></div>
       </section>
     </AttendanceWorkforceShell>

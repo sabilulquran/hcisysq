@@ -2,7 +2,7 @@
 
 # ATT-008 — Shift Exchange Workflow
 
-**Status:** IMPLEMENTED — DEPLOYED. Migration `0048_attendance_shift_exchange.sql` is applied in production (read-only check 2026-10-22, running release `hcis-9b8f49a7-20261019`); no shift-swap request has been made yet, so there is no real-use evidence.  
+**Status:** IMPLEMENTED — REPOSITORY VERIFIED; PRODUCTION DEPLOYMENT PENDING  
 **Decision date:** 2026-09-21  
 **Related:** ATT-003, ATT-010, APR-001
 
@@ -184,10 +184,8 @@ Employee dapat:
 Route:
 
 ```text
-/admin/attendance/schedules/swaps
+/admin/attendance/workforce/shift-swaps
 ```
-
-Sejak ATT-011-1 layar ini ada di Waktu & Kehadiran → Jadwal → Tukar shift; route lama `/admin/attendance/workforce/shift-swaps` dialihkan ke sana.
 
 HC dapat:
 

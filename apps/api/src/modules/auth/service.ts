@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Pool } from "pg";
-import { loadEmploymentAccessState } from "./employment-access.js";
-import { resolveAuthorizationContext, resolveSessionAuthorization } from "./permissions.js";
+import { resolveAuthorizationContext } from "./permissions.js";
 
 import {
   decryptSecret,
@@ -17,13 +16,6 @@ import {
 export const AUTH_COOKIE_NAME = "hcis_session";
 /** HttpOnly cookie holding the Akun SQ ID token, used only as id_token_hint on logout. */
 export const OIDC_ID_TOKEN_COOKIE_NAME = "hcis_oidc_id_token";
-/**
- * SEC-05: one short-lived cookie per login attempt, named by the state hash, so several tabs can sign in
- * at once. With Secure cookies the `__Host-` prefix stops sibling subdomains from planting one.
- */
-export function oidcStateCookieName(stateHash: string, secure: boolean): string {
-  return `${secure ? "__Host-" : ""}hcis_oidc_state_${stateHash.slice(0, 32)}`;
-}
 const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 /** Returns the cookie value only when it has the compact JWS shape of an ID token. */
@@ -101,11 +93,6 @@ export class AuthService {
     return resolveAuthorizationContext(this.pool, principal);
   }
 
-  /** RPT-001 D-15: what /auth/me and login return; route guards keep using getAuthorizationContext. */
-  getSessionAuthorization(principal: AuthPrincipal) {
-    return resolveSessionAuthorization(this.pool, principal);
-  }
-
   constructor(
     private readonly pool: Pool,
     private readonly encryptionKey: string,
@@ -128,9 +115,6 @@ export class AuthService {
       ? await verifyPassword(input.password, account.passwordHash)
       : await this.consumeDummyPasswordWork(input.password);
 
-    // EMP-005 §8.5: an ended employment closes the account even if the
-    // deactivation job has not run yet. Checked after the password so a wrong
-    // password still answers the same way to everyone.
     if (!account || account.status !== "active" || !account.passwordHash || !passwordOk) {
       this.recordFailure(rateKey);
       await this.audit("auth.login.failed", context, account?.id ?? null, email);
@@ -153,12 +137,6 @@ export class AuthService {
       throw new AuthError(403, "MFA_NOT_CONFIGURED", "MFA Super Admin belum dikonfigurasi.");
     }
 
-    const access = await loadEmploymentAccessState(this.pool, account.id);
-    if (access.employmentEnded && !access.reactivationExpiresAt) {
-      await this.audit("auth.login.employment_ended", context, account.id, email);
-      throw new AuthError(403, "EMPLOYMENT_ENDED", "Hubungan kerja sudah berakhir, sehingga akun HCIS tidak aktif.");
-    }
-
     this.attempts.delete(rateKey);
     return this.createSession(account, context, "auth.login.succeeded");
   }
@@ -171,12 +149,6 @@ export class AuthService {
     const account = await this.findAccountById(accountId);
     if (!account || account.status !== "active") {
       throw new AuthError(403, "ACCOUNT_INACTIVE", "Akun HCIS tidak aktif.");
-    }
-    // The OIDC path lands here, so it is guarded exactly like a password login.
-    const access = await loadEmploymentAccessState(this.pool, account.id);
-    if (access.employmentEnded && !access.reactivationExpiresAt) {
-      await this.audit("auth.login.employment_ended", context, account.id, account.email);
-      throw new AuthError(403, "EMPLOYMENT_ENDED", "Hubungan kerja sudah berakhir, sehingga akun HCIS tidak aktif.");
     }
     return this.createSession(account, context, auditEvent);
   }
@@ -375,20 +347,6 @@ export class AuthService {
   buildOidcIdTokenCookie(idToken: string): string {
     const secure = this.secureCookies ? "; Secure" : "";
     return `${OIDC_ID_TOKEN_COOKIE_NAME}=${idToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${this.sessionTtlSeconds}${secure}`;
-  }
-
-  buildOidcStateCookie(stateHash: string, maxAgeSeconds: number): string {
-    const secure = this.secureCookies ? "; Secure" : "";
-    return `${oidcStateCookieName(stateHash, this.secureCookies)}=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
-  }
-
-  clearOidcStateCookie(stateHash: string): string {
-    const secure = this.secureCookies ? "; Secure" : "";
-    return `${oidcStateCookieName(stateHash, this.secureCookies)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
-  }
-
-  hasOidcStateCookie(cookieHeader: string | undefined, stateHash: string): boolean {
-    return readCookie(cookieHeader, oidcStateCookieName(stateHash, this.secureCookies)) === "1";
   }
 
   clearOidcIdTokenCookie(): string {

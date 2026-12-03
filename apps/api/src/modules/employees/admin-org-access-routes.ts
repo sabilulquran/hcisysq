@@ -1,5 +1,5 @@
 import {
-  allowedScopes, assertAccountManagementTarget, assertRoleGrantor, canDelegateRole, createRoleAssignment, removeRoleAssignment,
+  assertAccountManagementTarget, assertRoleGrantor, canDelegateRole, createRoleAssignment, removeRoleAssignment,
 } from "../auth/role-assignment.js";
 import { hasEffectiveOrganizationPermission } from "../auth/permissions.js";
 import type { AdminPermission } from "../auth/permissions.js";
@@ -10,8 +10,6 @@ import type { Pool } from "pg";
 import { z } from "zod";
 
 import type { ApiConfig } from "../../config/env.js";
-import { OUTSIDE_HCIS_CODE, OUTSIDE_HCIS_MESSAGE, isOutsideHcis } from "./management-scope.js";
-import { pageOffset, pageQuerySchema, pagination } from "../../lib/pagination.js";
 import { requirePermissionsFromCookie } from "../auth/authorization.js";
 import {
   AUTH_COOKIE_NAME,
@@ -28,27 +26,10 @@ import {
   assertManagerAssignment,
   OrgAccessPolicyError,
 } from "./org-access-policy.js";
-import { HC_LEAD_ROLE_KEY } from "../auth/permissions.js";
-import {
-  computeRoleSeatCheck,
-  type RoleSeatAccount,
-  type RoleSeatCheck,
-  type RoleSeatHolder,
-} from "../auth/role-seat-check.js";
-import { jakartaBusinessDate } from "../organization/jakarta-date.js";
-import { PostgresOrganizationRepository } from "../organization/repository.js";
-
-/** ORG-008-9: roles whose holders are compared with the holders of a structural seat. */
-const SEAT_LINKED_ROLE_KEYS = [HC_LEAD_ROLE_KEY] as const;
 
 const employeeIdSchema = z.object({ employeeId: z.string().uuid() });
 const accountIdSchema = z.object({ accountId: z.string().uuid() });
 const assignmentIdSchema = z.object({ assignmentId: z.string().uuid() });
-// ENG-LIST-001: GET /admin/access pages accounts; includeInactive=true also lists inactive ones.
-const accessListQuerySchema = pageQuerySchema.extend({
-  q: z.string().trim().max(120).optional(),
-  includeInactive: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
-});
 
 const managerSchema = z.object({
   managerEmployeeId: z.string().uuid().nullable(),
@@ -113,9 +94,6 @@ interface EmployeeDetailRow {
   education: string | null;
   startedOn: string | null;
   endedOn: string | null;
-  managementScope: "MANAGED" | "OUTSIDE_HCIS";
-  managementScopeReason: string | null;
-  managementScopeNote: string | null;
   managerEmployeeId: string | null;
   managerEmployeeNumber: string | null;
   managerFullName: string | null;
@@ -312,11 +290,6 @@ export async function registerOrgAccessAdminRoutes(
             e.education,
             e.started_on AS "startedOn",
             e.ended_on AS "endedOn",
-            -- S2B §8.7: the screen has to know, or its edit forms invite a
-            -- write the API will refuse with a bare 409.
-            e.management_scope AS "managementScope",
-            e.management_scope_reason AS "managementScopeReason",
-            e.management_scope_note AS "managementScopeNote",
             manager.id AS "managerEmployeeId",
             manager.employee_number AS "managerEmployeeNumber",
             manager.full_name AS "managerFullName",
@@ -456,17 +429,6 @@ export async function registerOrgAccessAdminRoutes(
       }
     }
 
-    // EMP-005 S2B: a record outside HCIS management is read-only (§8.7), and
-    // one may not be named as a manager either. Existing subordinates of a
-    // record marked later keep pointing at it until approval routing learns
-    // the marker, which is S2B-b.
-    for (const target of [employeeId, managerId]) {
-      if (target && await isOutsideHcis(pool, target)) {
-        reply.header("Cache-Control", "no-store");
-        return reply.status(409).send({ code: OUTSIDE_HCIS_CODE, message: OUTSIDE_HCIS_MESSAGE });
-      }
-    }
-
     await pool.query(
       `UPDATE employees
        SET direct_manager_employee_id = $2, updated_at = now()
@@ -484,22 +446,7 @@ export async function registerOrgAccessAdminRoutes(
     const principal = await authenticateAdmin(request, reply, "access.manage");
     if (!principal) return;
 
-    const query = accessListQuerySchema.safeParse(request.query);
-    if (!query.success) {
-      return reply.status(400).send({ code: "INVALID_QUERY", message: "Pencarian atau halaman account tidak valid." });
-    }
-    // ENG-LIST-001: accounts are searched and paged in SQL; inactive ones stay out unless asked for.
-    // % and _ typed by the admin are matched literally, not as wildcards.
-    const search = query.data.q?.trim().replace(/[\\%_]/g, (character) => `\\${character}`) || null;
-    const accountFilter = `
-          WHERE ($1::text IS NULL
-            OR a.email ILIKE '%' || $1 || '%'
-            OR coalesce(e.full_name, '') ILIKE '%' || $1 || '%'
-            OR coalesce(e.employee_number, '') ILIKE '%' || $1 || '%')
-            AND ($2::boolean OR a.status <> 'inactive')`;
-    const filterValues = [search, query.data.includeInactive];
-
-    const [accounts, accountCount, summaryCounts, roles, units, unaccounted] = await Promise.all([
+    const [accounts, assignments, roles, units, unaccounted] = await Promise.all([
       pool.query<AccessAccountRow>(
         `
           SELECT
@@ -516,25 +463,29 @@ export async function registerOrgAccessAdminRoutes(
           FROM accounts a
           LEFT JOIN employees e ON e.id = a.employee_id
           LEFT JOIN organizational_units u ON u.id = e.organizational_unit_id
-          ${accountFilter}
-          ORDER BY a.principal_type DESC, coalesce(e.full_name, a.email) ASC, a.id ASC
-          LIMIT $3 OFFSET $4
+          ORDER BY a.principal_type DESC, coalesce(e.full_name, a.email) ASC
         `,
-        [...filterValues, query.data.pageSize, pageOffset(query.data)],
       ),
-      pool.query<{ total: number }>(
-        `SELECT count(*)::int AS total
-           FROM accounts a
-           LEFT JOIN employees e ON e.id = a.employee_id
-           ${accountFilter}`,
-        filterValues,
-      ),
-      // The summary cards count every account, whatever page or search is showing.
-      pool.query<{ accounts: number; active: number; invited: number }>(
-        `SELECT count(*)::int AS accounts,
-                count(*) FILTER (WHERE status = 'active')::int AS active,
-                count(*) FILTER (WHERE status = 'invited')::int AS invited
-           FROM accounts`,
+      pool.query<AssignmentRow>(
+        `
+          SELECT
+            ara.id,
+            ara.account_id AS "accountId",
+            r.id AS "roleId",
+            r.role_key AS "roleKey",
+            r.name AS "roleName",
+            ara.scope_type AS "scopeType",
+            ara.organizational_unit_id AS "organizationalUnitId",
+            u.name AS "organizationalUnitName",
+            ara.starts_on AS "startsOn",
+            ara.ends_on AS "endsOn",
+            ara.reason,
+            ara.created_at AS "createdAt"
+          FROM account_role_assignments ara
+          JOIN roles r ON r.id = ara.role_id
+          LEFT JOIN organizational_units u ON u.id = ara.organizational_unit_id
+          ORDER BY ara.created_at DESC
+        `,
       ),
       pool.query<RoleRow>(
         `
@@ -567,33 +518,8 @@ export async function registerOrgAccessAdminRoutes(
         `,
       ),
     ]);
-    // Role assignments (current and ended) only for the accounts on this page.
-    const assignments = await pool.query<AssignmentRow>(
-      `
-          SELECT
-            ara.id,
-            ara.account_id AS "accountId",
-            r.id AS "roleId",
-            r.role_key AS "roleKey",
-            r.name AS "roleName",
-            ara.scope_type AS "scopeType",
-            ara.organizational_unit_id AS "organizationalUnitId",
-            u.name AS "organizationalUnitName",
-            ara.starts_on AS "startsOn",
-            ara.ends_on AS "endsOn",
-            ara.reason,
-            ara.created_at AS "createdAt"
-          FROM account_role_assignments ara
-          JOIN roles r ON r.id = ara.role_id
-          LEFT JOIN organizational_units u ON u.id = ara.organizational_unit_id
-          WHERE ara.account_id = ANY($1::uuid[])
-          ORDER BY ara.created_at DESC, ara.id DESC
-        `,
-      [accounts.rows.map((row) => row.id)],
-    );
 
     const canDelegate = await hasEffectiveOrganizationPermission(pool, principal, "access.roles.delegate");
-    const counts = summaryCounts.rows[0] ?? { accounts: 0, active: 0, invited: 0 };
     reply.header("Cache-Control", "no-store");
     return reply.send({
       accounts: accounts.rows.map((row) => ({
@@ -606,16 +532,12 @@ export async function registerOrgAccessAdminRoutes(
             createdAt: assignment.createdAt.toISOString(),
           })),
       })),
-      pagination: pagination(query.data, accountCount.rows[0]?.total ?? 0),
-      // AUTH-011 §Scope per peran: the screen offers only the scopes that make the role work.
-      roles: roles.rows
-        .filter((role) => canDelegateRole(role, canDelegate))
-        .map((role) => ({ ...role, allowedScopes: allowedScopes(role.roleKey) })),
+      roles: roles.rows.filter((role) => canDelegateRole(role, canDelegate)),
       units: units.rows,
       summary: {
-        accounts: counts.accounts,
-        active: counts.active,
-        invited: counts.invited,
+        accounts: accounts.rows.length,
+        active: accounts.rows.filter((row) => row.status === "active").length,
+        invited: accounts.rows.filter((row) => row.status === "invited").length,
         unaccountedActiveEmployees: unaccounted.rows[0]?.count ?? 0,
       },
     });
@@ -782,7 +704,7 @@ export async function registerOrgAccessAdminRoutes(
       : await authenticateAdmin(request, reply, "access.roles.assign");
     if (!principal) return null;
     try {
-      assertRoleGrantor(principal, "break_glass");
+      assertRoleGrantor(principal);
       return principal;
     } catch (error) {
       if (!(error instanceof AuthError)) throw error;
@@ -829,122 +751,5 @@ export async function registerOrgAccessAdminRoutes(
       if (error instanceof AuthError) return reply.status(error.statusCode).send({ code: error.code, message: error.message });
       throw error;
     }
-  });
-
-  /**
-   * ORG-008-9: compare the people holding a role with the people holding the seat it is meant to
-   * follow. Read-only; it never grants or revokes (AUTH-011: a position grants no admin permission).
-   */
-  async function loadRoleSeatCheck(roleKey: string): Promise<RoleSeatCheck> {
-    const asOf = jakartaBusinessDate();
-    const [link, holders, snapshot] = await Promise.all([
-      pool.query<{ positionKey: string; reason: string; setAt: Date }>(
-        `SELECT position_key AS "positionKey", reason, set_at AS "setAt"
-         FROM access_role_position_links WHERE role_key = $1`,
-        [roleKey],
-      ),
-      // Exactly the assignments the permission engine honours right now, including its use of the
-      // database's current_date, so the warning never disagrees with who can actually publish.
-      pool.query<RoleSeatHolder>(
-        `SELECT DISTINCT a.id AS "accountId", a.employee_id AS "employeeId", coalesce(e.full_name, a.email) AS name
-         FROM account_role_assignments ara
-         JOIN roles r ON r.id = ara.role_id
-         JOIN accounts a ON a.id = ara.account_id
-         JOIN employees e ON e.id = a.employee_id
-         WHERE r.role_key = $1
-           AND a.principal_type = 'EMPLOYEE' AND a.status = 'active' AND e.status = 'active'
-           AND ara.scope_type = 'organization' AND ara.organizational_unit_id IS NULL
-           AND (ara.starts_on IS NULL OR ara.starts_on <= current_date)
-           AND (ara.ends_on IS NULL OR ara.ends_on >= current_date)
-         ORDER BY name`,
-        [roleKey],
-      ),
-      new PostgresOrganizationRepository(pool).loadEffectiveSnapshot(asOf),
-    ]);
-    const row = link.rows[0];
-    const seatKey = row?.positionKey;
-    const incumbentIds = snapshot && seatKey
-      ? [...new Set(snapshot.incumbencies.flatMap((item) =>
-        item.positionKey === seatKey && item.employeeId ? [item.employeeId] : []))]
-      : [];
-    const [employees, accounts] = incumbentIds.length === 0
-      ? [{ rows: [] as Array<{ id: string; fullName: string }> }, { rows: [] as RoleSeatAccount[] }]
-      : await Promise.all([
-        pool.query<{ id: string; fullName: string }>(
-          `SELECT id, full_name AS "fullName" FROM employees WHERE id = ANY($1::uuid[])`, [incumbentIds],
-        ),
-        pool.query<RoleSeatAccount>(
-          `SELECT id AS "accountId", employee_id AS "employeeId", status
-           FROM accounts WHERE employee_id = ANY($1::uuid[]) AND principal_type = 'EMPLOYEE'`,
-          [incumbentIds],
-        ),
-      ]);
-    return computeRoleSeatCheck({
-      roleKey,
-      asOf,
-      link: row ? { positionKey: row.positionKey, reason: row.reason, setAt: row.setAt.toISOString() } : null,
-      snapshot,
-      holders: holders.rows,
-      employeeNames: new Map(employees.rows.map((item) => [item.id, item.fullName])),
-      accounts: accounts.rows,
-    });
-  }
-
-  app.get("/admin/access/role-seat-checks", async (request, reply) => {
-    const principal = await authenticateAdmin(request, reply, "access.manage");
-    if (!principal) return;
-    reply.header("Cache-Control", "no-store");
-    return reply.send({ items: await Promise.all(SEAT_LINKED_ROLE_KEYS.map(loadRoleSeatCheck)) });
-  });
-
-  // Setting the seat a role follows is part of granting that role, so it is Super Admin only too.
-  app.put("/admin/access/role-seat-links/:roleKey", async (request, reply) => {
-    const principal = await authenticateRoleGrantor(request, reply);
-    if (!principal) return;
-
-    const params = z.object({ roleKey: z.enum(SEAT_LINKED_ROLE_KEYS) }).safeParse(request.params);
-    const body = z.object({
-      positionKey: z.string().uuid().nullable(),
-      reason: z.string().trim().min(1).max(500),
-    }).safeParse(request.body);
-    if (!params.success || !body.success) {
-      return reply.status(400).send({ code: "INVALID_ROLE_SEAT_LINK", message: "Jabatan acuan atau alasannya tidak valid." });
-    }
-    const { roleKey } = params.data;
-    const { positionKey, reason } = body.data;
-
-    // Only a seat that has been published can be followed; a draft-only position may never exist.
-    if (positionKey && !(await new PostgresOrganizationRepository(pool).isStableKeyPublished("position", positionKey))) {
-      return reply.status(404).send({
-        code: "ORGANIZATION_POSITION_NOT_PUBLISHED",
-        message: "Jabatan itu belum pernah ada di struktur yang diterbitkan.",
-      });
-    }
-
-    const client = await pool.connect();
-    let committed = false;
-    try {
-      await client.query("BEGIN");
-      if (positionKey) {
-        await client.query(
-          `INSERT INTO access_role_position_links (role_key, position_key, reason, set_by_account_id, set_at)
-           VALUES ($1, $2, $3, $4, now())
-           ON CONFLICT (role_key) DO UPDATE
-           SET position_key = EXCLUDED.position_key, reason = EXCLUDED.reason,
-               set_by_account_id = EXCLUDED.set_by_account_id, set_at = EXCLUDED.set_at`,
-          [roleKey, positionKey, reason, principal.id],
-        );
-      } else {
-        await client.query("DELETE FROM access_role_position_links WHERE role_key = $1", [roleKey]);
-      }
-      await audit(client, principal, positionKey ? "role.seat_link.set" : "role.seat_link.cleared",
-        "role", null, { roleKey, positionKey, reason });
-      await client.query("COMMIT");
-      committed = true;
-    } finally {
-      try { if (!committed) await client.query("ROLLBACK"); } finally { client.release(); }
-    }
-    reply.header("Cache-Control", "no-store");
-    return reply.send(await loadRoleSeatCheck(roleKey));
   });
 }

@@ -1,10 +1,8 @@
 import { getCurrentSession } from "@/lib/auth";
 import { canManageRoleAssignments, hasPermission } from "@/lib/authorization";
 import { Copy, KeyRound, ShieldCheck, UserPlus, UsersRound } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
-import { PaginationBar } from "@/components/PaginationBar";
-import { TemporaryReactivationPanel } from "@/components/employment/TemporaryReactivationPanel";
 import { AdminShell } from "@/layouts/AdminShell";
 import {
   AccountActivationApiError,
@@ -15,16 +13,10 @@ import { AdminApiError } from "@/lib/adminEmployees";
 import {
   createRoleAssignment,
   getAccessAdmin,
-  getRoleSeatChecks,
   removeRoleAssignment,
-  setRoleSeatLink,
   updateAccountStatus,
   type AccessAdminResponse,
-  type AccessRole,
-  type RoleSeatCheck,
 } from "@/lib/adminOrgAccess";
-import { RoleSeatPanel } from "@/components/access/RoleSeatPanel";
-import { searchOrganizationPositions } from "@/lib/organizationReadModel";
 import type { AuthSession } from "@/types/hcis";
 
 function statusLabel(status: string) {
@@ -69,22 +61,8 @@ export function AdminAccessPage() {
   );
 }
 
-type Scope = "own" | "unit" | "organization";
-
-const SCOPE_LABELS: Record<Scope, string> = {
-  organization: "Seluruh organisasi",
-  unit: "Satu unit",
-  own: "Diri sendiri",
-};
-
-// AUTH-011 §Scope per peran: the API says which scopes make a role work. Before it did, every role
-// offered organization or unit, so that stays the fallback; "own" works for no role.
-function roleScopes(role: AccessRole | undefined): Scope[] {
-  return role?.allowedScopes?.length ? role.allowedScopes : ["organization", "unit"];
-}
-
-function accountLabel(account: AccessAdminResponse["accounts"][number]) {
-  return `${account.employeeName ?? account.email} · ${account.unitName ?? "Tanpa unit"}`;
+function firstEmployeeAccountId(data: AccessAdminResponse) {
+  return data.accounts.find((account) => account.principalType === "EMPLOYEE")?.id ?? "";
 }
 
 // UI eligibility only: controls follow the backend authorization context; the API stays authoritative.
@@ -95,24 +73,9 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
 }) {
   const canPrepareBoard = hasPermission(session, "access.governance.manage");
   const canManageRoles = canManageRoleAssignments(session);
-  const canGrantReactivation = hasPermission(session, "access.accounts.temporary_reactivate");
-  // The account list is searched and paged on the server (ENG-LIST-001), so the account for a new
-  // role is picked from its card instead of a dropdown of every account.
-  const [selectedAccount, setSelectedAccount] = useState<{ id: string; label: string } | null>(null);
-  const selectedAccountId = selectedAccount?.id ?? "";
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [listLoading, setListLoading] = useState(false);
-  const listRequest = useRef(0);
-  const firstQuery = useRef(true);
+  const [selectedAccountId, setSelectedAccountId] = useState(() => firstEmployeeAccountId(data));
   const [roleId, setRoleId] = useState(() => data.roles[0]?.id ?? "");
-  const [scopeType, setScopeType] = useState<Scope>(() => roleScopes(data.roles[0])[0]!);
-  const selectedRole = data.roles.find((role) => role.id === roleId);
-  const scopes = roleScopes(selectedRole);
-  // A role that works only one way gets that scope. Derived, not stored, so switching roles or
-  // reloading the role list never renders or submits a scope the role refuses.
-  const effectiveScope: Scope = scopes.includes(scopeType) ? scopeType : scopes[0]!;
+  const [scopeType, setScopeType] = useState<"own" | "unit" | "organization">("unit");
   const [unitId, setUnitId] = useState(() => data.units[0]?.id ?? "");
   const [startsOn, setStartsOn] = useState("");
   const [endsOn, setEndsOn] = useState("");
@@ -124,64 +87,28 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     expiresAt: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [includeInactive, setIncludeInactive] = useState(false);
+  const [showInactiveAccounts, setShowInactiveAccounts] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [seatChecks, setSeatChecks] = useState<RoleSeatCheck[] | null>(null);
-  const [seatError, setSeatError] = useState<string | null>(null);
-
-  // ORG-008-9: refreshed with every role change, so a grant or removal shows its effect at once.
-  const reloadSeatChecks = async () => {
-    try {
-      setSeatChecks((await getRoleSeatChecks()).items);
-      setSeatError(null);
-    } catch (cause) {
-      setSeatError(cause instanceof AdminApiError ? cause.message : "Pemeriksaan peran Kepala HC tidak dapat dimuat.");
-    }
-  };
-
-  useEffect(() => {
-    void reloadSeatChecks();
-  }, []);
-
-  const loadAccounts = async (next: { q: string; includeInactive: boolean; page: number }) => {
-    const request = ++listRequest.current;
-    setListLoading(true);
-    try {
-      let result = await getAccessAdmin(next);
-      // A change can empty the last page (an account deactivated while inactive ones are hidden).
-      if (result.accounts.length === 0 && next.page > 1 && result.pagination.pageCount < next.page) {
-        result = await getAccessAdmin({ ...next, page: result.pagination.pageCount });
-      }
-      if (request !== listRequest.current) return;
-      if (result.pagination.page !== page) setPage(result.pagination.page);
-      onDataChange(result);
-      if (!roleId) setRoleId(result.roles[0]?.id ?? "");
-      if (!unitId) setUnitId(result.units[0]?.id ?? "");
-    } catch (cause) {
-      if (request === listRequest.current) {
-        setError(cause instanceof AdminApiError ? cause.message : "Daftar account tidak dapat dimuat.");
-      }
-    } finally {
-      if (request === listRequest.current) setListLoading(false);
-    }
-  };
-
-  // The parent already loaded the first page; later searches and pages are fetched here.
-  useEffect(() => {
-    if (firstQuery.current) {
-      firstQuery.current = false;
-      return;
-    }
-    void loadAccounts({ q: search, includeInactive, page });
-  }, [search, includeInactive, page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reload = async () => {
-    await loadAccounts({ q: search, includeInactive, page });
-    await reloadSeatChecks();
+    const result = await getAccessAdmin();
+    onDataChange(result);
+    if (!selectedAccountId) setSelectedAccountId(firstEmployeeAccountId(result));
+    if (!roleId) setRoleId(result.roles[0]?.id ?? "");
+    if (!unitId) setUnitId(result.units[0]?.id ?? "");
   };
 
-  const visibleAccounts = data.accounts;
+  const employeeAccounts = useMemo(
+    () => data.accounts.filter((account) =>
+      account.principalType === "EMPLOYEE" && (showInactiveAccounts || account.status !== "inactive")
+    ),
+    [data, showInactiveAccounts],
+  );
+  const visibleAccounts = useMemo(
+    () => data.accounts.filter((account) => showInactiveAccounts || account.status !== "inactive"),
+    [data, showInactiveAccounts],
+  );
 
   const publishActivationLink = async (accountId: string) => {
     setBusy(true);
@@ -253,8 +180,8 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     try {
       await createRoleAssignment(selectedAccountId, {
         roleId,
-        scopeType: effectiveScope,
-        organizationalUnitId: effectiveScope === "unit" ? unitId : null,
+        scopeType,
+        organizationalUnitId: scopeType === "unit" ? unitId : null,
         startsOn: startsOn || null,
         endsOn: endsOn || null,
         reason: reason.trim() || null,
@@ -278,7 +205,6 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     setNotice(null);
     try {
       await updateAccountStatus(accountId, status);
-      if (status === "inactive" && accountId === selectedAccountId) setSelectedAccount(null);
       setNotice("Status account berhasil diperbarui.");
       await reload();
     } catch (cause) {
@@ -298,23 +224,6 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       await reload();
     } catch (cause) {
       setError(cause instanceof AdminApiError ? cause.message : "Role assignment gagal dicabut.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const setSeat = async (roleKey: string, positionKey: string | null, seatReason: string) => {
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const check = await setRoleSeatLink(roleKey, { positionKey, reason: seatReason });
-      setSeatChecks((current) => (current ?? []).map((item) => item.roleKey === roleKey ? check : item));
-      setNotice(positionKey ? "Jabatan acuan disimpan." : "Jabatan acuan dilepas.");
-      return true;
-    } catch (cause) {
-      setError(cause instanceof AdminApiError ? cause.message : "Jabatan acuan gagal disimpan.");
-      return false;
     } finally {
       setBusy(false);
     }
@@ -373,15 +282,6 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
         ))}
       </section>
 
-      <RoleSeatPanel
-        checks={seatChecks}
-        error={seatError}
-        canSetSeat={canManageRoles}
-        busy={busy}
-        onSetSeat={setSeat}
-        onSearchPositions={async (query) => (await searchOrganizationPositions({ q: query || undefined })).items}
-      />
-
       {canPrepareBoard ? (
       <section className="mt-5 rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-base font-bold text-brand-heading">Account Organ Yayasan</h2>
@@ -410,36 +310,34 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       {canManageRoles ? (
       <section className="mt-5 rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-base font-bold text-brand-heading">Tambah role tambahan</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Pilih akun dan perannya. Cakupan peran diisi otomatis bila hanya ada satu yang berfungsi.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Scope unit wajib menunjuk satu unit; scope organization berlaku lintas organisasi sesuai permission role.</p>
         <form onSubmit={submitAssignment} className="mt-4 grid gap-3 lg:grid-cols-3">
-          <div className="flex h-10 items-center rounded-xl border border-border bg-surface px-3 text-sm" aria-live="polite">
-            {selectedAccount ? (
-              <span className="truncate font-semibold text-brand-heading">{selectedAccount.label}</span>
-            ) : (
-              <span className="text-muted-foreground">Pilih account dari daftar di bawah</span>
-            )}
-          </div>
+          <select
+            value={selectedAccountId}
+            onChange={(event) => setSelectedAccountId(event.target.value)}
+            className="h-10 rounded-xl border border-border bg-surface px-3 text-sm"
+          >
+            <option value="">Pilih account pegawai</option>
+            {employeeAccounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.employeeName ?? account.email} · {account.unitName ?? "Tanpa unit"}
+              </option>
+            ))}
+          </select>
           <select value={roleId} onChange={(event) => setRoleId(event.target.value)} className="h-10 rounded-xl border border-border bg-surface px-3 text-sm">
             {data.roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
           </select>
-          {scopes.length > 1 ? (
-            <select value={effectiveScope} onChange={(event) => setScopeType(event.target.value as Scope)} aria-label="Cakupan peran" className="h-10 rounded-xl border border-border bg-surface px-3 text-sm">
-              {scopes.map((scope) => <option key={scope} value={scope}>{SCOPE_LABELS[scope]}</option>)}
-            </select>
-          ) : (
-            <div className="flex h-10 items-center rounded-xl border border-border bg-muted px-3 text-sm text-muted-foreground" aria-live="polite">
-              Berlaku untuk {SCOPE_LABELS[effectiveScope].toLowerCase()}
-            </div>
-          )}
-          {effectiveScope === "unit" ? (
+          <select value={scopeType} onChange={(event) => setScopeType(event.target.value as typeof scopeType)} className="h-10 rounded-xl border border-border bg-surface px-3 text-sm">
+            <option value="unit">Scope unit</option>
+            <option value="organization">Scope organisasi</option>
+            <option value="own">Scope own</option>
+          </select>
+          {scopeType === "unit" ? (
             <select value={unitId} onChange={(event) => setUnitId(event.target.value)} className="h-10 rounded-xl border border-border bg-surface px-3 text-sm">
               <option value="">Pilih unit</option>
               {data.units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
             </select>
           ) : <div />}
-          {selectedRole?.description ? (
-            <p className="text-xs leading-5 text-muted-foreground lg:col-span-3">{selectedRole.description}</p>
-          ) : null}
           <input type="date" value={startsOn} onChange={(event) => setStartsOn(event.target.value)} className="h-10 rounded-xl border border-border bg-surface px-3 text-sm" aria-label="Tanggal mulai assignment" />
           <input type="date" value={endsOn} onChange={(event) => setEndsOn(event.target.value)} className="h-10 rounded-xl border border-border bg-surface px-3 text-sm" aria-label="Tanggal selesai assignment" />
           <input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Alasan / mandat (opsional)" className="h-10 rounded-xl border border-border bg-surface px-3 text-sm lg:col-span-2" />
@@ -455,44 +353,16 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       )}
 
       <section className="mt-5 space-y-3">
-        <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-surface-raised p-4 shadow-[var(--shadow-soft)] sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-surface-raised p-4 shadow-[var(--shadow-soft)]">
           <div>
             <p className="text-sm font-bold text-brand-heading">Daftar account</p>
             <p className="mt-1 text-xs text-muted-foreground">Account nonaktif disembunyikan secara default, tetapi histori tetap dipertahankan.</p>
           </div>
-          <form
-            className="flex flex-wrap items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setSearch(searchInput.trim());
-              setPage(1);
-            }}
-          >
-            <input
-              type="search"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Cari nama, NIP, atau email"
-              className="h-9 w-56 rounded-xl border border-border bg-surface px-3 text-xs"
-              aria-label="Cari account"
-            />
-            <button type="submit" disabled={listLoading} className="h-9 rounded-xl border border-border bg-surface px-3 text-xs font-bold disabled:opacity-50">Cari</button>
-            <label className="flex shrink-0 items-center gap-2 text-xs font-semibold text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={includeInactive}
-                onChange={(event) => {
-                  setIncludeInactive(event.target.checked);
-                  setPage(1);
-                }}
-              />
-              Tampilkan nonaktif
-            </label>
-          </form>
+          <label className="flex shrink-0 items-center gap-2 text-xs font-semibold text-muted-foreground">
+            <input type="checkbox" checked={showInactiveAccounts} onChange={(event) => setShowInactiveAccounts(event.target.checked)} />
+            Tampilkan nonaktif
+          </label>
         </div>
-        {visibleAccounts.length === 0 ? (
-          <p className="rounded-2xl border border-border/70 bg-surface-raised p-5 text-sm text-muted-foreground">Tidak ada account yang cocok.</p>
-        ) : null}
         {visibleAccounts.map((account) => (
           <article key={account.id} className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -506,16 +376,6 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
               </div>
               {account.principalType !== "SUPER_ADMIN" ? (
                 <div className="flex flex-wrap gap-2">
-                  {canManageRoles && account.principalType === "EMPLOYEE" && account.status !== "inactive" ? (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedAccount({ id: account.id, label: accountLabel(account) })}
-                      disabled={busy || selectedAccountId === account.id}
-                      className="h-9 rounded-xl border border-brand-primary/30 bg-surface-raised px-3 text-xs font-bold text-brand-primary-deep disabled:opacity-50"
-                    >
-                      {selectedAccountId === account.id ? "Dipilih untuk role" : "Pilih untuk role"}
-                    </button>
-                  ) : null}
                   {account.status === "invited" ? (
                     <button
                       type="button"
@@ -546,7 +406,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
                 {account.assignments.map((assignment) => (
                   <div key={assignment.id} className="flex items-center gap-2 rounded-xl border border-border/70 bg-surface px-3 py-2 text-xs">
                     <span className="font-bold">{assignment.roleName}</span>
-                    <span className="text-muted-foreground">· {assignment.scopeType === "unit" ? assignment.organizationalUnitName : SCOPE_LABELS[assignment.scopeType as Scope] ?? assignment.scopeType}</span>
+                    <span className="text-muted-foreground">· {assignment.scopeType === "unit" ? assignment.organizationalUnitName : assignment.scopeType}</span>
                     {canManageRoles ? (
                       <button type="button" onClick={() => void removeAssignment(assignment.id)} disabled={busy} className="ml-1 font-bold text-danger-ink disabled:opacity-50">Cabut</button>
                     ) : null}
@@ -556,23 +416,8 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
             ) : (
               <p className="mt-4 text-xs text-muted-foreground">Tidak ada role tambahan.</p>
             )}
-
-            {/* EMP-005 D-15: only a former employee account can be opened again for a while. */}
-            {canGrantReactivation && account.principalType === "EMPLOYEE" && account.status !== "suspended" ? (
-              <TemporaryReactivationPanel accountId={account.id} />
-            ) : null}
           </article>
         ))}
-        {data.pagination ? (
-          <div className="overflow-hidden rounded-2xl border border-border/70 bg-surface-raised">
-            <PaginationBar
-              page={data.pagination.page}
-              pageSize={data.pagination.pageSize}
-              total={data.pagination.total}
-              onPageChange={setPage}
-            />
-          </div>
-        ) : null}
       </section>
 
       <section className="mt-5 rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">

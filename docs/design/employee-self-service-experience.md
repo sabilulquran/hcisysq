@@ -2,7 +2,7 @@
 
 **Status:** ACCEPTED  
 **Specification:** UX-001  
-**Related feature IDs:** EMP-003, ATT-001, ATT-002, ATT-003, ATT-006, ATT-007, ATT-008, APR-001, LEAVE-001, LEAVE-002, PAY-002, REIMB-001, LOAN-001, PERF-001, TRAIN-001, DOC-001, DOC-002, TRIP-001, ASSET-001, NOTIF-001, NOTIF-002, NOTIF-003  
+**Related feature IDs:** EMP-003, ATT-001, ATT-002, ATT-003, ATT-006, ATT-007, ATT-008, APR-001, LEAVE-001, LEAVE-002, PAY-002, REIMB-001, LOAN-001, PERF-001, TRAIN-001, DOC-001, DOC-002, TRIP-001, ASSET-001, WORK-001, NOTIF-001, NOTIF-002, NOTIF-003  
 **Decision date:** 2026-09-18
 
 ## Purpose
@@ -102,29 +102,27 @@ The employee catalog groups services by user intent rather than by backend packa
 
 - Slip Gaji — PAY-002 — available.
 - Reimbursement — REIMB-001 — deferred/after MVP.
-- Pinjaman — LOAN-001 — available (Package 1).
+- Pinjaman — LOAN-001 — discovery.
 
 Payroll calculation is an HC/admin workspace capability, not an employee launcher action.
 
 ### Kinerja & Pengembangan
 
 - Kinerja / KPI — PERF-001 — discovery.
-- Pelatihan — TRAIN-001 — available (Package 1: jadwal, riwayat, sertifikat, jam pelatihan; LMS daring masih discovery).
-- Kepanitiaan Saya — ORG-012 — available (Package 1: kepanitiaan berjalan dan riwayat, susunan panitia, cetak SK).
+- Training / LMS — TRAIN-001 — discovery.
 
 ### Layanan Pegawai
 
 - Data Saya — EMP-003 — discovery for change requests; current identity/master data remains authoritative.
 - Dokumen — DOC-001 / DOC-002 — discovery.
-- Perjalanan Dinas — TRIP-001 — available (Package 1).
-- Asset Saya — ASSET-001 — read-only view of assets held, sourced live from Aset SQ; actions stay in Aset SQ (`docs/domain/employee-assets.md`).
+- Perjalanan Dinas — TRIP-001 — planned.
+- Asset Saya — ASSET-001 — planned.
+- Desk Booking — WORK-001 — planned.
 
 ### Informasi
 
 - Pengumuman — NOTIF-002 — discovery.
 - Notifikasi & Pengingat — NOTIF-001 / NOTIF-003 — discovery.
-- Pusat Bantuan — HELP-001 — available (Package 1); also a "Bantuan" entry in the employee navigation.
-- Kartu Pegawai — EMP-012 — available (Package 1): digital card, large QR, report lost; also a "Kartu Pegawai" entry in the employee navigation.
 
 Fingerprint/device administration, payroll processing, recruitment, and multi-site/branch configuration belong to HC/admin workspaces and therefore are not shown as ordinary employee actions.
 

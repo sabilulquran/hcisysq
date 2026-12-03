@@ -4,11 +4,8 @@ import { z } from "zod";
 
 import { getOidcRuntimeConfig, type ApiConfig } from "../../config/env.js";
 import { SqHubApplicationAccessClient } from "./application-access.js";
-import { hashSessionToken } from "./crypto.js";
-import { LauncherService, type LauncherIdentity } from "./launcher.js";
 import { OidcProvider } from "./oidc-provider.js";
-import { OidcLoginService, TRANSACTION_TTL_MINUTES } from "./oidc-service.js";
-import { safeReturnTo } from "./return-to.js";
+import { OidcLoginService } from "./oidc-service.js";
 import {
   AUTH_COOKIE_NAME,
   AuthError,
@@ -59,16 +56,10 @@ export function safeOidcFailureCategory(error: unknown): SafeOidcFailureCategory
   }
 }
 
-export interface AuthRouteOptions {
-  /** Test seam for AUTH-013; production builds it from the OIDC runtime config. */
-  launcher?: LauncherService;
-}
-
 export async function registerAuthRoutes(
   app: FastifyInstance,
   pool: Pool,
   config: ApiConfig,
-  options: AuthRouteOptions = {},
 ) {
   if (!config.AUTH_ENCRYPTION_KEY) {
     throw new Error("AUTH_ENCRYPTION_KEY is required when the API auth routes are enabled");
@@ -82,8 +73,6 @@ export async function registerAuthRoutes(
   );
 
   let oidcLogin: OidcLoginService | null = null;
-  // Local mode has no SQ Hub identity: the launcher always reports unavailable (current-app tile).
-  let launcher = options.launcher ?? new LauncherService(null);
   if (config.AUTH_MODE === "oidc") {
     const oidcConfig = getOidcRuntimeConfig(config);
     const provider = new OidcProvider({
@@ -98,10 +87,8 @@ export async function registerAuthRoutes(
       oidcConfig.machineClientId,
       oidcConfig.machineClientSecret,
       oidcConfig.applicationAccessUrl,
-      oidcConfig.applicationLauncherUrl,
     );
     oidcLogin = new OidcLoginService(pool, provider, applicationAccess, auth);
-    launcher = options.launcher ?? new LauncherService(applicationAccess);
   }
 
   app.get("/auth/mode", async (_request, reply) => {
@@ -130,14 +117,14 @@ export async function registerAuthRoutes(
     try {
       const result = await auth.login(parsed.data, requestContext(request));
       reply.header("Set-Cookie", result.setCookie);
-      return reply.send({ ...result.session, authorization: await auth.getSessionAuthorization(result.session.principal) });
+      return reply.send({ ...result.session, authorization: await auth.getAuthorizationContext(result.session.principal) });
     } catch (error) {
       if (error instanceof AuthError) return sendAuthError(reply, error);
       throw error;
     }
   });
 
-  app.get("/auth/oidc/start", async (request, reply) => {
+  app.get("/auth/oidc/start", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
     if (!oidcLogin) {
       return reply.status(404).send({
@@ -147,11 +134,8 @@ export async function registerAuthRoutes(
     }
 
     try {
-      // An unsafe or missing returnTo is ignored: sign-in still starts and lands on "/".
-      const { returnTo } = (request.query ?? {}) as { returnTo?: unknown };
-      const { url, stateHash } = await oidcLogin.begin(safeReturnTo(returnTo));
-      reply.header("Set-Cookie", auth.buildOidcStateCookie(stateHash, TRANSACTION_TTL_MINUTES * 60));
-      return reply.redirect(url.href);
+      const authorizationUrl = await oidcLogin.begin();
+      return reply.redirect(authorizationUrl.href);
     } catch {
       return reply.status(503).send({
         code: "IDENTITY_UNAVAILABLE",
@@ -171,25 +155,17 @@ export async function registerAuthRoutes(
 
     const oidcConfig = getOidcRuntimeConfig(config);
     const callbackUrl = new URL(request.url, new URL(oidcConfig.redirectUri).origin);
-    const state = callbackUrl.searchParams.get("state");
-    // SEC-05: the per-state cookie is single-use; drop it whatever the outcome.
-    const clearState = state ? [auth.clearOidcStateCookie(oidcLogin.hashState(state))] : [];
 
     try {
-      const result = await oidcLogin.complete(
-        callbackUrl,
-        requestContext(request),
-        (stateHash) => auth.hasOidcStateCookie(request.headers.cookie, stateHash),
-      );
+      const result = await oidcLogin.complete(callbackUrl, requestContext(request));
       reply.header(
         "Set-Cookie",
         result.idToken
-          ? [result.setCookie, auth.buildOidcIdTokenCookie(result.idToken), ...clearState]
-          : [result.setCookie, auth.clearOidcIdTokenCookie(), ...clearState],
+          ? [result.setCookie, auth.buildOidcIdTokenCookie(result.idToken)]
+          : [result.setCookie, auth.clearOidcIdTokenCookie()],
       );
-      return reply.redirect(result.returnTo ?? "/");
+      return reply.redirect("/");
     } catch (error) {
-      if (clearState.length > 0) reply.header("Set-Cookie", clearState);
       return reply.redirect(`/?authError=${safeOidcFailureCategory(error)}`);
     }
   });
@@ -206,30 +182,7 @@ export async function registerAuthRoutes(
       });
     }
 
-    return reply.send({ ...session, authorization: await auth.getSessionAuthorization(session.principal) });
-  });
-
-  // AUTH-013: the SQ Hub applications this session's Akun SQ identity may open.
-  app.get("/auth/launcher", async (request, reply) => {
-    reply.header("Cache-Control", "no-store");
-    const token = readCookie(request.headers.cookie, AUTH_COOKIE_NAME);
-    const session = await auth.getSession(token);
-    if (!session || !token) {
-      return reply.status(401).send({
-        code: "UNAUTHENTICATED",
-        message: "Sesi tidak ditemukan atau sudah berakhir.",
-      });
-    }
-
-    const result = await launcher.get(hashSessionToken(token), async () => {
-      const identity = await pool.query<{ issuer: string | null; subject: string | null }>(
-        `SELECT identity_issuer AS issuer, identity_subject AS subject FROM accounts WHERE id = $1`,
-        [session.principal.id],
-      );
-      const row = identity.rows[0];
-      return row?.issuer && row.subject ? ({ issuer: row.issuer, subject: row.subject } satisfies LauncherIdentity) : null;
-    });
-    return reply.send(result);
+    return reply.send({ ...session, authorization: await auth.getAuthorizationContext(session.principal) });
   });
 
   app.post("/auth/logout", async (request, reply) => {

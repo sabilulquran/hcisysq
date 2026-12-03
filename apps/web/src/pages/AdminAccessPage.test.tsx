@@ -21,7 +21,6 @@ const data: AccessAdminResponse = {
       organizationalUnitName: null, startsOn: null, endsOn: null, reason: null, createdAt: "2026-01-01T00:00:00Z",
     }],
   }],
-  pagination: { page: 1, pageSize: 25, total: 1, pageCount: 1 },
   roles: [{ id: "synthetic-role", roleKey: "human_capital", name: "Synthetic Human Capital", description: null, permissions: ["leave.validate"] }],
   units: [{ id: "synthetic-unit", name: "Synthetic Unit" }],
   summary: { accounts: 1, active: 1, invited: 0, unaccountedActiveEmployees: 0 },
@@ -61,33 +60,5 @@ describe("AUTH-011 role-assignment controls follow backend authorization context
       expect(html).toContain("Synthetic Human Capital");
       expect(html).toContain("Daftar account");
     }
-  });
-});
-
-describe("AUTH-011 §Scope per peran: the role form offers only the scopes that make the role work", () => {
-  const superAdmin = session("SUPER_ADMIN", ["access.manage", "access.roles.assign"]);
-  const withRole = (role: AccessAdminResponse["roles"][number]) =>
-    renderToStaticMarkup(<AdminAccessWorkspace session={superAdmin} data={{ ...data, roles: [role] }} onDataChange={() => undefined} />);
-
-  it("fills in the scope and asks nothing when a role works only one way", () => {
-    const html = withRole({ id: "director", roleKey: "director", name: "Direktur",
-      description: "Menyetujui payroll.", permissions: ["payroll.approve"], allowedScopes: ["organization"] });
-    expect(html).not.toContain('aria-label="Cakupan peran"');
-    expect(html).toContain("Berlaku untuk seluruh organisasi");
-    expect(html).toContain("Menyetujui payroll.");
-  });
-
-  it("asks only between the scopes the role allows, never 'own'", () => {
-    const html = withRole({ id: "hc", roleKey: "human_capital", name: "Staf Human Capital",
-      description: null, permissions: ["leave.validate"], allowedScopes: ["organization", "unit"] });
-    expect(html).toContain('aria-label="Cakupan peran"');
-    expect(html).toContain(">Seluruh organisasi</option>");
-    expect(html).toContain(">Satu unit</option>");
-    expect(html).not.toContain("Diri sendiri");
-  });
-
-  it("names an organization-wide assignment in words, not as a code", () => {
-    expect(render(superAdmin)).toContain("· Seluruh organisasi");
-    expect(render(superAdmin)).not.toContain("· organization");
   });
 });

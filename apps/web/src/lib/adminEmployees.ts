@@ -28,9 +28,6 @@ export interface AdminEmployeeListItem {
   updatedAt: string;
 }
 
-/** EMP-005 S2B §8.7: the list hides marked records unless asked. */
-export type EmployeeManagementScopeFilter = "MANAGED" | "OUTSIDE_HCIS" | "ALL";
-
 export interface AdminEmployeeListResponse {
   items: AdminEmployeeListItem[];
   pagination: {
@@ -40,14 +37,11 @@ export interface AdminEmployeeListResponse {
     pageCount: number;
   };
   summary: {
-    /** The population HCIS manages; marked records are counted apart. */
     total: number;
     active: number;
     inactive: number;
     resigned: number;
-    outsideHcis: number;
   };
-  scope: EmployeeManagementScopeFilter;
   filters: {
     units: ReferenceOption[];
     positions: ReferenceOption[];
@@ -74,21 +68,14 @@ export interface EmployeeImportPreview {
   status: ImportStatus;
   createdAt: string;
   committedAt: string | null;
-  /** One page of rows; aggregates below cover the whole import (ENG-LIST-001). */
   rows: Array<{
     rowNumber: number;
     action: ImportAction;
     issues: ImportIssue[];
   }>;
-  pagination: { page: number; pageSize: number; total: number; pageCount: number };
-  skipCount: number;
-  issueSummary: Array<{ code: string; severity: "warning" | "error"; count: number }>;
 }
 
-export type EmployeeImportRowFilter = "all" | "issues";
-
-export interface EmployeeImportCommitResult
-  extends Omit<EmployeeImportPreview, "rows" | "pagination" | "skipCount" | "issueSummary"> {
+export interface EmployeeImportCommitResult extends Omit<EmployeeImportPreview, "rows"> {
   committedCount: number;
 }
 
@@ -139,7 +126,6 @@ export async function listEmployees(input: {
   status?: EmployeeStatus | "";
   unitId?: string;
   positionId?: string;
-  scope?: EmployeeManagementScopeFilter;
 } = {}): Promise<AdminEmployeeListResponse> {
   const params = new URLSearchParams();
   params.set("page", String(input.page ?? 1));
@@ -148,7 +134,6 @@ export async function listEmployees(input: {
   if (input.status) params.set("status", input.status);
   if (input.unitId) params.set("unitId", input.unitId);
   if (input.positionId) params.set("positionId", input.positionId);
-  if (input.scope) params.set("scope", input.scope);
 
   const response = await fetch(`/api/admin/employees?${params.toString()}`, {
     credentials: "include",
@@ -174,16 +159,8 @@ export async function previewEmployeeImport(file: File): Promise<EmployeeImportP
   return readJson<EmployeeImportPreview>(response);
 }
 
-export async function getEmployeeImport(
-  importId: string,
-  query: { page?: number; pageSize?: number; filter?: EmployeeImportRowFilter } = {},
-): Promise<EmployeeImportPreview> {
-  const params = new URLSearchParams();
-  if (query.page) params.set("page", String(query.page));
-  if (query.pageSize) params.set("pageSize", String(query.pageSize));
-  if (query.filter && query.filter !== "all") params.set("filter", query.filter);
-  const suffix = params.size ? `?${params.toString()}` : "";
-  const response = await fetch(`/api/admin/employee-imports/${importId}${suffix}`, {
+export async function getEmployeeImport(importId: string): Promise<EmployeeImportPreview> {
+  const response = await fetch(`/api/admin/employee-imports/${importId}`, {
     credentials: "include",
     headers: { Accept: "application/json" },
   });
@@ -201,20 +178,12 @@ export async function commitEmployeeImport(
   return readJson<EmployeeImportCommitResult>(response);
 }
 
-export async function listEmployeeImports(query: { page?: number; pageSize?: number } = {}): Promise<{
+export async function listEmployeeImports(): Promise<{
   items: EmployeeImportHistoryItem[];
-  pagination: { page: number; pageSize: number; total: number; pageCount: number };
 }> {
-  const params = new URLSearchParams();
-  if (query.page) params.set("page", String(query.page));
-  if (query.pageSize) params.set("pageSize", String(query.pageSize));
-  const suffix = params.size ? `?${params.toString()}` : "";
-  const response = await fetch(`/api/admin/employee-imports${suffix}`, {
+  const response = await fetch("/api/admin/employee-imports", {
     credentials: "include",
     headers: { Accept: "application/json" },
   });
-  return readJson<{
-    items: EmployeeImportHistoryItem[];
-    pagination: { page: number; pageSize: number; total: number; pageCount: number };
-  }>(response);
+  return readJson<{ items: EmployeeImportHistoryItem[] }>(response);
 }

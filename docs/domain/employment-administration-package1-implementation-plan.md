@@ -1,6 +1,6 @@
 # Employment Administration Package 1 — Implementation Plan
 
-**Status:** ACCEPTED PRODUCT DIRECTION — all owner decisions D-01..D-19 accepted 2026-10-16 (spec §15); S1–S3 merged (#113, #117, #120) and released to production in `hcis-5e4ddc96-20261017` with rollout mode OFF; S4 merged (#183); S5 merged (#208); S5A merged (#216); S5B open (#222); S6 implemented; S7 merged (#226); S2B-a implemented, S2B-b and S8 not started  
+**Status:** ACCEPTED PRODUCT DIRECTION — all owner decisions D-01..D-19 accepted 2026-10-16 (spec §15); implementation not started  
 **Specifications:** EMP-005, EMP-006, EMP-010  
 **Spec:** `docs/domain/employment-administration-package1.md`  
 **Prepared:** 2026-10-16
@@ -27,7 +27,7 @@ S2B, S3 and S4 can run in parallel after S2. S5A and S6 can run in parallel afte
 
 ## S1 — Schema and domain resolver (no routes, no UI)
 
-**Status:** IMPLEMENTED on branch `feat/emp-s1-employment-history-foundation` (2026-10-16); merged in #113 and released in `hcis-5e4ddc96-20261017`. Delivered: migration `0056_employment_history_foundation.sql`; pure domain module `apps/api/src/modules/employment/domain/` (`resolveEmployment`, `planEmploymentAction`, `applyPlan`, policy table); tests `apps/api/test/employment-history-domain.test.ts` (unit) and `apps/api/test/employment-history-migration.test.ts` (PostgreSQL, CI). At release nothing reads the tables yet; rollout mode stays OFF (no settings row).
+**Status:** IMPLEMENTED on branch `feat/emp-s1-employment-history-foundation` (2026-10-16), pending review/merge. Delivered: migration `0056_employment_history_foundation.sql`; pure domain module `apps/api/src/modules/employment/domain/` (`resolveEmployment`, `planEmploymentAction`, `applyPlan`, policy table); tests `apps/api/test/employment-history-domain.test.ts` (unit) and `apps/api/test/employment-history-migration.test.ts` (PostgreSQL, CI). Not deployed; nothing reads the tables yet; rollout mode stays OFF (no settings row).
 
 **Spec:** EMP-005-B/C, EMP-006-B/C, EMP-010 data model.  
 **Prerequisite decisions:** D-01, D-06 (ADDITIONAL placements yes/no).
@@ -48,7 +48,7 @@ S2B, S3 and S4 can run in parallel after S2. S5A and S6 can run in parallel afte
 
 ## S2 — Baseline backfill, read API, permissions, rollout setting
 
-**Status:** IMPLEMENTED on branch `feat/emp-s2-baseline-read-api` (2026-10-16); merged in #117 and released in `hcis-5e4ddc96-20261017`. Delivered: migration `0058_employment_permissions.sql`; EMP-004 import writes the four raw classification values to `employee_import_source_snapshots`; pure baseline mapping/consistency (`domain/baseline.ts`); store, baseline service and CLI `npm --workspace @hcis/api run employment:baseline` (dry-run default, `--apply`, `--cutoff`, `--employee`, `--rerun`); routes `GET/PUT /admin/employment/rollout` (AUTHORITATIVE refused until S5/S5A), `GET /admin/employees/{id}/employment`, `.../employment/timeline`, `GET /admin/employment/consistency`; `docs/api/employment.openapi.yaml`; AUTH-011 manifest entries (admin routes; Super Admin is denied because employment.* is not in legacy compatibility). ORG-004 placement-vs-incumbency rows in the consistency report move to S6 with the career actions. The baseline backfill CLI has not been run in production; running it and moving rollout OFF → SHADOW are separate owner-approved steps.
+**Status:** IMPLEMENTED on branch `feat/emp-s2-baseline-read-api` (2026-10-16), pending review/merge (stacked on S1). Delivered: migration `0058_employment_permissions.sql`; EMP-004 import writes the four raw classification values to `employee_import_source_snapshots`; pure baseline mapping/consistency (`domain/baseline.ts`); store, baseline service and CLI `npm --workspace @hcis/api run employment:baseline` (dry-run default, `--apply`, `--cutoff`, `--employee`, `--rerun`); routes `GET/PUT /admin/employment/rollout` (AUTHORITATIVE refused until S5/S5A), `GET /admin/employees/{id}/employment`, `.../employment/timeline`, `GET /admin/employment/consistency`; `docs/api/employment.openapi.yaml`; AUTH-011 manifest entries (admin routes; Super Admin is denied because employment.* is not in legacy compatibility). ORG-004 placement-vs-incumbency rows in the consistency report move to S6 with the career actions. Not deployed.
 
 **Spec:** EMP-005-E, EMP-005-G (read side), EMP-PKG1-X1, X3; §8.1–8.3.  
 **Prerequisite decisions:** D-02 (accepted mapping; Pegawai Lepas = kontrak lepas with end date), D-14, D-16 (accepted).
@@ -67,32 +67,6 @@ S2B, S3 and S4 can run in parallel after S2. S5A and S6 can run in parallel afte
 
 ## S2B — Records outside HCIS management (BUMY, Pengurus Yayasan)
 
-**Status:** the marker and every write refusal are IMPLEMENTED (2026-10-27);
-the consumer exclusions are split into **S2B-b** and are not done yet. The
-step was split because the two halves touch different code and different
-sessions: the marker is confined to the employee master and its write paths,
-while the exclusions reach into leave, attendance, Board aggregates and
-ORG-006, where other work is in flight. `AUTHORITATIVE` still waits for
-S2B-b, because until then a marked record is merely unwritable, not
-genuinely out of the population.
-
-Delivered in S2B-a: migration `0107_employee_management_scope.sql`
-(`management_scope`, its reason, note, who marked it and when, with CHECKs
-tying them together); `PUT /admin/employees/{employeeId}/management-scope`
-for `employees.manage`, reason and note required, audited as
-`employee.management_scope.changed`; read-only refusal
-(`EMPLOYEE_OUTSIDE_HCIS_READ_ONLY`) on contact edit, manager assignment (as
-subject or as proposed manager), every employment action, every Package 2
-record write, and the acceptance of an employee data-change proposal; the
-employee import skips a marked row whole and says so in the preview; the
-admin list hides marked records, offers `scope=OUTSIDE_HCIS` to find them,
-and counts them apart from the active-employee figures.
-
-Left for S2B-b: exclusion from leave and attendance eligibility, approval
-routing, Board aggregates and the ORG-006 directory producer; the
-consistency-report line for EMPLOYEE accounts still linked to a marked
-record; the admin screen's own filter control.
-
 **Spec:** EMP-005-L, §8.7, §13.9.
 **Review:** touches EMP-001 employee master and every consumer of the active-employee population — extra review.
 
@@ -107,7 +81,7 @@ record; the admin screen's own filter control.
 
 ## S3 — Admin read UI (tabs, timeline, consistency report)
 
-**Status:** IMPLEMENTED on branch `feat/emp-s3-read-screens` (2026-10-16); merged in #120 and released in `hcis-5e4ddc96-20261017`. Delivered: employee detail tabs **Ringkasan / Kepegawaian & Kontrak / Penempatan & Karier** (tabs visible only with `employment.read`; data loaded on first open), menu **Pegawai → Kecocokan Data** at `/admin/employment/consistency` (UI gate `employment.read`; Super Admin legacy compatibility never opens it), shared view states (loading, OFF/disabled, forbidden, error, empty, ready) with a SHADOW read-only banner; `apps/web/src/lib/employment.ts` (client + display labels only), `apps/web/src/components/employment/EmploymentPanels.tsx`. Evidence: 16 static-render tests; browser smoke against a loopback synthetic mock API (desktop dark/light, 375 px mobile without horizontal scroll, OFF and empty states). Not verified against a real API/database in a browser; that happens in S8 SHADOW UAT.
+**Status:** IMPLEMENTED on branch `feat/emp-s3-read-screens` (2026-10-16), pending review/merge (stacked on S2). Delivered: employee detail tabs **Ringkasan / Kepegawaian & Kontrak / Penempatan & Karier** (tabs visible only with `employment.read`; data loaded on first open), menu **Pegawai → Kecocokan Data** at `/admin/employment/consistency` (UI gate `employment.read`; Super Admin legacy compatibility never opens it), shared view states (loading, OFF/disabled, forbidden, error, empty, ready) with a SHADOW read-only banner; `apps/web/src/lib/employment.ts` (client + display labels only), `apps/web/src/components/employment/EmploymentPanels.tsx`. Evidence: 16 static-render tests; browser smoke against a loopback synthetic mock API (desktop dark/light, 375 px mobile without horizontal scroll, OFF and empty states). Not verified against a real API/database in a browser; that happens in S8 SHADOW UAT.
 
 **Spec:** §13.1, §13.2 (read parts), §13.6, EMP-PKG1-X2.  
 **Prerequisite:** S2 merged. Can run parallel to S4.
@@ -120,17 +94,6 @@ record; the admin screen's own filter control.
 
 ## S4 — Perjanjian Kerja & SK register (EMP-010)
 
-**Status:** IMPLEMENTED on branch `feat/emp-s4-decision-document-register`. Delivered without a migration (the tables came with S1): pure validation `apps/api/src/modules/employment/domain/decision-documents.ts`; store `infrastructure/postgres-decision-document-store.ts`; routes `decision-document-routes.ts` (`GET/POST /admin/decision-documents`, `GET/PATCH /admin/decision-documents/{documentId}`, `POST .../corrections`); `docs/api/employment.openapi.yaml` 0.3.0; AUTH-011 manifest entries; admin screen **Pegawai → Perjanjian Kerja & SK** (`/admin/decision-documents`). Tests: 12 domain, 19 route, 10 web.
-
-Two decisions this step settled, both DRAFT until the owner says otherwise:
-
-- the register follows the employment rollout mode and answers `EMPLOYMENT_HISTORY_DISABLED` while it is `OFF`, so no document is recorded before HC starts the SHADOW review;
-- a document that no action uses yet is edited in place with `employment.manage` (`PATCH`); the audited correction path (`employment.correct`) is for a document already linked, which is what the spec locks. Neither path ever rewrites the kind, nor the employee of a Perjanjian Kerja: those make a different document.
-
-New error codes beyond the original spec §12 table, now added to it: `DECISION_DOCUMENT_NUMBER_TAKEN` (409) for the unique (kind, number, signing year) series, `DECISION_DOCUMENT_INVALID` (400) which carries the offending `field`, `DECISION_DOCUMENT_NOT_FOUND` (404) and `EMPLOYEE_NOT_FOUND` (404). `EMPLOYMENT_VERSION_CONFLICT` is reused for an edit whose `expectedUpdatedAt` is stale.
-
-Independent review (2026-10-27) closed on this step: the lock, the kind, the Perjanjian Kerja employee, and the values a correction keeps are all decided inside the transaction on the row read under `FOR UPDATE`, so an action linking the document meanwhile cannot let a plain edit slip past the lock once S5/S6 add the linking path; `PATCH` replaces the document in full (documented in OpenAPI); paging has a unique tiebreaker; search escapes `%` and `_`; a Perjanjian Kerja cannot extend itself.
-
 **Spec:** EMP-010-A/B/C, §4.5, §13.5.  
 **Prerequisite decisions:** D-08 (accepted: PK and SK are separate kinds), D-09 (accepted).
 
@@ -141,21 +104,6 @@ Independent review (2026-10-27) closed on this step: the lock, the kind, the Per
 - **Rollback:** revert; table remains empty-or-unused.
 
 ## S5 — Contract actions, projection writer, import guard
-
-**Status:** API IMPLEMENTED on branch `feat/emp-s5-contract-actions` (split: the action dialog is step S5B). Delivered without a migration: pure projection mapping `domain/projection.ts`; store `infrastructure/postgres-action-store.ts` (plan writer, idempotent replay, optimistic version check, projection refresh); routes `action-routes.ts` (`POST /admin/employees/{id}/employment-actions/preview` and `POST /admin/employees/{id}/employment-actions`) for `HIRE`, `CONTRACT_EXTENSION`, `CATEGORY_CHANGE` and `TERMINATION`; EMP-004 import guard plus audit `employment.import.fields_ignored`; projection service and CLI `npm --workspace @hcis/api run employment:refresh-projection` (dry-run default); OpenAPI 0.4.0; AUTH-011 manifest entries. Tests: 16 route, 4 import guard, on top of the S1 planner unit tests.
-
-Decisions taken in this step, DRAFT until the owner says otherwise:
-
-- **Preview needs AUTHORITATIVE too.** Spec §8.1 disables actions in `SHADOW`; a preview is an action, so both endpoints answer `EMPLOYMENT_HISTORY_DISABLED` outside `AUTHORITATIVE`. The rollout endpoint still refuses `AUTHORITATIVE` until S5A, so nothing can be recorded in production yet.
-- **Daily refresh host (spec §8.4 TBD).** Mi8VPS has no cron or systemd, so the refresh runs as the CLI above under `sq-core-worker.sh` supervision rather than an in-process scheduler: a release that is restarted or rolled back then cannot silently stop the job, and the same command serves a manual re-projection. The worker entry is added with the S8 runbook.
-- **`HIRE` locks the employee row**, not an employment (there is none yet), so two concurrent hires cannot both pass the "no active employment" check.
-- **Import preview wording.** The commit-side guard and its audit event are implemented here; showing "Diabaikan — dikelola lewat riwayat kepegawaian" in the EMP-004 preview screen lands with S5B, which owns the employment UI.
-- **Placements stay on the legacy unit/position tables in Package 1.** The nine projected columns point at those tables, so a placement recorded against an ORG-004 stable key would clear an employee's unit for every legacy consumer, and the import guard would stop import from restoring it. The route refuses `unitKey`/`positionKey`; S6 adds them together with the key-to-legacy mapping.
-- **The projection keeps `functional_position`/`structural_position` when the placement carries no label.** Only a baseline placement carries them; an action-recorded placement has nothing to say about those two columns, so the stored values stay.
-- **Idempotency is scoped to the employee.** The same key sent for another employee is refused with `IDEMPOTENCY_KEY_CONFLICT` (409) instead of answering "already recorded" and dropping that action. A key reused for the same employee still replays the original.
-- **Still open, deliberately.** The §11 preview note about ORG-004 authority ("Penempatan ini tidak mengubah kewenangan approval…") belongs to the dialog and lands with S5B. The §12 exclusions `EMPLOYMENT_EXCLUDED_BUMY` and `EMPLOYMENT_EXCLUDED_FOUNDATION_BOARD` need the S2B marker on `employees`; until then a hire for such a record is possible, which is why S2B must land before AUTHORITATIVE (added to the S8 exit criteria).
-
-Independent review (2026-10-27) closed on this step: the replay lookup moved behind authentication and is scoped to the employee; the projection service refuses to write outside AUTHORITATIVE and now commits in batches of 200; closing a term or placement records `closed_by_action_id`; exclusion-constraint violations answer 409 `EMPLOYMENT_OVERLAP` instead of 500; the preview state is computed from the post-action history; an employee removed from the master is refused; a document id that does not exist answers 404; and the guarded import branch no longer creates unit/position rows it throws away. Tests added for HIRE, CATEGORY_CHANGE, the version conflict, the constraint refusal, and both replay cases.
 
 **Spec:** EMP-005-A/B/C/D/F/G/H, §6, §7, §8.4, §8.5, §11, §12.  
 **Prerequisite decisions:** D-03, D-05, D-07, D-10, D-12, D-13, D-19 (accepted); D-04 (accepted: warnings only, never blocking); ops decision for the daily refresh host (spec §8.4 TBD).
@@ -174,19 +122,6 @@ Independent review (2026-10-27) closed on this step: the replay lookup moved beh
 
 ## S5A — Automatic account deactivation and time-boxed reactivation (D-15, AUTH change)
 
-**Status:** IMPLEMENTED on branch `feat/emp-s5a-account-deactivation`. Delivered: migration `0101_account_temporary_reactivation.sql` (table plus the permission `access.accounts.temporary_reactivate`, granted to `human_capital_admin` only); `apps/api/src/modules/auth/employment-access.ts` (state query, allowlist, deactivation and expiry helpers); `temporary-reactivation-routes.ts` (grant, revoke, list, and the central `onRequest` guard); the termination effect inside the S5 action transaction and in the daily refresh; login and OIDC session creation refuse an account whose employment has ended without a valid grant. `AUTHORITATIVE` is now an available rollout mode. Tests: 11 cases covering permissions, the maximum window, self-grant, revoke, the fail-closed guard and the allowlist.
-
-Decisions taken here, DRAFT until the owner says otherwise:
-
-- **The guard is one central `onRequest` hook**, not a check inside `getSession`: every route would otherwise pay for an extra query on every call, and a self-service route could forget it. The hook runs before every request, so the allowlist cannot be bypassed by a new route.
-- **One live grant per account** (a partial unique index). Extending means revoking and granting again, so the audit trail always names who extended the access and why, within the 30-day maximum.
-- **Revoking a grant closes the account immediately** and revokes its sessions, rather than letting the expiry job do it later.
-- `/auth/logout`, `/auth/me` and `/auth/launcher` stay open to a reactivated account, because the app cannot show any of the three pages without them; everything else answers `EMPLOYMENT_ENDED_READ_ONLY`.
-- **Chaining is allowed, each link audited.** A grant lasts at most 30 days; extending means revoking and granting again with a new reason, so there is no hard ceiling on the total. Capping the total would need an owner decision, so the audit trail carries the accountability for now (DRAFT).
-- **A rehire wins over every closing step.** The expiry sweep, the revoke path and the termination effect all read the latest employment first: someone who works here again keeps their account, whatever an old grant or an old termination says.
-
-Independent security review (2026-10-27) closed on this step: the expiry sweep now marks the grant it processed and checks the employment first, so a rehired employee is no longer locked out every night; the allowlist names `/auth/me` (the route the app actually bootstraps on) instead of a path that does not exist, and a test ties every allowlisted path to a registered route; the grant path judges "ended" by the latest employment and runs the same `assertAccountManagementTarget` delegation check as the manual status change; a termination leaves the account open while another employment still runs; the guard is registered before every route and reads the session without the extra session write; `ORDER BY ... NULLS LAST` keeps a row without a start date from masking a real one. A PostgreSQL integration test now covers the constraints of migration 0101, the deactivation, the expiry and the rehire case.
-
 **Spec:** EMP-005-I/J, §8.5, §13.8.
 **Review:** auth/permission/migration — extra review required (AGENTS.md §8); security review sign-off before merge.
 **Prerequisite decisions:** D-15 (accepted with sub-items: maximum 30 days; access only to own payslips, own attendance history, own leave history; granted only by HC Admin with mandatory reason).
@@ -202,18 +137,6 @@ Independent security review (2026-10-27) closed on this step: the expiry sweep n
 - **Rollback:** revert PR; existing reactivation rows become inert; accounts already deactivated stay inactive (fail closed) and are reactivated manually through the existing access flow if needed.
 
 ## S6 — Career actions
-
-**Status:** IMPLEMENTED on branch `feat/emp-s6-career-actions`. No migration: the planner and the tables came with S1. Delivered: `PLACEMENT`, `PLACEMENT_END`, `TRANSFER`, `PROMOTION` and `DEMOTION` on the S5 endpoints; the preview carries a `structureNote`; the consistency report gains `STRUCTURE_SEAT_WITHOUT_PLACEMENT` and `PLACEMENT_WITHOUT_STRUCTURE_SEAT`; the **Penempatan & Karier** tab gains its four buttons and the dialog its career variants. Tests: 34 route cases and 15 UI cases.
-
-Decisions taken here, DRAFT until the owner says otherwise:
-
-- **Ending an additional duty is its own request** (`PLACEMENT_END` with the placement id) rather than an overloaded `PLACEMENT`: the two differ in everything but the name, and one shape per request keeps the refusals readable.
-- **Career reason codes** are `RESTRUKTURISASI`, `KINERJA`, `DISIPLIN`, `PERMINTAAN_PEGAWAI`, `KEBUTUHAN_ORGANISASI`, `LAINNYA`. A demotion must name one (spec §5); the others may.
-- **Structure and placement are compared, never reconciled** (D-18). The report names both directions — a seat in ORG-004 without a placement, and a placement without a seat — and leaves the decision to HC. Units are not compared at all: a placement points at the legacy unit table and a seat at an ORG-004 node key, and no accepted mapping exists yet (the same reason S5 refuses `unitKey`).
-- **The preview says what a move does not do.** Every placement or career move returns "Penempatan ini tidak mengubah Struktur Organisasi maupun kewenangan approval", which §11 asks the dialog to show.
-- **The structure comparison only runs in `AUTHORITATIVE`.** In `SHADOW` the placements are still empty, so every seat would be reported as missing a placement — which `BASELINE_NOT_LOADED` already says. An employee without history is skipped for the same reason. An alumnus who still holds a seat does appear, deliberately: the seat needs closing in ORG-004.
-
-Independent review (2026-10-27) closed on this step: the dialog now asks for the destination position, because leaving it out cleared `employees.position_id` on every career move and the import guard would not restore it; the structure comparison is limited as above; `PLACEMENT_END` is reachable from the placement tab and is tested on a real additional duty instead of a malformed id; an unknown unit or position is refused with `EMPLOYMENT_REFERENCE_INVALID` instead of failing on a foreign key as a 500; the register picker offers only the SK type the move needs; the two new issue codes have Indonesian labels and are documented in the contract; a seat held by an account rather than an employee is ignored.
 
 **Spec:** EMP-006-A/B/C/D.  
 **Prerequisite decisions:** D-06 (accepted), D-08 (accepted: SK Mutasi/Promosi/Demosi required), D-18 (accepted: no ORG-004 change, mismatch warning/report only). ORG-004 acceptance state determines whether placements use stable keys or legacy references for pilot.

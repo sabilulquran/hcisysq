@@ -6,7 +6,6 @@ import type { Pool } from "pg";
 import { z } from "zod";
 
 import type { ApiConfig } from "../../config/env.js";
-import { pageOffset, pageQuerySchema, pagination } from "../../lib/pagination.js";
 import { requirePermissionsFromCookie } from "../auth/authorization.js";
 import {
   AuthError,
@@ -24,17 +23,11 @@ const listQuerySchema = z.object({
   status: z.enum(["active", "inactive", "resigned"]).optional(),
   unitId: z.string().uuid().optional(),
   positionId: z.string().uuid().optional(),
-  // EMP-005 S2B §8.7: records outside HCIS management are hidden by default,
-  // with a filter to find them. "ALL" exists so HC can see the whole master
-  // in one place when reconciling, which is the only time that is useful.
-  scope: z.enum(["MANAGED", "OUTSIDE_HCIS", "ALL"]).default("MANAGED"),
-}).extend(pageQuerySchema.shape);
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
 
 const importIdSchema = z.object({ importId: z.string().uuid() });
-
-const importRowsQuerySchema = pageQuerySchema.extend({
-  filter: z.enum(["all", "issues"]).default("all"),
-});
 
 interface EmployeeRow {
   id: string;
@@ -54,8 +47,6 @@ interface EmployeeRow {
   education: string | null;
   startedOn: string | null;
   endedOn: string | null;
-  managementScope: "MANAGED" | "OUTSIDE_HCIS";
-  managementScopeReason: string | null;
   updatedAt: Date;
 }
 
@@ -68,7 +59,6 @@ interface SummaryRow {
   active: number;
   inactive: number;
   resigned: number;
-  outsideHcis: number;
 }
 
 interface ReferenceRow {
@@ -154,14 +144,10 @@ export async function registerEmployeeAdminRoutes(
       });
     }
 
-    const { pageSize, status, unitId, positionId, scope } = parsed.data;
+    const { page, pageSize, status, unitId, positionId } = parsed.data;
     const search = parsed.data.q?.trim() || null;
-    const offset = pageOffset(parsed.data);
+    const offset = (page - 1) * pageSize;
     const filterValues = [search, status ?? null, unitId ?? null, positionId ?? null];
-    // The scope is a closed enum, so this is three fixed clauses, not input.
-    const scopeClause = scope === "ALL"
-      ? ""
-      : `AND e.management_scope = '${scope}'`;
     const where = `
       WHERE ($1::text IS NULL
         OR e.employee_number ILIKE '%' || $1 || '%'
@@ -170,7 +156,6 @@ export async function registerEmployeeAdminRoutes(
         AND ($2::text IS NULL OR e.status = $2)
         AND ($3::uuid IS NULL OR e.organizational_unit_id = $3)
         AND ($4::uuid IS NULL OR e.position_id = $4)
-        ${scopeClause}
     `;
 
     const [items, count, summary, units, positions] = await Promise.all([
@@ -194,8 +179,6 @@ export async function registerEmployeeAdminRoutes(
             e.education,
             e.started_on AS "startedOn",
             e.ended_on AS "endedOn",
-            e.management_scope AS "managementScope",
-            e.management_scope_reason AS "managementScopeReason",
             e.updated_at AS "updatedAt"
           FROM employees e
           LEFT JOIN organizational_units u ON u.id = e.organizational_unit_id
@@ -211,17 +194,12 @@ export async function registerEmployeeAdminRoutes(
         filterValues,
       ),
       pool.query<SummaryRow>(
-        // The headline counts are of the population HCIS manages; the marked
-        // records are counted separately rather than folded in, because an
-        // "active employee" figure that includes BUMY staff is wrong wherever
-        // it is read.
         `
           SELECT
-            count(*) FILTER (WHERE management_scope = 'MANAGED')::int AS total,
-            count(*) FILTER (WHERE management_scope = 'MANAGED' AND status = 'active')::int AS active,
-            count(*) FILTER (WHERE management_scope = 'MANAGED' AND status = 'inactive')::int AS inactive,
-            count(*) FILTER (WHERE management_scope = 'MANAGED' AND status = 'resigned')::int AS resigned,
-            count(*) FILTER (WHERE management_scope = 'OUTSIDE_HCIS')::int AS "outsideHcis"
+            count(*)::int AS total,
+            count(*) FILTER (WHERE status = 'active')::int AS active,
+            count(*) FILTER (WHERE status = 'inactive')::int AS inactive,
+            count(*) FILTER (WHERE status = 'resigned')::int AS resigned
           FROM employees
         `,
       ),
@@ -237,7 +215,6 @@ export async function registerEmployeeAdminRoutes(
       active: 0,
       inactive: 0,
       resigned: 0,
-      outsideHcis: 0,
     };
 
     reply.header("Cache-Control", "no-store");
@@ -246,9 +223,13 @@ export async function registerEmployeeAdminRoutes(
         ...row,
         updatedAt: row.updatedAt.toISOString(),
       })),
-      pagination: pagination(parsed.data, total),
+      pagination: {
+        page,
+        pageSize,
+        total,
+        pageCount: Math.max(1, Math.ceil(total / pageSize)),
+      },
       summary: globalSummary,
-      scope,
       filters: {
         units: units.rows,
         positions: positions.rows,
@@ -260,12 +241,7 @@ export async function registerEmployeeAdminRoutes(
     const principal = await authenticateAdmin(request, reply, "employees.manage");
     if (!principal) return;
 
-    const parsed = pageQuerySchema.safeParse(request.query);
-    if (!parsed.success) {
-      return reply.status(400).send({ code: "INVALID_QUERY", message: "Halaman riwayat import tidak valid." });
-    }
-
-    const [result, count] = await Promise.all([pool.query<ImportHistoryRow>(
+    const result = await pool.query<ImportHistoryRow>(
       `
         SELECT
           j.id AS "importId",
@@ -284,11 +260,10 @@ export async function registerEmployeeAdminRoutes(
         FROM employee_import_jobs j
         LEFT JOIN accounts creator ON creator.id = j.created_by_account_id
         LEFT JOIN accounts committer ON committer.id = j.committed_by_account_id
-        ORDER BY j.created_at DESC, j.id DESC
-        LIMIT $1 OFFSET $2
+        ORDER BY j.created_at DESC
+        LIMIT 50
       `,
-      [parsed.data.pageSize, pageOffset(parsed.data)],
-    ), pool.query<CountRow>("SELECT count(*)::int AS total FROM employee_import_jobs")]);
+    );
 
     reply.header("Cache-Control", "no-store");
     return reply.send({
@@ -297,7 +272,6 @@ export async function registerEmployeeAdminRoutes(
         createdAt: row.createdAt.toISOString(),
         committedAt: row.committedAt?.toISOString() ?? null,
       })),
-      pagination: pagination(parsed.data, count.rows[0]?.total ?? 0),
     });
   });
 
@@ -335,10 +309,8 @@ export async function registerEmployeeAdminRoutes(
            WHERE id = $1 AND created_by_account_id IS NULL`,
           [preview.importId, principal.id],
         );
-        // The response carries the first page of rows; the rest is read through GET (ENG-LIST-001).
-        const firstPage = await imports.getPreviewPage(preview.importId, pageQuerySchema.parse({}));
         reply.header("Cache-Control", "no-store");
-        return reply.status(201).send(firstPage);
+        return reply.status(201).send(preview);
       } catch (error) {
         request.log.warn({ err: error }, "employee import preview rejected");
         return reply.status(400).send({
@@ -360,12 +332,8 @@ export async function registerEmployeeAdminRoutes(
     if (!parsed.success) {
       return reply.status(400).send({ code: "INVALID_IMPORT_ID", message: "Import ID tidak valid." });
     }
-    const query = importRowsQuerySchema.safeParse(request.query);
-    if (!query.success) {
-      return reply.status(400).send({ code: "INVALID_QUERY", message: "Halaman atau saringan baris import tidak valid." });
-    }
 
-    const preview = await imports.getPreviewPage(parsed.data.importId, query.data, query.data.filter);
+    const preview = await imports.getPreview(parsed.data.importId);
     if (!preview) {
       return reply.status(404).send({ code: "IMPORT_NOT_FOUND", message: "Riwayat import tidak ditemukan." });
     }

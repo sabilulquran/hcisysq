@@ -1,6 +1,6 @@
 # Employment Administration Package 1 — Status, Contract, Placement, Career Movement, and SK
 
-**Status:** ACCEPTED PRODUCT DIRECTION — owner accepted all decisions D-01..D-19 and their sub-items on 2026-10-16 (§15); runtime steps S1–S3 (schema, read API, admin read screens) merged and released with rollout mode OFF; S2B and S4–S8 not started (see implementation plan)  
+**Status:** ACCEPTED PRODUCT DIRECTION — owner accepted all decisions D-01..D-19 and their sub-items on 2026-10-16 (§15); runtime implementation not started  
 **Specifications:** EMP-005, EMP-006, EMP-010  
 **Prepared:** 2026-10-16  
 **Parent direction:** `docs/domain/employment-administration.md` (ACCEPTED PRODUCT DIRECTION, 2026-09-22)  
@@ -468,14 +468,6 @@ Owner, 2026-10-16: BUMY staff and Pengurus Yayasan records already in `employees
 - **Reversible:** HC Admin can unmark with a reason (audited), e.g. if a record was marked by mistake.
 - **Audit:** `employee.management_scope.changed` (employee id, from, to, reason code).
 
-Implementation notes (S2B-a, 2026-10-27):
-
-- The audit event carries the note's **length**, never its text, like every other free text in this package. The note itself therefore stays on the record — including the note given when unmarking — because otherwise an unmark's justification would exist nowhere.
-- A wrong reason is corrected **in place**. Requiring unmark-then-remark would discard when the record was first marked and by whom; only a request that changes neither the scope, the reason nor the note is refused (`MANAGEMENT_SCOPE_UNCHANGED`).
-- Unmarking carries no reason **code** — `BUMY` and `PENGURUS_YAYASAN` say why a record left HCIS management, not why it came back — and sending one is refused rather than dropped silently.
-- The read-only refusal reaches every write to the employee master, which is wider than the four paths listed above: it also covers the Package 2 records (education, skills, family, addresses), the acceptance of an EMP-003 data-change proposal, and the leave entitlement group. A marked employee cannot file a proposal either, since accepting it could only ever be refused.
-- The check reads the employee row without locking it. A mark committed in the same instant as a write can let that one write through; the cost of locking the employee row on every write path — one mark blocking all of HCIS for that person — is larger than the millisecond it would buy, and the audit shows what happened.
-
 ## 9. Permissions and visibility
 
 New permission keys (additive migration, assigned explicitly — never inferred from job title or ORG-004 position):
@@ -542,13 +534,7 @@ All failures return an error code and an Indonesian message; nothing is partiall
 | `DECISION_DOCUMENT_KIND_INVALID` | 422 | Wrong kind/type for the action (e.g. SK for an extension). | "Jenis dokumen tidak sesuai. Perpanjangan kontrak memakai Perjanjian Kerja; mutasi/promosi/demosi/pengangkatan/pemberhentian memakai SK." |
 | `PK_TERM_MISMATCH` | 422 | Contract period/category differs from the linked PK. | "Masa kontrak tidak sama dengan yang tertulis di Perjanjian Kerja." |
 | `DECISION_DOCUMENT_LOCKED` | 409 | Editing a PK/SK already linked. | "Dokumen sudah dipakai pada tindakan; gunakan koreksi." |
-| `DECISION_DOCUMENT_NOT_FOUND` | 404 | The PK/SK, or the previous PK referenced, does not exist. (Added with S4.) | "Dokumen tidak ditemukan." |
-| `DECISION_DOCUMENT_NUMBER_TAKEN` | 409 | The number already exists in the same kind and signing year. (Added with S4.) | "Nomor dokumen ini sudah tercatat untuk tahun yang sama." |
-| `DECISION_DOCUMENT_INVALID` | 400 | A required field of the kind is missing or inconsistent; the response carries the offending `field`. (Added with S4.) | Field-specific, e.g. "Tanggal akhir kontrak wajib diisi." |
-| `EMPLOYEE_NOT_FOUND` | 404 | The employee of a Perjanjian Kerja does not exist. (Added with S4.) | "Pegawai tidak ditemukan." |
 | `EMPLOYMENT_ACTION_NOT_REVERSIBLE` | 409 | Not the latest action, already reversed, or baseline. | "Tindakan ini tidak dapat dibatalkan." |
-| `EMPLOYMENT_ACTION_NOT_FOUND` | 404 | The action does not exist. (Added with S7.) | "Tindakan tidak ditemukan." |
-| `EMPLOYEE_ACCOUNT_REQUIRED` | 403 | A non-employee account opening the employee self-service page. (Added with S7.) | "Halaman ini hanya untuk akun pegawai." |
 | `EMPLOYMENT_VERSION_CONFLICT` | 409 | `expectedVersion` stale (concurrent edit). | "Data berubah sejak Anda membuka halaman. Muat ulang lalu ulangi." |
 | `EMPLOYMENT_BASELINE_MISSING` | 409 | Action on an employee without baseline in AUTHORITATIVE. | "Data awal kepegawaian pegawai ini belum tersedia." |
 | `EMPLOYMENT_BACKDATE_REASON_REQUIRED` | 400 | Effective date before today without a reason. | "Tindakan yang berlaku mundur wajib disertai alasan." |
@@ -557,17 +543,12 @@ All failures return an error code and an Indonesian message; nothing is partiall
 | `EMPLOYMENT_REASON_REQUIRED` | 400 | Termination/demotion/reversal without a valid reason code. | "Pilih alasan tindakan." |
 | `EMPLOYMENT_WARNINGS_NOT_ACKNOWLEDGED` | 409 | Recording while a preview warning (D-04) is not acknowledged. | "Periksa dan centang peringatan sebelum menyimpan." |
 | `DECISION_DOCUMENT_EMPLOYEE_MISMATCH` | 422 | Perjanjian Kerja of another employee linked. | "Perjanjian Kerja ini milik pegawai lain." |
-| `IDEMPOTENCY_KEY_REQUIRED` | 400 | Recording an action without the header. (Added with S5.) | "Permintaan tindakan membutuhkan header Idempotency-Key." |
-| `IDEMPOTENCY_KEY_CONFLICT` | 409 | The key already recorded an action for another employee. (Added with S5.) | "Kunci idempotensi ini sudah dipakai untuk pegawai lain." |
 | `EMPLOYMENT_EXCLUDED_BUMY` | 422 | Action on an employee excluded as BUMY staff. | "Staf BUMY tidak dikelola di HCIS." |
 | `EMPLOYMENT_EXCLUDED_FOUNDATION_BOARD` | 422 | Action on a record excluded as Pengurus Yayasan. | "Pengurus Yayasan bukan pegawai; aksesnya diatur sebagai akun Organ Yayasan." |
 | `EMPLOYEE_OUTSIDE_HCIS_READ_ONLY` | 409 | Any write to a record marked outside HCIS management. | "Data ini di luar pengelolaan HCIS dan hanya dapat dibaca." |
 | `REACTIVATION_EXPIRY_REQUIRED` | 400 | Temporary reactivation without expiry or beyond maximum. | "Tentukan tanggal berakhir akses (maksimal 30 hari)." |
 | `REACTIVATION_SELF_FORBIDDEN` | 403 | Admin targets own account. | "Anda tidak dapat mengaktifkan kembali akun Anda sendiri." |
 | `REACTIVATION_NOT_APPLICABLE` | 409 | Employment still active or account suspended. | "Akun ini tidak memerlukan aktivasi sementara." |
-| `REACTIVATION_NOT_FOUND` | 404 | No live grant to revoke. (Added with S5A.) | "Aktivasi sementara tidak ditemukan." |
-| `EMPLOYMENT_ENDED` | 401 | The latest employment ended and no grant is valid. (Added with S5A.) | "Hubungan kerja sudah berakhir, sehingga akun HCIS tidak aktif." |
-| `EMPLOYMENT_ENDED_READ_ONLY` | 403 | A reactivated account outside the allowlist. (Added with S5A.) | "Akses sementara hanya untuk slip gaji, riwayat kehadiran, dan riwayat cuti Anda sendiri." |
 
 `POST` requests that record actions require an `Idempotency-Key`; a replay returns the original result.
 

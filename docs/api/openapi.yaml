@@ -3,10 +3,8 @@ info:
   title: HCIS YSQ API
   version: 0.0.1
   description: |
-    Kontrak HTTP HCIS. Path yang didefinisikan langsung di file ini dan path yang dirujuk ke file
-    docs/api/*.openapi.yaml mengikuti route yang benar-benar terdaftar di apps/api; test
-    apps/api/test/api-contract.test.ts menolak YAML tidak valid, $ref yang putus, dan path
-    yang tidak punya route. Route yang belum dijelaskan di kontrak tetap tercantum di manifest AUTH-011.
+    Kontrak awal untuk vertical slice identity, employee profile, leave, organization, dan attendance operations.
+    Status dokumen DRAFT kecuali kontrak AUTH-011 /auth/me yang mengikuti implementasi.
     AUTH-011 route permissions: docs/domain/AUTH-011-admin-route-permissions.json lists every non-public route
     (administrative, HC operational and self-service principal guards); tests enforce it against registered routes.
     Every administrative operation requires the declared effective organization permission;
@@ -29,15 +27,6 @@ tags:
   - name: Attendance
   - name: Payslips
   - name: Employment
-  - name: HR Documents
-  - name: Business Travel
-  - name: Work Arrangements
-  - name: Performance
-  - name: Employee Loans
-  - name: Training
-  - name: Reports
-  - name: Help Center
-  - name: Committees
 
 paths:
   /internal/v1/staff-identity/verify-employee:
@@ -258,319 +247,188 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
-  /auth/launcher:
+  /employees/me:
     get:
-      tags: [Session]
-      operationId: getAppLauncher
-      summary: AUTH-013 SQ Hub applications for the header launcher
-      description: >-
-        Reads SQ Hub POST /internal/v1/application-access/launcher server-to-server with the
-        signed-in account's stored OIDC issuer and subject, using the existing machine client.
-        Cached per HCIS session for 5 minutes (a failure for 30 seconds). Any SQ Hub failure,
-        local auth mode, or an account without a stored identity returns
-        `{applications: null, unavailable: true}`. SQ Hub itself is not in the list.
+      tags: [Employees]
+      operationId: getMyEmployeeProfile
       responses:
         '200':
-          description: Application list, or the unavailable fallback
-          headers:
-            Cache-Control:
-              schema: { type: string, enum: [no-store] }
+          description: Employee profile visible to the current actor
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AppLauncher'
+                $ref: '#/components/schemas/EmployeeProfile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /leave/preview:
+    post:
+      tags: [Leave]
+      operationId: previewLeaveRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaveRequestInput'
+      responses:
+        '200':
+          description: Non-persistent leave calculation preview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeavePreview'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /leave/requests:
+    get:
+      tags: [Leave]
+      operationId: listMyLeaveRequests
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Current employee leave requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LeaveRequest'
+                  nextCursor:
+                    type: [string, 'null']
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      tags: [Leave]
+      operationId: submitLeaveRequest
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaveRequestInput'
+      responses:
+        '201':
+          description: Leave request created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaveRequest'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Domain conflict such as overlapping request or stale state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /leave/requests/{requestId}:
+    get:
+      tags: [Leave]
+      operationId: getLeaveRequest
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Authorized request detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaveRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /approvals/tasks:
+    get:
+      tags: [Approvals]
+      operationId: listMyApprovalTasks
+      responses:
+        '200':
+          description: Active approval tasks for current actor
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApprovalTask'
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
-  /leave/me/summary:
-    $ref: './leave.openapi.yaml#/paths/~1leave~1me~1summary'
-  /leave/me/annual/preview:
-    $ref: './leave.openapi.yaml#/paths/~1leave~1me~1annual~1preview'
-  /leave/me/annual/submit:
-    $ref: './leave.openapi.yaml#/paths/~1leave~1me~1annual~1submit'
-  /leave/me/requests:
-    $ref: './leave.openapi.yaml#/paths/~1leave~1me~1requests'
-  /leave/me/requests/{id}/cancel:
-    $ref: './leave.openapi.yaml#/paths/~1leave~1me~1requests~1{id}~1cancel'
-  /leave/approvals:
-    $ref: './leave.openapi.yaml#/paths/~1leave~1approvals'
-  /leave/approvals/{stepId}/decision:
-    $ref: './leave.openapi.yaml#/paths/~1leave~1approvals~1{stepId}~1decision'
-  /admin/leave/critical-periods:
-    $ref: './leave-critical-periods.openapi.yaml#/paths/~1admin~1leave~1critical-periods'
-  /admin/leave/critical-periods/{id}:
-    $ref: './leave-critical-periods.openapi.yaml#/paths/~1admin~1leave~1critical-periods~1{id}'
-  /leave/hc/critical-reviews:
-    $ref: './leave-critical-periods.openapi.yaml#/paths/~1leave~1hc~1critical-reviews'
-  /leave/hc/critical-reviews/{reviewId}/decision:
-    $ref: './leave-critical-periods.openapi.yaml#/paths/~1leave~1hc~1critical-reviews~1{reviewId}~1decision'
-
-  /attendance/arrangements/me:
-    $ref: './attendance-work-arrangements.openapi.yaml#/paths/~1attendance~1arrangements~1me'
-  /attendance/arrangements/me/preview:
-    $ref: './attendance-work-arrangements.openapi.yaml#/paths/~1attendance~1arrangements~1me~1preview'
-  /attendance/arrangements/schedule-options:
-    $ref: './attendance-work-arrangements.openapi.yaml#/paths/~1attendance~1arrangements~1schedule-options'
-  /attendance/arrangements/me/{id}:
-    $ref: './attendance-work-arrangements.openapi.yaml#/paths/~1attendance~1arrangements~1me~1{id}'
-  /attendance/arrangements/me/{id}/cancel:
-    $ref: './attendance-work-arrangements.openapi.yaml#/paths/~1attendance~1arrangements~1me~1{id}~1cancel'
-  /attendance/arrangements/approvals:
-    $ref: './attendance-work-arrangements.openapi.yaml#/paths/~1attendance~1arrangements~1approvals'
-  /attendance/arrangements/approvals/{stepId}/decision:
-    $ref: './attendance-work-arrangements.openapi.yaml#/paths/~1attendance~1arrangements~1approvals~1{stepId}~1decision'
-  /admin/attendance/arrangements:
-    $ref: './attendance-work-arrangements.openapi.yaml#/paths/~1admin~1attendance~1arrangements'
-  /admin/attendance/arrangements/{id}:
-    $ref: './attendance-work-arrangements.openapi.yaml#/paths/~1admin~1attendance~1arrangements~1{id}'
-  /admin/attendance/arrangements/{id}/apply:
-    $ref: './attendance-work-arrangements.openapi.yaml#/paths/~1admin~1attendance~1arrangements~1{id}~1apply'
-  /admin/attendance/arrangements/{id}/cancel:
-    $ref: './attendance-work-arrangements.openapi.yaml#/paths/~1admin~1attendance~1arrangements~1{id}~1cancel'
-
-  /trips/me:
-    $ref: './business-travel.openapi.yaml#/paths/~1trips~1me'
-  /trips/me/preview:
-    $ref: './business-travel.openapi.yaml#/paths/~1trips~1me~1preview'
-  /trips/me/{id}:
-    $ref: './business-travel.openapi.yaml#/paths/~1trips~1me~1{id}'
-  /trips/me/{id}/cancel:
-    $ref: './business-travel.openapi.yaml#/paths/~1trips~1me~1{id}~1cancel'
-  /trips/me/{id}/complete:
-    $ref: './business-travel.openapi.yaml#/paths/~1trips~1me~1{id}~1complete'
-  /trips/approvals:
-    $ref: './business-travel.openapi.yaml#/paths/~1trips~1approvals'
-  /trips/approvals/{stepId}/decision:
-    $ref: './business-travel.openapi.yaml#/paths/~1trips~1approvals~1{stepId}~1decision'
-  /admin/trips:
-    $ref: './business-travel.openapi.yaml#/paths/~1admin~1trips'
-  /admin/trips/{id}:
-    $ref: './business-travel.openapi.yaml#/paths/~1admin~1trips~1{id}'
-  /admin/trips/{id}/issue:
-    $ref: './business-travel.openapi.yaml#/paths/~1admin~1trips~1{id}~1issue'
-  /admin/trips/{id}/cancel:
-    $ref: './business-travel.openapi.yaml#/paths/~1admin~1trips~1{id}~1cancel'
-  /performance/me:
-    $ref: './performance.openapi.yaml#/paths/~1performance~1me'
-  /performance/me/{id}:
-    $ref: './performance.openapi.yaml#/paths/~1performance~1me~1{id}'
-  /performance/me/{id}/self-assessment:
-    $ref: './performance.openapi.yaml#/paths/~1performance~1me~1{id}~1self-assessment'
-  /performance/me/{id}/acknowledge:
-    $ref: './performance.openapi.yaml#/paths/~1performance~1me~1{id}~1acknowledge'
-  /performance/team:
-    $ref: './performance.openapi.yaml#/paths/~1performance~1team'
-  /performance/team/{id}:
-    $ref: './performance.openapi.yaml#/paths/~1performance~1team~1{id}'
-  /performance/team/{id}/rating:
-    $ref: './performance.openapi.yaml#/paths/~1performance~1team~1{id}~1rating'
-  /admin/performance/cycles:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1cycles'
-  /admin/performance/cycles/{id}:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1cycles~1{id}'
-  /admin/performance/cycles/{id}/participants:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1cycles~1{id}~1participants'
-  /admin/performance/cycles/{id}/open:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1cycles~1{id}~1open'
-  /admin/performance/cycles/{id}/close:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1cycles~1{id}~1close'
-  /admin/performance/cycles/{id}/cancel:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1cycles~1{id}~1cancel'
-  /admin/performance/cycles/{id}/reviews:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1cycles~1{id}~1reviews'
-  /admin/performance/reviews/{id}:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1reviews~1{id}'
-  /admin/performance/reviews/{id}/finalize:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1reviews~1{id}~1finalize'
-  /admin/performance/reviews/{id}/return:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1reviews~1{id}~1return'
-  /admin/performance/reviews/{id}/rater:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1reviews~1{id}~1rater'
-  /admin/performance/reviews/{id}/remove:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1reviews~1{id}~1remove'
-  /admin/performance/employees/{employeeId}/reviews:
-    $ref: './performance.openapi.yaml#/paths/~1admin~1performance~1employees~1{employeeId}~1reviews'
-
-  /loans/me:
-    $ref: './employee-loans.openapi.yaml#/paths/~1loans~1me'
-  /loans/me/preview:
-    $ref: './employee-loans.openapi.yaml#/paths/~1loans~1me~1preview'
-  /loans/me/{id}:
-    $ref: './employee-loans.openapi.yaml#/paths/~1loans~1me~1{id}'
-  /loans/me/{id}/cancel:
-    $ref: './employee-loans.openapi.yaml#/paths/~1loans~1me~1{id}~1cancel'
-  /loans/approvals:
-    $ref: './employee-loans.openapi.yaml#/paths/~1loans~1approvals'
-  /loans/approvals/{stepId}/decision:
-    $ref: './employee-loans.openapi.yaml#/paths/~1loans~1approvals~1{stepId}~1decision'
-  /admin/loans:
-    $ref: './employee-loans.openapi.yaml#/paths/~1admin~1loans'
-  /admin/loans/borrowers:
-    $ref: './employee-loans.openapi.yaml#/paths/~1admin~1loans~1borrowers'
-  /admin/loans/{id}:
-    $ref: './employee-loans.openapi.yaml#/paths/~1admin~1loans~1{id}'
-  /admin/loans/{id}/disburse:
-    $ref: './employee-loans.openapi.yaml#/paths/~1admin~1loans~1{id}~1disburse'
-  /admin/loans/{id}/payments:
-    $ref: './employee-loans.openapi.yaml#/paths/~1admin~1loans~1{id}~1payments'
-  /admin/loans/{id}/payments/{paymentId}/reverse:
-    $ref: './employee-loans.openapi.yaml#/paths/~1admin~1loans~1{id}~1payments~1{paymentId}~1reverse'
-  /admin/loans/{id}/cancel:
-    $ref: './employee-loans.openapi.yaml#/paths/~1admin~1loans~1{id}~1cancel'
-  /training/me/summary:
-    $ref: './training.openapi.yaml#/paths/~1training~1me~1summary'
-  /training/me/records:
-    $ref: './training.openapi.yaml#/paths/~1training~1me~1records'
-  /training/me/records/{id}/withdraw:
-    $ref: './training.openapi.yaml#/paths/~1training~1me~1records~1{id}~1withdraw'
-  /training/me/records/{id}/certificate:
-    $ref: './training.openapi.yaml#/paths/~1training~1me~1records~1{id}~1certificate'
-  /training/me/programs:
-    $ref: './training.openapi.yaml#/paths/~1training~1me~1programs'
-  /training/me/programs/{id}:
-    $ref: './training.openapi.yaml#/paths/~1training~1me~1programs~1{id}'
-  /admin/training/programs:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1programs'
-  /admin/training/programs/{id}:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1programs~1{id}'
-  /admin/training/programs/{id}/cancel:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1programs~1{id}~1cancel'
-  /admin/training/programs/{id}/complete:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1programs~1{id}~1complete'
-  /admin/training/programs/{id}/sessions:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1programs~1{id}~1sessions'
-  /admin/training/sessions/{id}:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1sessions~1{id}'
-  /admin/training/sessions/{id}/cancel:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1sessions~1{id}~1cancel'
-  /admin/training/programs/{id}/participants:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1programs~1{id}~1participants'
-  /admin/training/programs/{id}/participants/{employeeId}/withdraw:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1programs~1{id}~1participants~1{employeeId}~1withdraw'
-  /admin/training/sessions/{id}/attendance:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1sessions~1{id}~1attendance'
-  /admin/training/availability:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1availability'
-  /admin/training/records:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1records'
-  /admin/training/records/{id}:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1records~1{id}'
-  /admin/training/records/{id}/verify:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1records~1{id}~1verify'
-  /admin/training/records/{id}/reject:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1records~1{id}~1reject'
-  /admin/training/records/{id}/certificate:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1records~1{id}~1certificate'
-  /admin/training/hours:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1hours'
-  /admin/training/employee-options:
-    $ref: './training.openapi.yaml#/paths/~1admin~1training~1employee-options'
-  /admin/reports/hr/access:
-    $ref: './hr-reports.openapi.yaml#/paths/~1admin~1reports~1hr~1access'
-  /admin/reports/hr/{report}:
-    $ref: './hr-reports.openapi.yaml#/paths/~1admin~1reports~1hr~1{report}'
-  /admin/reports/hr/{report}/export:
-    $ref: './hr-reports.openapi.yaml#/paths/~1admin~1reports~1hr~1{report}~1export'
-  /help/overview:
-    $ref: './help-center.openapi.yaml#/paths/~1help~1overview'
-  /help/articles:
-    $ref: './help-center.openapi.yaml#/paths/~1help~1articles'
-  /help/articles/{id}:
-    $ref: './help-center.openapi.yaml#/paths/~1help~1articles~1{id}'
-  /admin/help/articles:
-    $ref: './help-center.openapi.yaml#/paths/~1admin~1help~1articles'
-  /admin/help/articles/{id}:
-    $ref: './help-center.openapi.yaml#/paths/~1admin~1help~1articles~1{id}'
-  /admin/help/articles/{id}/publish:
-    $ref: './help-center.openapi.yaml#/paths/~1admin~1help~1articles~1{id}~1publish'
-  /admin/help/articles/{id}/archive:
-    $ref: './help-center.openapi.yaml#/paths/~1admin~1help~1articles~1{id}~1archive'
-  /admin/help/articles/{id}/restore:
-    $ref: './help-center.openapi.yaml#/paths/~1admin~1help~1articles~1{id}~1restore'
-  /admin/help/articles/{id}/revisions:
-    $ref: './help-center.openapi.yaml#/paths/~1admin~1help~1articles~1{id}~1revisions'
-  /admin/help/contacts:
-    $ref: './help-center.openapi.yaml#/paths/~1admin~1help~1contacts'
-  /admin/help/contacts/{id}:
-    $ref: './help-center.openapi.yaml#/paths/~1admin~1help~1contacts~1{id}'
-  /admin/help/audit-events:
-    $ref: './help-center.openapi.yaml#/paths/~1admin~1help~1audit-events'
-  /me/employee-card:
-    $ref: './employee-cards.openapi.yaml#/paths/~1me~1employee-card'
-  /me/employee-card/photo:
-    $ref: './employee-cards.openapi.yaml#/paths/~1me~1employee-card~1photo'
-  /me/employee-card/signature:
-    $ref: './employee-cards.openapi.yaml#/paths/~1me~1employee-card~1signature'
-  /me/employee-card/report-lost:
-    $ref: './employee-cards.openapi.yaml#/paths/~1me~1employee-card~1report-lost'
-  /admin/employee-cards:
-    $ref: './employee-cards.openapi.yaml#/paths/~1admin~1employee-cards'
-  /admin/employee-cards/employees/{employeeId}:
-    $ref: './employee-cards.openapi.yaml#/paths/~1admin~1employee-cards~1employees~1{employeeId}'
-  /admin/employee-cards/employees/{employeeId}/photo:
-    $ref: './employee-cards.openapi.yaml#/paths/~1admin~1employee-cards~1employees~1{employeeId}~1photo'
-  /admin/employee-cards/employees/{employeeId}/cards:
-    $ref: './employee-cards.openapi.yaml#/paths/~1admin~1employee-cards~1employees~1{employeeId}~1cards'
-  /admin/employee-cards/cards/{cardId}/revoke:
-    $ref: './employee-cards.openapi.yaml#/paths/~1admin~1employee-cards~1cards~1{cardId}~1revoke'
-  /admin/employee-cards/cards/{cardId}/photo:
-    $ref: './employee-cards.openapi.yaml#/paths/~1admin~1employee-cards~1cards~1{cardId}~1photo'
-  /admin/employee-cards/print:
-    $ref: './employee-cards.openapi.yaml#/paths/~1admin~1employee-cards~1print'
-  /admin/employee-cards/settings:
-    $ref: './employee-cards.openapi.yaml#/paths/~1admin~1employee-cards~1settings'
-  /admin/employee-cards/settings/signature:
-    $ref: './employee-cards.openapi.yaml#/paths/~1admin~1employee-cards~1settings~1signature'
-  /admin/employee-cards/audit-events:
-    $ref: './employee-cards.openapi.yaml#/paths/~1admin~1employee-cards~1audit-events'
-  /public/employee-cards/{code}:
-    $ref: './employee-cards.openapi.yaml#/paths/~1public~1employee-cards~1{code}'
-  /public/employee-cards/{code}/photo:
-    $ref: './employee-cards.openapi.yaml#/paths/~1public~1employee-cards~1{code}~1photo'
-  /admin/committees:
-    $ref: './committees.openapi.yaml#/paths/~1admin~1committees'
-  /admin/committees/employee-options:
-    $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1employee-options'
-  /admin/committees/participation:
-    $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1participation'
-  /admin/committees/participation/{employeeId}:
-    $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1participation~1{employeeId}'
-  /admin/committees/{id}:
-    $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1{id}'
-  /admin/committees/{id}/history:
-    $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1{id}~1history'
-  /admin/committees/{id}/members:
-    $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1{id}~1members'
-  /admin/committees/{id}/members/{memberId}:
-    $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1{id}~1members~1{memberId}'
-  /admin/committees/{id}/members/{memberId}/end:
-    $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1{id}~1members~1{memberId}~1end'
-  /admin/committees/{id}/activate:
-    $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1{id}~1activate'
-  /admin/committees/{id}/complete:
-    $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1{id}~1complete'
-  /admin/committees/{id}/cancel:
-    $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1{id}~1cancel'
-  /me/committees:
-    $ref: './committees.openapi.yaml#/paths/~1me~1committees'
-  /me/committees/meeting-groups:
-    $ref: './committees.openapi.yaml#/paths/~1me~1committees~1meeting-groups'
-  /me/committees/{id}:
-    $ref: './committees.openapi.yaml#/paths/~1me~1committees~1{id}'
-  /me/calendar:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1calendar'
-  /me/meetings:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1meetings'
-  /me/meetings/participant-options:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1meetings~1participant-options'
-  /me/meetings/availability:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1meetings~1availability'
-  /me/meetings/{id}:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1meetings~1{id}'
-  /me/meetings/{id}/cancel:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1meetings~1{id}~1cancel'
-  /me/meetings/{id}/response:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1meetings~1{id}~1response'
+  /approvals/tasks/{taskId}/decision:
+    post:
+      tags: [Approvals]
+      operationId: decideApprovalTask
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, version]
+              properties:
+                decision:
+                  type: string
+                  enum: [approve, reject]
+                note:
+                  type: [string, 'null']
+                  maxLength: 2000
+                version:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Decision committed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalTask'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Task already decided or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 
   /admin/attendance/adms/management/summary:
     get:
@@ -1299,10 +1157,7 @@ paths:
               properties:
                 pin: { type: string, minLength: 1, maxLength: 128, description: Leading zeroes are significant. }
                 employeeId: { type: string, format: uuid }
-      description: >-
-        ADMS-R2c (ATT-014 §20.5): the mapping starts at the employee's TMT (`started_on`, 00:00 WIB), or at
-        the end of an earlier mapping of the same PIN on the same device if that is later. The start is not
-        a request field; an `effectiveFrom` in the body is ignored.
+                effectiveFrom: { type: string, format: date-time, description: Must be within the last 62 days and not materially in the future. }
       responses:
         '201':
           description: Mapping created and eligible raw history re-projected on a bounded basis
@@ -1310,100 +1165,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: "Active or effective-window mapping conflict (ADMS_PIN_ALREADY_MAPPED, ADMS_MAPPING_OVERLAP), inactive employee, or EMPLOYEE_START_DATE_MISSING" }
-
-  /admin/attendance/adms/mappings/align-to-start-date:
-    post:
-      tags: [Attendance]
-      operationId: alignAdmsMappingsToStartDate
-      summary: Sesuaikan dengan TMT — dry run or apply moving mapping starts to the employee's TMT (ADMS-R2c)
-      description: >-
-        Requires attendance.devices.operate. Without `apply` nothing is written. With `apply` (reason
-        required) the mappings are locked, the plan is recomputed, every `change` row is updated and audited
-        as `mapping_aligned_to_start_date` with the previous start. The legacy daily projection is refreshed
-        after the reply; attendance results change only after Kalkulasi runs again.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [mappingIds]
-              properties:
-                mappingIds: { type: array, minItems: 1, maxItems: 500, items: { type: string, format: uuid } }
-                apply: { type: boolean, default: false }
-                reason: { type: string, maxLength: 500, description: Required when apply is true. }
-      responses:
-        '200':
-          description: Per-mapping plan (and result when applied)
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [applied, summary, items]
-                properties:
-                  applied: { type: boolean }
-                  reprojectionQueued: { type: integer, description: Employee-days queued for legacy re-projection (apply only). }
-                  summary:
-                    type: object
-                    properties:
-                      mappings: { type: integer }
-                      change: { type: integer }
-                      unchanged: { type: integer }
-                      missingStartDate: { type: integer }
-                      invalidRange: { type: integer }
-                      overlap: { type: integer }
-                      scansAdded: { type: integer }
-                      scansRemoved: { type: integer }
-                  items:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        mappingId: { type: string, format: uuid }
-                        deviceId: { type: string, format: uuid }
-                        deviceName: { type: string }
-                        pin: { type: string }
-                        employeeId: { type: string, format: uuid }
-                        employeeNumber: { type: string }
-                        employeeName: { type: string }
-                        startedOn: { type: string, format: date, nullable: true }
-                        currentFrom: { type: string, format: date-time }
-                        targetFrom: { type: string, format: date-time, nullable: true }
-                        effectiveTo: { type: string, format: date-time, nullable: true }
-                        scansAdded: { type: integer }
-                        scansRemoved: { type: integer }
-                        status: { type: string, enum: [change, unchanged, missing_start_date, invalid_range, overlap, removes_scans], description: removes_scans (TMT later and scans would lose their owner) is never applied. }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-
-  /admin/attendance/adms/mappings/{mappingId}/revert-alignment:
-    post:
-      tags: [Attendance]
-      operationId: revertAdmsMappingAlignment
-      summary: Restore the start a mapping had before its latest TMT alignment (ADMS-R2c recovery)
-      parameters:
-        - name: mappingId
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [reason]
-              properties:
-                reason: { type: string, minLength: 1, maxLength: 500 }
-      responses:
-        '200': { description: Start restored and audited as mapping_alignment_reverted (references the alignment audit it undoes) }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: "ADMS_MAPPING_NOT_ALIGNED: the current start is not the result of the latest alignment that is not reverted yet" }
+        '409': { description: Active or effective-window mapping conflict }
 
   /admin/attendance/adms/mappings/{mappingId}:
     delete:
@@ -1421,351 +1183,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-
-  /admin/access/role-seat-checks:
-    get:
-      tags: [Access]
-      operationId: listRoleSeatChecks
-      summary: Compare role holders with the holders of the seat the role follows (ORG-008-9)
-      description: >
-        For each role that follows a structural seat (today only human_capital_lead, Kepala HC), compares
-        the accounts whose assignment is effective today with the primary and acting holders (Plt) of
-        that seat in the structure effective today. Read-only: a position never grants administrative
-        permission (AUTH-011), so nothing is granted, revoked or suggested.
-      responses:
-        '200':
-          description: One check per seat-linked role
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/RoleSeatCheck' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-
-  /admin/access/role-seat-links/{roleKey}:
-    put:
-      tags: [Access]
-      operationId: setRoleSeatLink
-      summary: Choose or clear the seat a role follows (ORG-008-9, Super Admin only)
-      description: >
-        Super Admin only, like granting the role; every other actor gets 403 ROLE_GRANT_SUPER_ADMIN_ONLY
-        before input is read. The seat must be a position stable key that has appeared in a published
-        change set. positionKey null clears it. Audited as role.seat_link.set or role.seat_link.cleared.
-      parameters:
-        - { name: roleKey, in: path, required: true, schema: { type: string, enum: [human_capital_lead] } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [positionKey, reason]
-              properties:
-                positionKey: { type: [string, 'null'], format: uuid }
-                reason: { type: string, minLength: 1, maxLength: 500 }
-      responses:
-        '200':
-          description: The check after the change
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/RoleSeatCheck' }
-        '400': { description: INVALID_ROLE_SEAT_LINK }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { description: ROLE_GRANT_SUPER_ADMIN_ONLY }
-        '404': { description: ORGANIZATION_POSITION_NOT_PUBLISHED }
-
-  /admin/organization/capabilities:
-    get:
-      tags: [Organization]
-      operationId: getOrganizationCapabilities
-      summary: Actions this session may perform, so a screen offers no button that ends in 403 (ORG-008-2)
-      responses:
-        '200':
-          description: Per-action eligibility; every endpoint still authorizes its own call
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [viewStructure, composeChange, discardChange, assignIncumbents, manageAuthority, publish, manageRollout]
-                properties:
-                  viewStructure: { type: boolean }
-                  composeChange: { type: boolean }
-                  discardChange: { type: boolean }
-                  assignIncumbents: { type: boolean }
-                  manageAuthority: { type: boolean }
-                  publish: { type: boolean }
-                  manageRollout: { type: boolean }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-
-  /admin/organization/units/{nodeKey}/hc-staff:
-    get:
-      tags: [Organization]
-      operationId: getOrganizationUnitHcStaff
-      summary: HC staff whose scope covers this unit or a unit above it (ORG-008-6)
-      description: >
-        Decision O-9, ATT-011 D-11. Role scopes point at organizational_units, a flat list with no
-        parent; the hierarchy lives in the ORG-004 structure. This walks up the structure from the
-        unit, collecting each linked imported unit, and returns the HC staff assigned to any of them.
-        Read-only: it reports who is already assigned, never who should be. Assignment stays in Akses.
-
-
-        When nothing up the branch is linked, linkedUnitIds is empty and fallback is true: ATT-011
-        keeps its organisation-wide recipients rather than a narrower guess.
-      parameters:
-        - { name: nodeKey, in: path, required: true, schema: { type: string, format: uuid } }
-        - { name: asOf, in: query, schema: { type: string, format: date } }
-        - { name: draftId, in: query, schema: { type: string, format: uuid } }
-      responses:
-        '200':
-          description: The linked imported units and the HC staff assigned to them
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [asOf, nodeKey, linkedUnitIds, fallback, items]
-                properties:
-                  asOf: { type: string, format: date }
-                  nodeKey: { type: string, format: uuid }
-                  linkedUnitIds:
-                    description: The unit itself first, then upwards; only units that carry a link
-                    type: array
-                    items: { type: string, format: uuid }
-                  fallback:
-                    description: True when nothing up the branch is linked
-                    type: boolean
-                  items:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        employeeId: { type: string, format: uuid }
-                        fullName: { type: string }
-                        roleKey: { type: string }
-                        unitId: { type: string, format: uuid }
-                        unitName: { type: string }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: No structure for that date, or the unit is not in it }
-
-  /admin/organization/positions/search:
-    get:
-      tags: [Organization]
-      operationId: searchOrganizationPositions
-      summary: Find a position by title or unit path, for rules that point at a seat (ORG-008-6)
-      description: >
-        Decision O-8, ATT-011 D-10. The overtime rule names a position by its stable key, which
-        survives a rename and a restructure. The unit path comes back so two seats with the same
-        title in different schools can be told apart (gap S-4).
-      parameters:
-        - { name: q, in: query, schema: { type: string } }
-        - { name: asOf, in: query, schema: { type: string, format: date } }
-        - { name: draftId, in: query, schema: { type: string, format: uuid } }
-        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
-      responses:
-        '200':
-          description: Matching positions effective on that date
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [asOf, items]
-                properties:
-                  asOf: { type: string, format: date }
-                  items:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        stableKey: { type: string, format: uuid }
-                        title: { type: string }
-                        nodeKey: { type: string, format: uuid }
-                        unitPath: { type: array, items: { type: string } }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-
-  /admin/organization/people:
-    get:
-      tags: [Organization]
-      operationId: listOrganizationPeople
-      summary: Every active employee with unit, position, direct manager and why (ORG-008-2)
-      description: >
-        Read-only. Runs the ORG-004 resolver that approvals run, over one snapshot, and writes
-        nothing. Employees who are in no unit are included, because they are the ones who would fail
-        to submit once structure drives approvals. A resolver failure is reported as that employee's
-        issue code; no manager is ever guessed.
-      parameters:
-        - { name: asOf, in: query, schema: { type: string, format: date } }
-        - { name: draftId, in: query, schema: { type: string, format: uuid } }
-        - { name: nodeKey, in: query, description: Unit and its sub-units, schema: { type: string, format: uuid } }
-        - name: issue
-          in: query
-          description: ANY, NO_UNIT, UNRESOLVED_MANAGER, DIFFERENT_FROM_LEGACY, or a resolver code
-          schema: { type: string }
-        - { name: q, in: query, schema: { type: string } }
-        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
-        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
-        - name: withLegacy
-          in: query
-          description: Include the ORG-002 manager and unit approver side by side for comparison
-          schema: { type: string, enum: ['true', 'false'], default: 'false' }
-      responses:
-        '200':
-          description: One page of employees
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [asOf, page, pageSize, total, items]
-                properties:
-                  asOf: { type: string, format: date }
-                  changeSetId: { type: [string, 'null'], format: uuid }
-                  page: { type: integer }
-                  pageSize: { type: integer }
-                  total: { type: integer }
-                  pagination: { $ref: '#/components/schemas/Pagination' }
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/OrganizationPerson' }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Change set not found }
-
-  /admin/organization/readiness:
-    get:
-      tags: [Organization]
-      operationId: getOrganizationReadiness
-      summary: What is not ready yet, counted from the same rows as /people (ORG-008-2)
-      parameters:
-        - { name: asOf, in: query, schema: { type: string, format: date } }
-        - { name: draftId, in: query, schema: { type: string, format: uuid } }
-      responses:
-        '200':
-          description: Readiness counts, including employees in no unit and acting seats ending soon
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [asOf, activeEmployees, withoutUnit, unresolvedManager, vacantRequiringActing, actingEndingSoon]
-                properties:
-                  asOf: { type: string, format: date }
-                  changeSetId: { type: [string, 'null'], format: uuid }
-                  activeEmployees: { type: integer }
-                  withoutUnit: { type: integer }
-                  withoutWorkLocation:
-                    description: ORG-005-1. Placed employees whose unit branch names no work location; informational only.
-                    type: integer
-                  unresolvedManager: { type: integer }
-                  ineligibleManagers: { type: integer }
-                  vacantRequiringActing: { type: integer }
-                  actingEndingSoon:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        positionKey: { type: string, format: uuid }
-                        positionTitle: { type: string }
-                        employeeId: { type: [string, 'null'], format: uuid }
-                        endsOn: { type: string, format: date }
-                  comparison:
-                    description: Counts against the ORG-002 manager data; read-only, and never a rollout change
-                    oneOf:
-                      - type: object
-                        properties:
-                          same: { type: integer }
-                          different: { type: integer }
-                          unresolved: { type: integer }
-                          noLegacy: { type: integer }
-                      - type: 'null'
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Change set not found }
-
-  /admin/organization/explanation:
-    get:
-      tags: [Organization]
-      operationId: getOrganizationExplanation
-      summary: The steps behind one employee's answer, as codes and parameters (ORG-008-2)
-      description: >
-        Returns structured steps, never finished prose: the operator sentences are composed in the
-        web app, where the ORG-008 vocabulary lives.
-      parameters:
-        - { name: employeeId, in: query, required: true, schema: { type: string, format: uuid } }
-        - { name: asOf, in: query, schema: { type: string, format: date } }
-        - { name: draftId, in: query, schema: { type: string, format: uuid } }
-      responses:
-        '200':
-          description: Explanation steps plus the employee row they were derived from
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [asOf, employeeId, person, steps]
-                properties:
-                  asOf: { type: string, format: date }
-                  employeeId: { type: string, format: uuid }
-                  person: { $ref: '#/components/schemas/OrganizationPerson' }
-                  steps:
-                    type: array
-                    items:
-                      type: object
-                      required: [code, params]
-                      properties:
-                        code: { type: string }
-                        params: { type: object, additionalProperties: { type: [string, 'null'] } }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Change set or employee not found }
-
-  /admin/organization/resolution-preview:
-    post:
-      tags: [Organization]
-      operationId: previewOrganizationResolution
-      summary: Who approves this employee's leave or overtime, without creating a change set (ORG-008-2)
-      description: >
-        Uses the same resolver as approvals; there is no second resolver. The overtime approver
-        capability is set by ATT-011-6b and is not decided yet, so overtime is returned with
-        preview = true and an OVERTIME_CAPABILITY_PENDING warning. Replaces the draft-scoped
-        /drafts/{draftId}/resolution-preview, which stays as an alias for one release.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [employeeId]
-              properties:
-                employeeId: { type: string, format: uuid }
-                workflow: { type: string, enum: [LEAVE_ANNUAL, LEAVE_UNPAID, OVERTIME], default: LEAVE_ANNUAL }
-                date: { type: string, format: date }
-                draftId:
-                  description: Resolve against a change set being composed instead of effective structure
-                  type: string
-                  format: uuid
-      responses:
-        '200':
-          description: The approval steps, who is told afterwards, and any warnings
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OrganizationResolutionPreview' }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: No structure is effective for that date, or the change set is unknown }
-        '409':
-          description: >
-            The resolver failed closed; the body carries its code so the screen can name the cause
-            and offer the fix instead of showing an error.
 
   /admin/organization/designer:
     get:
@@ -1791,14 +1208,6 @@ paths:
     get:
       tags: [Organization]
       operationId: listOrganizationDesignerEmployees
-      description: >
-        ORG-008-2 adds q, status and limit. The default stays every employee, so a seat already held
-        by someone no longer active can still show that person's name; the new screens ask for
-        status=active.
-      parameters:
-        - { name: q, in: query, schema: { type: string } }
-        - { name: status, in: query, schema: { type: string, enum: [active, all], default: all } }
-        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000 } }
       responses:
         '200': { description: Employee options for membership and incumbency }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1827,90 +1236,12 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409':
-          description: >
-            ORGANIZATION_DRAFT_ALREADY_OPEN (ORG-008-3b, decision O-7). One change set is composed at
-            a time for the whole foundation; details name the open one so it can be continued.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OrganizationDraftConflict' }
-    get:
-      tags: [Organization]
-      operationId: listOrganizationDrafts
-      summary: Page through organization change sets, newest effective date first (ORG-008-3b, ENG-LIST-001)
-      parameters:
-        - name: status
-          in: query
-          schema: { type: string, enum: [DRAFT, VALIDATED, PUBLISHED, DISCARDED] }
-        - { $ref: '#/components/parameters/Page' }
-        - { $ref: '#/components/parameters/PageSize' }
-      responses:
-        '200':
-          description: One page of change sets, optionally filtered by status, with the filtered total
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items, pagination]
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/OrganizationDraft' }
-                  pagination: { $ref: '#/components/schemas/Pagination' }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-
-  /admin/organization/designer/drafts/{draftId}/reopen:
-    post:
-      tags: [Organization]
-      operationId: reopenOrganizationDraft
-      summary: Return a validated change set to composing, clearing its validation report (ORG-008-3b)
-      parameters: [{ $ref: '#/components/parameters/DraftId' }]
-      responses:
-        '200':
-          description: Change set is being composed again and must be validated before publishing
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OrganizationDraft' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Change set not found }
-        '409': { description: ORGANIZATION_DRAFT_NOT_REOPENABLE when the change set is not validated }
-
-  /admin/organization/designer/drafts/{draftId}/discard:
-    post:
-      tags: [Organization]
-      operationId: discardOrganizationDraft
-      summary: Discard a change set that was never published, keeping its rows and audit (ORG-008-3b)
-      parameters: [{ $ref: '#/components/parameters/DraftId' }]
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                reason: { type: string, minLength: 1, maxLength: 500 }
-      responses:
-        '200':
-          description: >
-            Change set is DISCARDED. Its rows and audit trail stay, and it can never become effective
-            structure because only PUBLISHED change sets are loaded as effective.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OrganizationDraft' }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Change set not found }
-        '409': { description: ORGANIZATION_DRAFT_NOT_DISCARDABLE when the change set was published }
 
   /admin/organization/designer/drafts/{draftId}/nodes:
     post:
       tags: [Organization]
       operationId: createOrganizationNode
-      parameters: [{ $ref: '#/components/parameters/DraftId' }, { $ref: '#/components/parameters/DraftRevisionIfMatch' }]
+      parameters: [{ $ref: '#/components/parameters/DraftId' }]
       requestBody:
         required: true
         content:
@@ -1920,42 +1251,14 @@ paths:
         '201': { description: Organizational group created in the draft }
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Draft is not editable, or ORGANIZATION_DRAFT_CHANGED when If-Match no longer matches }
+        '409': { description: Draft is not editable }
 
   /admin/organization/designer/drafts/{draftId}/nodes/{itemId}:
-    delete:
-      tags: [Organization]
-      operationId: deleteOrganizationNode
-      summary: Remove a unit that exists only inside this change set (ORG-008-4b)
-      description: >
-        Only for a stable key that has never been published: published structure is history
-        and is deactivated instead. Refused while anything still points at it.
-      parameters:
-        - { $ref: '#/components/parameters/DraftId' }
-        - { $ref: '#/components/parameters/DraftRevisionIfMatch' }
-        - name: itemId
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        '204': { description: Removed from the change set }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Not part of this change set }
-        '409':
-          description: >
-            ORGANIZATION_ITEM_PUBLISHED when the item has been published, so it can only be
-            deactivated or ended; ORGANIZATION_ITEM_IN_USE when something still points at it, with
-            the list in details.uses.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OrganizationItemInUse' }
     patch:
       tags: [Organization]
       operationId: updateOrganizationNode
       parameters:
         - { $ref: '#/components/parameters/DraftId' }
-        - { $ref: '#/components/parameters/DraftRevisionIfMatch' }
         - name: itemId
           in: path
           required: true
@@ -1969,13 +1272,13 @@ paths:
         '200': { description: Organizational group updated within the draft }
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Draft is not editable, or ORGANIZATION_DRAFT_CHANGED when If-Match no longer matches }
+        '409': { description: Draft is not editable }
 
   /admin/organization/designer/drafts/{draftId}/positions:
     post:
       tags: [Organization]
       operationId: createOrganizationPosition
-      parameters: [{ $ref: '#/components/parameters/DraftId' }, { $ref: '#/components/parameters/DraftRevisionIfMatch' }]
+      parameters: [{ $ref: '#/components/parameters/DraftId' }]
       requestBody:
         required: true
         content:
@@ -1985,42 +1288,14 @@ paths:
         '201': { description: Authority-bearing position created in the draft }
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Draft is not editable, or ORGANIZATION_DRAFT_CHANGED when If-Match no longer matches }
+        '409': { description: Draft is not editable }
 
   /admin/organization/designer/drafts/{draftId}/positions/{itemId}:
-    delete:
-      tags: [Organization]
-      operationId: deleteOrganizationPosition
-      summary: Remove a position that exists only inside this change set (ORG-008-4b)
-      description: >
-        Only for a stable key that has never been published: published structure is history
-        and is deactivated instead. Refused while anything still points at it.
-      parameters:
-        - { $ref: '#/components/parameters/DraftId' }
-        - { $ref: '#/components/parameters/DraftRevisionIfMatch' }
-        - name: itemId
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        '204': { description: Removed from the change set }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Not part of this change set }
-        '409':
-          description: >
-            ORGANIZATION_ITEM_PUBLISHED when the item has been published, so it can only be
-            deactivated or ended; ORGANIZATION_ITEM_IN_USE when something still points at it, with
-            the list in details.uses.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OrganizationItemInUse' }
     patch:
       tags: [Organization]
       operationId: updateOrganizationPosition
       parameters:
         - { $ref: '#/components/parameters/DraftId' }
-        - { $ref: '#/components/parameters/DraftRevisionIfMatch' }
         - name: itemId
           in: path
           required: true
@@ -2034,13 +1309,13 @@ paths:
         '200': { description: Structural position updated within the draft }
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Draft is not editable, or ORGANIZATION_DRAFT_CHANGED when If-Match no longer matches }
+        '409': { description: Draft is not editable }
 
   /admin/organization/designer/drafts/{draftId}/memberships:
     put:
       tags: [Organization]
       operationId: replaceOrganizationMemberships
-      parameters: [{ $ref: '#/components/parameters/DraftId' }, { $ref: '#/components/parameters/DraftRevisionIfMatch' }]
+      parameters: [{ $ref: '#/components/parameters/DraftId' }]
       requestBody:
         required: true
         content:
@@ -2061,10 +1336,7 @@ paths:
     put:
       tags: [Organization]
       operationId: replaceOrganizationIncumbencies
-      description: >
-        Needs organization.manage (ORG-008-8, decision O-1). This composes inside an unpublished change
-        set; nothing takes effect until publish, which needs approvals.policy.manage.
-      parameters: [{ $ref: '#/components/parameters/DraftId' }, { $ref: '#/components/parameters/DraftRevisionIfMatch' }]
+      parameters: [{ $ref: '#/components/parameters/DraftId' }]
       requestBody:
         required: true
         content:
@@ -2088,10 +1360,7 @@ paths:
     post:
       tags: [Organization]
       operationId: createOrganizationAuthorityBinding
-      description: >
-        Needs organization.manage (ORG-008-8, decision O-1). This composes inside an unpublished change
-        set; nothing takes effect until publish, which needs approvals.policy.manage.
-      parameters: [{ $ref: '#/components/parameters/DraftId' }, { $ref: '#/components/parameters/DraftRevisionIfMatch' }]
+      parameters: [{ $ref: '#/components/parameters/DraftId' }]
       requestBody:
         required: true
         content:
@@ -2102,62 +1371,11 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
-  /admin/organization/designer/drafts/{draftId}/authority-bindings/{itemId}:
-    delete:
-      tags: [Organization]
-      operationId: deleteOrganizationAuthorityBinding
-      summary: Remove an authority created inside this change set (ORG-008-4b, gap W-1)
-      description: >
-        The authority dialog can only add today, so one wrong leader makes a change set permanently
-        unvalidatable and the only way out is to discard it. A binding created inside this change set
-        can go; one that came from published structure is ended instead, with PATCH.
-      parameters:
-        - { $ref: '#/components/parameters/DraftId' }
-        - { $ref: '#/components/parameters/DraftRevisionIfMatch' }
-        - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
-      responses:
-        '204': { description: Removed from the change set }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Not part of this change set }
-        '409':
-          description: ORGANIZATION_ITEM_PUBLISHED, with details.endInstead, when it came from published structure
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OrganizationItemInUse' }
-    patch:
-      tags: [Organization]
-      operationId: endOrganizationAuthorityBinding
-      summary: End an authority from a given date, keeping the record (ORG-008-4b)
-      parameters:
-        - { $ref: '#/components/parameters/DraftId' }
-        - { $ref: '#/components/parameters/DraftRevisionIfMatch' }
-        - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [effectiveTo]
-              properties:
-                effectiveTo: { type: string, format: date }
-      responses:
-        '200':
-          description: The authority now ends on that date
-        '400': { description: ORGANIZATION_BINDING_PERIOD_INVALID when it would end before it began }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Not part of this change set }
-
   /admin/organization/designer/drafts/{draftId}/reporting-overrides:
     post:
       tags: [Organization]
       operationId: createOrganizationReportingOverride
-      description: >
-        Needs organization.manage (ORG-008-8, decision O-1). This composes inside an unpublished change
-        set; nothing takes effect until publish, which needs approvals.policy.manage.
-      parameters: [{ $ref: '#/components/parameters/DraftId' }, { $ref: '#/components/parameters/DraftRevisionIfMatch' }]
+      parameters: [{ $ref: '#/components/parameters/DraftId' }]
       requestBody:
         required: true
         content:
@@ -2174,236 +1392,6 @@ paths:
       responses:
         '201': { description: Reasoned effective reporting exception created }
         '403': { $ref: '#/components/responses/Forbidden' }
-
-  /admin/organization/designer/drafts/{draftId}/commands:
-    post:
-      tags: [Organization]
-      operationId: applyOrganizationCommand
-      summary: Apply one operator action to a change set as one atomic command (ORG-008-4a)
-      description: >
-        Registering a unit with its head is five dialogs today, and forgetting one of them is
-        invisible until an approval fails. A command does the whole thing or none of it. The model is
-        unchanged: a node, a position, an incumbency and each authority binding are still stored and
-        audited as separate records, and each gets its own audit event plus one
-        organization.command.applied summary event in the same transaction.
-
-
-        Permission (ORG-008-8, decision O-1): organization.manage, for every command. Composing inside
-        an unpublished change set takes effect nowhere; publishing it needs approvals.policy.manage.
-      parameters:
-        - { $ref: '#/components/parameters/DraftId' }
-        - { $ref: '#/components/parameters/DraftRevisionIfMatch' }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/OrganizationCommand' }
-      responses:
-        '201':
-          description: The command was applied whole
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [commandType, seq, primitives]
-                properties:
-                  commandType: { type: string }
-                  seq: { type: integer, description: Position in the change journal }
-                  primitives: { type: integer, description: How many records the command wrote }
-                  summary: { type: object }
-        '400':
-          description: >
-            The command cannot be meant: an unknown shape, an acting appointment with no reason or a
-            period that ends before it starts, a reporting exception with no reason, or a position
-            that would report to itself.
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Change set not found }
-        '409':
-          description: >
-            ORGANIZATION_MEMBERSHIP_CONFLICT when an employee is already a primary member of another
-            unit and the move has not been confirmed; the body names them. Also the draft-not-editable
-            and ORGANIZATION_DRAFT_CHANGED refusals.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  code: { type: string }
-                  message: { type: string }
-                  details: { type: object }
-
-  /admin/organization/designer/drafts/from-legacy:
-    post:
-      tags: [Organization]
-      operationId: seedOrganizationDraftFromLegacy
-      summary: Build a first change set from the data HCIS already records (ORG-008-7, decision O-3)
-      description: >
-        Reads organizational_units, employees.organizational_unit_id, the ORG-002 unit leave
-        approver, and employees.direct_manager_employee_id. Nothing is inferred from a job title
-        (invariant I-7): the only titles it creates are derived from the unit's own name and are
-        marked as proposals. A unit where everyone shares one manager gets that manager as its
-        leader; anything else stays a per-employee exception pointing at the person, exactly as
-        ORG-002 records it. The result is a change set to review; nothing is published and rollout
-        is not touched.
-
-
-        Offered only when no structure is effective on that date and no other change is open.
-        Merging a proposal into an existing structure would mean inventing rules about what to keep.
-
-
-        Needs organization.manage (ORG-008-8, decision O-1): it only composes a change set, and
-        publishing that change set still needs approvals.policy.manage.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name, effectiveOn]
-              properties:
-                name: { type: string, minLength: 1, maxLength: 160 }
-                effectiveOn: { type: string, format: date }
-      responses:
-        '201':
-          description: The change set, with counts of what was proposed
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - { $ref: '#/components/schemas/OrganizationDraft' }
-                  - type: object
-                    properties:
-                      proposal: { type: boolean }
-                      summary:
-                        type: object
-                        properties:
-                          units: { type: integer }
-                          placements: { type: integer }
-                          unitApprovers: { type: integer }
-                          unitLeaders: { type: integer }
-                          reportingExceptions: { type: integer }
-                          employeesWithoutUnit: { type: integer }
-                          employeesWithoutManager: { type: integer }
-        '400': { $ref: '#/components/responses/ValidationError' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '409':
-          description: >
-            ORGANIZATION_DRAFT_ALREADY_OPEN when another change is open (decision O-7), or
-            ORGANIZATION_STRUCTURE_EXISTS when a structure is already effective on that date.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OrganizationDraftConflict' }
-
-  /admin/organization/designer/drafts/{draftId}/rebase:
-    post:
-      tags: [Organization]
-      operationId: rebaseOrganizationDraft
-      summary: Rebuild a change set on the newest published structure (ORG-008-4c)
-      description: >
-        Replays the change journal onto the structure effective on the change set's own date, which
-        is what the stale-base guard asks for before publishing (gap D-2). It previews by default:
-        only apply=true writes. A line that no longer fits the newer structure is reported in
-        `skipped` and dropped from the journal, never resolved on the operator's behalf, so they can
-        see what was lost and redo it. A line replay cannot reproduce at all (a MANUAL_EDIT made
-        through a single-record endpoint, or SEED_FROM_LEGACY) is listed in `blocked`, and apply is
-        refused with 409 ORGANIZATION_DRAFT_NOT_REPLAYABLE while any remains, so a rebuild never
-        drops such an edit silently.
-      parameters:
-        - { $ref: '#/components/parameters/DraftId' }
-        - { $ref: '#/components/parameters/DraftRevisionIfMatch' }
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                apply: { type: boolean, default: false }
-      responses:
-        '200':
-          description: The result of the replay, applied or previewed
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OrganizationReplayReport' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Change set not found }
-        '409': { description: ORGANIZATION_DRAFT_NOT_EDITABLE, or on apply ORGANIZATION_DRAFT_CHANGED or ORGANIZATION_DRAFT_NOT_REPLAYABLE (details.blocked) }
-
-  /admin/organization/designer/drafts/{draftId}/journal/{seq}/undo:
-    post:
-      tags: [Organization]
-      operationId: undoOrganizationJournalEntry
-      summary: Undo one line of the change list (ORG-008-4c)
-      description: >
-        Rebuilds the change set from its base with that line left out. Lines that depended on it are
-        reported in `skipped` rather than silently dropped. Previews by default, like rebase. Other
-        lines replay cannot reproduce are listed in `blocked` and refuse apply with
-        409 ORGANIZATION_DRAFT_NOT_REPLAYABLE; undoing a MANUAL_EDIT line itself is allowed.
-      parameters:
-        - { $ref: '#/components/parameters/DraftId' }
-        - { $ref: '#/components/parameters/DraftRevisionIfMatch' }
-        - { name: seq, in: path, required: true, schema: { type: integer, minimum: 1 } }
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                apply: { type: boolean, default: false }
-      responses:
-        '200':
-          description: The result of the replay, applied or previewed
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/OrganizationReplayReport' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Change set or journal line not found }
-        '409': { description: ORGANIZATION_DRAFT_NOT_EDITABLE, or on apply ORGANIZATION_DRAFT_CHANGED or ORGANIZATION_DRAFT_NOT_REPLAYABLE (details.blocked) }
-
-  /admin/organization/designer/drafts/{draftId}/journal:
-    get:
-      tags: [Organization]
-      operationId: listOrganizationChangeJournal
-      summary: What was changed in this change set, newest step first (ORG-008-4a, ENG-LIST-001)
-      parameters:
-        - { $ref: '#/components/parameters/DraftId' }
-        - { $ref: '#/components/parameters/Page' }
-        - { $ref: '#/components/parameters/PageSize' }
-      responses:
-        '200':
-          description: >
-            One page of applied commands, newest first, with the total. Besides the command types, a line may be SEED_FROM_LEGACY
-            or MANUAL_EDIT: an edit made through a single-record endpoint, whose summary.action names
-            it (node.created, node.updated, node.deleted, position.created, position.updated,
-            position.deleted, memberships.replaced, incumbencies.replaced, authority_binding.created,
-            authority_binding.deleted, authority_binding.ended, reporting_override.created).
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        id: { type: string, format: uuid }
-                        seq: { type: integer }
-                        commandType: { type: string }
-                        summary: { type: object }
-                        actorAccountId: { type: string, format: uuid }
-                        createdAt: { type: string, format: date-time }
-                  pagination: { $ref: '#/components/schemas/Pagination' }
-        '400': { description: 'INVALID_DRAFT_ID or INVALID_JOURNAL_PAGE' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: Change set not found }
 
   /admin/organization/designer/drafts/{draftId}/validate:
     post:
@@ -2455,10 +1443,6 @@ paths:
     post:
       tags: [Organization]
       operationId: publishOrganizationDraft
-      description: >
-        Needs approvals.policy.manage, held by the Kepala HC role (ORG-008-8, decision O-1). Composing
-        a change set needs only organization.manage; publishing is the separate second pair of eyes,
-        because hierarchy decides approval routing once it takes effect.
       parameters: [{ $ref: '#/components/parameters/DraftId' }]
       responses:
         '200':
@@ -2467,33 +1451,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/OrganizationDraft' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409':
-          description: >
-            ORGANIZATION_DRAFT_NOT_VALIDATED when the draft has not passed validation, or
-            ORGANIZATION_DRAFT_BASE_STALE (ORG-008-3a) when another change set was published after
-            this draft cloned its base and takes effect on or before this draft's effective date.
-            Publishing is refused because the draft's snapshot does not contain that publication and
-            would replace it. Published snapshots are not modified by the refusal.
-            ORGANIZATION_PUBLISH_REQUIRES_SECOND_PERSON (ORG-008-10, DRAFT default) when the caller
-            created the change set or appears in its organization audit trail other than for checking,
-            reopening or publishing; Super Admin is exempt as the audited break-glass account.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [code, message]
-                properties:
-                  code: { type: string, enum: [ORGANIZATION_DRAFT_NOT_VALIDATED, ORGANIZATION_DRAFT_BASE_STALE] }
-                  message: { type: string }
-                  details: { $ref: '#/components/schemas/OrganizationStaleBase' }
+        '409': { description: Draft has not passed validation }
 
   /admin/organization/rollout:
     get:
-      description: >
-        ORG-008-2 adds asOf, configuredRowCount and settings: the rows effective today per
-        workflow and unit. The newest row alone cannot say which mode applies, because the
-        resolver picks per workflow and unit. configuredRowCount = 0 is the one case a screen
-        may state LEGACY as a fact. The existing top-level fields are unchanged.
       tags: [Organization]
       operationId: getOrganizationRollout
       responses:
@@ -2601,39 +1562,6 @@ paths:
   /admin/attendance/shift-swaps/{shiftSwapId}/decision:
     $ref: './attendance-workforce.openapi.yaml#/paths/~1admin~1attendance~1shift-swaps~1{shiftSwapId}~1decision'
 
-  /payroll/periods:
-    $ref: './payroll.openapi.yaml#/paths/~1payroll~1periods'
-  /payroll/periods/{periodId}:
-    $ref: './payroll.openapi.yaml#/paths/~1payroll~1periods~1{periodId}'
-  /payroll/periods/{periodId}/payslips:
-    $ref: './payroll.openapi.yaml#/paths/~1payroll~1periods~1{periodId}~1payslips'
-  /payroll/periods/{periodId}/payslips/publish:
-    $ref: './payroll.openapi.yaml#/paths/~1payroll~1periods~1{periodId}~1payslips~1publish'
-  /payroll/periods/{periodId}/transitions:
-    $ref: './payroll.openapi.yaml#/paths/~1payroll~1periods~1{periodId}~1transitions'
-  /payroll/periods/{periodId}/inputs:
-    $ref: './payroll.openapi.yaml#/paths/~1payroll~1periods~1{periodId}~1inputs'
-  /payroll/periods/{periodId}/inputs/from-attendance:
-    $ref: './payroll.openapi.yaml#/paths/~1payroll~1periods~1{periodId}~1inputs~1from-attendance'
-  /payroll/periods/{periodId}/inputs/{employmentId}/{inputKey}:
-    $ref: './payroll.openapi.yaml#/paths/~1payroll~1periods~1{periodId}~1inputs~1{employmentId}~1{inputKey}'
-  /payroll/periods/{periodId}/report:
-    $ref: './payroll.openapi.yaml#/paths/~1payroll~1periods~1{periodId}~1report'
-  /payroll/periods/{periodId}/transfers:
-    $ref: './payroll.openapi.yaml#/paths/~1payroll~1periods~1{periodId}~1transfers'
-  /payroll/periods/{periodId}/variance:
-    $ref: './payroll.openapi.yaml#/paths/~1payroll~1periods~1{periodId}~1variance'
-  /payroll/periods/{periodId}/results:
-    $ref: './payroll.openapi.yaml#/paths/~1payroll~1periods~1{periodId}~1results'
-  /payroll/policies:
-    $ref: './payroll-admin.openapi.yaml#/paths/~1payroll~1policies'
-  /payroll/employments/{employmentId}/compensation-profiles:
-    $ref: './payroll-admin.openapi.yaml#/paths/~1payroll~1employments~1{employmentId}~1compensation-profiles'
-  /payroll/loans:
-    $ref: './payroll-admin.openapi.yaml#/paths/~1payroll~1loans'
-  /payroll/periods/{periodId}/loan-deductions:
-    $ref: './payroll-admin.openapi.yaml#/paths/~1payroll~1periods~1{periodId}~1loan-deductions'
-
   /admin/payslip-imports:
     $ref: './payslips.openapi.yaml#/paths/~1admin~1payslip-imports'
   /admin/payslip-imports/preview:
@@ -2661,231 +1589,6 @@ paths:
     $ref: './notifications.openapi.yaml#/paths/~1notifications~1{notificationId}~1read'
   /notifications/read-all:
     $ref: './notifications.openapi.yaml#/paths/~1notifications~1read-all'
-  /admin/employees:
-    get:
-      tags: [Employees]
-      operationId: listEmployees
-      summary: Page through the employee master (EMP-001, ENG-LIST-001 reference list)
-      description: >
-        Server-side offset pagination per ENG-LIST-001 §3.1. Filters run in SQL before LIMIT;
-        ordering is full name then employee number. A pageSize above 100 is refused with 400.
-      parameters:
-        - { name: q, in: query, required: false, schema: { type: string, maxLength: 100 }, description: Employee number, name or email }
-        - { name: status, in: query, required: false, schema: { type: string, enum: [active, inactive, resigned] } }
-        - { name: unitId, in: query, required: false, schema: { type: string, format: uuid } }
-        - { name: positionId, in: query, required: false, schema: { type: string, format: uuid } }
-        - { $ref: '#/components/parameters/Page' }
-        - { $ref: '#/components/parameters/PageSize' }
-      responses:
-        '200':
-          description: One page of employees with the filtered total, the global status summary and filter options
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items, pagination, summary, filters]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      type: object
-                      required: [id, employeeNumber, fullName, status]
-                      properties:
-                        id: { type: string, format: uuid }
-                        employeeNumber: { type: string }
-                        fullName: { type: string }
-                        status: { type: string, enum: [active, inactive, resigned] }
-                        unitId: { type: [string, 'null'], format: uuid }
-                        unitName: { type: [string, 'null'] }
-                        positionId: { type: [string, 'null'], format: uuid }
-                        positionName: { type: [string, 'null'] }
-                        updatedAt: { type: string, format: date-time }
-                  pagination: { $ref: '#/components/schemas/Pagination' }
-                  summary:
-                    type: object
-                    required: [total, active, inactive, resigned]
-                    properties:
-                      total: { type: integer }
-                      active: { type: integer }
-                      inactive: { type: integer }
-                      resigned: { type: integer }
-                  filters:
-                    type: object
-                    properties:
-                      units: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } } }
-                      positions: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } } }
-        '400': { description: 'INVALID_QUERY: a filter or page parameter is out of range' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /admin/access:
-    get:
-      tags: [Employees]
-      operationId: getAccessAdmin
-      summary: Accounts with their role assignments, roles, units and summary (AUTH-011, ENG-LIST-001)
-      description: >
-        Requires access.manage. Accounts are searched and paged in SQL; inactive accounts are left out
-        unless includeInactive=true. Assignments (current and ended) are returned only for the accounts
-        on the page. The summary counts every account regardless of search or page.
-      parameters:
-        - { name: q, in: query, required: false, schema: { type: string, maxLength: 120 }, description: Name, employee number or email }
-        - { name: includeInactive, in: query, required: false, schema: { type: string, enum: ['true', 'false'], default: 'false' } }
-        - { $ref: '#/components/parameters/Page' }
-        - { $ref: '#/components/parameters/PageSize' }
-      responses:
-        '200':
-          description: One page of accounts plus role catalog, units and global summary
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [accounts, pagination, roles, units, summary]
-                properties:
-                  accounts:
-                    type: array
-                    items:
-                      type: object
-                      required: [id, email, principalType, status, assignments]
-                      properties:
-                        id: { type: string, format: uuid }
-                        employeeId: { type: [string, 'null'], format: uuid }
-                        email: { type: string }
-                        principalType: { type: string }
-                        status: { type: string, enum: [invited, active, suspended, inactive] }
-                        employeeNumber: { type: [string, 'null'] }
-                        employeeName: { type: [string, 'null'] }
-                        employeeStatus: { type: [string, 'null'] }
-                        unitName: { type: [string, 'null'] }
-                        createdAt: { type: string, format: date-time }
-                        assignments: { type: array, items: { type: object } }
-                  pagination: { $ref: '#/components/schemas/Pagination' }
-                  roles:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        allowedScopes:
-                          description: >
-                            AUTH-011 Scope per peran. The scopes that make this role work; the API refuses
-                            any other with 400 ROLE_SCOPE_NOT_ALLOWED. Never contains own.
-                          type: array
-                          items: { type: string, enum: [organization, unit] }
-                  units: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } } }
-                  summary:
-                    type: object
-                    required: [accounts, active, invited, unaccountedActiveEmployees]
-                    properties:
-                      accounts: { type: integer }
-                      active: { type: integer }
-                      invited: { type: integer }
-                      unaccountedActiveEmployees: { type: integer }
-        '400': { description: 'INVALID_QUERY: search, flag or page out of range' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /admin/employee-imports:
-    get:
-      tags: [Employees]
-      operationId: listEmployeeImports
-      summary: Page through employee import history, newest first (EMP-004-E, ENG-LIST-001)
-      parameters:
-        - { $ref: '#/components/parameters/Page' }
-        - { $ref: '#/components/parameters/PageSize' }
-      responses:
-        '200':
-          description: One page of import jobs with checksum, counts, status and actor emails
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items, pagination]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      type: object
-                      required: [importId, sourceFilename, checksumSha256, rowCount, status, createdAt]
-                      properties:
-                        importId: { type: string, format: uuid }
-                        sourceFilename: { type: string }
-                        checksumSha256: { type: string }
-                        rowCount: { type: integer }
-                        insertCount: { type: integer }
-                        updateCount: { type: integer }
-                        warningCount: { type: integer }
-                        errorCount: { type: integer }
-                        status: { type: string, enum: [previewed, committed, failed] }
-                        createdAt: { type: string, format: date-time }
-                        committedAt: { type: [string, 'null'], format: date-time }
-                        createdByEmail: { type: [string, 'null'] }
-                        committedByEmail: { type: [string, 'null'] }
-                  pagination: { $ref: '#/components/schemas/Pagination' }
-        '400': { description: 'INVALID_QUERY: page or pageSize out of range' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /admin/employee-imports/{importId}:
-    get:
-      tags: [Employees]
-      operationId: getEmployeeImport
-      summary: One page of an import preview's rows with whole-import aggregates (EMP-004, ENG-LIST-001)
-      description: >
-        POST /admin/employee-imports/preview answers with the same shape for page 1. filter=issues keeps
-        only rows with at least one warning or error. skipCount and issueSummary cover the whole import.
-      parameters:
-        - { name: importId, in: path, required: true, schema: { type: string, format: uuid } }
-        - { $ref: '#/components/parameters/Page' }
-        - { $ref: '#/components/parameters/PageSize' }
-        - { name: filter, in: query, required: false, schema: { type: string, enum: [all, issues], default: all } }
-      responses:
-        '200':
-          description: Import summary, one page of rows, pagination and aggregates
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [importId, rowCount, status, rows, pagination, skipCount, issueSummary]
-                properties:
-                  importId: { type: string, format: uuid }
-                  sourceFilename: { type: string }
-                  sourceSheet: { type: string }
-                  checksumSha256: { type: string }
-                  rowCount: { type: integer }
-                  insertCount: { type: integer }
-                  updateCount: { type: integer }
-                  warningCount: { type: integer }
-                  errorCount: { type: integer }
-                  status: { type: string, enum: [previewed, committed, failed] }
-                  createdAt: { type: string, format: date-time }
-                  committedAt: { type: [string, 'null'], format: date-time }
-                  rows:
-                    type: array
-                    items:
-                      type: object
-                      required: [rowNumber, action, issues]
-                      properties:
-                        rowNumber: { type: integer }
-                        action: { type: string, enum: [insert, update, skip, error] }
-                        issues:
-                          type: array
-                          items:
-                            type: object
-                            properties:
-                              severity: { type: string, enum: [warning, error] }
-                              code: { type: string }
-                              message: { type: string }
-                  pagination: { $ref: '#/components/schemas/Pagination' }
-                  skipCount: { type: integer }
-                  issueSummary:
-                    type: array
-                    items:
-                      type: object
-                      required: [code, severity, count]
-                      properties:
-                        code: { type: string }
-                        severity: { type: string, enum: [warning, error] }
-                        count: { type: integer }
-        '400': { description: 'INVALID_IMPORT_ID or INVALID_QUERY' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { description: 'IMPORT_NOT_FOUND' }
   /admin/employment/rollout:
     $ref: './employment.openapi.yaml#/paths/~1admin~1employment~1rollout'
   /admin/employees/{employeeId}/employment:
@@ -2894,132 +1597,6 @@ paths:
     $ref: './employment.openapi.yaml#/paths/~1admin~1employees~1{employeeId}~1employment~1timeline'
   /admin/employment/consistency:
     $ref: './employment.openapi.yaml#/paths/~1admin~1employment~1consistency'
-  /documents/me/issued/{id}:
-    get:
-      tags: [HR Documents]
-      operationId: getMyIssuedDocumentLetter
-      summary: Open my own issued certificate to print or save as PDF (DOC-001 D-20)
-      description: >
-        Self access by ownership, not a permission: the active employee linked to the session must own
-        the letter, otherwise 404 as if it did not exist. Only CERTIFICATE letters with status ISSUED are
-        served; a revoked letter answers 409 DOCUMENT_REVOKED. Every successful opening writes the audit
-        event doc.opened with the document code and number. The snapshot carries the D-15 facts only.
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-      responses:
-        '200':
-          description: The letter as issued
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [id, documentCode, documentNumber, status, issuedAt, signer, contentSnapshot]
-                properties:
-                  id: { type: string, format: uuid }
-                  documentCode: { type: string }
-                  documentNumber: { type: string }
-                  status: { type: string, enum: [ISSUED] }
-                  issuedAt: { type: string, format: date-time }
-                  signer:
-                    type: object
-                    required: [title, name]
-                    properties:
-                      title: { type: string }
-                      name: { type: [string, 'null'] }
-                  contentSnapshot:
-                    type: object
-                    description: employeeNumber, fullName, positionTitle, unitName, startedOn, endedOn, purpose, documentLabel
-                    additionalProperties: true
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { description: 'FORBIDDEN or EMPLOYEE_LINK_REQUIRED: not an active employee session' }
-        '404': { description: 'DOCUMENT_NOT_FOUND: no such letter of mine' }
-        '409': { description: 'DOCUMENT_REVOKED: the letter was revoked and cannot be printed' }
-  /admin/documents/register:
-    get:
-      tags: [HR Documents]
-      operationId: listIssuedDocumentRegister
-      summary: Page through the register of issued letters, one kind at a time (DOC-001, DOC-002-F, ENG-LIST-001)
-      description: >
-        Needs documents.read. Server-side offset pagination per ENG-LIST-001 §3.1; kind and status
-        filter in SQL before LIMIT and the total uses the same filter. Ordered by issuedAt then id,
-        newest first. D-18: a DISCIPLINARY row carries register facts only, so employeeName,
-        employeeNumber and signer are always null for it and no row carries the letter's content.
-      parameters:
-        - { name: kind, in: query, required: false, schema: { type: string, enum: [CERTIFICATE, DISCIPLINARY], default: CERTIFICATE } }
-        - { name: status, in: query, required: false, schema: { type: string, enum: [ISSUED, REVOKED] } }
-        - { $ref: '#/components/parameters/Page' }
-        - { $ref: '#/components/parameters/PageSize' }
-      responses:
-        '200':
-          description: One page of the register with the filtered total
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items, pagination]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      type: object
-                      required: [id, documentKind, documentCode, documentNumber, status, issuedAt]
-                      properties:
-                        id: { type: string, format: uuid }
-                        documentKind: { type: string, enum: [CERTIFICATE, DISCIPLINARY] }
-                        documentCode: { type: string, description: 'Certificate type code, or SP1/SP2/SP3' }
-                        documentNumber: { type: string, description: 'D-03: stays allocated after revocation' }
-                        status: { type: string, enum: [ISSUED, REVOKED] }
-                        issuedAt: { type: string, format: date-time }
-                        revokedAt: { type: [string, 'null'], format: date-time }
-                        revokeReason: { type: [string, 'null'] }
-                        signer:
-                          type: [object, 'null']
-                          properties:
-                            title: { type: string }
-                            name: { type: [string, 'null'] }
-                        employeeName: { type: [string, 'null'] }
-                        employeeNumber: { type: [string, 'null'] }
-                  pagination: { $ref: '#/components/schemas/Pagination' }
-        '400': { description: 'INVALID_DOCUMENT_FILTER: an unknown kind or status, or a page parameter out of range' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { description: 'DOCUMENT_FORBIDDEN: the account lacks documents.read' }
-  /admin/documents/issued/{id}/revoke:
-    post:
-      tags: [HR Documents]
-      operationId: revokeIssuedDocument
-      summary: Revoke an issued letter, keeping its number (DOC-002-F, D-03, D-14, D-16)
-      description: >
-        Needs documents.correct (role document_corrector only). The holder may revoke a warning letter
-        whose content they cannot read: revocation acts on the register, not on the letter. An
-        acknowledged or expired warning letter is still revocable (D-19). Writes doc.discipline.revoked
-        or doc.revoked with the reason, document code and number; the letter's narrative never reaches
-        the audit trail.
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid }, description: Issued document id from the register }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [reason]
-              properties:
-                reason: { type: string, minLength: 10, maxLength: 500, description: 'Trimmed before the length check' }
-      responses:
-        '200':
-          description: Revoked
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [id, status]
-                properties:
-                  id: { type: string, format: uuid }
-                  status: { type: string, enum: [REVOKED] }
-        '400': { description: 'INVALID_DOCUMENT_ID or INVALID_DOCUMENT_REVOKE: the reason is missing or outside 10–500 characters' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { description: 'DOCUMENT_FORBIDDEN: the account lacks documents.correct' }
-        '409': { description: 'DOCUMENT_NOT_REVOCABLE: no such letter, or it is already revoked' }
 components:
   securitySchemes:
     StaffIdentityBearer:
@@ -3046,23 +1623,10 @@ components:
         (SQ Hub), then maps iss + sub like OIDC login. Accepted only on /governance/summary.
 
   parameters:
-    Page:
-      name: page
-      in: query
-      required: false
-      description: ENG-LIST-001 §3.1. 1-based page number; a page past the last returns an empty items array.
-      schema: { type: integer, minimum: 1, default: 1 }
-    PageSize:
-      name: pageSize
-      in: query
-      required: false
-      description: ENG-LIST-001 §3.1. Rows per page; values outside 1–100 are refused with 400, never clamped.
-      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
     Cursor:
       name: cursor
       in: query
       required: false
-      description: ENG-LIST-001 §3.2. Opaque keyset cursor from the previous page's nextCursor, bound to the same filters.
       schema:
         type: string
     IdempotencyKey:
@@ -3073,21 +1637,18 @@ components:
         type: string
         minLength: 16
         maxLength: 128
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     DraftId:
       name: draftId
       in: path
       required: true
       schema: { type: string, format: uuid }
-
-    DraftRevisionIfMatch:
-      name: If-Match
-      in: header
-      required: false
-      description: >
-        ORG-008-3b. The change set revision the client last read. When it no longer matches, the
-        mutation is refused with 409 ORGANIZATION_DRAFT_CHANGED instead of overwriting another
-        operator's work. Omitting it keeps the previous behaviour for clients not yet updated.
-      schema: { type: integer }
 
   responses:
     Unauthenticated:
@@ -3116,16 +1677,6 @@ components:
             $ref: '#/components/schemas/ValidationProblem'
 
   schemas:
-    Pagination:
-      description: ENG-LIST-001 §3.1. Position of one page in the filtered list.
-      type: object
-      additionalProperties: false
-      required: [page, pageSize, total, pageCount]
-      properties:
-        page: { type: integer, minimum: 1 }
-        pageSize: { type: integer, minimum: 1, maximum: 100 }
-        total: { type: integer, minimum: 0, description: Rows matching the filters across all pages }
-        pageCount: { type: integer, minimum: 1, description: 'ceil(total / pageSize), at least 1' }
     OrganizationDirectorySnapshot:
       type: object
       additionalProperties: false
@@ -3147,7 +1698,386 @@ components:
         asOf: { type: string, format: date }
         version:
           type: string
-          pattern: '^sha256:[a-f0-9]{64}$'
+          pattern: '^sha256:[a-f0-9]{64}
+      type: object
+      required: [id, serialNumber, lifecycle, timezone, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        serialNumber: { type: string }
+        displayName: { type: [string, 'null'] }
+        lifecycle: { type: string, enum: [active, disabled, quarantined, retired] }
+        timezone: { type: string }
+        model: { type: [string, 'null'] }
+        firmwareVersion: { type: [string, 'null'] }
+        firstSeenAt: { type: [string, 'null'], format: date-time }
+        lastSeenAt: { type: [string, 'null'], format: date-time }
+        lastSuccessfulRequestAt: { type: [string, 'null'], format: date-time }
+        lastIp: { type: [string, 'null'] }
+        activeMappingCount: { type: integer, minimum: 0 }
+        unmappedPinCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdmsDeviceDetail:
+      type: object
+      required: [item, mappings, observedPins, recentEvents, recentQuarantines]
+      properties:
+        item: { $ref: '#/components/schemas/AdmsDevice' }
+        mappings:
+          type: array
+          items:
+            type: object
+            required: [id, pin, employeeId, effectiveFrom, createdAt]
+            properties:
+              id: { type: string, format: uuid }
+              pin: { type: string }
+              employeeId: { type: string, format: uuid }
+              employeeNumber: { type: string }
+              employeeName: { type: string }
+              effectiveFrom: { type: string, format: date-time }
+              effectiveTo: { type: [string, 'null'], format: date-time }
+              createdAt: { type: string, format: date-time }
+        observedPins:
+          type: array
+          items:
+            type: object
+            required: [pin, eventCount, firstEventAt, lastEventAt]
+            properties:
+              pin: { type: string, description: Leading zeroes are significant. }
+              eventCount: { type: integer, minimum: 1 }
+              firstEventAt: { type: string, format: date-time }
+              lastEventAt: { type: string, format: date-time }
+              mappingId: { type: [string, 'null'], format: uuid }
+              employeeId: { type: [string, 'null'], format: uuid }
+              employeeNumber: { type: [string, 'null'] }
+              employeeName: { type: [string, 'null'] }
+        recentEvents:
+          type: array
+          items:
+            type: object
+            required: [id, pin, occurredAt, receivedAt, sourceRequestId]
+            properties:
+              id: { type: string, format: uuid }
+              pin: { type: string }
+              occurredAt: { type: string, format: date-time }
+              receivedAt: { type: string, format: date-time }
+              sourceRequestId: { type: string, format: uuid }
+        recentQuarantines:
+          type: array
+          items:
+            type: object
+            required: [id, reason, details, createdAt, requestId]
+            properties:
+              id: { type: string, format: uuid }
+              reason: { type: string }
+              details: { type: object, additionalProperties: true }
+              createdAt: { type: string, format: date-time }
+              requestId: { type: string, format: uuid }
+
+    OrganizationDraft:
+      type: object
+      required: [id, name, effectiveOn, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        effectiveOn: { type: string, format: date }
+        status: { type: string, enum: [DRAFT, VALIDATED, PUBLISHED] }
+        validationReport: { oneOf: [{ $ref: '#/components/schemas/OrganizationValidationReport' }, { type: 'null' }] }
+        createdAt: { type: string, format: date-time }
+        validatedAt: { type: [string, 'null'], format: date-time }
+        publishedAt: { type: [string, 'null'], format: date-time }
+
+    OrganizationNodeInput:
+      type: object
+      required: [name, nodeType]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        nodeType: { type: string, minLength: 1, maxLength: 80 }
+        parentNodeKey: { type: [string, 'null'], format: uuid }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10, default: 0 }
+        integrationCode: { type: [string, 'null'] }
+
+    OrganizationNodePatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        nodeType: { type: string, minLength: 1, maxLength: 80 }
+        parentNodeKey: { type: [string, 'null'], format: uuid }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10 }
+        integrationCode: { type: [string, 'null'] }
+        active: { type: boolean }
+
+    OrganizationPositionInput:
+      type: object
+      required: [nodeKey, title]
+      properties:
+        nodeKey: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        parentPositionKey: { type: [string, 'null'], format: uuid }
+        singleIncumbent: { type: boolean, default: true }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10, default: 0 }
+
+    OrganizationPositionPatch:
+      type: object
+      minProperties: 1
+      properties:
+        nodeKey: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        parentPositionKey: { type: [string, 'null'], format: uuid }
+        singleIncumbent: { type: boolean }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10 }
+        active: { type: boolean }
+
+    OrganizationAuthorityBindingInput:
+      type: object
+      required: [sourceType, sourceKey, authorityType, targetPositionKey, vacancyPolicy, effectiveFrom]
+      properties:
+        sourceType: { type: string, enum: [NODE, POSITION] }
+        sourceKey: { type: string, format: uuid }
+        authorityType: { type: string, enum: [SUPERVISORY_PARENT, LEADER, UNIT_APPROVER, GOVERNANCE_APPROVER, OVERSIGHT_PARENT] }
+        targetPositionKey: { type: string, format: uuid }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: [string, 'null'], format: date }
+
+    OrganizationValidationReport:
+      type: object
+      required: [valid, issues]
+      properties:
+        valid: { type: boolean }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [code, message]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              severity: { type: string, enum: [ERROR, WARNING] }
+              itemKey: { type: [string, 'null'] }
+
+    OrganizationImpactPreview:
+      type: object
+      required: [directManagerChanges, unitApproverChanges, authorityPathsAffected, vacantAuthorities, unresolvedEmployees, visualOnlyChanges, noApprovalRoutingImpact]
+      properties:
+        directManagerChanges: { type: array, items: { type: object } }
+        unitApproverChanges: { type: array, items: { type: object } }
+        authorityPathsAffected: { type: array, items: { type: object } }
+        vacantAuthorities: { type: array, items: { type: object } }
+        unresolvedEmployees: { type: array, items: { type: object } }
+        visualOnlyChanges: { type: array, items: { type: object } }
+        noApprovalRoutingImpact: { type: boolean }
+
+    OrganizationDesignerView:
+      type: object
+      required: [viewDate, mode, nodes, positions, memberships, assignments, bindings, reportingOverrides]
+      properties:
+        viewDate: { type: string, format: date }
+        mode: { type: string, enum: [HISTORICAL, CURRENT, FUTURE, DRAFT] }
+        draft: { oneOf: [{ $ref: '#/components/schemas/OrganizationDraft' }, { type: 'null' }] }
+        nodes: { type: array, items: { type: object } }
+        positions: { type: array, items: { type: object } }
+        memberships: { type: array, items: { type: object } }
+        assignments: { type: array, items: { type: object } }
+        bindings: { type: array, items: { type: object } }
+        reportingOverrides: { type: array, items: { type: object } }
+
+    Session:
+      type: object
+      required: [principal, expiresAt, authorization]
+      properties:
+        principal:
+          type: object
+          required: [id, email, principalType]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+            principalType: { type: string, enum: [EMPLOYEE, FOUNDATION_BOARD, SUPER_ADMIN] }
+        expiresAt: { type: string, format: date-time }
+        authorization:
+          type: object
+          description: AUTH-011 effective HCIS-local organization permissions; never platform authority.
+          required: [organizationPermissions]
+          properties:
+            organizationPermissions:
+              type: array
+              uniqueItems: true
+              items: { type: string }
+
+    Actor:
+      type: object
+      required: [id, kind, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [employee, candidate, system]
+        displayName:
+          type: string
+        employeeId:
+          type: [string, 'null']
+          format: uuid
+
+    EmployeeProfile:
+      type: object
+      required: [id, employeeNumber, fullName, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeNumber:
+          type: string
+        fullName:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive, resigned]
+        unit:
+          $ref: '#/components/schemas/Reference'
+        position:
+          $ref: '#/components/schemas/Reference'
+        directManager:
+          oneOf:
+            - $ref: '#/components/schemas/Reference'
+            - type: 'null'
+
+    Reference:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+
+    LeaveRequestInput:
+      type: object
+      required: [leaveTypeId, startDate, endDate, reason]
+      properties:
+        leaveTypeId:
+          type: string
+          format: uuid
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        partialDay:
+          type: [string, 'null']
+          enum: [null, morning, afternoon]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        attachmentIds:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+
+    LeavePreview:
+      type: object
+      required: [workingDays, balanceBefore, balanceAfter, conflicts]
+      properties:
+        workingDays:
+          type: number
+          minimum: 0
+        balanceBefore:
+          type: number
+        balanceAfter:
+          type: number
+        conflicts:
+          type: array
+          items:
+            type: string
+
+    LeaveRequest:
+      type: object
+      required: [id, status, employeeId, leaveType, startDate, endDate, workingDays, version, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [draft, submitted, in_review, approved, rejected, cancelled]
+        employeeId:
+          type: string
+          format: uuid
+        leaveType:
+          $ref: '#/components/schemas/Reference'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        workingDays:
+          type: number
+        reason:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+
+    ApprovalTask:
+      type: object
+      required: [id, requestType, requestId, status, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        requestType:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, approved, rejected, skipped, reassigned]
+        version:
+          type: integer
+          minimum: 1
+
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        correlationId:
+          type: string
+
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          properties:
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+
         generatedAt: { type: string, format: date-time }
         counts:
           type: object
@@ -3172,7 +2102,386 @@ components:
       additionalProperties: false
       required: [id, name, nodeType, parentUnitId, active, effectiveFrom, effectiveTo]
       properties:
-        id: { type: string, pattern: '^hcis:org-node:[0-9a-f-]{36}$' }
+        id: { type: string, pattern: '^hcis:org-node:[0-9a-f-]{36}
+      type: object
+      required: [id, serialNumber, lifecycle, timezone, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        serialNumber: { type: string }
+        displayName: { type: [string, 'null'] }
+        lifecycle: { type: string, enum: [active, disabled, quarantined, retired] }
+        timezone: { type: string }
+        model: { type: [string, 'null'] }
+        firmwareVersion: { type: [string, 'null'] }
+        firstSeenAt: { type: [string, 'null'], format: date-time }
+        lastSeenAt: { type: [string, 'null'], format: date-time }
+        lastSuccessfulRequestAt: { type: [string, 'null'], format: date-time }
+        lastIp: { type: [string, 'null'] }
+        activeMappingCount: { type: integer, minimum: 0 }
+        unmappedPinCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdmsDeviceDetail:
+      type: object
+      required: [item, mappings, observedPins, recentEvents, recentQuarantines]
+      properties:
+        item: { $ref: '#/components/schemas/AdmsDevice' }
+        mappings:
+          type: array
+          items:
+            type: object
+            required: [id, pin, employeeId, effectiveFrom, createdAt]
+            properties:
+              id: { type: string, format: uuid }
+              pin: { type: string }
+              employeeId: { type: string, format: uuid }
+              employeeNumber: { type: string }
+              employeeName: { type: string }
+              effectiveFrom: { type: string, format: date-time }
+              effectiveTo: { type: [string, 'null'], format: date-time }
+              createdAt: { type: string, format: date-time }
+        observedPins:
+          type: array
+          items:
+            type: object
+            required: [pin, eventCount, firstEventAt, lastEventAt]
+            properties:
+              pin: { type: string, description: Leading zeroes are significant. }
+              eventCount: { type: integer, minimum: 1 }
+              firstEventAt: { type: string, format: date-time }
+              lastEventAt: { type: string, format: date-time }
+              mappingId: { type: [string, 'null'], format: uuid }
+              employeeId: { type: [string, 'null'], format: uuid }
+              employeeNumber: { type: [string, 'null'] }
+              employeeName: { type: [string, 'null'] }
+        recentEvents:
+          type: array
+          items:
+            type: object
+            required: [id, pin, occurredAt, receivedAt, sourceRequestId]
+            properties:
+              id: { type: string, format: uuid }
+              pin: { type: string }
+              occurredAt: { type: string, format: date-time }
+              receivedAt: { type: string, format: date-time }
+              sourceRequestId: { type: string, format: uuid }
+        recentQuarantines:
+          type: array
+          items:
+            type: object
+            required: [id, reason, details, createdAt, requestId]
+            properties:
+              id: { type: string, format: uuid }
+              reason: { type: string }
+              details: { type: object, additionalProperties: true }
+              createdAt: { type: string, format: date-time }
+              requestId: { type: string, format: uuid }
+
+    OrganizationDraft:
+      type: object
+      required: [id, name, effectiveOn, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        effectiveOn: { type: string, format: date }
+        status: { type: string, enum: [DRAFT, VALIDATED, PUBLISHED] }
+        validationReport: { oneOf: [{ $ref: '#/components/schemas/OrganizationValidationReport' }, { type: 'null' }] }
+        createdAt: { type: string, format: date-time }
+        validatedAt: { type: [string, 'null'], format: date-time }
+        publishedAt: { type: [string, 'null'], format: date-time }
+
+    OrganizationNodeInput:
+      type: object
+      required: [name, nodeType]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        nodeType: { type: string, minLength: 1, maxLength: 80 }
+        parentNodeKey: { type: [string, 'null'], format: uuid }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10, default: 0 }
+        integrationCode: { type: [string, 'null'] }
+
+    OrganizationNodePatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        nodeType: { type: string, minLength: 1, maxLength: 80 }
+        parentNodeKey: { type: [string, 'null'], format: uuid }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10 }
+        integrationCode: { type: [string, 'null'] }
+        active: { type: boolean }
+
+    OrganizationPositionInput:
+      type: object
+      required: [nodeKey, title]
+      properties:
+        nodeKey: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        parentPositionKey: { type: [string, 'null'], format: uuid }
+        singleIncumbent: { type: boolean, default: true }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10, default: 0 }
+
+    OrganizationPositionPatch:
+      type: object
+      minProperties: 1
+      properties:
+        nodeKey: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        parentPositionKey: { type: [string, 'null'], format: uuid }
+        singleIncumbent: { type: boolean }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10 }
+        active: { type: boolean }
+
+    OrganizationAuthorityBindingInput:
+      type: object
+      required: [sourceType, sourceKey, authorityType, targetPositionKey, vacancyPolicy, effectiveFrom]
+      properties:
+        sourceType: { type: string, enum: [NODE, POSITION] }
+        sourceKey: { type: string, format: uuid }
+        authorityType: { type: string, enum: [SUPERVISORY_PARENT, LEADER, UNIT_APPROVER, GOVERNANCE_APPROVER, OVERSIGHT_PARENT] }
+        targetPositionKey: { type: string, format: uuid }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: [string, 'null'], format: date }
+
+    OrganizationValidationReport:
+      type: object
+      required: [valid, issues]
+      properties:
+        valid: { type: boolean }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [code, message]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              severity: { type: string, enum: [ERROR, WARNING] }
+              itemKey: { type: [string, 'null'] }
+
+    OrganizationImpactPreview:
+      type: object
+      required: [directManagerChanges, unitApproverChanges, authorityPathsAffected, vacantAuthorities, unresolvedEmployees, visualOnlyChanges, noApprovalRoutingImpact]
+      properties:
+        directManagerChanges: { type: array, items: { type: object } }
+        unitApproverChanges: { type: array, items: { type: object } }
+        authorityPathsAffected: { type: array, items: { type: object } }
+        vacantAuthorities: { type: array, items: { type: object } }
+        unresolvedEmployees: { type: array, items: { type: object } }
+        visualOnlyChanges: { type: array, items: { type: object } }
+        noApprovalRoutingImpact: { type: boolean }
+
+    OrganizationDesignerView:
+      type: object
+      required: [viewDate, mode, nodes, positions, memberships, assignments, bindings, reportingOverrides]
+      properties:
+        viewDate: { type: string, format: date }
+        mode: { type: string, enum: [HISTORICAL, CURRENT, FUTURE, DRAFT] }
+        draft: { oneOf: [{ $ref: '#/components/schemas/OrganizationDraft' }, { type: 'null' }] }
+        nodes: { type: array, items: { type: object } }
+        positions: { type: array, items: { type: object } }
+        memberships: { type: array, items: { type: object } }
+        assignments: { type: array, items: { type: object } }
+        bindings: { type: array, items: { type: object } }
+        reportingOverrides: { type: array, items: { type: object } }
+
+    Session:
+      type: object
+      required: [principal, expiresAt, authorization]
+      properties:
+        principal:
+          type: object
+          required: [id, email, principalType]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+            principalType: { type: string, enum: [EMPLOYEE, FOUNDATION_BOARD, SUPER_ADMIN] }
+        expiresAt: { type: string, format: date-time }
+        authorization:
+          type: object
+          description: AUTH-011 effective HCIS-local organization permissions; never platform authority.
+          required: [organizationPermissions]
+          properties:
+            organizationPermissions:
+              type: array
+              uniqueItems: true
+              items: { type: string }
+
+    Actor:
+      type: object
+      required: [id, kind, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [employee, candidate, system]
+        displayName:
+          type: string
+        employeeId:
+          type: [string, 'null']
+          format: uuid
+
+    EmployeeProfile:
+      type: object
+      required: [id, employeeNumber, fullName, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeNumber:
+          type: string
+        fullName:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive, resigned]
+        unit:
+          $ref: '#/components/schemas/Reference'
+        position:
+          $ref: '#/components/schemas/Reference'
+        directManager:
+          oneOf:
+            - $ref: '#/components/schemas/Reference'
+            - type: 'null'
+
+    Reference:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+
+    LeaveRequestInput:
+      type: object
+      required: [leaveTypeId, startDate, endDate, reason]
+      properties:
+        leaveTypeId:
+          type: string
+          format: uuid
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        partialDay:
+          type: [string, 'null']
+          enum: [null, morning, afternoon]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        attachmentIds:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+
+    LeavePreview:
+      type: object
+      required: [workingDays, balanceBefore, balanceAfter, conflicts]
+      properties:
+        workingDays:
+          type: number
+          minimum: 0
+        balanceBefore:
+          type: number
+        balanceAfter:
+          type: number
+        conflicts:
+          type: array
+          items:
+            type: string
+
+    LeaveRequest:
+      type: object
+      required: [id, status, employeeId, leaveType, startDate, endDate, workingDays, version, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [draft, submitted, in_review, approved, rejected, cancelled]
+        employeeId:
+          type: string
+          format: uuid
+        leaveType:
+          $ref: '#/components/schemas/Reference'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        workingDays:
+          type: number
+        reason:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+
+    ApprovalTask:
+      type: object
+      required: [id, requestType, requestId, status, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        requestType:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, approved, rejected, skipped, reassigned]
+        version:
+          type: integer
+          minimum: 1
+
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        correlationId:
+          type: string
+
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          properties:
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+ }
         name: { type: string, minLength: 1 }
         nodeType: { type: string, minLength: 1 }
         parentUnitId: { type: [string, 'null'] }
@@ -3185,8 +2494,766 @@ components:
       additionalProperties: false
       required: [id, unitId, title, parentPositionId, active, effectiveFrom, effectiveTo]
       properties:
-        id: { type: string, pattern: '^hcis:org-position:[0-9a-f-]{36}$' }
-        unitId: { type: string, pattern: '^hcis:org-node:[0-9a-f-]{36}$' }
+        id: { type: string, pattern: '^hcis:org-position:[0-9a-f-]{36}
+      type: object
+      required: [id, serialNumber, lifecycle, timezone, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        serialNumber: { type: string }
+        displayName: { type: [string, 'null'] }
+        lifecycle: { type: string, enum: [active, disabled, quarantined, retired] }
+        timezone: { type: string }
+        model: { type: [string, 'null'] }
+        firmwareVersion: { type: [string, 'null'] }
+        firstSeenAt: { type: [string, 'null'], format: date-time }
+        lastSeenAt: { type: [string, 'null'], format: date-time }
+        lastSuccessfulRequestAt: { type: [string, 'null'], format: date-time }
+        lastIp: { type: [string, 'null'] }
+        activeMappingCount: { type: integer, minimum: 0 }
+        unmappedPinCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdmsDeviceDetail:
+      type: object
+      required: [item, mappings, observedPins, recentEvents, recentQuarantines]
+      properties:
+        item: { $ref: '#/components/schemas/AdmsDevice' }
+        mappings:
+          type: array
+          items:
+            type: object
+            required: [id, pin, employeeId, effectiveFrom, createdAt]
+            properties:
+              id: { type: string, format: uuid }
+              pin: { type: string }
+              employeeId: { type: string, format: uuid }
+              employeeNumber: { type: string }
+              employeeName: { type: string }
+              effectiveFrom: { type: string, format: date-time }
+              effectiveTo: { type: [string, 'null'], format: date-time }
+              createdAt: { type: string, format: date-time }
+        observedPins:
+          type: array
+          items:
+            type: object
+            required: [pin, eventCount, firstEventAt, lastEventAt]
+            properties:
+              pin: { type: string, description: Leading zeroes are significant. }
+              eventCount: { type: integer, minimum: 1 }
+              firstEventAt: { type: string, format: date-time }
+              lastEventAt: { type: string, format: date-time }
+              mappingId: { type: [string, 'null'], format: uuid }
+              employeeId: { type: [string, 'null'], format: uuid }
+              employeeNumber: { type: [string, 'null'] }
+              employeeName: { type: [string, 'null'] }
+        recentEvents:
+          type: array
+          items:
+            type: object
+            required: [id, pin, occurredAt, receivedAt, sourceRequestId]
+            properties:
+              id: { type: string, format: uuid }
+              pin: { type: string }
+              occurredAt: { type: string, format: date-time }
+              receivedAt: { type: string, format: date-time }
+              sourceRequestId: { type: string, format: uuid }
+        recentQuarantines:
+          type: array
+          items:
+            type: object
+            required: [id, reason, details, createdAt, requestId]
+            properties:
+              id: { type: string, format: uuid }
+              reason: { type: string }
+              details: { type: object, additionalProperties: true }
+              createdAt: { type: string, format: date-time }
+              requestId: { type: string, format: uuid }
+
+    OrganizationDraft:
+      type: object
+      required: [id, name, effectiveOn, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        effectiveOn: { type: string, format: date }
+        status: { type: string, enum: [DRAFT, VALIDATED, PUBLISHED] }
+        validationReport: { oneOf: [{ $ref: '#/components/schemas/OrganizationValidationReport' }, { type: 'null' }] }
+        createdAt: { type: string, format: date-time }
+        validatedAt: { type: [string, 'null'], format: date-time }
+        publishedAt: { type: [string, 'null'], format: date-time }
+
+    OrganizationNodeInput:
+      type: object
+      required: [name, nodeType]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        nodeType: { type: string, minLength: 1, maxLength: 80 }
+        parentNodeKey: { type: [string, 'null'], format: uuid }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10, default: 0 }
+        integrationCode: { type: [string, 'null'] }
+
+    OrganizationNodePatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        nodeType: { type: string, minLength: 1, maxLength: 80 }
+        parentNodeKey: { type: [string, 'null'], format: uuid }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10 }
+        integrationCode: { type: [string, 'null'] }
+        active: { type: boolean }
+
+    OrganizationPositionInput:
+      type: object
+      required: [nodeKey, title]
+      properties:
+        nodeKey: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        parentPositionKey: { type: [string, 'null'], format: uuid }
+        singleIncumbent: { type: boolean, default: true }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10, default: 0 }
+
+    OrganizationPositionPatch:
+      type: object
+      minProperties: 1
+      properties:
+        nodeKey: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        parentPositionKey: { type: [string, 'null'], format: uuid }
+        singleIncumbent: { type: boolean }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10 }
+        active: { type: boolean }
+
+    OrganizationAuthorityBindingInput:
+      type: object
+      required: [sourceType, sourceKey, authorityType, targetPositionKey, vacancyPolicy, effectiveFrom]
+      properties:
+        sourceType: { type: string, enum: [NODE, POSITION] }
+        sourceKey: { type: string, format: uuid }
+        authorityType: { type: string, enum: [SUPERVISORY_PARENT, LEADER, UNIT_APPROVER, GOVERNANCE_APPROVER, OVERSIGHT_PARENT] }
+        targetPositionKey: { type: string, format: uuid }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: [string, 'null'], format: date }
+
+    OrganizationValidationReport:
+      type: object
+      required: [valid, issues]
+      properties:
+        valid: { type: boolean }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [code, message]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              severity: { type: string, enum: [ERROR, WARNING] }
+              itemKey: { type: [string, 'null'] }
+
+    OrganizationImpactPreview:
+      type: object
+      required: [directManagerChanges, unitApproverChanges, authorityPathsAffected, vacantAuthorities, unresolvedEmployees, visualOnlyChanges, noApprovalRoutingImpact]
+      properties:
+        directManagerChanges: { type: array, items: { type: object } }
+        unitApproverChanges: { type: array, items: { type: object } }
+        authorityPathsAffected: { type: array, items: { type: object } }
+        vacantAuthorities: { type: array, items: { type: object } }
+        unresolvedEmployees: { type: array, items: { type: object } }
+        visualOnlyChanges: { type: array, items: { type: object } }
+        noApprovalRoutingImpact: { type: boolean }
+
+    OrganizationDesignerView:
+      type: object
+      required: [viewDate, mode, nodes, positions, memberships, assignments, bindings, reportingOverrides]
+      properties:
+        viewDate: { type: string, format: date }
+        mode: { type: string, enum: [HISTORICAL, CURRENT, FUTURE, DRAFT] }
+        draft: { oneOf: [{ $ref: '#/components/schemas/OrganizationDraft' }, { type: 'null' }] }
+        nodes: { type: array, items: { type: object } }
+        positions: { type: array, items: { type: object } }
+        memberships: { type: array, items: { type: object } }
+        assignments: { type: array, items: { type: object } }
+        bindings: { type: array, items: { type: object } }
+        reportingOverrides: { type: array, items: { type: object } }
+
+    Session:
+      type: object
+      required: [principal, expiresAt, authorization]
+      properties:
+        principal:
+          type: object
+          required: [id, email, principalType]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+            principalType: { type: string, enum: [EMPLOYEE, FOUNDATION_BOARD, SUPER_ADMIN] }
+        expiresAt: { type: string, format: date-time }
+        authorization:
+          type: object
+          description: AUTH-011 effective HCIS-local organization permissions; never platform authority.
+          required: [organizationPermissions]
+          properties:
+            organizationPermissions:
+              type: array
+              uniqueItems: true
+              items: { type: string }
+
+    Actor:
+      type: object
+      required: [id, kind, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [employee, candidate, system]
+        displayName:
+          type: string
+        employeeId:
+          type: [string, 'null']
+          format: uuid
+
+    EmployeeProfile:
+      type: object
+      required: [id, employeeNumber, fullName, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeNumber:
+          type: string
+        fullName:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive, resigned]
+        unit:
+          $ref: '#/components/schemas/Reference'
+        position:
+          $ref: '#/components/schemas/Reference'
+        directManager:
+          oneOf:
+            - $ref: '#/components/schemas/Reference'
+            - type: 'null'
+
+    Reference:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+
+    LeaveRequestInput:
+      type: object
+      required: [leaveTypeId, startDate, endDate, reason]
+      properties:
+        leaveTypeId:
+          type: string
+          format: uuid
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        partialDay:
+          type: [string, 'null']
+          enum: [null, morning, afternoon]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        attachmentIds:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+
+    LeavePreview:
+      type: object
+      required: [workingDays, balanceBefore, balanceAfter, conflicts]
+      properties:
+        workingDays:
+          type: number
+          minimum: 0
+        balanceBefore:
+          type: number
+        balanceAfter:
+          type: number
+        conflicts:
+          type: array
+          items:
+            type: string
+
+    LeaveRequest:
+      type: object
+      required: [id, status, employeeId, leaveType, startDate, endDate, workingDays, version, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [draft, submitted, in_review, approved, rejected, cancelled]
+        employeeId:
+          type: string
+          format: uuid
+        leaveType:
+          $ref: '#/components/schemas/Reference'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        workingDays:
+          type: number
+        reason:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+
+    ApprovalTask:
+      type: object
+      required: [id, requestType, requestId, status, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        requestType:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, approved, rejected, skipped, reassigned]
+        version:
+          type: integer
+          minimum: 1
+
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        correlationId:
+          type: string
+
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          properties:
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+ }
+        unitId: { type: string, pattern: '^hcis:org-node:[0-9a-f-]{36}
+      type: object
+      required: [id, serialNumber, lifecycle, timezone, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        serialNumber: { type: string }
+        displayName: { type: [string, 'null'] }
+        lifecycle: { type: string, enum: [active, disabled, quarantined, retired] }
+        timezone: { type: string }
+        model: { type: [string, 'null'] }
+        firmwareVersion: { type: [string, 'null'] }
+        firstSeenAt: { type: [string, 'null'], format: date-time }
+        lastSeenAt: { type: [string, 'null'], format: date-time }
+        lastSuccessfulRequestAt: { type: [string, 'null'], format: date-time }
+        lastIp: { type: [string, 'null'] }
+        activeMappingCount: { type: integer, minimum: 0 }
+        unmappedPinCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdmsDeviceDetail:
+      type: object
+      required: [item, mappings, observedPins, recentEvents, recentQuarantines]
+      properties:
+        item: { $ref: '#/components/schemas/AdmsDevice' }
+        mappings:
+          type: array
+          items:
+            type: object
+            required: [id, pin, employeeId, effectiveFrom, createdAt]
+            properties:
+              id: { type: string, format: uuid }
+              pin: { type: string }
+              employeeId: { type: string, format: uuid }
+              employeeNumber: { type: string }
+              employeeName: { type: string }
+              effectiveFrom: { type: string, format: date-time }
+              effectiveTo: { type: [string, 'null'], format: date-time }
+              createdAt: { type: string, format: date-time }
+        observedPins:
+          type: array
+          items:
+            type: object
+            required: [pin, eventCount, firstEventAt, lastEventAt]
+            properties:
+              pin: { type: string, description: Leading zeroes are significant. }
+              eventCount: { type: integer, minimum: 1 }
+              firstEventAt: { type: string, format: date-time }
+              lastEventAt: { type: string, format: date-time }
+              mappingId: { type: [string, 'null'], format: uuid }
+              employeeId: { type: [string, 'null'], format: uuid }
+              employeeNumber: { type: [string, 'null'] }
+              employeeName: { type: [string, 'null'] }
+        recentEvents:
+          type: array
+          items:
+            type: object
+            required: [id, pin, occurredAt, receivedAt, sourceRequestId]
+            properties:
+              id: { type: string, format: uuid }
+              pin: { type: string }
+              occurredAt: { type: string, format: date-time }
+              receivedAt: { type: string, format: date-time }
+              sourceRequestId: { type: string, format: uuid }
+        recentQuarantines:
+          type: array
+          items:
+            type: object
+            required: [id, reason, details, createdAt, requestId]
+            properties:
+              id: { type: string, format: uuid }
+              reason: { type: string }
+              details: { type: object, additionalProperties: true }
+              createdAt: { type: string, format: date-time }
+              requestId: { type: string, format: uuid }
+
+    OrganizationDraft:
+      type: object
+      required: [id, name, effectiveOn, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        effectiveOn: { type: string, format: date }
+        status: { type: string, enum: [DRAFT, VALIDATED, PUBLISHED] }
+        validationReport: { oneOf: [{ $ref: '#/components/schemas/OrganizationValidationReport' }, { type: 'null' }] }
+        createdAt: { type: string, format: date-time }
+        validatedAt: { type: [string, 'null'], format: date-time }
+        publishedAt: { type: [string, 'null'], format: date-time }
+
+    OrganizationNodeInput:
+      type: object
+      required: [name, nodeType]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        nodeType: { type: string, minLength: 1, maxLength: 80 }
+        parentNodeKey: { type: [string, 'null'], format: uuid }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10, default: 0 }
+        integrationCode: { type: [string, 'null'] }
+
+    OrganizationNodePatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        nodeType: { type: string, minLength: 1, maxLength: 80 }
+        parentNodeKey: { type: [string, 'null'], format: uuid }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10 }
+        integrationCode: { type: [string, 'null'] }
+        active: { type: boolean }
+
+    OrganizationPositionInput:
+      type: object
+      required: [nodeKey, title]
+      properties:
+        nodeKey: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        parentPositionKey: { type: [string, 'null'], format: uuid }
+        singleIncumbent: { type: boolean, default: true }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10, default: 0 }
+
+    OrganizationPositionPatch:
+      type: object
+      minProperties: 1
+      properties:
+        nodeKey: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        parentPositionKey: { type: [string, 'null'], format: uuid }
+        singleIncumbent: { type: boolean }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10 }
+        active: { type: boolean }
+
+    OrganizationAuthorityBindingInput:
+      type: object
+      required: [sourceType, sourceKey, authorityType, targetPositionKey, vacancyPolicy, effectiveFrom]
+      properties:
+        sourceType: { type: string, enum: [NODE, POSITION] }
+        sourceKey: { type: string, format: uuid }
+        authorityType: { type: string, enum: [SUPERVISORY_PARENT, LEADER, UNIT_APPROVER, GOVERNANCE_APPROVER, OVERSIGHT_PARENT] }
+        targetPositionKey: { type: string, format: uuid }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: [string, 'null'], format: date }
+
+    OrganizationValidationReport:
+      type: object
+      required: [valid, issues]
+      properties:
+        valid: { type: boolean }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [code, message]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              severity: { type: string, enum: [ERROR, WARNING] }
+              itemKey: { type: [string, 'null'] }
+
+    OrganizationImpactPreview:
+      type: object
+      required: [directManagerChanges, unitApproverChanges, authorityPathsAffected, vacantAuthorities, unresolvedEmployees, visualOnlyChanges, noApprovalRoutingImpact]
+      properties:
+        directManagerChanges: { type: array, items: { type: object } }
+        unitApproverChanges: { type: array, items: { type: object } }
+        authorityPathsAffected: { type: array, items: { type: object } }
+        vacantAuthorities: { type: array, items: { type: object } }
+        unresolvedEmployees: { type: array, items: { type: object } }
+        visualOnlyChanges: { type: array, items: { type: object } }
+        noApprovalRoutingImpact: { type: boolean }
+
+    OrganizationDesignerView:
+      type: object
+      required: [viewDate, mode, nodes, positions, memberships, assignments, bindings, reportingOverrides]
+      properties:
+        viewDate: { type: string, format: date }
+        mode: { type: string, enum: [HISTORICAL, CURRENT, FUTURE, DRAFT] }
+        draft: { oneOf: [{ $ref: '#/components/schemas/OrganizationDraft' }, { type: 'null' }] }
+        nodes: { type: array, items: { type: object } }
+        positions: { type: array, items: { type: object } }
+        memberships: { type: array, items: { type: object } }
+        assignments: { type: array, items: { type: object } }
+        bindings: { type: array, items: { type: object } }
+        reportingOverrides: { type: array, items: { type: object } }
+
+    Session:
+      type: object
+      required: [principal, expiresAt, authorization]
+      properties:
+        principal:
+          type: object
+          required: [id, email, principalType]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+            principalType: { type: string, enum: [EMPLOYEE, FOUNDATION_BOARD, SUPER_ADMIN] }
+        expiresAt: { type: string, format: date-time }
+        authorization:
+          type: object
+          description: AUTH-011 effective HCIS-local organization permissions; never platform authority.
+          required: [organizationPermissions]
+          properties:
+            organizationPermissions:
+              type: array
+              uniqueItems: true
+              items: { type: string }
+
+    Actor:
+      type: object
+      required: [id, kind, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [employee, candidate, system]
+        displayName:
+          type: string
+        employeeId:
+          type: [string, 'null']
+          format: uuid
+
+    EmployeeProfile:
+      type: object
+      required: [id, employeeNumber, fullName, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeNumber:
+          type: string
+        fullName:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive, resigned]
+        unit:
+          $ref: '#/components/schemas/Reference'
+        position:
+          $ref: '#/components/schemas/Reference'
+        directManager:
+          oneOf:
+            - $ref: '#/components/schemas/Reference'
+            - type: 'null'
+
+    Reference:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+
+    LeaveRequestInput:
+      type: object
+      required: [leaveTypeId, startDate, endDate, reason]
+      properties:
+        leaveTypeId:
+          type: string
+          format: uuid
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        partialDay:
+          type: [string, 'null']
+          enum: [null, morning, afternoon]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        attachmentIds:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+
+    LeavePreview:
+      type: object
+      required: [workingDays, balanceBefore, balanceAfter, conflicts]
+      properties:
+        workingDays:
+          type: number
+          minimum: 0
+        balanceBefore:
+          type: number
+        balanceAfter:
+          type: number
+        conflicts:
+          type: array
+          items:
+            type: string
+
+    LeaveRequest:
+      type: object
+      required: [id, status, employeeId, leaveType, startDate, endDate, workingDays, version, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [draft, submitted, in_review, approved, rejected, cancelled]
+        employeeId:
+          type: string
+          format: uuid
+        leaveType:
+          $ref: '#/components/schemas/Reference'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        workingDays:
+          type: number
+        reason:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+
+    ApprovalTask:
+      type: object
+      required: [id, requestType, requestId, status, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        requestType:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, approved, rejected, skipped, reassigned]
+        version:
+          type: integer
+          minimum: 1
+
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        correlationId:
+          type: string
+
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          properties:
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+ }
         title: { type: string, minLength: 1 }
         parentPositionId: { type: [string, 'null'] }
         active: { type: boolean }
@@ -3200,7 +3267,386 @@ components:
         [id, employeeNumber, displayName, active, employmentStatus, startedOn, endedOn,
          currentPrimaryUnitId, structuralPositionIds, primaryStructuralPositionId, identityRefs]
       properties:
-        id: { type: string, pattern: '^hcis:employee:[0-9a-f-]{36}$' }
+        id: { type: string, pattern: '^hcis:employee:[0-9a-f-]{36}
+      type: object
+      required: [id, serialNumber, lifecycle, timezone, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        serialNumber: { type: string }
+        displayName: { type: [string, 'null'] }
+        lifecycle: { type: string, enum: [active, disabled, quarantined, retired] }
+        timezone: { type: string }
+        model: { type: [string, 'null'] }
+        firmwareVersion: { type: [string, 'null'] }
+        firstSeenAt: { type: [string, 'null'], format: date-time }
+        lastSeenAt: { type: [string, 'null'], format: date-time }
+        lastSuccessfulRequestAt: { type: [string, 'null'], format: date-time }
+        lastIp: { type: [string, 'null'] }
+        activeMappingCount: { type: integer, minimum: 0 }
+        unmappedPinCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdmsDeviceDetail:
+      type: object
+      required: [item, mappings, observedPins, recentEvents, recentQuarantines]
+      properties:
+        item: { $ref: '#/components/schemas/AdmsDevice' }
+        mappings:
+          type: array
+          items:
+            type: object
+            required: [id, pin, employeeId, effectiveFrom, createdAt]
+            properties:
+              id: { type: string, format: uuid }
+              pin: { type: string }
+              employeeId: { type: string, format: uuid }
+              employeeNumber: { type: string }
+              employeeName: { type: string }
+              effectiveFrom: { type: string, format: date-time }
+              effectiveTo: { type: [string, 'null'], format: date-time }
+              createdAt: { type: string, format: date-time }
+        observedPins:
+          type: array
+          items:
+            type: object
+            required: [pin, eventCount, firstEventAt, lastEventAt]
+            properties:
+              pin: { type: string, description: Leading zeroes are significant. }
+              eventCount: { type: integer, minimum: 1 }
+              firstEventAt: { type: string, format: date-time }
+              lastEventAt: { type: string, format: date-time }
+              mappingId: { type: [string, 'null'], format: uuid }
+              employeeId: { type: [string, 'null'], format: uuid }
+              employeeNumber: { type: [string, 'null'] }
+              employeeName: { type: [string, 'null'] }
+        recentEvents:
+          type: array
+          items:
+            type: object
+            required: [id, pin, occurredAt, receivedAt, sourceRequestId]
+            properties:
+              id: { type: string, format: uuid }
+              pin: { type: string }
+              occurredAt: { type: string, format: date-time }
+              receivedAt: { type: string, format: date-time }
+              sourceRequestId: { type: string, format: uuid }
+        recentQuarantines:
+          type: array
+          items:
+            type: object
+            required: [id, reason, details, createdAt, requestId]
+            properties:
+              id: { type: string, format: uuid }
+              reason: { type: string }
+              details: { type: object, additionalProperties: true }
+              createdAt: { type: string, format: date-time }
+              requestId: { type: string, format: uuid }
+
+    OrganizationDraft:
+      type: object
+      required: [id, name, effectiveOn, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        effectiveOn: { type: string, format: date }
+        status: { type: string, enum: [DRAFT, VALIDATED, PUBLISHED] }
+        validationReport: { oneOf: [{ $ref: '#/components/schemas/OrganizationValidationReport' }, { type: 'null' }] }
+        createdAt: { type: string, format: date-time }
+        validatedAt: { type: [string, 'null'], format: date-time }
+        publishedAt: { type: [string, 'null'], format: date-time }
+
+    OrganizationNodeInput:
+      type: object
+      required: [name, nodeType]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        nodeType: { type: string, minLength: 1, maxLength: 80 }
+        parentNodeKey: { type: [string, 'null'], format: uuid }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10, default: 0 }
+        integrationCode: { type: [string, 'null'] }
+
+    OrganizationNodePatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        nodeType: { type: string, minLength: 1, maxLength: 80 }
+        parentNodeKey: { type: [string, 'null'], format: uuid }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10 }
+        integrationCode: { type: [string, 'null'] }
+        active: { type: boolean }
+
+    OrganizationPositionInput:
+      type: object
+      required: [nodeKey, title]
+      properties:
+        nodeKey: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        parentPositionKey: { type: [string, 'null'], format: uuid }
+        singleIncumbent: { type: boolean, default: true }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10, default: 0 }
+
+    OrganizationPositionPatch:
+      type: object
+      minProperties: 1
+      properties:
+        nodeKey: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        parentPositionKey: { type: [string, 'null'], format: uuid }
+        singleIncumbent: { type: boolean }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        visualRankOffset: { type: integer, minimum: 0, maximum: 10 }
+        active: { type: boolean }
+
+    OrganizationAuthorityBindingInput:
+      type: object
+      required: [sourceType, sourceKey, authorityType, targetPositionKey, vacancyPolicy, effectiveFrom]
+      properties:
+        sourceType: { type: string, enum: [NODE, POSITION] }
+        sourceKey: { type: string, format: uuid }
+        authorityType: { type: string, enum: [SUPERVISORY_PARENT, LEADER, UNIT_APPROVER, GOVERNANCE_APPROVER, OVERSIGHT_PARENT] }
+        targetPositionKey: { type: string, format: uuid }
+        vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: [string, 'null'], format: date }
+
+    OrganizationValidationReport:
+      type: object
+      required: [valid, issues]
+      properties:
+        valid: { type: boolean }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [code, message]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              severity: { type: string, enum: [ERROR, WARNING] }
+              itemKey: { type: [string, 'null'] }
+
+    OrganizationImpactPreview:
+      type: object
+      required: [directManagerChanges, unitApproverChanges, authorityPathsAffected, vacantAuthorities, unresolvedEmployees, visualOnlyChanges, noApprovalRoutingImpact]
+      properties:
+        directManagerChanges: { type: array, items: { type: object } }
+        unitApproverChanges: { type: array, items: { type: object } }
+        authorityPathsAffected: { type: array, items: { type: object } }
+        vacantAuthorities: { type: array, items: { type: object } }
+        unresolvedEmployees: { type: array, items: { type: object } }
+        visualOnlyChanges: { type: array, items: { type: object } }
+        noApprovalRoutingImpact: { type: boolean }
+
+    OrganizationDesignerView:
+      type: object
+      required: [viewDate, mode, nodes, positions, memberships, assignments, bindings, reportingOverrides]
+      properties:
+        viewDate: { type: string, format: date }
+        mode: { type: string, enum: [HISTORICAL, CURRENT, FUTURE, DRAFT] }
+        draft: { oneOf: [{ $ref: '#/components/schemas/OrganizationDraft' }, { type: 'null' }] }
+        nodes: { type: array, items: { type: object } }
+        positions: { type: array, items: { type: object } }
+        memberships: { type: array, items: { type: object } }
+        assignments: { type: array, items: { type: object } }
+        bindings: { type: array, items: { type: object } }
+        reportingOverrides: { type: array, items: { type: object } }
+
+    Session:
+      type: object
+      required: [principal, expiresAt, authorization]
+      properties:
+        principal:
+          type: object
+          required: [id, email, principalType]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+            principalType: { type: string, enum: [EMPLOYEE, FOUNDATION_BOARD, SUPER_ADMIN] }
+        expiresAt: { type: string, format: date-time }
+        authorization:
+          type: object
+          description: AUTH-011 effective HCIS-local organization permissions; never platform authority.
+          required: [organizationPermissions]
+          properties:
+            organizationPermissions:
+              type: array
+              uniqueItems: true
+              items: { type: string }
+
+    Actor:
+      type: object
+      required: [id, kind, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [employee, candidate, system]
+        displayName:
+          type: string
+        employeeId:
+          type: [string, 'null']
+          format: uuid
+
+    EmployeeProfile:
+      type: object
+      required: [id, employeeNumber, fullName, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeNumber:
+          type: string
+        fullName:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive, resigned]
+        unit:
+          $ref: '#/components/schemas/Reference'
+        position:
+          $ref: '#/components/schemas/Reference'
+        directManager:
+          oneOf:
+            - $ref: '#/components/schemas/Reference'
+            - type: 'null'
+
+    Reference:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+
+    LeaveRequestInput:
+      type: object
+      required: [leaveTypeId, startDate, endDate, reason]
+      properties:
+        leaveTypeId:
+          type: string
+          format: uuid
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        partialDay:
+          type: [string, 'null']
+          enum: [null, morning, afternoon]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        attachmentIds:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+
+    LeavePreview:
+      type: object
+      required: [workingDays, balanceBefore, balanceAfter, conflicts]
+      properties:
+        workingDays:
+          type: number
+          minimum: 0
+        balanceBefore:
+          type: number
+        balanceAfter:
+          type: number
+        conflicts:
+          type: array
+          items:
+            type: string
+
+    LeaveRequest:
+      type: object
+      required: [id, status, employeeId, leaveType, startDate, endDate, workingDays, version, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [draft, submitted, in_review, approved, rejected, cancelled]
+        employeeId:
+          type: string
+          format: uuid
+        leaveType:
+          $ref: '#/components/schemas/Reference'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        workingDays:
+          type: number
+        reason:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+
+    ApprovalTask:
+      type: object
+      required: [id, requestType, requestId, status, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        requestType:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, approved, rejected, skipped, reassigned]
+        version:
+          type: integer
+          minimum: 1
+
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        correlationId:
+          type: string
+
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          properties:
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+ }
         employeeNumber: { type: string, minLength: 1 }
         displayName: { type: string, minLength: 1 }
         active: { type: boolean }
@@ -3306,34 +3752,16 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         effectiveOn: { type: string, format: date }
-        status: { type: string, enum: [DRAFT, VALIDATED, PUBLISHED, DISCARDED] }
+        status: { type: string, enum: [DRAFT, VALIDATED, PUBLISHED] }
         validationReport: { oneOf: [{ $ref: '#/components/schemas/OrganizationValidationReport' }, { type: 'null' }] }
         createdAt: { type: string, format: date-time }
         validatedAt: { type: [string, 'null'], format: date-time }
         publishedAt: { type: [string, 'null'], format: date-time }
-        revision:
-          description: >
-            ORG-008-3b. Increments on every mutation of the change set. Send it back as If-Match on a
-            mutation so a concurrent edit is refused with 409 instead of overwriting the other person.
-          type: integer
 
     OrganizationNodeInput:
       type: object
       required: [name, nodeType]
       properties:
-        legacyUnitId:
-          description: >
-            ORG-008-6 (O-9). The imported unit this structural unit stands for, so HC notification
-            can resolve "the employee's unit or the unit above it". Null leaves it unlinked, and an
-            unlinked branch falls back to the organisation-wide recipients.
-          type: [string, 'null']
-          format: uuid
-        workLocationId:
-          description: >
-            ORG-005-1 (DRAFT). The work location this unit works at; units below inherit it unless
-            they name their own. Must exist and be active, else 400 INVALID_WORK_LOCATION. Null clears it.
-          type: [string, 'null']
-          format: uuid
         name: { type: string, minLength: 1, maxLength: 160 }
         nodeType: { type: string, minLength: 1, maxLength: 80 }
         parentNodeKey: { type: [string, 'null'], format: uuid }
@@ -3361,7 +3789,6 @@ components:
         singleIncumbent: { type: boolean, default: true }
         vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
         visualRankOffset: { type: integer, minimum: 0, maximum: 10, default: 0 }
-        jobClassificationCode: { type: [string, 'null'], pattern: '^[A-Z][A-Z0-9_]{0,47}$', description: 'ORG-011 klasifikasi jabatan kursi. Harus berlaku pada tanggal efektif change set.' }
 
     OrganizationPositionPatch:
       type: object
@@ -3371,7 +3798,6 @@ components:
         title: { type: string, minLength: 1, maxLength: 160 }
         parentPositionKey: { type: [string, 'null'], format: uuid }
         singleIncumbent: { type: boolean }
-        jobClassificationCode: { type: [string, 'null'], pattern: '^[A-Z][A-Z0-9_]{0,47}$', description: 'ORG-011 klasifikasi jabatan kursi. Harus berlaku pada tanggal efektif change set.' }
         vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
         visualRankOffset: { type: integer, minimum: 0, maximum: 10 }
         active: { type: boolean }
@@ -3406,7 +3832,7 @@ components:
 
     OrganizationImpactPreview:
       type: object
-      required: [directManagerChanges, unitApproverChanges, authorityPathsAffected, vacantAuthorities, unresolvedEmployees, visualOnlyChanges, noApprovalRoutingImpact, compensationImpact, routingImpact]
+      required: [directManagerChanges, unitApproverChanges, authorityPathsAffected, vacantAuthorities, unresolvedEmployees, visualOnlyChanges, noApprovalRoutingImpact]
       properties:
         directManagerChanges: { type: array, items: { type: object } }
         unitApproverChanges: { type: array, items: { type: object } }
@@ -3414,368 +3840,13 @@ components:
         vacantAuthorities: { type: array, items: { type: object } }
         unresolvedEmployees: { type: array, items: { type: object } }
         visualOnlyChanges: { type: array, items: { type: object } }
-        noApprovalRoutingImpact: { type: boolean, description: 'Benar ketika jalur persetujuan tidak berubah. Tidak terikat ke visualOnlyChanges.' }
-        compensationImpact: { type: boolean, description: 'ORG-011: klasifikasi kursi berubah. Memengaruhi kompensasi, tidak pernah jalur persetujuan.' }
-        routingImpact: { type: boolean }
-
-    OrganizationPerson:
-      type: object
-      description: >
-        ORG-008-2. One active employee. Carries the staff number, name, unit, position and resolved
-        authorities only; no identity number, address, salary or document content.
-      required: [employeeId, employeeNumber, fullName, issues]
-      properties:
-        employeeId: { type: string, format: uuid }
-        employeeNumber: { type: string }
-        fullName: { type: string }
-        unit:
-          oneOf:
-            - type: object
-              properties:
-                nodeKey: { type: string, format: uuid }
-                name: { type: string }
-                path: { type: array, items: { type: string } }
-            - type: 'null'
-        position:
-          oneOf:
-            - type: object
-              properties:
-                stableKey: { type: string, format: uuid }
-                title: { type: string }
-            - type: 'null'
-        directManager:
-          oneOf: [{ $ref: '#/components/schemas/OrganizationResolvedPerson' }, { type: 'null' }]
-        source:
-          description: Why that manager, derived from the resolver's own path; never from a job title
-          oneOf:
-            - type: string
-              enum: [OVERRIDE, ACTING, VACANCY_CLIMB, POSITION_PARENT, MEMBERSHIP_LEADER, INHERITED_LEADER]
-            - type: 'null'
-        sourceDetails:
-          type: array
-          items: { type: string }
-        workLocation:
-          description: >
-            ORG-005-1 (DRAFT). The unit's work location, or the nearest ancestor unit's
-            (inheritedFromNodeKey names that unit); null when none up the branch names one.
-          oneOf:
-            - type: object
-              properties:
-                id: { type: string, format: uuid }
-                name: { type: string }
-                inheritedFromNodeKey: { type: [string, 'null'], format: uuid }
-            - type: 'null'
-        unitApprover:
-          oneOf: [{ $ref: '#/components/schemas/OrganizationResolvedPerson' }, { type: 'null' }]
-        issues:
-          type: array
-          items:
-            type: object
-            properties:
-              scope: { type: string, enum: [DIRECT_MANAGER, UNIT_APPROVER, MEMBERSHIP] }
-              code: { type: string }
-        legacy:
-          description: Present only when withLegacy=true; read-only comparison, never a rollout change
-          oneOf:
-            - type: object
-              properties:
-                directManagerEmployeeId: { type: [string, 'null'], format: uuid }
-                directManagerName: { type: [string, 'null'] }
-                unitApproverEmployeeId: { type: [string, 'null'], format: uuid }
-                unitApproverName: { type: [string, 'null'] }
-                unitName: { type: [string, 'null'] }
-                comparison: { type: string, enum: [SAME, DIFFERENT, UNRESOLVED, NO_LEGACY] }
-            - type: 'null'
-
-    OrganizationResolvedPerson:
-      type: object
-      properties:
-        employeeId: { type: string, format: uuid }
-        employeeName: { type: string }
-        positionKey: { type: [string, 'null'], format: uuid }
-        positionTitle: { type: [string, 'null'] }
-        incumbentKind: { type: string }
-
-    OrganizationResolutionPreview:
-      type: object
-      required: [employee, effectiveDate, steps]
-      properties:
-        employee: { type: object }
-        effectiveDate: { type: string, format: date }
-        workflow: { type: string }
-        workflowKey: { type: string }
-        changeSetId: { type: string, format: uuid }
-        preview:
-          description: True while the workflow's approver capability is not decided yet (overtime)
-          type: boolean
-        governanceApplied: { type: boolean }
-        steps:
-          type: array
-          items: { type: object }
-        oversight:
-          description: Who is told after the final approval; acted on only under STRUCTURE
-          oneOf:
-            - type: object
-              properties:
-                employeeId: { type: string, format: uuid }
-                employeeName: { type: string }
-                positionTitle: { type: [string, 'null'] }
-                appliesInMode: { type: string, enum: [STRUCTURE] }
-            - type: 'null'
-        warnings:
-          type: array
-          items:
-            type: object
-            properties:
-              code: { type: string }
-
-    RoleSeatCheck:
-      type: object
-      description: >
-        ORG-008-9. status is SEAT_NOT_SET, NO_PUBLISHED_STRUCTURE, SEAT_NOT_IN_STRUCTURE or SEAT_VACANT when
-        nothing (or nobody) could be compared, otherwise CHECKED. mismatches lists role holders who do not
-        hold the seat (HOLDER_NOT_SEATED) and seat holders without the role (SEATED_WITHOUT_ROLE, reason
-        NO_ACCOUNT, ACCOUNT_NOT_ACTIVE or NO_ROLE). An acting holder counts like the primary holder.
-      required: [roleKey, asOf, seat, status, holders, incumbents, mismatches]
-      properties:
-        roleKey: { type: string }
-        asOf: { type: string, format: date }
-        seat:
-          type: [object, 'null']
-          properties:
-            positionKey: { type: string, format: uuid }
-            title: { type: [string, 'null'] }
-            unitName: { type: [string, 'null'] }
-            reason: { type: string }
-            setAt: { type: string, format: date-time }
-        status: { type: string, enum: [SEAT_NOT_SET, NO_PUBLISHED_STRUCTURE, SEAT_NOT_IN_STRUCTURE, SEAT_VACANT, CHECKED] }
-        holders:
-          type: array
-          items:
-            type: object
-            properties:
-              accountId: { type: string, format: uuid }
-              employeeId: { type: [string, 'null'], format: uuid }
-              name: { type: string }
-        incumbents:
-          type: array
-          items:
-            type: object
-            properties:
-              employeeId: { type: string, format: uuid }
-              name: { type: string }
-              kind: { type: string, enum: [PRIMARY, ACTING] }
-              accountId: { type: [string, 'null'], format: uuid }
-              hasRole: { type: boolean }
-        mismatches:
-          type: array
-          items:
-            type: object
-            properties:
-              kind: { type: string, enum: [HOLDER_NOT_SEATED, SEATED_WITHOUT_ROLE] }
-              accountId: { type: string, format: uuid }
-              employeeId: { type: [string, 'null'], format: uuid }
-              name: { type: string }
-              incumbentKind: { type: string, enum: [PRIMARY, ACTING] }
-              reason: { type: string, enum: [NO_ACCOUNT, ACCOUNT_NOT_ACTIVE, NO_ROLE] }
-
-    OrganizationReplayReport:
-      type: object
-      description: ORG-008-4c. What a rebuild kept and what no longer fits.
-      required: [applied, kept, skipped]
-      properties:
-        applied:
-          description: False for a preview; true when the change set was actually rebuilt
-          type: boolean
-        baseChangeSetId: { type: [string, 'null'], format: uuid }
-        kept:
-          type: array
-          items:
-            type: object
-            properties:
-              seq: { type: integer }
-              commandType: { type: string }
-              summary: { type: object }
-        skipped:
-          description: Lines that could not be replayed; nothing was guessed on their behalf
-          type: array
-          items:
-            type: object
-            properties:
-              seq: { type: integer }
-              commandType: { type: string }
-              code: { type: string }
-              message: { type: string }
-        blocked:
-          description: >
-            Lines kept in the change set that replay cannot reproduce (MANUAL_EDIT, SEED_FROM_LEGACY).
-            While any is listed, apply is refused with 409 ORGANIZATION_DRAFT_NOT_REPLAYABLE.
-          type: array
-          items:
-            type: object
-            properties:
-              seq: { type: integer }
-              commandType: { type: string }
-              summary: { type: object }
-
-    OrganizationItemInUse:
-      type: object
-      description: >
-        ORG-008-4b. Why an item cannot be removed or switched off yet. details.uses lists the records
-        that still point at it, by identifier and, where the change set has one, a name.
-      required: [code, message]
-      properties:
-        code: { type: string, enum: [ORGANIZATION_ITEM_IN_USE, ORGANIZATION_ITEM_PUBLISHED] }
-        message: { type: string }
-        details:
-          type: object
-          properties:
-            itemKind: { type: string }
-            deactivateInstead: { type: boolean }
-            endInstead: { type: boolean }
-            uses:
-              type: array
-              items:
-                type: object
-                properties:
-                  kind:
-                    type: string
-                    enum: [MEMBERSHIP, POSITION, CHILD_UNIT, INCUMBENT, ACTING_INCUMBENT, AUTHORITY_BINDING, CHILD_POSITION, REPORTING_OVERRIDE]
-                  id: { type: string }
-                  name: { type: [string, 'null'] }
-
-    OrganizationCommand:
-      description: >
-        ORG-008-4a. One operator action. Nothing is inferred from a job title (invariant I-7): every
-        authority a command creates comes from an explicit choice in the command itself.
-      oneOf:
-        - type: object
-          required: [type, name, nodeType]
-          properties:
-            type: { type: string, enum: [ADD_UNIT] }
-            name: { type: string, minLength: 1, maxLength: 160 }
-            nodeType: { type: string, minLength: 1, maxLength: 80 }
-            parentNodeKey: { type: [string, 'null'], format: uuid }
-            leader:
-              description: >
-                Optional. Creates the unit's leadership seat, its incumbent, the LEADER binding and,
-                unless alsoUnitApprover is false, the UNIT_APPROVER binding. A new leadership seat
-                climbs to the next authority when empty (decision O-6).
-              type: object
-              required: [title]
-              properties:
-                title: { type: string, minLength: 1, maxLength: 160 }
-                employeeId: { type: [string, 'null'], format: uuid }
-                vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
-                alsoUnitApprover: { type: boolean, default: true }
-        - type: object
-          required: [type, nodeKey, employeeIds]
-          properties:
-            type: { type: string, enum: [PLACE_EMPLOYEES] }
-            nodeKey: { type: string, format: uuid }
-            employeeIds: { type: array, minItems: 1, maxItems: 500, items: { type: string, format: uuid } }
-            move:
-              description: Confirms moving employees who are already a primary member elsewhere
-              type: boolean
-        - type: object
-          required: [type, positionKey, employeeId, effectiveFrom, effectiveTo, reason]
-          properties:
-            type: { type: string, enum: [APPOINT_ACTING] }
-            positionKey: { type: string, format: uuid }
-            employeeId: { type: string, format: uuid }
-            effectiveFrom: { type: string, format: date }
-            effectiveTo: { type: string, format: date }
-            reason:
-              description: >
-                Required (decision O-5) and stored on the incumbency. The server no longer writes a
-                fixed "Explicit acting mandate" in its place.
-              type: string
-              minLength: 1
-              maxLength: 500
-            mandateNumber: { type: [string, 'null'], maxLength: 120 }
-        - type: object
-          required: [type, positionKey, parentPositionKey]
-          properties:
-            type: { type: string, enum: [SET_REPORTS_TO] }
-            positionKey: { type: string, format: uuid }
-            parentPositionKey:
-              description: >
-                One answer. A conflicting SUPERVISORY_PARENT binding on the same position is ended,
-                so the field and the binding can no longer disagree.
-              type: [string, 'null']
-              format: uuid
-        - type: object
-          required: [type, nodeKey, positionKey]
-          properties:
-            type: { type: string, enum: [SET_UNIT_LEADER, SET_UNIT_APPROVER] }
-            nodeKey: { type: string, format: uuid }
-            positionKey:
-              description: The previous binding of that kind is ended, never duplicated
-              type: string
-              format: uuid
-        - type: object
-          required: [type, employeeId, managerPositionKey, reason]
-          properties:
-            type: { type: string, enum: [SET_OVERRIDE] }
-            employeeId: { type: string, format: uuid }
-            managerPositionKey: { type: string, format: uuid }
-            reason: { type: string, minLength: 1, maxLength: 500 }
-            effectiveFrom: { type: string, format: date }
-            effectiveTo: { type: [string, 'null'], format: date }
-        - type: object
-          description: >
-            ORG-008-11. For an employee holding more than one seat on the change's effective date, marks
-            the chosen seat as their primary structural position and clears the marker on the others.
-            409 ORGANIZATION_EMPLOYEE_NOT_SEATED or ORGANIZATION_PRIMARY_STRUCTURAL_SINGLE_SEAT.
-          required: [type, employeeId, positionKey]
-          properties:
-            type: { type: string, enum: [SET_PRIMARY_STRUCTURAL_POSITION] }
-            employeeId: { type: string, format: uuid }
-            positionKey: { type: string, format: uuid }
-
-    OrganizationDraftConflict:
-      type: object
-      required: [code, message]
-      properties:
-        code: { type: string }
-        message: { type: string }
-        details:
-          type: object
-          properties:
-            changeSetId: { type: string, format: uuid }
-            name: { type: string }
-            effectiveOn: { type: string, format: date }
-            status: { type: string }
-            revision: { type: integer }
-
-    OrganizationStaleBase:
-      type: object
-      description: >
-        ORG-008-3a. The published change set that the opened change set cannot contain, because it was
-        published after that change set cloned its base and takes effect on or before it. Identifiers
-        and names only; no employee data.
-      required: [changeSetId, name, effectiveOn, publishedAt]
-      properties:
-        changeSetId: { type: string, format: uuid }
-        name: { type: string }
-        effectiveOn: { type: string, format: date }
-        publishedAt: { type: string, format: date-time }
+        noApprovalRoutingImpact: { type: boolean }
 
     OrganizationDesignerView:
       type: object
       required: [viewDate, mode, nodes, positions, memberships, assignments, bindings, reportingOverrides]
       properties:
         viewDate: { type: string, format: date }
-        staleBase:
-          description: >
-            Present only when the view was opened by draftId. Null while that change set's base is
-            still the newest publication.
-          oneOf: [{ $ref: '#/components/schemas/OrganizationStaleBase' }, { type: 'null' }]
-        publishBlockedForSelf:
-          description: >
-            ORG-008-10. True when the view was opened by draftId and this session composed that change
-            set, so publish would answer 409 ORGANIZATION_PUBLISH_REQUIRES_SECOND_PERSON.
-          type: boolean
         mode: { type: string, enum: [HISTORICAL, CURRENT, FUTURE, DRAFT] }
         draft: { oneOf: [{ $ref: '#/components/schemas/OrganizationDraft' }, { type: 'null' }] }
         nodes: { type: array, items: { type: object } }
@@ -3785,28 +3856,6 @@ components:
         bindings: { type: array, items: { type: object } }
         reportingOverrides: { type: array, items: { type: object } }
 
-    AppLauncher:
-      oneOf:
-        - type: object
-          additionalProperties: false
-          required: [applications]
-          properties:
-            applications:
-              type: array
-              items:
-                type: object
-                additionalProperties: false
-                required: [key, name, canonicalUrl]
-                properties:
-                  key: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,63}$' }
-                  name: { type: string }
-                  canonicalUrl: { type: string, format: uri }
-        - type: object
-          additionalProperties: false
-          required: [applications, unavailable]
-          properties:
-            applications: { type: 'null' }
-            unavailable: { type: boolean, enum: [true] }
     Session:
       type: object
       required: [principal, expiresAt, authorization]
@@ -3828,15 +3877,6 @@ components:
               type: array
               uniqueItems: true
               items: { type: string }
-            unitPermissions:
-              type: array
-              uniqueItems: true
-              description: >-
-                RPT-001 D-15, /auth/me and login only. Permissions held through an effective
-                unit-scoped assignment, listed only for permissions whose API honours unit scope
-                (reports.read.organization, reports.export.organization). A UI hint; the report
-                routes resolve the units themselves.
-              items: { type: string }
 
     Actor:
       type: object
@@ -3854,6 +3894,29 @@ components:
           type: [string, 'null']
           format: uuid
 
+    EmployeeProfile:
+      type: object
+      required: [id, employeeNumber, fullName, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeNumber:
+          type: string
+        fullName:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive, resigned]
+        unit:
+          $ref: '#/components/schemas/Reference'
+        position:
+          $ref: '#/components/schemas/Reference'
+        directManager:
+          oneOf:
+            - $ref: '#/components/schemas/Reference'
+            - type: 'null'
+
     Reference:
       type: object
       required: [id, label]
@@ -3863,6 +3926,100 @@ components:
           format: uuid
         label:
           type: string
+
+    LeaveRequestInput:
+      type: object
+      required: [leaveTypeId, startDate, endDate, reason]
+      properties:
+        leaveTypeId:
+          type: string
+          format: uuid
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        partialDay:
+          type: [string, 'null']
+          enum: [null, morning, afternoon]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        attachmentIds:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+
+    LeavePreview:
+      type: object
+      required: [workingDays, balanceBefore, balanceAfter, conflicts]
+      properties:
+        workingDays:
+          type: number
+          minimum: 0
+        balanceBefore:
+          type: number
+        balanceAfter:
+          type: number
+        conflicts:
+          type: array
+          items:
+            type: string
+
+    LeaveRequest:
+      type: object
+      required: [id, status, employeeId, leaveType, startDate, endDate, workingDays, version, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [draft, submitted, in_review, approved, rejected, cancelled]
+        employeeId:
+          type: string
+          format: uuid
+        leaveType:
+          $ref: '#/components/schemas/Reference'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        workingDays:
+          type: number
+        reason:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+
+    ApprovalTask:
+      type: object
+      required: [id, requestType, requestId, status, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        requestType:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, approved, rejected, skipped, reassigned]
+        version:
+          type: integer
+          minimum: 1
 
     Problem:
       type: object

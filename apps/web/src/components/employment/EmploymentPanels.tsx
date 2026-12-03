@@ -33,80 +33,6 @@ function Notice({ tone, children }: { tone: "info" | "warning" | "danger"; child
   return <div role={tone === "danger" ? "alert" : "status"} className={`rounded-2xl border p-4 text-sm leading-6 ${tones[tone]}`}>{children}</div>;
 }
 
-/**
- * EMP-005 S5B: the contract actions an operator may start from this tab. The
- * buttons appear only in AUTHORITATIVE and only for employment.manage; the API
- * refuses anything the rollout mode or the permission does not allow anyway.
- */
-type ActionKey =
-  | "HIRE"
-  | "CONTRACT_EXTENSION"
-  | "CATEGORY_CHANGE"
-  | "TERMINATION"
-  | "PLACEMENT"
-  | "TRANSFER"
-  | "PROMOTION"
-  | "DEMOTION";
-
-export interface EmploymentActionButtonsProps {
-  mode: string;
-  state: string;
-  canManage: boolean;
-  /** "contract" for the Kepegawaian tab, "career" for Penempatan & Karier. */
-  group?: "contract" | "career";
-  /** A career move needs a primary placement to move; a placement opens one. */
-  hasPrimaryPlacement?: boolean;
-  onStart: (actionType: ActionKey) => void;
-}
-
-export function EmploymentActionButtons({
-  mode,
-  state,
-  canManage,
-  group = "contract",
-  hasPrimaryPlacement = false,
-  onStart,
-}: EmploymentActionButtonsProps) {
-  if (!canManage || mode !== "AUTHORITATIVE") return null;
-  const active = state === "AKTIF" || state === "AKAN_MULAI";
-  let buttons: Array<{ key: ActionKey; label: string }>;
-  if (group === "career") {
-    // Without an employment there is nothing to place; without a primary
-    // placement the career moves have nothing to move (the API says the same).
-    if (!active) return null;
-    buttons = hasPrimaryPlacement
-      ? [
-          { key: "PLACEMENT", label: "Penempatan" },
-          { key: "TRANSFER", label: "Mutasi" },
-          { key: "PROMOTION", label: "Promosi" },
-          { key: "DEMOTION", label: "Demosi" },
-        ]
-      : [{ key: "PLACEMENT", label: "Penempatan" }];
-  } else {
-    buttons = active
-      ? [
-          { key: "CONTRACT_EXTENSION", label: "Perpanjang kontrak" },
-          { key: "CATEGORY_CHANGE", label: "Ubah status kepegawaian" },
-          { key: "TERMINATION", label: "Akhiri hubungan kerja" },
-        ]
-      : [{ key: "HIRE", label: "Mulai hubungan kerja baru" }];
-  }
-  return (
-    <div className="flex flex-wrap gap-2">
-      {buttons.map((button) => (
-        <button
-          key={button.key}
-          type="button"
-          onClick={() => onStart(button.key)}
-          className="h-10 rounded-xl border border-border px-4 text-sm font-semibold text-foreground hover:bg-surface"
-        >
-          {button.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Shared non-ready states; returns null when the view is ready. */
 export function EmploymentStateNotice({ view, subject }: { view: EmploymentView<unknown>; subject: string }) {
   switch (view.kind) {
@@ -166,14 +92,7 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
 }
 
 /** Tab "Kepegawaian & Kontrak" (spec §13.1). */
-export function EmploymentContractPanel({
-  view,
-  actions,
-}: {
-  view: EmploymentView<EmploymentSummary>;
-  /** S5B action buttons; omitted on screens that only read. */
-  actions?: ReactNode;
-}) {
+export function EmploymentContractPanel({ view }: { view: EmploymentView<EmploymentSummary> }) {
   if (view.kind !== "ready") return <EmploymentStateNotice view={view} subject="data kepegawaian" />;
   const data = view.data;
   if (data.state === "TANPA_DATA") {
@@ -181,7 +100,6 @@ export function EmploymentContractPanel({
       <div className="space-y-4">
         <ShadowBanner mode={data.mode} />
         <Notice tone="info">Belum ada data kepegawaian. Data awal akan dibuat oleh petugas HC saat fitur diaktifkan.</Notice>
-        {actions}
       </div>
     );
   }
@@ -201,7 +119,6 @@ export function EmploymentContractPanel({
           </div>
           <Badge tone={stateTone(data.state)}>{STATE_LABEL[data.state]}</Badge>
         </div>
-        {actions ? <div className="mt-4">{actions}</div> : null}
         {data.flags.length ? (
           <ul className="mt-4 flex flex-wrap gap-2" aria-label="Peringatan kepegawaian">
             {data.flags.map((flag) => (
@@ -288,15 +205,9 @@ function timelineSentence(item: EmploymentTimelineItem): string {
 export function PlacementCareerPanel({
   view,
   timeline,
-  actions,
-  onEndAdditional,
 }: {
   view: EmploymentView<EmploymentSummary>;
   timeline: EmploymentView<EmploymentTimelineItem[]>;
-  /** S6 career buttons; omitted on screens that only read. */
-  actions?: ReactNode;
-  /** S6: end one additional duty; omitted where the operator may not record. */
-  onEndAdditional?: (placementId: string) => void;
 }) {
   if (view.kind !== "ready") return <EmploymentStateNotice view={view} subject="data penempatan" />;
   const data = view.data;
@@ -311,7 +222,6 @@ export function PlacementCareerPanel({
           <BriefcaseBusiness className="h-5 w-5 text-brand-primary-deep" aria-hidden="true" />
           <h2 className="text-base font-bold text-brand-heading">Penempatan saat ini</h2>
         </div>
-        {actions ? <div className="mt-4">{actions}</div> : null}
         {primary ? (
           <dl className="mt-5 grid gap-x-5 gap-y-4 sm:grid-cols-3">
             <Field label="Unit" value={primary.unitName ?? "—"} />
@@ -328,18 +238,7 @@ export function PlacementCareerPanel({
             <p className="text-xs font-semibold text-muted-foreground">Tugas tambahan</p>
             <ul className="mt-2 space-y-1 text-sm">
               {data.current.additionalPlacements.map((placement) => (
-                <li key={placement.id} className="flex flex-wrap items-center gap-2">
-                  <span>{placementLine(placement)} · {sinceLabel(placement)}</span>
-                  {onEndAdditional ? (
-                    <button
-                      type="button"
-                      onClick={() => onEndAdditional(placement.id)}
-                      className="text-xs font-bold text-brand-primary"
-                    >
-                      Akhiri tugas tambahan
-                    </button>
-                  ) : null}
-                </li>
+                <li key={placement.id}>{placementLine(placement)} · {sinceLabel(placement)}</li>
               ))}
             </ul>
           </div>

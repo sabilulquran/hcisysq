@@ -1,25 +1,17 @@
-import { attendanceSectionHref, type AttendanceSectionKey } from "@/lib/attendanceNavigation";
 import { canAccessAdminPath } from "@/lib/authorization";
 import type { ReactNode } from "react";
 import {
+  ArrowLeftRight,
   Building2,
-  Calculator,
   CalendarDays,
   CalendarRange,
-  BadgeCheck,
   ClipboardCheck,
   Clock3,
-  FileBarChart,
-  FileSignature,
-  FileText,
-  Flag,
   Grid2X2,
   History,
-  Fingerprint,
   KeyRound,
   LayoutDashboard,
-  Settings2,
-  TimerReset,
+  ServerCog,
   Upload,
   UsersRound,
   WalletCards,
@@ -40,26 +32,14 @@ export type AdminNavKey =
   | "import"
   | "history"
   | "employment-consistency"
-  | "expiring-certificates"
-  | "data-changes"
-  | "decision-documents"
-  | "documents"
   | "organization"
-  | "job-classifications"
-  | "committees"
   | "attendance"
-  | "attendance-shifts"
-  | "attendance-schedules"
-  | "attendance-records"
-  | "attendance-overtime"
   | "attendance-adms"
-  | "attendance-settings"
+  | "attendance-workforce"
+  | "attendance-shift-swaps"
   | "leave"
   | "leave-calendar"
-  | "leave-critical-periods"
   | "payslips"
-  | "payroll"
-  | "reports"
   | "access"
   | "services";
 
@@ -69,8 +49,6 @@ type AdminNavItem = {
   href: string;
   icon: typeof LayoutDashboard;
   authorizationPath?: string;
-  /** ATT-011: the entry opens the first tab of this section the account can load. */
-  attendanceSection?: AttendanceSectionKey;
 };
 
 type AdminNavGroup = {
@@ -92,32 +70,26 @@ const navGroups: AdminNavGroup[] = [
       { key: "import", label: "Impor Pegawai", href: "/admin/employees/import", icon: Upload },
       { key: "history", label: "Riwayat Impor", href: "/admin/employees/imports", icon: History },
       { key: "employment-consistency", label: "Kecocokan Data", href: "/admin/employment/consistency", icon: ClipboardCheck },
-      { key: "expiring-certificates", label: "Sertifikat Akan Berakhir", href: "/admin/employees/certificates/expiring", icon: BadgeCheck },
-      { key: "data-changes", label: "Usulan Perubahan Data", href: "/admin/employees/data-changes", icon: FileSignature },
-      { key: "decision-documents", label: "Perjanjian Kerja & SK", href: "/admin/decision-documents", icon: FileSignature },
-      { key: "documents", label: "Dokumen Kepegawaian", href: "/admin/documents", icon: FileText },
     ],
   },
   {
     label: "Organisasi",
+    items: [{ key: "organization", label: "Struktur Organisasi", href: "/admin/organization", icon: Building2 }],
+  },
+  {
+    label: "Kehadiran",
+    category: "attendance",
     items: [
-      { key: "organization", label: "Struktur Organisasi", href: "/admin/organization", icon: Building2 },
-      { key: "job-classifications", label: "Klasifikasi Jabatan", href: "/admin/job-classifications", icon: BadgeCheck },
-      // ORG-012: temporary cross-unit assignments; not part of the structure or its authority.
-      { key: "committees", label: "Kepanitiaan", href: "/admin/committees", icon: Flag },
+      { key: "attendance", label: "Rekaman Kehadiran", href: "/admin/attendance", icon: Clock3 },
+      { key: "attendance-workforce", label: "Operasional Kehadiran", href: "/admin/attendance/workforce", icon: CalendarRange },
+      { key: "attendance-shift-swaps", label: "Persetujuan Tukar Shift", href: "/admin/attendance/workforce/shift-swaps", icon: ArrowLeftRight },
     ],
   },
   {
-    label: "Waktu & Kehadiran",
+    label: "Perangkat ADMS",
     category: "attendance",
     items: [
-      { key: "attendance", label: "Ringkasan", href: "/admin/attendance", icon: LayoutDashboard, attendanceSection: "summary" },
-      { key: "attendance-shifts", label: "Shift", href: "/admin/attendance/shifts", icon: Clock3, attendanceSection: "shifts" },
-      { key: "attendance-schedules", label: "Jadwal", href: "/admin/attendance/schedules", icon: CalendarRange, attendanceSection: "schedules" },
-      { key: "attendance-records", label: "Kehadiran", href: "/admin/attendance/daily", icon: ClipboardCheck, attendanceSection: "records" },
-      { key: "attendance-overtime", label: "Lembur", href: "/admin/attendance/overtime", icon: TimerReset, attendanceSection: "overtime" },
-      { key: "attendance-adms", label: "Mesin Fingerprint", href: "/admin/attendance/adms", icon: Fingerprint, attendanceSection: "devices" },
-      { key: "attendance-settings", label: "Pengaturan", href: "/admin/attendance/settings/locations", icon: Settings2, attendanceSection: "settings" },
+      { key: "attendance-adms", label: "Manajemen ADMS", href: "/admin/attendance/adms", icon: ServerCog },
     ],
   },
   {
@@ -126,21 +98,12 @@ const navGroups: AdminNavGroup[] = [
     items: [
       { key: "leave", label: "Kebijakan Cuti", href: "/admin/leave", icon: CalendarDays },
       { key: "leave-calendar", label: "Kalender Kerja", href: "/admin/leave/calendar", icon: CalendarRange },
-      { key: "leave-critical-periods", label: "Masa Kritis", href: "/admin/leave/critical-periods", icon: CalendarRange },
     ],
   },
   {
     label: "Payslip",
     category: "pay",
-    items: [
-      { key: "payslips", label: "Pengelolaan Payslip", href: "/admin/payslips", icon: WalletCards },
-      { key: "payroll", label: "Payroll", href: "/admin/payroll", icon: Calculator },
-    ],
-  },
-  {
-    // RPT-001: the report roles' only screen; organization- or unit-scoped.
-    label: "Laporan",
-    items: [{ key: "reports", label: "Laporan HR", href: "/admin/reports", icon: FileBarChart }],
+    items: [{ key: "payslips", label: "Pengelolaan Payslip", href: "/admin/payslips", icon: WalletCards }],
   },
   {
     label: "Sistem",
@@ -155,16 +118,7 @@ const navGroups: AdminNavGroup[] = [
 
 function permittedGroups(session: AuthSession | null): AdminNavGroup[] {
   return navGroups
-    .map((group) => ({
-      ...group,
-      items: group.items.flatMap((item) => {
-        if (item.attendanceSection) {
-          const href = attendanceSectionHref(session, item.attendanceSection);
-          return href ? [{ ...item, href }] : [];
-        }
-        return canAccessAdminPath(session, item.authorizationPath ?? item.href) ? [item] : [];
-      }),
-    }))
+    .map((group) => ({ ...group, items: group.items.filter((item) => canAccessAdminPath(session, item.authorizationPath ?? item.href)) }))
     .filter((group) => group.items.length);
 }
 
@@ -173,13 +127,13 @@ function permittedGroups(session: AuthSession | null): AdminNavGroup[] {
  * the account can run attendance operations but cannot open the ADMS back office.
  */
 export function AdminDeviceAccessNote({ session }: { session: AuthSession | null }) {
-  const missingDeviceAccess = canAccessAdminPath(session, "/admin/attendance")
+  const missingDeviceAccess = canAccessAdminPath(session, "/admin/attendance/workforce")
     && !canAccessAdminPath(session, "/admin/attendance/adms");
   if (!missingDeviceAccess) return null;
   return (
     <div className="mb-5 rounded-xl border border-border bg-surface-raised p-3 text-xs leading-5 text-muted-foreground" role="note">
-      <p className="font-bold text-brand-heading">Mesin Fingerprint belum dapat dibuka dari akun ini</p>
-      <p>Pengelolaan mesin memerlukan izin perangkat. Minta pengelola akses meninjau peran akun ini bila Anda perlu membukanya.</p>
+      <p className="font-bold text-brand-heading">ADMS sudah terpasang</p>
+      <p>Akun ini belum memiliki permission perangkat yang dibutuhkan untuk membuka Back Office ADMS. Minta pengelola akses meninjau role/scope account ini.</p>
     </div>
   );
 }
@@ -209,10 +163,7 @@ export function AdminNavigation({ active, session, compact = false }: { active: 
   );
 }
 
-const attendanceKeys: AdminNavKey[] = [
-  "attendance", "attendance-shifts", "attendance-schedules", "attendance-records",
-  "attendance-overtime", "attendance-adms", "attendance-settings",
-];
+const attendanceKeys: AdminNavKey[] = ["attendance", "attendance-adms", "attendance-workforce", "attendance-shift-swaps"];
 // Phone bottom navigation in admin: Ringkasan, Pegawai, Kehadiran, Cuti, then "Lainnya".
 const mobileKeys: Array<{ key: AdminNavKey; shortLabel: string }> = [
   { key: "overview", shortLabel: "Ringkasan" },
@@ -291,7 +242,7 @@ export function AdminShell({ children, active, title, description, previewMode }
         <h1 className="text-2xl font-bold tracking-[-0.02em] text-brand-heading sm:text-[1.75rem]">{title}</h1>
         {description ? <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p> : null}
       </header>
-      {active === "attendance" ? <AdminDeviceAccessNote session={session} /> : null}
+      {attendanceKeys.includes(active) ? <AdminDeviceAccessNote session={session} /> : null}
       {session ? children : <p>Memuat izin administrasi...</p>}
     </CoreShell>
   );

@@ -11,24 +11,19 @@ paths:
     get:
       tags: [Payslips]
       operationId: listPayslipImports
-      summary: Page through payslip import batches, newest first (ENG-LIST-001)
-      parameters:
-        - $ref: './openapi.yaml#/components/parameters/Page'
-        - $ref: './openapi.yaml#/components/parameters/PageSize'
+      summary: List payslip import batches
       responses:
         '200':
-          description: One page of the authorized import batch history
+          description: Authorized import batch history
           content:
             application/json:
               schema:
                 type: object
-                required: [items, pagination]
+                required: [items]
                 properties:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/PayslipImportBatch' }
-                  pagination: { $ref: './openapi.yaml#/components/schemas/Pagination' }
-        '400': { description: 'INVALID_QUERY: page or pageSize out of range' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -70,27 +65,16 @@ paths:
     get:
       tags: [Payslips]
       operationId: getPayslipImport
-      description: >
-        Batch counters plus one page of rows (ENG-LIST-001). filter=errors returns only pending rows
-        that still fail validation. errorSummary counts each validation message across every pending
-        row of the batch. Every call writes a payslip.import.review_opened audit event with the page read.
       parameters:
         - $ref: '#/components/parameters/BatchId'
-        - $ref: './openapi.yaml#/components/parameters/Page'
-        - $ref: './openapi.yaml#/components/parameters/PageSize'
-        - name: filter
-          in: query
-          required: false
-          schema: { type: string, enum: [all, errors], default: all }
       responses:
         '200':
-          description: Batch and one page of row review detail
+          description: Batch and row review detail
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PayslipImportDetail' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '400': { description: 'INVALID_BATCH_ID or INVALID_QUERY' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/payslip-imports/{batchId}/rows:
@@ -278,36 +262,18 @@ paths:
     get:
       tags: [Payslips]
       operationId: listMyPayslips
-      description: >
-        ENG-LIST-001: one calendar year of the employee's own published, current slips per request,
-        plus every year that has slips (newest first). Without year the newest year is returned.
-      parameters:
-        - name: year
-          in: query
-          required: false
-          schema: { type: integer, minimum: 2000, maximum: 2100 }
       responses:
         '200':
-          description: Published payslips owned by current active employee for one year
+          description: Published payslips owned by current active employee
           content:
             application/json:
               schema:
                 type: object
-                required: [items, year, years]
+                required: [items]
                 properties:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/PayslipSummary' }
-                  year: { type: [integer, 'null'] }
-                  years:
-                    type: array
-                    items:
-                      type: object
-                      required: [year, count]
-                      properties:
-                        year: { type: integer }
-                        count: { type: integer }
-        '400': { description: 'INVALID_QUERY: year out of range' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -431,37 +397,24 @@ components:
           format: date-time
 
     PayslipImportPreview:
-      description: >
-        Counters of the persisted preview. Rows are not returned here; read them page by page through
-        GET /admin/payslip-imports/{batchId} (ENG-LIST-001).
-      type: object
-      required: [batchId, sourceFormat, status, rowCount, validCount, errorCount]
-      properties:
-        batchId: { type: string, format: uuid }
-        sourceFormat: { $ref: '#/components/schemas/PayslipSourceFormat' }
-        status: { type: string, const: previewed }
-        rowCount: { type: integer }
-        validCount: { type: integer }
-        errorCount: { type: integer }
+      allOf:
+        - $ref: '#/components/schemas/PayslipImportBatch'
+        - type: object
+          required: [rows]
+          properties:
+            rows:
+              type: array
+              items: { $ref: '#/components/schemas/PayslipImportRow' }
 
     PayslipImportDetail:
       allOf:
         - $ref: '#/components/schemas/PayslipImportBatch'
         - type: object
-          required: [rows, pagination, errorSummary]
+          required: [rows]
           properties:
             rows:
               type: array
               items: { $ref: '#/components/schemas/PayslipImportRow' }
-            pagination: { $ref: './openapi.yaml#/components/schemas/Pagination' }
-            errorSummary:
-              type: array
-              items:
-                type: object
-                required: [message, count]
-                properties:
-                  message: { type: string }
-                  count: { type: integer }
 
     PayslipSummary:
       type: object

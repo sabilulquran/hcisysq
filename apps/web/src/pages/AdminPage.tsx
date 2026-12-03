@@ -28,16 +28,16 @@ export function AdminPage() {
       if (mounted) setSession(current);
       return Promise.all([
       canAccessAdminPath(current, "/admin/employees") ? listEmployees({ pageSize: 1 }) : null,
-      canAccessAdminPath(current, "/admin/employees/imports") ? listEmployeeImports({ pageSize: 1 }) : null,
+      canAccessAdminPath(current, "/admin/employees/imports") ? listEmployeeImports() : null,
       canAccessAdminPath(current, "/admin/organization") ? getOrganizationAdmin() : null,
-      canAccessAdminPath(current, "/admin/access") ? getAccessAdmin({ pageSize: 1 }) : null,
+      canAccessAdminPath(current, "/admin/access") ? getAccessAdmin() : null,
     ]); })
       .then(([employees, imports, organization, access]) => {
         if (!mounted) return;
         setOverview({
           totalEmployees: employees?.summary?.total ?? 0,
           activeEmployees: employees?.summary?.active ?? 0,
-          imports: imports?.pagination?.total ?? 0,
+          imports: imports?.items?.length ?? 0,
           units: organization?.units?.length ?? 0,
           missingManagers: organization?.reportingLines?.missingManagers ?? 0,
           accounts: access?.summary?.accounts ?? 0,

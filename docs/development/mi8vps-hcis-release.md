@@ -133,24 +133,12 @@ as `sqhcis` with `final.env`, then re-lists `schema_migrations`. Each migration 
 transaction (`apps/api/src/db/migrate.ts`); a failure stops the flow with the earlier files
 committed. With nothing pending the phase is a no-op.
 
-**Permission migrations open a window.** `migrate` runs before `cutover`, so between the two the
-*old* build is still serving while the database already carries the new rows. A migration that adds
-a permission key to an existing role is visible to that old build as a role holding a permission its
-`HCIS_PERMISSIONS` allowlist does not contain, and `canDelegateRole` then refuses to grant or revoke
-that role until cutover finishes. Observed on the `hcis-fcec4e6a-20261027` release for
-`human_capital_admin` (DOC-001/DOC-002 §3 D-17); it lasted only as long as the gate plus cutover.
-
-Nothing is lost and no authorization widens, but a permission migration should either be released on
-its own, or split so that the build which knows the key ships one release before the grant. Adding a
-*new* permission key without attaching it to a role does not open this window.
-
 ### 4.6 candidate gate
 
 Starts the new release next to production, as `sqhcis`:
 
 - API on `127.0.0.1:3391` (`final.env` with `PORT=3391`): `/health` and `/ready` must return 200
-  within 90 s. The candidate starts with `MEETING_RUNNER_ENABLED=0`, so the CAL-001 reminder and
-  WhatsApp runner (the API's only background timer) never runs in it; a candidate serves only gate requests.
+  within 90 s. The API has no background timers, so a candidate serves only gate requests.
 - Web on `127.0.0.1:3291` with `spa_static_server.py`: `/` and `/login` 200 with `no-store`, the
   hashed entry script from `index.html` 200 with `immutable`, `/assets/does-not-exist.js` 404.
 
@@ -220,115 +208,13 @@ Follow-up (`TBD`, outside this repository): the Hub/Aset release tooling (`sq-co
 and honour the same lock. Until it does, the announcement rule in §3 is the only guard for
 cross-app releases.
 
-## 5. Traps in any Android-side script (OPS-MI8-REL-001 §5)
-
-Found on 2026-11-01 and 2026-11-02, in review and first runs of the AUTH-014 ignition scripts.
-None is specific to those scripts: any script that runs on the Android side and touches a
-chrooted service meets them. Expect this list to grow; the chroot boundary is the common cause,
-and each entry below is a different way of getting the wrong side of it.
-
-### 5.1 There is no `/tmp` on the Android side
-
-`/tmp` exists only inside the chroot (`/data/local/ubuntu26/tmp`). On Android, `ls -d /tmp` answers
-`No such file or directory`.
-
-This bites in a way that reads as a different problem entirely. A line such as
-
-```sh
-chroot "$R" /usr/bin/wc -c < /tmp/secret.file     # WRONG
-```
-
-looks like it reads a file inside the chroot, but **the redirection is performed by the calling
-shell, before `chroot` runs**, so it opens `/tmp/secret.file` on the *Android* side and fails. The
-script then reports whatever its guard says for an empty read — in the case found, "secret could
-not be read from Keycloak", which sends the operator to look at Keycloak for a fault that is in the
-script.
-
-Rule: keep two names for every shared temporary file, the chroot path and the Android path
-(`$R$chroot_path`), and use the Android one for every redirection, `cp`, `chmod` and `ls` that the
-Android shell performs. Pass the chroot path only to commands that actually run inside the chroot.
-
-### 5.2 `sq-corectl.sh restart` does not wait, and the old process still answers
-
-`restart` is one line: `kill -TERM` to the pid in `sq-core-pids/<svc>.pid`. It returns immediately.
-The worker relaunches the service within its 15 s loop.
-
-So a script that restarts a service and then polls `/health` can be answered **by the process it
-just asked to stop**, which is still listening while it shuts down. The poll passes, the script
-reports success, and the service has not yet read the configuration the script just wrote. A
-configuration change verified this way is not verified at all — and the failure is silent, because
-everything it printed was true.
-
-Rule: wait for the **pid to change** in `sq-core-pids/<svc>.pid`, and only then poll `/health`.
-Apply the same waiting function to the automatic rollback path, which has exactly the same race.
-
-### 5.3 `chroot ... /bin/sh -c` keeps the Android `PATH`
-
-A shell started inside the chroot inherits the caller's environment, and the Android `PATH` names
-only Android directories:
-
-```text
-/sbin:/system/sbin:/product/bin:/apex/com.android.runtime/bin:/system/bin:/system/xbin:...
-```
-
-None of them exists inside the chroot, so `grep`, `cat`, `sed` and every other GNU tool are not
-found. Observed 2026-11-02, when a release-adjacent script stopped with
-`/bin/sh: 3: grep: not found` in the middle of rewriting a configuration file.
-
-```sh
-chroot "$R" /bin/sh -c 'grep -v "^KEY" file > new'                      # WRONG
-chroot "$R" /bin/sh -c 'PATH=/usr/bin:/bin; export PATH; grep -v ...'   # right
-```
-
-What makes this one hard to see is that a script usually gets it right *somewhere*. The script in
-question already wrapped `kcadm` in `/usr/bin/env PATH=...` — the same fix, two screens higher —
-so the author had already met the problem and solved it without noticing it was general. Set
-`PATH` in **every** chroot invocation, not only the ones that failed loudly the first time.
-
-This trap is why §5.1 is worth stating separately: the two look alike (both are about which side
-of the chroot boundary a thing is resolved on) but fail in opposite directions. §5.1 resolves a
-path too early, on the Android side; this one resolves a command too late, with the wrong
-environment. Fixing one does nothing for the other.
-
-### 5.4 An environment switch is a configuration change; validate it before restarting
-
-Setting one key is rarely setting one key. `HCIS_ROLE_ADMIN_ENABLED=1` makes four other keys
-mandatory (`apps/api/src/config/env.ts`), and the API refuses to start without them. Observed
-2026-11-02 05:52 UTC: the switch was flipped alone, HCIS would not come up, and automatic rollback
-restored the file — about 2.5 minutes of downtime for something a check would have caught in a
-second.
-
-The fix is not a list of which keys go together; that list grows. Before restarting anything,
-load the proposed environment through the **running release's own** `loadConfig()`:
-
-```sh
-runuser -u <svc-user> -- /bin/sh -c 'set -a; . /path/to/candidate.env; set +a;   cd <release>/apps/api && node -e "require(\"./dist/config/env.js\").loadConfig(process.env)"'
-```
-
-It touches no service, costs nothing, and answers exactly the question the restart would have
-answered expensively. Treat a configuration edit the way §4.6 treats a new build: gate it before
-it reaches production, not by watching production react to it.
-
-### 5.5 Proving a service actually loaded a value
-
-Neither the file nor a healthy `/health` proves the running process read it. `/proc/<pid>/environ`
-of the service's own `node` process does, and it can be read without printing any value:
-
-```sh
-tr '\0' '\n' < /proc/<node-pid>/environ | grep -cE '^(KEY_A|KEY_B|KEY_C)='
-```
-
-Count only. For a secret, the count is the evidence and the value never leaves the device; for a
-switch such as `HCIS_ROLE_ADMIN_ENABLED=1`, the whole assignment is safe to print and is the only
-proof of the switch obtainable without logging in.
-
-## 6. Retention
+## 5. Retention
 
 Keep the current release and at least the previous one. Older release directories (~135 MB each)
 may be deleted by hand once the new release has run for 7 days without rollback. Keep
 `pre-release` dumps for 30 days. The `.pre-<name>` launcher/worker copies stay as audit evidence.
 
-## 7. Failure behaviour
+## 6. Failure behaviour
 
 | Phase | On failure | Production impact |
 |---|---|---|
@@ -340,7 +226,7 @@ may be deleted by hand once the new release has run for 7 days without rollback.
 | cutover | `rollback` | HCIS down until rollback (≤ 2 min) |
 | verify | `rollback` unless the owner accepts | as observed |
 
-## 8. Audit and evidence
+## 7. Audit and evidence
 
 Each `--apply` run writes a local log `mi8-release-<name>-<stamp>.log` (in the current directory,
 not committed). Record in a dated note under `docs/development/` (as with
@@ -348,7 +234,7 @@ not committed). Record in a dated note under `docs/development/` (as with
 migration names applied, backup path and sha256, launcher/worker before/after sha256, timestamps,
 health results. Never record `final.env` values, tokens, cookies or employee data.
 
-## 9. Known limits and follow-ups
+## 8. Known limits and follow-ups
 
 - Resolved 2026-10-15/16 by OPS-MI8-BAK-001 (`mi8vps-sq-core-production-backup-plan.md`):
   `sqcore_hcis` and the other SQ Core production databases are backed up daily at 19 UTC (02:00 WIB)
@@ -368,7 +254,3 @@ health results. Never record `final.env` values, tokens, cookies or employee dat
   They fail at SSH rather than reporting success, but need their own Mi8 replacement or retirement.
 - `publish-staging-images.yml` still publishes amd64 GHCR images on every `main` push. Nothing
   consumes them on Mi8.
-- `migrate` runs before `cutover`, so a migration that grants a new permission key to an existing
-  role briefly blocks role assignment for that role in the old build (§4.5). A durable fix would
-  derive the role-assignment allowlist from the `permissions` table instead of a compiled constant;
-  that is an AUTH-011 change of its own.

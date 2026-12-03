@@ -181,10 +181,9 @@ Pegawai
 Organisasi
   - Struktur Organisasi
 
-Waktu & Kehadiran (ATT-011-1)
-  - Ringkasan, Shift, Jadwal, Kehadiran, Lembur
+Kehadiran
+  - Rekaman Kehadiran
   - Mesin Fingerprint
-  - Pengaturan
 
 Cuti
   - Kebijakan Cuti

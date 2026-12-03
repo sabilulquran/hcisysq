@@ -1,6 +1,6 @@
 # ORG-010 — Board view for Employees and HCIS governance summary for SQ Hub
 
-**Status:** ACCEPTED by the Product Owner on 2026-10-17. Implemented (#124) and deployed: migration `0059_board_read_permission.sql` is applied and `GOVERNANCE_SUMMARY_ENABLED` is on in production (read-only check 2026-10-22, running release `hcis-9b8f49a7-20261019`). The code default stays off.
+**Status:** ACCEPTED by the Product Owner on 2026-10-17. Implemented in the repository (see "Implementation notes"), with the summary endpoint off by default. Release to Mi8VPS and enabling `GOVERNANCE_SUMMARY_ENABLED` still need review, CI, and explicit owner approval (OPS-MI8-REL-001).
 **Specification:** ORG-010
 **Date:** 2026-10-17
 **Extends:** ORG-003 (`foundation-board-dashboard.md`)
@@ -59,7 +59,7 @@ Out of scope:
 | Scope | `organization` only, `organizational_unit_id` null. Unit or own scope is refused (`ROLE_SCOPE_INVALID`). |
 | Reason | Required, nonempty. The reason should name the mandate, for example the SK number for the Pengurus term. |
 | Dates | `startsOn` optional; `endsOn` strongly recommended and should equal the organ term end. Inclusive dates, as in AUTH-011. |
-| Target | `EMPLOYEE` accounts only (the existing role-assignment rule). A `FOUNDATION_BOARD` or `SUPER_ADMIN` account cannot receive it. (ORG-013-2 adds one exception to the general rule, for `governance_leave_approver` only; `foundation_board_viewer` is unchanged.) |
+| Target | `EMPLOYEE` accounts only (the existing role-assignment rule). A `FOUNDATION_BOARD` or `SUPER_ADMIN` account cannot receive it. |
 
 `board.read`:
 

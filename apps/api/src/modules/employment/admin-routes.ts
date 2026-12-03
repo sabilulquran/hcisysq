@@ -8,7 +8,6 @@ import type { Pool } from "pg";
 import { z } from "zod";
 
 import type { ApiConfig } from "../../config/env.js";
-import { pagination } from "../../lib/pagination.js";
 import { requirePermissionsFromCookie } from "../auth/authorization.js";
 import type { EmploymentPermission } from "../auth/permissions.js";
 import { AUTH_COOKIE_NAME, AuthError, AuthService, readCookie, type AuthPrincipal } from "../auth/service.js";
@@ -21,7 +20,6 @@ import {
   type EmploymentHistory,
   type PlacementRecord,
 } from "./domain/index.js";
-import { loadStructureMismatches } from "./infrastructure/postgres-action-store.js";
 import {
   getRolloutMode,
   jakartaToday,
@@ -38,20 +36,15 @@ const consistencyQuery = z.object({
   date: z.string().refine(isIsoDate).optional(),
   code: z.string().max(64).optional(),
   page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(50),
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
 });
 const rolloutBody = z.object({
   mode: z.enum(["OFF", "SHADOW", "AUTHORITATIVE"]),
   reason: z.string().trim().min(10).max(500),
 });
 
-/**
- * Modes this release can serve. AUTHORITATIVE became available with S5 (the
- * contract actions and the projection writer) and S5A (the automatic account
- * deactivation D-15 requires). Being available is not being switched on:
- * production activation still follows the S8 runbook and its exit criteria.
- */
-const AVAILABLE_MODES: readonly EmploymentRolloutMode[] = ["OFF", "SHADOW", "AUTHORITATIVE"];
+/** Modes this release can actually serve; AUTHORITATIVE arrives with S5/S5A. */
+const AVAILABLE_MODES: readonly EmploymentRolloutMode[] = ["OFF", "SHADOW"];
 
 function send(reply: FastifyReply, status: number, body: unknown) {
   reply.header("Cache-Control", "no-store");
@@ -117,7 +110,7 @@ export async function registerEmploymentAdminRoutes(app: FastifyInstance, pool: 
     if (!AVAILABLE_MODES.includes(body.data.mode)) {
       return send(reply, 409, {
         code: "EMPLOYMENT_MODE_NOT_AVAILABLE",
-        message: "Mode tersebut belum tersedia pada rilis ini.",
+        message: "Mode AUTHORITATIVE belum tersedia pada rilis ini.",
       });
     }
     const client = await pool.connect();
@@ -194,11 +187,7 @@ export async function registerEmploymentAdminRoutes(app: FastifyInstance, pool: 
     if (!mode) return;
 
     const date = query.data.date ?? jakartaToday();
-    const [structure, sources, histories, identities] = await Promise.all([
-      // Comparing structure and placements only says something once the
-      // history is the authoritative record; in SHADOW every seat would be
-      // reported, which BASELINE_NOT_LOADED already explains.
-      mode === "AUTHORITATIVE" ? loadStructureMismatches(pool, date) : Promise.resolve({ withoutPlacement: [], withoutSeat: [] }),
+    const [sources, histories, identities] = await Promise.all([
       loadBaselineSources(pool),
       loadHistories(pool),
       pool.query<{ id: string; employeeNumber: string; fullName: string }>(
@@ -206,21 +195,7 @@ export async function registerEmploymentAdminRoutes(app: FastifyInstance, pool: 
       ),
     ]);
     const identityById = new Map(identities.rows.map((row) => [row.id, row]));
-    const seatWithoutPlacement = new Set(structure.withoutPlacement);
-    const placementWithoutSeat = new Set(structure.withoutSeat);
-    const findings = sources.map((source) => {
-      const finding = checkConsistency(source, histories.get(source.employeeId) ?? null, date, policy);
-      // EMP-006 D-18: structure and placement are compared, never reconciled
-      // automatically; HC decides which record to correct. An employee without
-      // history yet is already explained by BASELINE_NOT_LOADED, so comparing
-      // their missing placement would only add noise.
-      const hasHistory = (histories.get(source.employeeId)?.employments ?? []).some((employment) => !employment.voided);
-      if (hasHistory) {
-        if (seatWithoutPlacement.has(source.employeeId)) finding.codes.push("STRUCTURE_SEAT_WITHOUT_PLACEMENT");
-        if (placementWithoutSeat.has(source.employeeId)) finding.codes.push("PLACEMENT_WITHOUT_STRUCTURE_SEAT");
-      }
-      return finding;
-    });
+    const findings = sources.map((source) => checkConsistency(source, histories.get(source.employeeId) ?? null, date, policy));
 
     const counts = new Map<ConsistencyIssueCode, number>();
     for (const finding of findings) for (const code of finding.codes) counts.set(code, (counts.get(code) ?? 0) + 1);
@@ -236,8 +211,6 @@ export async function registerEmploymentAdminRoutes(app: FastifyInstance, pool: 
       total: selected.length,
       page: query.data.page,
       pageSize: query.data.pageSize,
-      // ENG-LIST-001: the shared shape; the flat fields above stay for existing clients.
-      pagination: pagination(query.data, selected.length),
       rows: selected.slice(start, start + query.data.pageSize).map((finding) => ({
         ...finding,
         employeeNumber: identityById.get(finding.employeeId)?.employeeNumber ?? null,

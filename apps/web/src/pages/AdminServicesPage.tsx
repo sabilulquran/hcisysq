@@ -22,7 +22,6 @@ import {
   adminServiceCategories,
   adminServices,
   adminServiceStageLabel,
-  lockedNote,
   type AdminServiceDefinition,
 } from "@/lib/adminServices";
 import { adminCategoryToneOf, categoryTileClass } from "@/lib/serviceCategory";
@@ -42,6 +41,7 @@ const icons = {
   recruitment: UsersRound,
   "business-travel": Landmark,
   assets: FileText,
+  workplace: Building2,
   documents: FileText,
   communications: Megaphone,
   sites: Building2,
@@ -73,7 +73,7 @@ export function AdminServiceTile({ service, canOpen }: { service: AdminServiceDe
         </p>
       ) : null}
       {!canOpen && service.stage === "available" ? (
-        <p className="mt-2 text-[10px] font-bold leading-4 text-warning-ink">{lockedNote(service)}</p>
+        <p className="mt-2 text-[10px] font-bold leading-4 text-warning-ink">Tersedia di HCIS · akun ini belum memiliki akses</p>
       ) : null}
     </>
   );

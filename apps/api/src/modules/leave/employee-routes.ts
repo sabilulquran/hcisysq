@@ -28,17 +28,9 @@ import {
 } from "./domain/approval-chain.js";
 import { getLeavePolicy } from "./domain/policy-catalog.js";
 import {
-  activateCriticalReviewAfterLineApproval,
-  attachCriticalReview,
-  loadApplicableCriticalPeriods,
-} from "./critical-period-store.js";
-import { notifyApprovalCancelled, notifyApprovalRequested } from "./approver-notifications.js";
-import {
-  assertLeaveRequestCancellable,
   decideLeaveApprovalStep,
   LeaveWorkflowError,
   type LeaveApprovalStepState,
-  type LeaveLineHandling,
   type LeaveRequestStatus,
 } from "./domain/request-workflow.js";
 import {
@@ -63,10 +55,6 @@ const annualSubmitSchema = annualRequestSchema.extend({
   idempotencyKey: z.string().uuid(),
 });
 const stepParamSchema = z.object({ stepId: z.string().uuid() });
-const requestParamSchema = z.object({ id: z.string().uuid() });
-const cancelSchema = z.object({
-  reason: z.string().trim().max(500).nullable().optional().transform((value) => value || null),
-});
 const decisionSchema = z.object({
   decision: z.enum(["approve", "reject"]),
   note: z.string().trim().max(1000).nullable().optional(),
@@ -124,8 +112,6 @@ interface RequestSummaryRow {
   submittedAt: Date;
   finalDecidedAt: Date | null;
   currentApproverName: string | null;
-  criticalReviewStatus: "waiting" | "pending" | "approved" | "rejected" | "cancelled" | null;
-  canCancel: boolean;
 }
 
 interface InboxRow {
@@ -378,20 +364,8 @@ async function buildAnnualPreview(
     policyChain: "LINE_AND_UNIT",
   });
   const approvalChain = await hydrateApprovalChain(db, authorityResolution.approvalChain);
-  // LEAVE-009: Cuti Tahunan in a critical period gets an HC review after line approval (D-02).
-  const criticalPeriods = await loadApplicableCriticalPeriods(db, {
-    unitId: employee.unitId,
-    startOn: input.startOn,
-    endOn: input.endOn,
-  });
 
-  return {
-    calculation,
-    validation,
-    approvalChain,
-    authorityResolution: authorityResolution.context,
-    criticalPeriods,
-  };
+  return { calculation, validation, approvalChain, authorityResolution: authorityResolution.context };
 }
 
 async function addEvent(
@@ -586,14 +560,11 @@ export async function registerEmployeeLeaveRoutes(
                 AND current_step.sources @> ARRAY['GOVERNANCE_APPROVER']::text[]
                 THEN 'Penyetuju Pengurus Yayasan'
               ELSE NULL
-            END AS "currentApproverName",
-            critical_review.status AS "criticalReviewStatus",
-            (r.status = 'in_review' AND r.line_handling = 'approval') AS "canCancel"
+            END AS "currentApproverName"
           FROM leave_requests r
           LEFT JOIN leave_request_approval_steps current_step
             ON current_step.leave_request_id = r.id AND current_step.status = 'pending'
           LEFT JOIN employees approver ON approver.id = current_step.approver_employee_id
-          LEFT JOIN leave_request_critical_reviews critical_review ON critical_review.leave_request_id = r.id
           WHERE r.employee_id = $1
           ORDER BY r.submitted_at DESC
           LIMIT 10`,
@@ -661,8 +632,6 @@ export async function registerEmployeeLeaveRoutes(
         nonWorkingDates: preview.calculation.nonWorkingDates,
         approvalChain: preview.approvalChain,
         authorityResolution: preview.authorityResolution,
-        criticalPeriods: preview.criticalPeriods,
-        criticalReviewRequired: preview.criticalPeriods.length > 0,
       });
     } catch (error) {
       return sendKnownError(reply, error);
@@ -733,17 +702,9 @@ export async function registerEmployeeLeaveRoutes(
               sources: step.sources,
             })),
             authorityResolution: preview.authorityResolution,
-            ...(preview.criticalPeriods.length > 0 ? { criticalPeriods: preview.criticalPeriods } : {}),
           }),
         ],
       );
-      if (preview.criticalPeriods.length > 0) {
-        await attachCriticalReview(client, {
-          requestId,
-          actorAccountId: principal.id,
-          periods: preview.criticalPeriods,
-        });
-      }
 
       const insertedSteps: Array<{ id: string; employeeId: string | null; accountId: string | null; name: string }> = [];
       for (const [index, step] of preview.approvalChain.entries()) {
@@ -785,12 +746,6 @@ export async function registerEmployeeLeaveRoutes(
           firstStep.accountId ? "account" : "employee",
           firstStep.accountId ?? firstStep.employeeId!,
         );
-        await notifyApprovalRequested(client, {
-          requestId,
-          stepId: firstStep.id,
-          approverEmployeeId: firstStep.employeeId,
-          approverAccountId: firstStep.accountId,
-        });
       }
 
       await client.query("COMMIT");
@@ -801,7 +756,6 @@ export async function registerEmployeeLeaveRoutes(
         periodKey: preview.validation.periodKey,
         annualEntitlementDays: preview.validation.annualEntitlementDays,
         approvalChain: insertedSteps,
-        criticalReviewRequired: preview.criticalPeriods.length > 0,
         idempotentReplay: false,
       });
     } catch (error) {
@@ -829,14 +783,11 @@ export async function registerEmployeeLeaveRoutes(
           r.annual_period_key AS "annualPeriodKey",
           r.submitted_at AS "submittedAt",
           r.final_decided_at AS "finalDecidedAt",
-          approver.full_name AS "currentApproverName",
-          critical_review.status AS "criticalReviewStatus",
-          (r.status = 'in_review' AND r.line_handling = 'approval') AS "canCancel"
+          approver.full_name AS "currentApproverName"
         FROM leave_requests r
         LEFT JOIN leave_request_approval_steps current_step
           ON current_step.leave_request_id = r.id AND current_step.status = 'pending'
         LEFT JOIN employees approver ON approver.id = current_step.approver_employee_id
-        LEFT JOIN leave_request_critical_reviews critical_review ON critical_review.leave_request_id = r.id
         WHERE r.employee_id = $1
         ORDER BY r.submitted_at DESC`,
         [employee.id],
@@ -851,123 +802,6 @@ export async function registerEmployeeLeaveRoutes(
       });
     } catch (error) {
       return sendKnownError(reply, error);
-    }
-  });
-
-  // LEAVE-010: the requester withdraws line-approval leave that still awaits a decision.
-  // Decisions lock their step/task/review together with the request; this route locks the
-  // request and then those rows, so it takes every lock NOWAIT and never waits while holding
-  // one. A cancel that meets a decision in flight answers 409 LEAVE_REQUEST_BUSY instead of
-  // risking a deadlock; the decision goes through, and a retry then sees the new state.
-  app.post("/leave/me/requests/:id/cancel", async (request, reply) => {
-    const principal = await authenticateEmployee(request, reply);
-    if (!principal) return;
-    const params = requestParamSchema.safeParse(request.params);
-    if (!params.success) {
-      return reply.status(404).send({ code: "LEAVE_REQUEST_NOT_FOUND", message: "Pengajuan cuti tidak ditemukan." });
-    }
-    const body = cancelSchema.safeParse(request.body ?? {});
-    if (!body.success) {
-      return reply.status(400).send({
-        code: "INVALID_LEAVE_CANCELLATION",
-        message: "Alasan pembatalan paling panjang 500 karakter.",
-      });
-    }
-
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      const employee = await loadEmployeeContext(client, principal.id);
-      const found = await client.query<{ status: LeaveRequestStatus; lineHandling: LeaveLineHandling; policyKey: string }>(
-        `SELECT status, line_handling AS "lineHandling", policy_key AS "policyKey"
-           FROM leave_requests
-          WHERE id = $1 AND employee_id = $2
-          FOR UPDATE NOWAIT`,
-        [params.data.id, employee.id],
-      );
-      const leave = found.rows[0];
-      if (!leave) {
-        throw new EmployeeLeaveError(404, "LEAVE_REQUEST_NOT_FOUND", "Pengajuan cuti tidak ditemukan.");
-      }
-      assertLeaveRequestCancellable(leave);
-
-      const steps = await client.query<{ status: string; approverEmployeeId: string | null; approverAccountId: string | null }>(
-        `SELECT status, approver_employee_id AS "approverEmployeeId", approver_account_id AS "approverAccountId"
-           FROM leave_request_approval_steps
-          WHERE leave_request_id = $1
-          FOR UPDATE NOWAIT`,
-        [params.data.id],
-      );
-      const hcTask = await client.query<{ status: string }>(
-        `SELECT status FROM leave_request_hc_tasks WHERE leave_request_id = $1 FOR UPDATE NOWAIT`,
-        [params.data.id],
-      );
-      const review = await client.query<{ status: string }>(
-        `SELECT status FROM leave_request_critical_reviews WHERE leave_request_id = $1 FOR UPDATE NOWAIT`,
-        [params.data.id],
-      );
-
-      await client.query(
-        `UPDATE leave_request_approval_steps SET status = 'cancelled'
-          WHERE leave_request_id = $1 AND status IN ('waiting', 'pending')`,
-        [params.data.id],
-      );
-      await client.query(
-        `UPDATE leave_request_hc_tasks SET status = 'cancelled', updated_at = now()
-          WHERE leave_request_id = $1 AND status IN ('waiting', 'pending', 'needs_correction')`,
-        [params.data.id],
-      );
-      await client.query(
-        `UPDATE leave_request_critical_reviews SET status = 'cancelled', updated_at = now()
-          WHERE leave_request_id = $1 AND status IN ('waiting', 'pending')`,
-        [params.data.id],
-      );
-      await client.query(
-        `UPDATE leave_requests SET status = 'cancelled', updated_at = now() WHERE id = $1`,
-        [params.data.id],
-      );
-
-      const pending = steps.rows.find((step) => step.status === "pending");
-      const approver = pending
-        ? { approverEmployeeId: pending.approverEmployeeId, approverAccountId: pending.approverAccountId }
-        : undefined;
-      const stage = approver
-        ? "line"
-        : review.rows[0]?.status === "pending"
-          ? "critical_review"
-          : "hc";
-      await addEvent(client, params.data.id, principal.id, "leave.request.cancelled", {
-        policyKey: leave.policyKey,
-        stage,
-        ...(body.data.reason ? { reason: body.data.reason } : {}),
-      });
-      if (approver) {
-        await enqueueNotification(
-          client,
-          params.data.id,
-          "leave.request.cancelled",
-          approver.approverAccountId ? "account" : "employee",
-          approver.approverAccountId ?? approver.approverEmployeeId!,
-        );
-        await notifyApprovalCancelled(client, { requestId: params.data.id, ...approver });
-      } else if (hcTask.rows.some((row) => row.status === "pending" || row.status === "needs_correction") || stage === "critical_review") {
-        await enqueueNotification(client, params.data.id, "leave.request.cancelled", "role", "human_capital");
-      }
-
-      await client.query("COMMIT");
-      reply.header("Cache-Control", "no-store");
-      return reply.send({ id: params.data.id, status: "cancelled" });
-    } catch (error) {
-      await client.query("ROLLBACK");
-      if ((error as { code?: unknown }).code === "55P03") {
-        return reply.status(409).send({
-          code: "LEAVE_REQUEST_BUSY",
-          message: "Pengajuan ini sedang diproses penyetuju. Muat ulang halaman, lalu coba lagi bila masih perlu dibatalkan.",
-        });
-      }
-      return sendKnownError(reply, error);
-    } finally {
-      client.release();
     }
   });
 
@@ -1040,7 +874,7 @@ export async function registerEmployeeLeaveRoutes(
         requesterEmployeeId: string;
         approverEmployeeId: string | null;
         approverAccountId: string | null;
-        status: LeaveApprovalStepState["status"];
+        status: "waiting" | "pending" | "approved" | "rejected";
         requestStatus: LeaveRequestStatus;
         hcHandling: HcHandling;
         policyKey: string;
@@ -1079,7 +913,11 @@ export async function registerEmployeeLeaveRoutes(
         await assertGovernanceApprovalCapability(client, principal.id);
       }
 
-      const allStepsResult = await client.query<LeaveApprovalStepState>(
+      const allStepsResult = await client.query<{
+        id: string;
+        order: number;
+        status: "waiting" | "pending" | "approved" | "rejected";
+      }>(
         `SELECT id, step_order AS "order", status
          FROM leave_request_approval_steps
          WHERE leave_request_id = $1
@@ -1121,24 +959,12 @@ export async function registerEmployeeLeaveRoutes(
             target.approverAccountId ? "account" : "employee",
             target.approverAccountId ?? target.approverEmployeeId!,
           );
-          await notifyApprovalRequested(client, {
-            requestId: current.requestId,
-            stepId: decision.nextPendingStepId,
-            approverEmployeeId: target.approverEmployeeId,
-            approverAccountId: target.approverAccountId,
-          });
         }
       }
 
       let effectiveRequestStatus: LeaveRequestStatus = decision.requestStatus;
       let hcTaskStatus: "pending" | null = null;
-      // LEAVE-009 D-05: a critical-period review runs before any HC administrative task.
-      const criticalReviewId = decision.requestStatus === "approved"
-        ? await activateCriticalReviewAfterLineApproval(client, current.requestId)
-        : null;
-      if (criticalReviewId) {
-        effectiveRequestStatus = "in_review";
-      } else if (decision.requestStatus === "approved" && current.hcHandling === "validate") {
+      if (decision.requestStatus === "approved" && current.hcHandling === "validate") {
         await activateHcTaskAfterLineApproval(client, current.requestId, "validate");
         effectiveRequestStatus = "in_review";
         hcTaskStatus = "pending";
@@ -1168,25 +994,7 @@ export async function registerEmployeeLeaveRoutes(
         hcHandling: current.hcHandling,
       });
 
-      if (criticalReviewId) {
-        await addEvent(client, current.requestId, principal.id, "leave.critical_review.pending", {
-          reviewId: criticalReviewId,
-        });
-        await enqueueNotification(
-          client,
-          current.requestId,
-          "leave.critical_review.requested",
-          "role",
-          "human_capital",
-        );
-        await enqueueNotification(
-          client,
-          current.requestId,
-          "leave.line_approval.completed.employee_notify",
-          "employee",
-          current.requesterEmployeeId,
-        );
-      } else if (decision.requestStatus === "approved" && hcTaskStatus === "pending") {
+      if (decision.requestStatus === "approved" && hcTaskStatus === "pending") {
         await addEvent(
           client,
           current.requestId,
@@ -1257,7 +1065,6 @@ export async function registerEmployeeLeaveRoutes(
         nextPendingStepId: decision.nextPendingStepId,
         hcHandling: current.hcHandling,
         hcTaskStatus,
-        criticalReviewStatus: criticalReviewId ? "pending" : null,
       });
     } catch (error) {
       await client.query("ROLLBACK");

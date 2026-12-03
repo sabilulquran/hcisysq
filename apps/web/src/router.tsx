@@ -5,11 +5,9 @@ import {
   notFound,
   Outlet,
   redirect,
-  type ParsedLocation,
 } from "@tanstack/react-router";
 
-import { legacyAttendanceRedirects } from "@/lib/attendanceNavigation";
-import { getCurrentSession, landingPath, loginSearch, type LoginSearch } from "@/lib/auth";
+import { getCurrentSession, landingPath } from "@/lib/auth";
 import { canAccessAdminPath, canAccessBoard, canAccessEmployeeHcPath } from "@/lib/authorization";
 import { AccountActivationPage } from "@/pages/AccountActivationPage";
 import { AdminAccessPage } from "@/pages/AdminAccessPage";
@@ -32,68 +30,30 @@ import { AdminAdmsAuditPage } from "@/pages/AdminAdmsAuditPage";
 import { AdminAdmsHealthPage } from "@/pages/AdminAdmsHealthPage";
 import { AdminAdmsJobsPage } from "@/pages/AdminAdmsJobsPage";
 import { AdminAdmsUsersManagementPage } from "@/pages/AdminAdmsUsersManagementPage";
-import { AdminAttendanceActionQueuePage } from "@/pages/AdminAttendanceActionQueuePage";
-import { AdminAttendanceCorrectionsPage } from "@/pages/AdminAttendanceCorrectionsPage";
+import { AdminAttendancePage } from "@/pages/AdminAttendancePage";
 import { AdminAttendanceAssignmentsPage, AdminAttendanceLocationsPage, AdminAttendanceSchedulesPage } from "@/pages/AdminAttendanceConfigPages";
-import { AdminAttendanceDailyPage } from "@/pages/AdminAttendanceDailyPage";
-import { AdminAttendanceReportPrintPage } from "@/pages/AdminAttendanceReportPrintPage";
-import { AdminAttendanceReportsPage } from "@/pages/AdminAttendanceReportsPage";
+import { AdminAttendanceClarificationsPage, AdminAttendanceMobileEvidencePage } from "@/pages/AdminAttendanceReviewPages";
+import { AdminAttendanceReportsV2Page } from "@/pages/AdminAttendanceReportsV2Page";
 import { AdminAttendanceShiftSwapsPage } from "@/pages/AdminAttendanceShiftSwapsPage";
 import { AdminAttendanceOvertimePage } from "@/pages/AdminAttendanceOvertimePage";
 import { AdminAttendanceRosterPage } from "@/pages/AdminAttendanceRosterPage";
-import { AdminAttendancePlannerPage } from "@/pages/AdminAttendancePlannerPage";
-import { EmployeeTeamOvertimePage } from "@/pages/EmployeeTeamOvertimePage";
-import { AdminAttendanceSummaryPage } from "@/pages/AdminAttendanceSummaryPage";
+import { AdminAttendanceWorkforceOverviewPage } from "@/pages/AdminAttendanceWorkforceOverviewPage";
 import { AdminComingSoonPage } from "@/pages/AdminComingSoonPage";
 import { AdminEmployeeDetailRoutePage } from "@/pages/AdminEmployeeDetailRoutePage";
 import { AdminEmployeeImportHistoryPage } from "@/pages/AdminEmployeeImportHistoryPage";
-import { AdminDecisionDocumentsPage } from "@/pages/AdminDecisionDocumentsPage";
 import { AdminEmploymentConsistencyPage } from "@/pages/AdminEmploymentConsistencyPage";
-import { AdminDataChangeRequestsPage } from "@/pages/AdminDataChangeRequestsPage";
-import { AdminExpiringCertificatesPage } from "@/pages/AdminExpiringCertificatesPage";
-import { EmployeeDataChangesPage } from "@/pages/EmployeeDataChangesPage";
 import { AdminEmployeeImportPage } from "@/pages/AdminEmployeeImportPage";
 import { AdminEmployeesPage } from "@/pages/AdminEmployeesPage";
 import { AdminLeaveCalendarPage } from "@/pages/AdminLeaveCalendarPage";
 import { AdminLeaveConfigurationPage } from "@/pages/AdminLeaveConfigurationPage";
-import { AdminLeaveCriticalPeriodsPage } from "@/pages/AdminLeaveCriticalPeriodsPage";
 import { AdminOrganizationPage } from "@/pages/AdminOrganizationPage";
-import { AdminJobClassificationsPage } from "@/pages/AdminJobClassificationsPage";
 import { AdminPage } from "@/pages/AdminPage";
-import { AdminAnnouncementsPage } from "@/pages/AdminAnnouncementsPage";
-import { AdminDocumentsPage } from "@/pages/AdminDocumentsPage";
-import { AdminTripsPage } from "@/pages/AdminTripsPage";
-import { AdminWorkArrangementsPage } from "@/pages/AdminWorkArrangementsPage";
-import { AdminPerformancePage } from "@/pages/AdminPerformancePage";
-import { AdminLoansPage } from "@/pages/AdminLoansPage";
-import { AdminTrainingPage } from "@/pages/AdminTrainingPage";
-import { AdminHrReportsPage } from "@/pages/AdminHrReportsPage";
-import { AdminHelpPage } from "@/pages/AdminHelpPage";
-import { AdminEmployeeCardPrintPage } from "@/pages/AdminEmployeeCardPrintPage";
-import { AdminEmployeeCardsPage } from "@/pages/AdminEmployeeCardsPage";
-import { AdminCommitteesPage } from "@/pages/AdminCommitteesPage";
-import { AdminPayrollPage } from "@/pages/AdminPayrollPage";
-import { AdminPayrollReferencePage } from "@/pages/AdminPayrollReferencePage";
-import { AdminPayrollPeriodPage } from "@/pages/AdminPayrollPeriodPage";
 import { AdminPayslipsPage } from "@/pages/AdminPayslipsPage";
 import { AdminServicesPage } from "@/pages/AdminServicesPage";
 import { EmployeeApprovalsPage } from "@/pages/EmployeeApprovalsPage";
-import { EmployeeAssetsPage } from "@/pages/EmployeeAssetsPage";
 import { EmployeeComingSoonPage } from "@/pages/EmployeeComingSoonPage";
 import { EmployeeAttendancePage } from "@/pages/EmployeeAttendancePage";
 import { EmployeeMobileAttendancePage } from "@/pages/EmployeeMobileAttendancePage";
-import { EmployeeAnnouncementsPage } from "@/pages/EmployeeAnnouncementsPage";
-import { EmployeeDocumentsPage } from "@/pages/EmployeeDocumentsPage";
-import { EmployeeTripsPage } from "@/pages/EmployeeTripsPage";
-import { EmployeeWorkArrangementsPage } from "@/pages/EmployeeWorkArrangementsPage";
-import { EmployeePerformancePage } from "@/pages/EmployeePerformancePage";
-import { EmployeeLoansPage } from "@/pages/EmployeeLoansPage";
-import { EmployeeTrainingPage } from "@/pages/EmployeeTrainingPage";
-import { EmployeeHelpPage } from "@/pages/EmployeeHelpPage";
-import { EmployeeCardPage } from "@/pages/EmployeeCardPage";
-import { PublicCardCheckPage } from "@/pages/PublicCardCheckPage";
-import { EmployeeCommitteesPage } from "@/pages/EmployeeCommitteesPage";
-import { EmployeeCalendarPage } from "@/pages/EmployeeCalendarPage";
 import { EmployeeNotificationsPage } from "@/pages/EmployeeNotificationsPage";
 import { EmployeeShiftSwapPage } from "@/pages/EmployeeShiftSwapPage";
 import { EmployeeAttendanceResolutionPage } from "@/pages/EmployeeAttendanceResolutionPage";
@@ -106,7 +66,6 @@ import { EmployeeServicesPage } from "@/pages/EmployeeServicesPage";
 import { FoundationBoardPage } from "@/pages/FoundationBoardPage";
 import { HcAttendanceResolutionPage } from "@/pages/HcAttendanceResolutionPage";
 import { HcLeaveValidationPage } from "@/pages/HcLeaveValidationPage";
-import { HcCriticalLeavePage } from "@/pages/HcCriticalLeavePage";
 import { HcPlannedLeavePage } from "@/pages/HcPlannedLeavePage";
 import { LoginPage } from "@/pages/LoginPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -117,36 +76,30 @@ const rootRoute = createRootRoute({
   notFoundComponent: NotFoundPage,
 });
 
-// Signed-out visitors go to the login entry with the page they asked for, so that Akun SQ
-// sign-in can bring them back to it.
-function signInRedirect(location: ParsedLocation) {
-  return redirect({ to: "/", search: { returnTo: location.href } });
-}
-
-async function requirePrincipal(location: ParsedLocation, expected: PrincipalType) {
+async function requirePrincipal(expected: PrincipalType) {
   const session = await getCurrentSession();
-  if (!session) throw signInRedirect(location);
+  if (!session) throw redirect({ to: "/" });
   if (session.principal.principalType !== expected) throw notFound();
   return session;
 }
 
-async function requireAdminPath(location: ParsedLocation, path: string) {
+async function requireAdminPath(path: string) {
   const session = await getCurrentSession();
-  if (!session) throw signInRedirect(location);
+  if (!session) throw redirect({ to: "/" });
   if (!canAccessAdminPath(session, path)) throw notFound();
   return session;
 }
 
-async function requireBoardAccess(location: ParsedLocation) {
+async function requireBoardAccess() {
   const session = await getCurrentSession();
-  if (!session) throw signInRedirect(location);
+  if (!session) throw redirect({ to: "/" });
   if (!canAccessBoard(session)) throw notFound();
   return session;
 }
 
-async function requireEmployeeHcPath(location: ParsedLocation, path: string) {
+async function requireEmployeeHcPath(path: string) {
   const session = await getCurrentSession();
-  if (!session) throw signInRedirect(location);
+  if (!session) throw redirect({ to: "/" });
   if (!canAccessEmployeeHcPath(session, path)) throw notFound();
   return session;
 }
@@ -154,7 +107,6 @@ async function requireEmployeeHcPath(location: ParsedLocation, path: string) {
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  validateSearch: (search: Record<string, unknown>): LoginSearch => loginSearch(search),
   beforeLoad: async () => {
     const session = await getCurrentSession();
     if (session) throw redirect({ to: landingPath(session) });
@@ -168,422 +120,249 @@ const activationRoute = createRoute({
   component: AccountActivationPage,
 });
 
-// EMP-012 D-11: the check page a printed card's QR opens; public, no session required.
-const publicCardCheckRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/cek/$code",
-  component: function PublicCardCheckRouteComponent() {
-    const { code } = publicCardCheckRoute.useParams();
-    return <PublicCardCheckPage code={code} />;
-  },
-});
-
 const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeeDashboardPage,
 });
 
 const employeeAttendanceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/attendance",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeeAttendancePage,
 });
 
 const employeeMobileAttendanceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/attendance/clock",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeeMobileAttendancePage,
 });
 
 const employeeShiftSwapRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/attendance/shift-swap",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeeShiftSwapPage,
-});
-
-// ATT-011-6b-2 Lembur Tim: open to every employee; the API shows only what the signed-in supervisor decides.
-const employeeTeamOvertimeRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/attendance/team-overtime",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeTeamOvertimePage,
 });
 
 const employeeNotificationsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/notifications",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeeNotificationsPage,
-});
-
-const employeeDocumentsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/documents",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeDocumentsPage,
-});
-
-const employeeWorkArrangementsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/attendance/arrangements",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeWorkArrangementsPage,
-});
-
-const employeeTripsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/trips",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeTripsPage,
-});
-
-const employeePerformanceRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/performance",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeePerformancePage,
-});
-
-const employeeLoansRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/loans",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeLoansPage,
-});
-
-// HELP-001: any employee session reads the help center (D-07).
-const employeeHelpRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/help",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeHelpPage,
-});
-
-// EMP-012: every employee session sees its own card.
-const employeeCardRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/employee-card",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeCardPage,
-});
-
-// ORG-012: membership is the access rule; the API answers 404 for anything else (D-15).
-const employeeCommitteesRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/committees",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeCommitteesPage,
-});
-
-const employeeTrainingRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/training",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeTrainingPage,
-});
-
-const employeeCalendarRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/calendar",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeCalendarPage,
-});
-
-const employeeAnnouncementsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/announcements",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeAnnouncementsPage,
 });
 
 const employeeLeaveRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/leave",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeeLeavePage,
-});
-
-const employeeDataChangesRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/my-data",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeDataChangesPage,
-});
-
-const adminDataChangeRequestsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/employees/data-changes",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/employees/data-changes"),
-  component: AdminDataChangeRequestsPage,
 });
 
 const employeePayslipsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/payslips",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeePayslipsPage,
 });
 
 const employeeSpecialLeaveRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/leave/special",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeeSpecialLeavePage,
 });
 
 const employeePlannedLeaveRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/leave/planned",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeePlannedLeavePage,
 });
 
 const employeeAttendanceResolutionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/attendance-resolution",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeeAttendanceResolutionPage,
 });
 
 const employeeApprovalsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/approvals",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeeApprovalsPage,
 });
 
 const employeeServicesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/services",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeeServicesPage,
-});
-
-// ASSET-001: a real page; the static segment wins over $serviceKey.
-const employeeAssetsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/services/assets",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeAssetsPage,
 });
 
 const employeeComingSoonRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/services/$serviceKey",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  beforeLoad: () => requirePrincipal("EMPLOYEE"),
   component: EmployeeComingSoonPage,
 });
 
 const hcLeaveValidationRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/hc/leave",
-  beforeLoad: ({ location }) => requireEmployeeHcPath(location, "/app/hc/leave"),
+  beforeLoad: () => requireEmployeeHcPath("/app/hc/leave"),
   component: HcLeaveValidationPage,
 });
 
 const hcPlannedLeaveRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/hc/planned-leave",
-  beforeLoad: ({ location }) => requireEmployeeHcPath(location, "/app/hc/planned-leave"),
+  beforeLoad: () => requireEmployeeHcPath("/app/hc/planned-leave"),
   component: HcPlannedLeavePage,
-});
-
-const hcCriticalLeaveRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/hc/critical-leave",
-  beforeLoad: ({ location }) => requireEmployeeHcPath(location, "/app/hc/critical-leave"),
-  component: HcCriticalLeavePage,
 });
 
 const hcAttendanceResolutionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/hc/attendance-resolution",
-  beforeLoad: ({ location }) => requireEmployeeHcPath(location, "/app/hc/attendance-resolution"),
+  beforeLoad: () => requireEmployeeHcPath("/app/hc/attendance-resolution"),
   component: HcAttendanceResolutionPage,
 });
 
 const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin"),
+  beforeLoad: () => requireAdminPath("/admin"),
   component: AdminPage,
 });
 
 const adminEmployeesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/employees",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/employees"),
+  beforeLoad: () => requireAdminPath("/admin/employees"),
   component: AdminEmployeesPage,
 });
 
 const adminEmployeeDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/employees/$employeeId",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/employees/$employeeId"),
+  beforeLoad: () => requireAdminPath("/admin/employees/$employeeId"),
   component: AdminEmployeeDetailRoutePage,
 });
 
 const adminEmployeeImportRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/employees/import",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/employees/import"),
+  beforeLoad: () => requireAdminPath("/admin/employees/import"),
   component: AdminEmployeeImportPage,
 });
 
 const adminEmployeeImportHistoryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/employees/imports",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/employees/imports"),
+  beforeLoad: () => requireAdminPath("/admin/employees/imports"),
   component: AdminEmployeeImportHistoryPage,
-});
-
-const adminExpiringCertificatesRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/employees/certificates/expiring",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/employees/certificates/expiring"),
-  component: AdminExpiringCertificatesPage,
 });
 
 const adminEmploymentConsistencyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/employment/consistency",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/employment/consistency"),
+  beforeLoad: () => requireAdminPath("/admin/employment/consistency"),
   component: AdminEmploymentConsistencyPage,
-});
-
-const adminDecisionDocumentsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/decision-documents",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/decision-documents"),
-  component: AdminDecisionDocumentsPage,
 });
 
 const adminOrganizationRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/organization",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/organization"),
+  beforeLoad: () => requireAdminPath("/admin/organization"),
   component: AdminOrganizationPage,
 });
 
-// ORG-011: katalog klasifikasi jabatan dan golongan.
-const adminJobClassificationsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/job-classifications",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/job-classifications"),
-  component: AdminJobClassificationsPage,
-});
-
-// ATT-011-1: "Waktu & Kehadiran" sections (docs/domain/attendance-operational-simplification-spec.md §3).
 const adminAttendanceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance"),
-  component: AdminAttendanceSummaryPage,
+  beforeLoad: () => requireAdminPath("/admin/attendance"),
+  component: AdminAttendancePage,
 });
 
-const adminAttendanceShiftsRoute = createRoute({
+const adminAttendanceWorkforceRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/admin/attendance/shifts",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/shifts"),
-  component: AdminAttendanceSchedulesPage,
-});
-
-const adminAttendanceSchedulePatternsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/attendance/schedules",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/schedules"),
-  component: AdminAttendanceAssignmentsPage,
-});
-
-const adminAttendanceScheduleCalendarRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/attendance/schedules/calendar",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/schedules/calendar"),
-  component: AdminAttendancePlannerPage,
-});
-
-const adminAttendanceScheduleDatesRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/attendance/schedules/dates",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/schedules/dates"),
-  component: AdminAttendanceRosterPage,
-});
-
-const adminAttendanceShiftSwapsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/attendance/schedules/swaps",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/schedules/swaps"),
-  component: AdminAttendanceShiftSwapsPage,
-});
-
-const adminAttendanceDailyRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/attendance/daily",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/daily"),
-  component: AdminAttendanceDailyPage,
-});
-
-const adminAttendanceActionQueueRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/attendance/action-queue",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/action-queue"),
-  component: AdminAttendanceActionQueuePage,
-});
-
-const adminAttendanceCorrectionsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/attendance/corrections",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/corrections"),
-  component: AdminAttendanceCorrectionsPage,
-});
-
-const adminAttendanceReportsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/attendance/reports",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/reports"),
-  component: AdminAttendanceReportsPage,
-});
-
-// ATT-014 §19.2: the standalone print document, without the admin shell.
-const adminAttendanceReportPrintRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/attendance/reports/print",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/reports/print"),
-  component: AdminAttendanceReportPrintPage,
-});
-
-const adminAttendanceOvertimeRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/attendance/overtime",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/overtime"),
-  component: AdminAttendanceOvertimePage,
+  path: "/admin/attendance/workforce",
+  beforeLoad: () => requireAdminPath("/admin/attendance/workforce"),
+  component: AdminAttendanceWorkforceOverviewPage,
 });
 
 const adminAttendanceLocationsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/admin/attendance/settings/locations",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/settings/locations"),
+  path: "/admin/attendance/workforce/locations",
+  beforeLoad: () => requireAdminPath("/admin/attendance/workforce/locations"),
   component: AdminAttendanceLocationsPage,
 });
 
-// Routes before ATT-011 stay reachable for at least one release and forward to their new home.
-const adminAttendanceLegacyRoutes = Object.entries(legacyAttendanceRedirects).map(([path, target]) => createRoute({
+const adminAttendanceSchedulesRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path,
-  beforeLoad: () => {
-    throw redirect({ href: target, replace: true });
-  },
-}));
+  path: "/admin/attendance/workforce/schedules",
+  beforeLoad: () => requireAdminPath("/admin/attendance/workforce/schedules"),
+  component: AdminAttendanceSchedulesPage,
+});
+
+const adminAttendanceAssignmentsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/attendance/workforce/assignments",
+  beforeLoad: () => requireAdminPath("/admin/attendance/workforce/assignments"),
+  component: AdminAttendanceAssignmentsPage,
+});
+
+const adminAttendanceRosterRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/attendance/workforce/roster",
+  beforeLoad: () => requireAdminPath("/admin/attendance/workforce/roster"),
+  component: AdminAttendanceRosterPage,
+});
+
+const adminAttendanceClarificationsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/attendance/workforce/clarifications",
+  beforeLoad: () => requireAdminPath("/admin/attendance/workforce/clarifications"),
+  component: AdminAttendanceClarificationsPage,
+});
+
+const adminAttendanceMobileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/attendance/workforce/mobile",
+  beforeLoad: () => requireAdminPath("/admin/attendance/workforce/mobile"),
+  component: AdminAttendanceMobileEvidencePage,
+});
+
+
+const adminAttendanceOvertimeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/attendance/workforce/overtime",
+  beforeLoad: () => requireAdminPath("/admin/attendance/workforce/overtime"),
+  component: AdminAttendanceOvertimePage,
+});
+
+const adminAttendanceShiftSwapsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/attendance/workforce/shift-swaps",
+  beforeLoad: () => requireAdminPath("/admin/attendance/workforce/shift-swaps"),
+  component: AdminAttendanceShiftSwapsPage,
+});
+
+const adminAttendanceReportsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/attendance/workforce/reports",
+  beforeLoad: () => requireAdminPath("/admin/attendance/workforce/reports"),
+  component: AdminAttendanceReportsV2Page,
+});
 
 const adminAdmsBackOfficeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/adms",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/adms"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/adms"),
   component: AdminAdmsBackOfficePage,
 });
 
@@ -591,338 +370,201 @@ const adminAdmsBackOfficeRoute = createRoute({
 const adminAdmsGlobalTransactionsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/adms/transactions",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/adms/transactions"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/adms/transactions"),
   component: AdminAdmsGlobalTransactionsPage,
 });
 
 const adminAdmsUsersManagementRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/adms/users",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/adms/users"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/adms/users"),
   component: AdminAdmsUsersManagementPage,
 });
 
 const adminAdmsJobsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/adms/jobs",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/adms/jobs"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/adms/jobs"),
   component: AdminAdmsJobsPage,
 });
 
 const adminAdmsHealthRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/adms/health",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/adms/health"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/adms/health"),
   component: AdminAdmsHealthPage,
 });
 
 const adminAdmsAuditRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/adms/audit",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/adms/audit"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/adms/audit"),
   component: AdminAdmsAuditPage,
 });
 
 const adminAdmsDevicesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/devices",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/devices"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/devices"),
   component: AdminAdmsDevicesPage,
 });
 
 const adminAdmsDeviceOverviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/devices/$deviceId",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/devices/$deviceId"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/devices/$deviceId"),
   component: AdminAdmsDeviceOverviewRoutePage,
 });
 
 const adminAdmsDeviceUsersRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/devices/$deviceId/users",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/devices/$deviceId/users"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/devices/$deviceId/users"),
   component: AdminAdmsDeviceUsersRoutePage,
 });
 
 const adminAdmsDeviceBiometricsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/devices/$deviceId/biometrics",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/devices/$deviceId/biometrics"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/devices/$deviceId/biometrics"),
   component: AdminAdmsDeviceBiometricsRoutePage,
 });
 
 const adminAdmsDeviceDataRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/devices/$deviceId/data",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/devices/$deviceId/data"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/devices/$deviceId/data"),
   component: AdminAdmsDeviceDataRoutePage,
 });
 
 const adminAdmsDeviceTransactionsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/devices/$deviceId/transactions",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/devices/$deviceId/transactions"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/devices/$deviceId/transactions"),
   component: AdminAdmsDeviceTransactionsRoutePage,
 });
 
 const adminAdmsDeviceCommandsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/devices/$deviceId/commands",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/devices/$deviceId/commands"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/devices/$deviceId/commands"),
   component: AdminAdmsDeviceCommandsRoutePage,
 });
 
 const adminAdmsDeviceOperationsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/devices/$deviceId/operations",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/devices/$deviceId/operations"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/devices/$deviceId/operations"),
   component: AdminAdmsDeviceOperationsRoutePage,
 });
 
 const adminAdmsDeviceSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/devices/$deviceId/settings",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/devices/$deviceId/settings"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/devices/$deviceId/settings"),
   component: AdminAdmsDeviceSettingsRoutePage,
 });
 
 const adminAdmsDeviceMaintenanceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/devices/$deviceId/maintenance",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/devices/$deviceId/maintenance"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/devices/$deviceId/maintenance"),
   component: AdminAdmsDeviceMaintenanceRoutePage,
 });
 
 const adminAdmsDeviceDiagnosticsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/attendance/devices/$deviceId/diagnostics",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/devices/$deviceId/diagnostics"),
+  beforeLoad: () => requireAdminPath("/admin/attendance/devices/$deviceId/diagnostics"),
   component: AdminAdmsDeviceDiagnosticsRoutePage,
 });
 
 const adminLeaveRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/leave",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/leave"),
+  beforeLoad: () => requireAdminPath("/admin/leave"),
   component: AdminLeaveConfigurationPage,
 });
 
 const adminLeaveCalendarRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/leave/calendar",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/leave/calendar"),
+  beforeLoad: () => requireAdminPath("/admin/leave/calendar"),
   component: AdminLeaveCalendarPage,
-});
-
-const adminLeaveCriticalPeriodsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/leave/critical-periods",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/leave/critical-periods"),
-  component: AdminLeaveCriticalPeriodsPage,
-});
-
-const adminPayrollRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/payroll",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/payroll"),
-  component: AdminPayrollPage,
-});
-
-// Declared before the $periodId route so "reference" is not read as a period id.
-const adminPayrollReferenceRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/payroll/reference",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/payroll/reference"),
-  component: AdminPayrollReferencePage,
-});
-
-const adminPayrollPeriodRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/payroll/$periodId",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/payroll"),
-  component: AdminPayrollPeriodPage,
 });
 
 const adminPayslipsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/payslips",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/payslips"),
+  beforeLoad: () => requireAdminPath("/admin/payslips"),
   component: AdminPayslipsPage,
-});
-
-const adminDocumentsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/documents",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/documents"),
-  component: AdminDocumentsPage,
-});
-
-const adminWorkArrangementsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/attendance/arrangements",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/attendance/arrangements"),
-  component: AdminWorkArrangementsPage,
-});
-
-const adminTripsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/trips",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/trips"),
-  component: AdminTripsPage,
-});
-
-const adminPerformanceRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/performance",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/performance"),
-  component: AdminPerformancePage,
-});
-
-const adminLoansRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/loans",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/loans"),
-  component: AdminLoansPage,
-});
-
-const adminHelpRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/help",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/help"),
-  component: AdminHelpPage,
-});
-
-const adminEmployeeCardsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/employee-cards",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/employee-cards"),
-  component: AdminEmployeeCardsPage,
-});
-
-// EMP-012 D-12: the standalone CR80 print sheet, without the admin shell.
-const adminEmployeeCardPrintRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/employee-cards/print",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/employee-cards/print"),
-  component: AdminEmployeeCardPrintPage,
-});
-
-const adminCommitteesRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/committees",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/committees"),
-  component: AdminCommitteesPage,
-});
-
-const adminTrainingRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/training",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/training"),
-  component: AdminTrainingPage,
-});
-
-const adminHrReportsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/reports",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/reports"),
-  component: AdminHrReportsPage,
-});
-
-const adminAnnouncementsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/announcements",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/announcements"),
-  component: AdminAnnouncementsPage,
 });
 
 const adminAccessRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/access",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/access"),
+  beforeLoad: () => requireAdminPath("/admin/access"),
   component: AdminAccessPage,
 });
 
 const adminServicesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/services",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin"),
+  beforeLoad: () => requireAdminPath("/admin"),
   component: AdminServicesPage,
 });
 
 const adminComingSoonRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/services/$serviceKey",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin"),
+  beforeLoad: () => requireAdminPath("/admin"),
   component: AdminComingSoonPage,
 });
 
 const boardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/board",
-  beforeLoad: ({ location }) => requireBoardAccess(location),
+  beforeLoad: () => requireBoardAccess(),
   component: FoundationBoardPage,
 });
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
   activationRoute,
-  publicCardCheckRoute,
   appRoute,
   employeeAttendanceRoute,
   employeeMobileAttendanceRoute,
   employeeShiftSwapRoute,
-  employeeTeamOvertimeRoute,
   employeeNotificationsRoute,
-  employeeDocumentsRoute,
-  employeeTripsRoute,
-  employeeWorkArrangementsRoute,
-  employeePerformanceRoute,
-  employeeLoansRoute,
-  employeeTrainingRoute,
-  employeeCommitteesRoute,
-  employeeHelpRoute,
-  employeeCardRoute,
-  employeeCalendarRoute,
-  employeeAnnouncementsRoute,
   employeeLeaveRoute,
-  employeeDataChangesRoute,
-  adminDataChangeRequestsRoute,
   employeePayslipsRoute,
   employeeSpecialLeaveRoute,
   employeePlannedLeaveRoute,
   employeeAttendanceResolutionRoute,
   employeeApprovalsRoute,
   employeeServicesRoute,
-  employeeAssetsRoute,
   employeeComingSoonRoute,
   hcLeaveValidationRoute,
   hcPlannedLeaveRoute,
-  hcCriticalLeaveRoute,
   hcAttendanceResolutionRoute,
   adminRoute,
   adminEmployeesRoute,
   adminEmployeeDetailRoute,
   adminEmployeeImportRoute,
   adminEmployeeImportHistoryRoute,
-  adminExpiringCertificatesRoute,
   adminEmploymentConsistencyRoute,
-  adminDecisionDocumentsRoute,
   adminOrganizationRoute,
-  adminJobClassificationsRoute,
   adminAttendanceRoute,
-  adminAttendanceShiftsRoute,
-  adminAttendanceSchedulePatternsRoute,
-  adminAttendanceScheduleCalendarRoute,
-  adminAttendanceScheduleDatesRoute,
-  adminAttendanceShiftSwapsRoute,
-  adminAttendanceDailyRoute,
-  adminAttendanceActionQueueRoute,
-  adminAttendanceCorrectionsRoute,
-  adminAttendanceReportsRoute,
-  adminAttendanceReportPrintRoute,
-  adminAttendanceOvertimeRoute,
+  adminAttendanceWorkforceRoute,
   adminAttendanceLocationsRoute,
-  ...adminAttendanceLegacyRoutes,
+  adminAttendanceSchedulesRoute,
+  adminAttendanceAssignmentsRoute,
+  adminAttendanceRosterRoute,
+  adminAttendanceClarificationsRoute,
+  adminAttendanceMobileRoute,
+  adminAttendanceOvertimeRoute,
+  adminAttendanceShiftSwapsRoute,
+  adminAttendanceReportsRoute,
   adminAdmsBackOfficeRoute,
   adminAdmsGlobalTransactionsRoute,
   adminAdmsUsersManagementRoute,
@@ -942,23 +584,7 @@ const routeTree = rootRoute.addChildren([
   adminAdmsDeviceDiagnosticsRoute,
   adminLeaveRoute,
   adminLeaveCalendarRoute,
-  adminLeaveCriticalPeriodsRoute,
-  adminPayrollRoute,
-  adminPayrollReferenceRoute,
-  adminPayrollPeriodRoute,
   adminPayslipsRoute,
-  adminDocumentsRoute,
-  adminTripsRoute,
-  adminWorkArrangementsRoute,
-  adminPerformanceRoute,
-  adminLoansRoute,
-  adminTrainingRoute,
-  adminCommitteesRoute,
-  adminHrReportsRoute,
-  adminHelpRoute,
-  adminEmployeeCardsRoute,
-  adminEmployeeCardPrintRoute,
-  adminAnnouncementsRoute,
   adminAccessRoute,
   adminServicesRoute,
   adminComingSoonRoute,

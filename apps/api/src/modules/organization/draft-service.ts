@@ -1,8 +1,6 @@
 import type {
-  OrganizationChangeSet,
   OrganizationImpactPreview,
   OrganizationSnapshot,
-  OrganizationStaleBaseConflict,
   OrganizationValidationIssue,
   OrganizationValidationReport,
 } from "./domain.js";
@@ -24,8 +22,6 @@ export class OrganizationDraftService {
     this.validateCycles(snapshot, issues);
     this.validateOverlaps(snapshot, issues);
     await this.validateIncumbents(snapshot, issues);
-    await this.validateWorkLocations(snapshot, issues);
-    await this.validateJobClassifications(snapshot, issues);
     const report: OrganizationValidationReport = {
       valid: issues.length === 0,
       issues,
@@ -89,13 +85,6 @@ export class OrganizationDraftService {
     const routingBefore = before ? routingFingerprint(before) : "";
     const routingAfter = routingFingerprint(draft);
     const routingImpact = routingBefore !== routingAfter;
-    // ORG-011: a seat's classification decides compensation, never routing, so it stays out of
-    // the routing fingerprint (ADR-0004 §2). It must still stop a revision being reported as
-    // "Hanya tampilan", or an operator who also nudged the layout would be told the change is
-    // cosmetic while an allowance moved underneath it.
-    const compensationImpact = before
-      ? compensationFingerprint(before) !== compensationFingerprint(draft)
-      : false;
     const visualChanged = before ? visualFingerprint(before) !== visualFingerprint(draft) : false;
     return {
       directManagerChanges,
@@ -109,56 +98,8 @@ export class OrganizationDraftService {
         ))
         .map((position) => position.stableKey),
       unresolvedEmployeeIds: [...new Set(unresolvedEmployeeIds)],
-      visualOnly: visualChanged && !routingImpact && !compensationImpact,
+      visualOnly: visualChanged && !routingImpact,
       routingImpact,
-      compensationImpact,
-    };
-  }
-
-  /**
-   * ORG-008-3a stale-base guard.
-   *
-   * A change set stores a complete snapshot, and `loadEffectiveSnapshot` picks one by
-   * `effective_on DESC, published_at DESC`. A draft clones its base once, when it is created, and is
-   * never refreshed. So a change set published after that clone, taking effect no later than the
-   * draft, is absent from the draft's snapshot and would be replaced by it on its effective date —
-   * silently, because nothing today compares the two.
-   *
-   * The rule, finalized here and recorded in the ORG-008 spec: another PUBLISHED change set that is
-   * not this one's base, whose `publishedAt` is later than this one's `createdAt`, and whose
-   * `effectiveOn` is on or before this one's. `effectiveOn` is compared with `<=` and not `<`,
-   * because on an equal effective date the second ordering key `published_at DESC` still makes the
-   * later publication win, so the earlier one is shadowed just the same.
-   *
-   * Returns the most recently published conflict, or null when the base is still current. This is a
-   * read-only comparison: it does not touch snapshots, the resolver, effective dating, or rollout.
-   */
-  async findStaleBaseConflict(changeSet: OrganizationChangeSet): Promise<OrganizationStaleBaseConflict | null> {
-    const others = await this.repository.listChangeSets();
-    // The cutoff is when the base this change set carries was published, not when the change set was
-    // created. The two are the same until it is rebuilt from newer structure (ORG-008-4c): after a
-    // rebuild the contents are as new as the base, so only publications that landed after that base
-    // are missing from them. Measuring from createdAt would keep reporting a publication the rebuilt
-    // contents already contain. With no base at all, creation time is the only cutoff there is.
-    const base = changeSet.baseChangeSetId
-      ? others.find((candidate) => candidate.id === changeSet.baseChangeSetId)
-      : undefined;
-    const cutoff = base?.publishedAt ?? changeSet.createdAt;
-    const conflicts = others.filter((candidate): candidate is OrganizationChangeSet & { publishedAt: string } =>
-      candidate.status === "PUBLISHED"
-      && candidate.id !== changeSet.id
-      && candidate.id !== changeSet.baseChangeSetId
-      && candidate.publishedAt !== null
-      && candidate.publishedAt > cutoff
-      && candidate.effectiveOn <= changeSet.effectiveOn);
-    if (conflicts.length === 0) return null;
-    const latest = conflicts.reduce((newest, candidate) =>
-      candidate.publishedAt > newest.publishedAt ? candidate : newest);
-    return {
-      changeSetId: latest.id,
-      name: latest.name,
-      effectiveOn: latest.effectiveOn,
-      publishedAt: latest.publishedAt,
     };
   }
 
@@ -169,14 +110,6 @@ export class OrganizationDraftService {
       throw new OrganizationDraftError(
         "CHANGE_SET_NOT_VALIDATED",
         "Organization change set must pass validation before publish.",
-      );
-    }
-    const stale = await this.findStaleBaseConflict(snapshot.changeSet);
-    if (stale) {
-      throw new OrganizationDraftError(
-        "CHANGE_SET_BASE_STALE",
-        "Organization change set was built from a base that another publication has already replaced.",
-        { ...stale },
       );
     }
     await this.repository.publishValidated(changeSetId, actorAccountId);
@@ -195,59 +128,7 @@ export class OrganizationDraftService {
     if (snapshot.changeSet.status === "PUBLISHED") {
       throw new OrganizationDraftError("CHANGE_SET_PUBLISHED", "Published organization history is immutable.");
     }
-    // ORG-008-3b: a discarded change set keeps its rows for the history, but is never worked on again.
-    if (snapshot.changeSet.status === "DISCARDED") {
-      throw new OrganizationDraftError("CHANGE_SET_DISCARDED", "Discarded organization change set cannot be changed.");
-    }
     return snapshot;
-  }
-
-  /**
-   * ORG-005-1: a location switched off after a unit named it must not be published as where that
-   * unit works. Only looked up when some active unit names a location.
-   */
-  /**
-   * ORG-011: a seat may only name a classification in force on the day the change set takes
-   * effect. The write path checks this too, but two things get past it: a change set cloned
-   * from a published base carries its seats to a new effective date, and the catalog can be
-   * closed after the seat was written. Without this check the structure publishes a code that
-   * does not resolve, and the first sign of it is a blocked payroll period weeks later.
-   */
-  private async validateJobClassifications(
-    snapshot: OrganizationSnapshot, issues: OrganizationValidationIssue[],
-  ): Promise<void> {
-    const bound = snapshot.positions.filter((position) => position.active && position.jobClassificationCode);
-    if (bound.length === 0) return;
-    const codes = [...new Set(bound.map((position) => position.jobClassificationCode!))];
-    const effective = await this.repository.db.query<{ code: string }>(
-      `SELECT code FROM job_classifications
-        WHERE code = ANY($1::text[]) AND effective_from <= $2::date
-          AND (effective_to IS NULL OR effective_to >= $2::date)`,
-      [codes, snapshot.changeSet.effectiveOn],
-    );
-    const usable = new Set(effective.rows.map((row) => row.code));
-    for (const position of bound) {
-      if (!usable.has(position.jobClassificationCode!)) {
-        issues.push(issue(
-          "JOB_CLASSIFICATION_NOT_EFFECTIVE",
-          "Position names a job classification that is not in force on the effective date.",
-          "position", position.stableKey,
-        ));
-      }
-    }
-  }
-
-  private async validateWorkLocations(snapshot: OrganizationSnapshot, issues: OrganizationValidationIssue[]): Promise<void> {
-    const linked = snapshot.nodes.filter((node) => node.active && node.workLocationId);
-    if (linked.length === 0) return;
-    const inactive = new Set(await this.repository.inactiveWorkLocationIds(
-      [...new Set(linked.map((node) => node.workLocationId!))],
-    ));
-    for (const node of linked) {
-      if (inactive.has(node.workLocationId!)) {
-        issues.push(issue("WORK_LOCATION_INACTIVE", "Unit names a work location that is no longer active.", "node", node.stableKey));
-      }
-    }
   }
 
   private validateReferences(snapshot: OrganizationSnapshot, issues: OrganizationValidationIssue[]): void {
@@ -435,28 +316,6 @@ function findOverlaps<T extends { id: string; effectiveFrom: string; effectiveTo
       }
     }
   }
-}
-
-/**
- * ORG-011: which seat carries which classification. Deliberately separate from the routing
- * fingerprint, because a classification grants no authority and must never make a revision
- * look like it changed approval routing.
- */
-function compensationFingerprint(snapshot: OrganizationSnapshot): string {
-  // The resolver only reads a seat that is active and in force (job-classification-resolver.ts),
-  // so switching a seat off or moving its period detaches the binding just as surely as
-  // clearing the code. All four belong in the fingerprint.
-  return JSON.stringify(
-    snapshot.positions
-      .map((item) => [
-        item.stableKey,
-        item.jobClassificationCode ?? null,
-        item.active,
-        item.effectiveFrom,
-        item.effectiveTo,
-      ] as const)
-      .sort((left, right) => left[0].localeCompare(right[0])),
-  );
 }
 
 function routingFingerprint(snapshot: OrganizationSnapshot): string {

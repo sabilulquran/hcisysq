@@ -1,15 +1,7 @@
 import { ArrowLeft, Copy, Network, ShieldCheck, UserRoundCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { EducationSkillsPanel } from "@/components/employment/EducationSkillsPanel";
-import { FamilyAddressPanel } from "@/components/employment/FamilyAddressPanel";
-import { EmploymentActionDialog } from "@/components/employment/EmploymentActionDialog";
-import {
-  EmploymentActionButtons,
-  EmploymentContractPanel,
-  PlacementCareerPanel,
-} from "@/components/employment/EmploymentPanels";
-import type { EmploymentActionType } from "@/lib/employment-actions";
+import { EmploymentContractPanel, PlacementCareerPanel } from "@/components/employment/EmploymentPanels";
 import { AdminShell } from "@/layouts/AdminShell";
 import {
   AccountActivationApiError,
@@ -34,36 +26,24 @@ import {
   type EmploymentView,
 } from "@/lib/employment";
 
-export type EmployeeDetailTab = "ringkasan" | "kepegawaian" | "penempatan" | "pendidikan" | "keluarga";
+export type EmployeeDetailTab = "ringkasan" | "kepegawaian" | "penempatan";
 
 const TABS: Array<{ key: EmployeeDetailTab; label: string }> = [
   { key: "ringkasan", label: "Ringkasan" },
   { key: "kepegawaian", label: "Kepegawaian & Kontrak" },
   { key: "penempatan", label: "Penempatan & Karier" },
-  { key: "pendidikan", label: "Pendidikan & Keahlian" },
-  { key: "keluarga", label: "Keluarga & Alamat" },
 ];
 
-/**
- * Tab bar. The employment tabs need employment.read; Pendidikan & Keahlian is
- * employee master data, so it follows employees.read.all instead (EMP-007
- * §5.1). The API authorizes either way.
- */
-export function EmployeeDetailTabs({ active, canReadEmployment, canReadProfile = false, onSelect }: {
+/** Tab bar; employment tabs appear only for employment.read (the API still authorizes). */
+export function EmployeeDetailTabs({ active, canReadEmployment, onSelect }: {
   active: EmployeeDetailTab;
   canReadEmployment: boolean;
-  canReadProfile?: boolean;
   onSelect: (tab: EmployeeDetailTab) => void;
 }) {
-  const visible = TABS.filter((tab) => {
-    if (tab.key === "pendidikan" || tab.key === "keluarga") return canReadProfile;
-    if (tab.key === "ringkasan") return true;
-    return canReadEmployment;
-  });
-  if (!canReadEmployment && !canReadProfile) return null;
+  if (!canReadEmployment) return null;
   return (
     <div role="tablist" aria-label="Bagian detail pegawai" className="mb-5 flex gap-1 overflow-x-auto rounded-2xl border border-border/70 bg-surface p-1">
-      {visible.map((tab) => (
+      {TABS.map((tab) => (
         <button
           key={tab.key}
           type="button"
@@ -105,22 +85,13 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<EmployeeDetailTab>("ringkasan");
   const [canReadEmployment, setCanReadEmployment] = useState(false);
-  const [canManageEmployment, setCanManageEmployment] = useState(false);
-  const [canReadProfile, setCanReadProfile] = useState(false);
-  const [canManageProfile, setCanManageProfile] = useState(false);
-  const [employmentAction, setEmploymentAction] = useState<EmploymentActionType | "PLACEMENT_END" | null>(null);
-  const [endingPlacementId, setEndingPlacementId] = useState<string | null>(null);
   const [employmentView, setEmploymentView] = useState<EmploymentView<EmploymentSummary> | null>(null);
   const [timelineView, setTimelineView] = useState<EmploymentView<EmploymentTimelineItem[]>>({ kind: "loading" });
 
   useEffect(() => {
     let mounted = true;
     void getCurrentSession().then((session) => {
-      if (!mounted) return;
-      setCanReadEmployment(hasPermission(session, "employment.read"));
-      setCanManageEmployment(hasPermission(session, "employment.manage"));
-      setCanReadProfile(hasPermission(session, "employees.read.all"));
-      setCanManageProfile(hasPermission(session, "employees.manage"));
+      if (mounted) setCanReadEmployment(hasPermission(session, "employment.read"));
     });
     return () => {
       mounted = false;
@@ -128,7 +99,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
   }, []);
 
   useEffect(() => {
-    if (tab === "ringkasan" || tab === "pendidikan" || tab === "keluarga" || employmentView !== null) return;
+    if (tab === "ringkasan" || employmentView !== null) return;
     setEmploymentView({ kind: "loading" });
     void getEmployeeEmployment(employeeId)
       .then((data) => setEmploymentView({ kind: "ready", data }))
@@ -263,8 +234,6 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
   };
 
   const employee = data?.employee;
-  // S2B §8.7: a marked record is read-only, so no tab offers a write control.
-  const outsideHcis = employee?.managementScope === "OUTSIDE_HCIS";
 
   return (
     <AdminShell
@@ -306,99 +275,10 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
         </section>
       ) : null}
 
-      {/* EMP-005 S2B §8.7: say it plainly. Without this the edit forms below
-          invite a write the API answers with a bare 409. */}
-      {employee?.managementScope === "OUTSIDE_HCIS" ? (
-        <section role="status" className="mb-5 rounded-2xl border border-warning-line bg-warning-soft p-4 text-sm text-warning-ink">
-          <p className="font-bold">Di luar pengelolaan HCIS</p>
-          <p className="mt-1">
-            Data ini hanya dapat dibaca
-            {employee.managementScopeReason === "BUMY" ? " (BUMY)" : ""}
-            {employee.managementScopeReason === "PENGURUS_YAYASAN" ? " (Pengurus Yayasan)" : ""}
-            . Riwayatnya tetap tersimpan dan tetap terbaca; perubahan apa pun ditolak.
-          </p>
-          {employee.managementScopeNote ? (
-            <p className="mt-1">Catatan HC: {employee.managementScopeNote}</p>
-          ) : null}
-        </section>
-      ) : null}
+      <EmployeeDetailTabs active={tab} canReadEmployment={canReadEmployment} onSelect={setTab} />
 
-      <EmployeeDetailTabs
-        active={tab}
-        canReadEmployment={canReadEmployment}
-        canReadProfile={canReadProfile}
-        onSelect={setTab}
-      />
-
-      {tab === "pendidikan" ? (
-        <EducationSkillsPanel employeeId={employeeId} canManage={canManageProfile && !outsideHcis} />
-      ) : null}
-
-      {tab === "keluarga" ? (
-        <FamilyAddressPanel employeeId={employeeId} canManage={canManageProfile && !outsideHcis} />
-      ) : null}
-
-      {tab === "kepegawaian" ? (
-        <EmploymentContractPanel
-          view={employmentView ?? { kind: "loading" }}
-          actions={
-            employmentView?.kind === "ready" ? (
-              <EmploymentActionButtons
-                mode={employmentView.data.mode}
-                state={employmentView.data.state}
-                canManage={canManageEmployment && !outsideHcis}
-                onStart={setEmploymentAction}
-              />
-            ) : null
-          }
-        />
-      ) : null}
-      {employmentAction ? (
-        <EmploymentActionDialog
-          employeeId={employeeId}
-          employeeName={employee?.fullName ?? "Pegawai"}
-          actionType={employmentAction}
-          {...(endingPlacementId ? { placementId: endingPlacementId } : {})}
-          onClose={() => {
-            setEmploymentAction(null);
-            setEndingPlacementId(null);
-          }}
-          onRecorded={(message) => {
-            setEmploymentAction(null);
-            setEndingPlacementId(null);
-            setNotice(message);
-            // Reload the derived state: the action moved it.
-            setEmploymentView(null);
-            setTimelineView({ kind: "loading" });
-          }}
-        />
-      ) : null}
-      {tab === "penempatan" ? (
-        <PlacementCareerPanel
-          view={employmentView ?? { kind: "loading" }}
-          timeline={timelineView}
-          onEndAdditional={
-            canManageEmployment && employmentView?.kind === "ready" && employmentView.data.mode === "AUTHORITATIVE"
-              ? (placementId) => {
-                  setEndingPlacementId(placementId);
-                  setEmploymentAction("PLACEMENT_END");
-                }
-              : undefined
-          }
-          actions={
-            employmentView?.kind === "ready" ? (
-              <EmploymentActionButtons
-                mode={employmentView.data.mode}
-                state={employmentView.data.state}
-                canManage={canManageEmployment && !outsideHcis}
-                group="career"
-                hasPrimaryPlacement={employmentView.data.current.primaryPlacement !== null}
-                onStart={setEmploymentAction}
-              />
-            ) : null
-          }
-        />
-      ) : null}
+      {tab === "kepegawaian" ? <EmploymentContractPanel view={employmentView ?? { kind: "loading" }} /> : null}
+      {tab === "penempatan" ? <PlacementCareerPanel view={employmentView ?? { kind: "loading" }} timeline={timelineView} /> : null}
 
       {tab === "ringkasan" ? (<>
       <section className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">

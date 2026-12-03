@@ -17,7 +17,7 @@ Dokumen ini menyimpan baseline dari implementasi sebelumnya dan aturan permissio
 - Role menentukan capability; scope menentukan area/data tempat capability itu berlaku.
 - Role bukan pengganti policy berbasis resource.
 - Akses diberikan secara least privilege.
-- Organ Yayasan (`FOUNDATION_BOARD`) default-nya read only untuk statistik dan report yang diizinkan. Pengecualiannya hanya keputusan pada langkah approval yang tersimpan atas nama akunnya, dan hanya bila akun itu memegang `leave.governance.approve` (ORG-013).
+- Organ Yayasan (`FOUNDATION_BOARD`) default-nya read only untuk statistik dan report yang diizinkan.
 - Super Admin adalah kewenangan teknis sistem, bukan representasi jabatan organisasi.
 - Status akun aktif adalah precondition terpisah dari role.
 - Akses data lintas unit harus eksplisit.
@@ -35,7 +35,6 @@ Nama final dapat disesuaikan saat implementasi, tetapi konsepnya:
 | Management | Management dashboard/report sesuai mandat |
 | Special Approver | Capability approval tertentu bila tidak berasal dari struktur normal |
 | Panel Organ Yayasan (`foundation_board_viewer`, ORG-010 ACCEPTED) | Hanya `board.read` scope organization: membaca `/board` dan governance summary untuk Pengurus bergaji yang tercatat sebagai Employee. Tanpa mutasi. Hanya Super Admin yang memberikan. |
-| Penyetuju cuti governance (`governance_leave_approver`, sudah ada sejak migrasi 0023; ORG-013 ACCEPTED) | Hanya `leave.governance.approve`: memutuskan langkah cuti yang tersimpan atas nama akun Organ Yayasan, misalnya Sekretaris untuk cuti Direktur. Tidak membawa `board.read`, data pribadi, atau payroll. Diberikan ke akun `FOUNDATION_BOARD` lewat allowlist AUTH-014 dengan alasan (nomor SK) dan tanggal berakhir. |
 
 Jangan membuat role kombinasi seperti `pegawai-kepala-unit-finance`. Satu employee dapat memiliki lebih dari satu assignment.
 
@@ -105,80 +104,6 @@ roles.manage
 approvals.reassign
 activity_logs.read
 ```
-
-## Permission payroll (PAY-003 v1)
-
-Daftar final yang diimplementasikan migration `0069_payroll_foundation.sql`. Seluruhnya berscope organisasi.
-
-| Permission | Pemegang | Catatan |
-|---|---|---|
-| `payroll.policies.manage` | Kepala Human Capital | kebijakan berversi (skala gaji, tunjangan, statutori) |
-| `payroll.profiles.manage` | Kepala Human Capital | tidak boleh atas profil miliknya sendiri |
-| `payroll.periods.manage` | Kepala Human Capital | |
-| `payroll.inputs.manage` | Kepala Human Capital | tidak boleh atas input miliknya sendiri |
-| `payroll.calculate` | Kepala Human Capital | |
-| `payroll.submit` | Kepala Human Capital | pengaju tidak dapat menjadi pengesah |
-| `payroll.approve` | Direktur | |
-| `payroll.reopen.approve` | Direktur | `payroll.reopen` adalah resource, `approve` adalah action |
-| `payroll.loans.manage` | Keuangan | terpisah dari konfirmasi bayar; kasbon terkunci di `CALCULATED` |
-| `payroll.payments.confirm` | Kepala Keuangan | |
-| `payroll.reports.read.organization` | Kepala Keuangan, Direktur | laporan rekap, tanpa nomor rekening |
-| `payroll.transfers.read.organization` | Kepala Keuangan | daftar transfer berisi rekening; setiap baca dan ekspor dicatat |
-
-Role baru: `finance_officer` (Keuangan), `finance_lead` (Kepala Keuangan), `director` (Direktur).
-
-### Masa kritis cuti (LEAVE-009)
-
-Tidak ada permission baru (`docs/domain/leave-critical-periods.md` §6, D-07 DRAFT).
-
-| Tindakan | Permission | Pemegang hari ini |
-|---|---|---|
-| Kelola masa kritis (`/admin/leave/critical-periods`) | `leave.configuration.manage` | HC Admin (`human_capital_admin`) |
-| Putus tinjauan masa kritis (`/leave/hc/critical-reviews`) | `leave.validate` + `leave.hc.approve` (organisasi) | HC yang juga memegang mandat persetujuan HC (`special_approver`), sama seperti Cuti Tanpa Gaji |
-
-### Pinjaman pegawai (LOAN-001)
-
-Migration `0123_employee_loan_permissions.sql`, berscope organisasi (`docs/domain/employee-loans.md` §6, D-13 DRAFT).
-
-| Permission | Pemegang | Catatan |
-|---|---|---|
-| `loans.read` | Keuangan (`finance_officer`), HC Admin (`human_capital_admin`) | register, jadwal, pembayaran, riwayat |
-| `loans.manage` | Keuangan (`finance_officer`) | cair, catat/koreksi pembayaran, batal sebelum cair; tidak atas pinjaman miliknya sendiri |
-
-`payroll.loans.manage` (register kasbon PAY-003) dan `loans.*` tidak saling membuka. Super Admin tidak memperoleh `loans.*` lewat kompatibilitas legacy.
-
-### Pusat Bantuan (HELP-001)
-
-Migration `0131_help_center_permissions.sql`, berscope organisasi (`docs/domain/help-center.md` §6, D-08 DRAFT).
-
-| Permission | Pemegang | Catatan |
-|---|---|---|
-| `help.manage` | HC Admin (`human_capital_admin`) | membuat, mengedit, menerbitkan, mengarsipkan, memulihkan artikel; mengelola kontak HC; membaca revisi dan riwayat |
-
-Membaca Pusat Bantuan tidak membutuhkan permission: setiap sesi `EMPLOYEE` membaca artikel terbit dan kontak aktif (D-07). Super Admin tidak memperoleh `help.manage` lewat kompatibilitas legacy.
-
-### Kartu Pegawai (EMP-012)
-
-Migration `0133_employee_card_permissions.sql`, berscope organisasi (`docs/domain/employee-id-card.md` §6).
-
-| Permission | Pemegang | Catatan |
-|---|---|---|
-| `employee_cards.manage` | HC Admin (`human_capital_admin`) | mengunggah pas foto, menerbitkan, menerbitkan ulang, mencabut, mencetak kartu; mengatur penanda tangan dan masa berlaku; membaca riwayat |
-
-Melihat kartu sendiri dan melaporkannya hilang tidak membutuhkan permission (sesi `EMPLOYEE` yang terhubung ke pegawai). Halaman cek keaslian `/public/employee-cards/*` tanpa sesi dan dibatasi lajunya. Super Admin tidak memperoleh `employee_cards.manage` lewat kompatibilitas legacy.
-
-### Kepanitiaan (ORG-012)
-
-Migration `0135_committee_permissions.sql`, berscope organisasi (`docs/domain/committees.md` §6, D-18 DRAFT).
-
-| Permission | Pemegang | Catatan |
-|---|---|---|
-| `committees.read` | HC Admin (`human_capital_admin`) | daftar, detail, riwayat, rekap keikutsertaan |
-| `committees.manage` | HC Admin (`human_capital_admin`) | mencatat, mengelola anggota, menetapkan (SK), menyelesaikan, membatalkan; pencarian pegawai |
-
-Kepanitiaan Saya tidak membutuhkan permission: aksesnya keanggotaan. Kepanitiaan tidak memberi kewenangan approval apa pun. Super Admin tidak memperoleh `committees.*` lewat kompatibilitas legacy.
-
-Pengurus Yayasan (`foundation_board_viewer`) **tidak** memegang permission payroll apa pun; ORG-003-F dan ORG-010-F melarangnya, dan membukanya membutuhkan ADR tersendiri. Super Admin tidak memperoleh permission payroll lewat kompatibilitas legacy.
 
 ## Scope
 

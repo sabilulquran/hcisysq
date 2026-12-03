@@ -7,17 +7,12 @@ import type { AuthSession } from "@/types/hcis";
 import {
   ArrowLeftRight,
   CalendarDays,
-  CalendarRange,
   Camera,
   ClipboardCheck,
   Clock3,
   Grid2X2,
   Home,
-  IdCard,
-  LifeBuoy,
   ShieldCheck,
-  TimerReset,
-  UserRoundCog,
   WalletCards,
 } from "lucide-react";
 
@@ -49,26 +44,17 @@ const employeeNavigation: { label: string; href: string; icon: typeof Home; cate
   { label: "Clock In/Out", href: "/app/attendance/clock", icon: Camera, category: "attendance" },
   { label: "Tukar Shift", href: "/app/attendance/shift-swap", icon: ArrowLeftRight, category: "attendance" },
   { label: "Cuti & Izin", href: "/app/leave", icon: CalendarDays, category: "leave" },
-  { label: "Kalender", href: "/app/calendar", icon: CalendarRange, category: "service" },
   { label: "Slip Gaji", href: "/app/payslips", icon: WalletCards, category: "pay" },
-  { label: "Data Saya", href: "/app/my-data", icon: UserRoundCog, category: "service" },
-  // EMP-012: every employee session sees its own card.
-  { label: "Kartu Pegawai", href: "/app/employee-card", icon: IdCard, category: "service" },
   { label: "Semua Layanan", href: "/app/services", icon: Grid2X2, category: "service" },
-  // HELP-001: every employee session reads the help center.
-  { label: "Bantuan", href: "/app/help", icon: LifeBuoy, category: "service" },
 ];
 
 const managementNavigation = [
   { label: "Persetujuan", href: "/app/approvals", icon: ClipboardCheck, category: "task" },
-  // ATT-011-6b-2: supervisors approve and order overtime for their direct reports.
-  { label: "Lembur Tim", href: "/app/attendance/team-overtime", icon: TimerReset, category: "task" },
 ] as const;
 
 const humanCapitalNavigation = [
   { label: "Validasi Cuti", href: "/app/hc/leave", icon: ShieldCheck, category: "task" },
   { label: "Cuti Terencana", href: "/app/hc/planned-leave", icon: CalendarDays, category: "task" },
-  { label: "Cuti Masa Kritis", href: "/app/hc/critical-leave", icon: CalendarDays, category: "task" },
   { label: "Penyelesaian Kehadiran", href: "/app/hc/attendance-resolution", icon: Clock3, category: "task" },
 ] as const;
 

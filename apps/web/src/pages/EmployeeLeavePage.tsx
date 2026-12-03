@@ -10,8 +10,6 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { CriticalPeriodNotice } from "@/components/leave/CriticalPeriodNotice";
-import { CancelLeaveRequest } from "@/components/leave/CancelLeaveRequest";
 import { AppShell } from "@/layouts/AppShell";
 import {
   EmployeeLeaveApiError,
@@ -382,7 +380,6 @@ export function EmployeeLeavePage() {
                   ))}
                 </div>
               </div>
-              <CriticalPeriodNotice periods={preview.criticalPeriods} />
               <button
                 type="button"
                 disabled={submitting}
@@ -414,31 +411,11 @@ export function EmployeeLeavePage() {
                   <p className="mt-1 text-xs text-muted-foreground">
                     {item.workingDays} hari kerja
                     {item.currentApproverName ? ` · menunggu ${item.currentApproverName}` : ""}
-                    {item.status === "in_review" && item.criticalReviewStatus === "pending"
-                      ? " · menunggu tinjauan Human Capital (masa kritis)"
-                      : ""}
                   </p>
                 </div>
-                <div className="flex flex-col items-start gap-2 sm:items-end">
-                  <span className="w-fit rounded-full bg-muted px-3 py-1 text-xs font-semibold">
-                    {statusLabel(item.status)}
-                  </span>
-                  {item.canCancel ? (
-                    <CancelLeaveRequest
-                      requestId={item.id}
-                      onDone={(outcome) => {
-                        if (outcome.ok) {
-                          setError(null);
-                          setSuccess("Pengajuan Cuti Tahunan dibatalkan.");
-                        } else {
-                          setSuccess(null);
-                          setError(outcome.message);
-                        }
-                        void load();
-                      }}
-                    />
-                  ) : null}
-                </div>
+                <span className="w-fit rounded-full bg-muted px-3 py-1 text-xs font-semibold">
+                  {statusLabel(item.status)}
+                </span>
               </div>
             ))
           )}

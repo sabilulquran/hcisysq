@@ -84,13 +84,9 @@ Arah:
 - satu grade dapat dipakai beberapa position;
 - perubahan grade yang mempunyai efek historis harus effective-dated;
 - hubungan grade ke payroll hanya boleh aktif setelah specification khusus diterima;
-- specification ID: **ORG-011** (ditetapkan 2026-10-27).
+- specification ID final masih TBD.
 
 Area ini menjadi dependency discovery EMP-006/PAY-003, bukan alasan membuat tabel grade ad-hoc.
-
-ORG-011 menetapkan katalog klasifikasi dan golongan yang effective-dated dan hidup di luar change set ORG-004, tanpa nilai uang dan tanpa authority. Skala gaji pokok tetap milik PAY-003 (pendidikan terakhir x MKG); klasifikasi hanya menjadi kunci stabil tabel tunjangan, menggantikan pencocokan label teks.
-
-Detail ada di `docs/domain/job-classification-grade.md` (DRAFT) dan ADR-0004 (PROPOSED).
 
 ### D. Payroll discovery and staged delivery
 
@@ -152,9 +148,7 @@ OPEN
 
 Nama state final masih TBD.
 
-PAY-003 sudah mempunyai spesifikasi v1 yang disahkan (`docs/domain/payroll-calculation-v1.md`, ADR-0003 ACCEPTED 2026-10-27), sehingga implementasi bertahap berjalan: domain engine, skema + permission, lifecycle periode, input periode, review/rekonsiliasi, publikasi slip, dan layar web.
-
-PAY-001/PAY-002 tetap menjadi batas verified untuk import dan akses slip sampai parallel run PAY-003 lulus.
+PAY-001/PAY-002 tetap menjadi batas verified untuk import dan akses slip sampai PAY-003 mempunyai spesifikasi yang disetujui dan implementasi tersendiri.
 
 Detail discovery ada di `docs/domain/payroll-engine-discovery.md`.
 
@@ -178,9 +172,7 @@ YSQ menjadi legal entity pertama/default untuk kompatibilitas.
 
 Satu person/account tidak diduplikasi hanya karena mempunyai employment pada entity berbeda. Cross-company movement tidak boleh sekadar overwrite `company_id`; employment history dan entity-scoped payroll/leave/attendance harus tetap utuh.
 
-Detail proposal ada di `docs/domain/multi-company-organization.md`. Penilaian kesiapan terhadap skema yang ada sekarang, dampak per domain, rencana bertahap E1..E6, dan default DRAFT untuk keputusan terbuka ORG-007 ada di `docs/domain/multi-entity-readiness.md` dan ADR-0005 (PROPOSED).
-
-Arah yang ditetapkan ADR-0005: entity diturunkan dari employment (bukan dari account/employee), scope `organization` berarti satu legal entity, akses lintas entity hanya lewat scope `group` yang eksplisit, konteks entity yang tidak terselesaikan berarti akses ditolak, dan aktivasi multi-entity ditunda sampai entity kedua benar-benar dibutuhkan.
+Detail proposal ada di `docs/domain/multi-company-organization.md`.
 
 ### F. Recruitment linked to organization and employment
 
@@ -204,19 +196,15 @@ Benchmark call-screen dapat menjadi evidence untuk screening adapter/evidence/ma
 
 Setelah fondasi di atas cukup stabil, roadmap melanjutkan capability yang sudah ada:
 
-- PERF-001 Performance/KPI — Package 1 implemented, `docs/domain/performance-review.md`; tunjangan kinerja link to PAY-003 is a later package;
-- TRAIN-001 Training/LMS — Package 1 (training record keeping) implemented, `docs/domain/training.md`;
+- PERF-001 Performance/KPI;
+- TRAIN-001 Training/LMS;
 - REC-001 Recruitment;
-- TRIP-001 Business travel — Package 1 implemented, `docs/domain/business-travel.md`;
+- TRIP-001 Business travel;
 - ASSET-001 Employee assets;
 - REIMB-001 Reimbursement;
-- LOAN-001 Employee loan — Package 1 implemented, `docs/domain/employee-loans.md`; payroll deduction is Package 2;
-- DOC-001/DOC-002 HR documents — Package 1 implemented, `docs/domain/hr-documents.md`;
-- NOTIF-001/002/003 external notification, announcements, reminders. NOTIF-002 Package 1 implemented, `docs/domain/announcements-and-reminders.md`.
-- HELP-001 In-app help center — Package 1 implemented, `docs/domain/help-center.md`; contact form not included.
-- EMP-012 Employee ID card — Package 1 implemented, `docs/domain/employee-id-card.md`; employee self-upload of the photo is a later package.
-
-- ORG-012 Committees (kepanitiaan) — Package 1 implemented, `docs/domain/committees.md`; proposal/approval flow and fees not included.
+- LOAN-001 Employee loan;
+- DOC-001/DOC-002 HR documents;
+- NOTIF-001/002/003 external notification, announcements, reminders.
 
 ## Anti-copy guardrails from benchmark research
 

@@ -140,6 +140,67 @@ Pengiriman: satu percobaan dalam proses pada satu waktu untuk seluruh tab (ketuk
 
 Backend tidak mengklaim dapat membuktikan asal kamera hanya dari JPEG. "Camera-only" adalah kontrak client yang dapat diuji; anti-spoof/liveness dan face recognition berada di luar ATT-006 ini.
 
+#### ATT-006-UX3 — Satu klarifikasi, satu ringkasan, satu baris navigasi (2026-12-04)
+
+Permintaan owner 2026-12-04, atas temuan audit baca-saja pada layar kehadiran pegawai. Tidak ada rute
+baru dan tidak ada kemampuan yang dihapus; yang dirapikan adalah pengulangannya.
+
+**1. Klarifikasi — satu aturan, satu pintu masuk.** Sebelumnya `/app/attendance` dan
+`/app/attendance/clock` sama-sama memuat `ClarificationForm` dengan gerbang yang berbeda: yang
+pertama menolak kecuali tanggalnya ada di Riwayat 30 hari **dan** berstatus `late`/`incomplete`/
+`absent` (sehingga hari ini, yang masih `pending`, selalu ditolak), yang kedua membukanya untuk hari
+ini tanpa syarat. Aturan server sendiri hanya jendela tanggal
+(`apps/api/src/modules/attendance/manual-correction-window.ts`), tanpa status.
+
+- Aturannya kini tunggal di `apps/web/src/lib/attendanceClarification.ts`:
+  `clarificationWindowOpen(workDate, today)` — hari ini sampai `CLARIFICATION_LOOKBACK_DAYS` (7) hari
+  ke belakang. Penyaringan menurut status dihapus: jam yang salah pada hari berstatus "Hadir" pun sah
+  diklarifikasi, dan server memang menerimanya.
+- Pintu masuknya tunggal: **Kehadiran › Pengajuan › Klarifikasi**, dengan tombol "Ajukan untuk hari
+  ini", ditambah tombol "Ajukan klarifikasi" pada pop-up rincian satu hari di Riwayat.
+- `/app/attendance/clock` tidak lagi memuat formulirnya. Tautan lamanya tetap hidup:
+  `/app/attendance/clock#clarification` dan `/app/attendance/clock?klarifikasi=<nilai>` dialihkan
+  (`location.replace`) ke `/app/attendance?klarifikasi=<nilai>#pengajuan`. `?klarifikasi=hari-ini`
+  dipetakan ke hari kerja hari ini oleh `resolveClarificationDate`, sehingga penanda halaman dan
+  tautan notifikasi lama sampai pada formulir yang sama.
+
+**2. Ringkasan hari ini tidak diulang tiga kali.** Beranda memegang ringkasan utama, `/app/attendance`
+memegang blok "Hari ini" yang lengkap. Pada `/app/attendance/clock` kartu status menjadi satu baris
+(keadaan · jadwal · aktual · telat) dengan rincian jadwal, lokasi dan kesiapan server tetap ada di
+dalam `<details>`; dan selama langkah `?langkah=foto|atur|kirim|selesai` berjalan, layar itu hanya
+berisi alurnya — ringkasan dan tautan disembunyikan agar aksi langkah berada di paling atas.
+
+**3. Katalog layanan: tiga kartu menjadi satu.** "Kehadiran", "Jadwal & Shift" dan "Keterlambatan"
+membuka halaman yang sama persis; ketiganya menjadi satu kartu **Kehadiran Saya**
+(`featureIds` ATT-001, ATT-003, ATT-007, href `/app/attendance`). Kunci lama `work-schedule` dan
+`lateness` tetap dikenali `getEmployeeService` lewat `employeeServiceAliases`.
+
+**4. Navigasi dan keadaan aktif.** Baris kehadiran di sidebar menjadi dua (Kehadiran, Clock In/Out);
+Tukar Shift keluar dari sidebar dan tetap terjangkau dari tombolnya di `/app/attendance`, dari
+Semua Layanan, dan dari URL-nya. Keadaan "sedang di Kehadiran" dibaca dari path, bukan dari daftar
+nama layar, sehingga `/app/attendance/shift-swap` dan `/app/attendance/arrangements` — yang memakai
+label sendiri — kini menandai Kehadiran di sidebar dan "Hadir" di navigasi bawah, dan mendapat satu
+tautan kembali. `/app/attendance/team-overtime` sengaja dikecualikan: ia tinggal di grup Tugas dan
+hanya untuk atasan. Bagian "Kehadiran" adalah `/app/attendance` sendiri atau salah satu anaknya,
+dengan pembatas `/`: tanpa pembatas itu `/app/attendance-resolution` — rute cuti yang berdiri
+sendiri — ikut terbaca sebagai layar kehadiran. Aturannya ada di `attendanceNavState`
+(`apps/web/src/layouts/AppShell.tsx`), terpisah dari komponen agar dapat diuji dengan path,
+karena uji komponen berjalan tanpa `window`.
+
+Nilai `?klarifikasi=` wajib tanggal kalender yang benar-benar ada: jendela klarifikasi
+dibandingkan sebagai string, jadi `2026-11-31` lolos perbandingan itu, judul pop-up menggulung ke
+1 Desember, dan yang terkirim tetap 31 November. `resolveClarificationDate` menolaknya.
+
+**5. Label yang membedakan.** `/app/attendance/shift-swap` = **Tukar Shift dengan Rekan** (dua pegawai
+bertukar, rekan menyetujui lebih dulu). `/app/attendance/arrangements` = **Tugas Luar, WFH & Ubah
+Jadwal** (jadwal sendiri yang berubah, tanpa rekan). Keduanya saling menunjuk di badan halaman.
+Bagian `#overtime` pada Kehadiran adalah **Lembur saya** (pengajuan sendiri dan jawaban atas perintah
+atasan); persetujuan lembur bawahan tetap di `/app/attendance/team-overtime` (**Lembur Tim**, grup
+Tugas, hanya atasan).
+
+Deep link yang dipertahankan: `?klarifikasi=`, `?transaksi=`, `?presensi=`, `?langkah=`, `#jadwal`,
+`#pengajuan`, `#overtime`, `#clarifications`, dan `#clarification` pada layar Clock.
+
 ### GPS/geofence
 
 Evidence menyimpan:

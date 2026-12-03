@@ -5,7 +5,6 @@ import { getMyNotifications } from "@/lib/notifications";
 import type { ReactNode } from "react";
 import type { AuthSession } from "@/types/hcis";
 import {
-  ArrowLeftRight,
   BookOpen,
   CalendarDays,
   CalendarRange,
@@ -48,9 +47,11 @@ interface AppShellProps {
 // `category` paints the icon marker with the service category accent (SQ Core direction C).
 const employeeNavigation: { label: string; href: string; icon: typeof Home; category?: ServiceCategoryTone }[] = [
   { label: "Beranda", href: "/app", icon: Home },
+  // ATT-006-UX3: dua baris kehadiran, bukan tiga. Tukar Shift adalah tindakan sesekali dan sudah
+  // punya tombolnya sendiri di /app/attendance serta kartunya di Semua Layanan, jadi mengulangnya
+  // di sidebar hanya menambah baris; tidak ada tujuan yang menjadi tak terjangkau.
   { label: "Kehadiran", href: "/app/attendance", icon: Clock3, category: "attendance" },
   { label: "Clock In/Out", href: "/app/attendance/clock", icon: Camera, category: "attendance" },
-  { label: "Tukar Shift", href: "/app/attendance/shift-swap", icon: ArrowLeftRight, category: "attendance" },
   { label: "Cuti & Izin", href: "/app/leave", icon: CalendarDays, category: "leave" },
   { label: "Kalender", href: "/app/calendar", icon: CalendarRange, category: "service" },
   { label: "Slip Gaji", href: "/app/payslips", icon: WalletCards, category: "pay" },
@@ -83,6 +84,56 @@ const mobileShortLabels: Record<string, string> = {
   "/app/leave": "Cuti",
   "/app/approvals": "Approval",
 };
+
+/**
+ * Which attendance screen a page means when the browser path is not readable (server rendering and
+ * the unit tests). Keyed by the `activeItem` each page passes.
+ */
+const ATTENDANCE_FALLBACK_PATH: Record<string, string | undefined> = {
+  "Clock In/Out": "/app/attendance/clock",
+  "Tukar Shift": "/app/attendance/shift-swap",
+  "Tugas Luar & WFH": "/app/attendance/arrangements",
+  Kehadiran: "/app/attendance",
+};
+
+/** Lembur Tim sits under /app/attendance but belongs to Tugas, so it is never "in Kehadiran". */
+const ATTENDANCE_EXCLUDED = new Set(["/app/attendance/team-overtime"]);
+
+/**
+ * ATT-006-UX3: "Kehadiran" sebagai bagian, bukan sebagai daftar nama layar.
+ *
+ * `/app/attendance` sendiri, atau salah satu anaknya. Pembatas `/` wajib: tanpa itu
+ * `/app/attendance-resolution` — rute cuti yang berdiri sendiri — ikut terbaca sebagai layar
+ * kehadiran, lalu dua menu menyala sekaligus dan muncul tautan "kembali ke Kehadiran" di layar
+ * yang pembacanya tidak datang dari sana.
+ */
+export function isAttendancePath(path: string): boolean {
+  return path === "/app/attendance" || path.startsWith("/app/attendance/");
+}
+
+/**
+ * Keadaan navigasi untuk satu layar: path kehadiran yang sedang dibuka (null bila bukan layar
+ * kehadiran) dan apakah bagian Kehadiran sedang aktif. Dipisah dari komponen supaya aturannya
+ * dapat diuji langsung dengan path — uji komponen berjalan tanpa `window`, jadi cabang path
+ * tidak pernah tersentuh dari sana.
+ */
+export function attendanceNavState(browserPath: string | null, activeItem: string): {
+  currentPath: string | null;
+  attendanceActive: boolean;
+} {
+  // Trailing slash disamakan, agar /app/attendance/ tidak terbaca sebagai layar anak dan
+  // menampilkan tautan kembali ke dirinya sendiri.
+  const normalized = browserPath && browserPath.length > 1 ? browserPath.replace(/\/+$/, "") : browserPath;
+  const currentPath = normalized && isAttendancePath(normalized)
+    ? normalized
+    : ATTENDANCE_FALLBACK_PATH[activeItem] ?? null;
+  return { currentPath, attendanceActive: currentPath !== null && !ATTENDANCE_EXCLUDED.has(currentPath) };
+}
+
+/** The attendance paths that have a menu row of their own. */
+const attendanceHrefs = new Set(
+  employeeNavigation.filter((item) => item.href.startsWith("/app/attendance")).map((item) => item.href),
+);
 
 function NavigationLink({
   label,
@@ -217,11 +268,16 @@ export function AppShell({
     };
   }, []);
 
-  const attendanceActive = ["Kehadiran", "Clock In/Out", "Tukar Shift"].includes(activeItem);
-  const fallbackPath = activeItem === "Tukar Shift" ? "/app/attendance/shift-swap"
-    : activeItem === "Clock In/Out" ? "/app/attendance/clock" : "/app/attendance";
-  const currentPath = typeof window !== "undefined" && window.location.pathname.startsWith("/app/attendance")
-    ? window.location.pathname : fallbackPath;
+  /**
+   * ATT-006-UX3: keadaan "sedang di Kehadiran" dibaca dari path, bukan dari daftar nama layar.
+   * Daftar nama itu melewatkan /app/attendance/shift-swap dan /app/attendance/arrangements bila
+   * halamannya memakai label lain, sehingga di layar itu tidak ada satu pun menu yang aktif dan
+   * jalan kembali tidak muncul. Aturannya ada di `attendanceNavState`, agar dapat diuji.
+   */
+  const { currentPath, attendanceActive } = attendanceNavState(
+    typeof window !== "undefined" ? window.location.pathname : null,
+    activeItem,
+  );
   const humanCapitalItems = humanCapitalNavigation.filter((item) => canAccessEmployeeHcPath(session, item.href));
   const managementLabel = humanCapitalItems.length ? "Human Capital" : user.additionalRole;
 
@@ -232,8 +288,10 @@ export function AppShell({
     href: item.href,
     icon: item.icon,
     category: item.category,
+    // A path under /app/attendance that has no menu row of its own (Tukar Shift, Tugas Luar &
+    // WFH) marks Kehadiran, so the reader always sees where they are.
     active: attendanceActive && item.href.startsWith("/app/attendance")
-      ? item.href === currentPath
+      ? item.href === currentPath || (item.href === "/app/attendance" && !attendanceHrefs.has(currentPath ?? ""))
       : item.label === activeItem || (item.label === "Semua Layanan" && activeItem === "Lainnya"),
   }));
   const managementItems = managementNavigation.filter((item) => item.href !== "/app/attendance/team-overtime" || overtimeSupervisor);

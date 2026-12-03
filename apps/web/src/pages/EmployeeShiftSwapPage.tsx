@@ -208,9 +208,14 @@ export function EmployeeShiftSwapPage() {
     <AppShell user={user} activeItem="Tukar Shift">
       <section>
         <p className="sq-eyebrow text-muted-foreground">Waktu & Kehadiran</p>
-        <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Tukar Shift</h1>
+        <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Tukar Shift dengan Rekan</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
           Tukar shift dengan rekan satu unit pada tanggal yang sama. Rekan harus menyetujui lebih dulu, kemudian Human Capital memberi keputusan final.
+        </p>
+        {/* ATT-006-UX3: pembeda dengan /app/attendance/arrangements, yang mengubah jadwal sendiri. */}
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+          Untuk mengubah jadwal Anda sendiri tanpa melibatkan rekan — tugas luar, WFH/WFA, atau ganti shift —
+          gunakan <a href="/app/attendance/arrangements" className="font-semibold text-brand-primary-deep hover:underline">Tugas Luar, WFH &amp; Ubah Jadwal</a>.
         </p>
       </section>
 

@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeftRight, CalendarRange, CheckCircle2, ChevronRight, ClipboardCheck, Loader2, Plus, RefreshCw, TimerReset } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, CalendarRange, CheckCircle2, ChevronRight, ClipboardCheck, Loader2, MapPin, Plus, RefreshCw, TimerReset } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ClarificationForm } from "@/components/attendance/ClarificationForm";
@@ -10,8 +10,8 @@ import { PaginationBar } from "@/components/PaginationBar";
 import { AppShell } from "@/layouts/AppShell";
 import { OvertimeWarnings } from "@/components/attendance/OvertimeWarnings";
 import { clarificationKindLabel, clarificationModeLabel, requestStatusLabel } from "@/lib/attendanceLabels";
+import { CLARIFICATION_LOOKBACK_DAYS, clarificationWindowOpen, resolveClarificationDate } from "@/lib/attendanceClarification";
 import {
-  canClarifyDate,
   awaitingLabel,
   cancelAttendanceOvertime,
   respondToOvertimeOrder,
@@ -175,8 +175,9 @@ export function EmployeeAttendancePage() {
   const [cancellingOvertimeId,setCancellingOvertimeId]=useState<string|null>(null);
   const [upcoming,setUpcoming]=useState<Array<{workDate:string;schedule:WorkforceSnapshot["schedule"]}>>([]);
   const [clarifications,setClarifications]=useState<MyAttendanceClarification[]>([]);
-  // "Ajukan klarifikasi" opens the form for one day as a pop-up named in the URL (?klarifikasi=<tanggal>).
-  const [clarifyDate,showClarification,closeClarification]=useDialogParam("klarifikasi");
+  // "Ajukan klarifikasi" opens the form for one day as a pop-up named in the URL
+  // (?klarifikasi=<tanggal>, or `hari-ini` from the link Clock In/Out publishes).
+  const [clarifyParam,showClarification,closeClarification]=useDialogParam("klarifikasi");
   const [cancellingClarificationId,setCancellingClarificationId]=useState<string|null>(null);
   // ATT-014 §6.5c: raw punches for the 30-day history, read live and refreshed every minute.
   const [transactions,setTransactions]=useState<MyTransactions|null>(null);
@@ -246,8 +247,15 @@ export function EmployeeAttendancePage() {
     finally{setCancellingClarificationId(null);}
   };
 
+  /**
+   * ATT-006-UX3: satu gerbang untuk klarifikasi. Yang memutuskan formulir boleh dibuka adalah
+   * jendela tanggal — aturan yang sama dengan server — bukan status hari itu. Sebelumnya gerbang
+   * di sini menolak hari ini (statusnya masih `pending`) dan menolak tanggal yang tidak ada di
+   * Riwayat 30 hari, sementara Clock In/Out membukanya tanpa syarat apa pun.
+   */
+  const clarifyDate=resolveClarificationDate(clarifyParam,today);
   const clarifyRow=clarifyDate?history.find(item=>item.workDate===clarifyDate)??null:null;
-  const clarifiable=clarifyRow!==null&&canClarifyDate(clarifyRow.workDate,today,clarifyRow.result?.status);
+  const clarifiable=clarifyDate!==null&&clarificationWindowOpen(clarifyDate,today);
 
   const user=useMemo(()=>({name:snapshot?.employee.fullName??"Pegawai",initials:initials(snapshot?.employee.fullName??"P"),position:"Pegawai",unit:"Yayasan Sabilul Qur'an"}),[snapshot?.employee.fullName]);
   const currentStatus=snapshot?.result?.status ?? snapshot?.schedule.state;
@@ -324,6 +332,7 @@ export function EmployeeAttendancePage() {
       <div className="flex flex-wrap items-center gap-2">
         <a href="/app/attendance/clock" className="inline-flex min-h-11 items-center rounded-xl bg-brand-primary px-5 text-sm font-semibold text-brand-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Clock In/Out</a>
         <a href="/app/attendance/shift-swap" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium text-brand-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeftRight className="h-4 w-4" aria-hidden="true" />Tukar Shift</a>
+        <a href="/app/attendance/arrangements" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium text-brand-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><MapPin className="h-4 w-4" aria-hidden="true" />Tugas Luar &amp; WFH</a>
       </div>
     </section>
     {error&&!clarifyDate?<div className="mt-5 flex gap-2 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink"><AlertTriangle className="h-4 w-4"/>{error}</div>:null}
@@ -409,7 +418,7 @@ export function EmployeeAttendancePage() {
           <div className="grid gap-4">
             <section id="overtime" className="scroll-mt-28 rounded-2xl border border-border/80 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex items-center gap-2"><TimerReset className="h-5 w-5 text-brand-primary-deep"/><div><h2 className="font-semibold text-brand-heading">Lembur</h2><p className="text-xs text-muted-foreground">Hanya menit yang disetujui yang masuk hasil kehadiran.</p></div></div>
+                <div className="flex items-center gap-2"><TimerReset className="h-5 w-5 text-brand-primary-deep"/><div><h2 className="font-semibold text-brand-heading">Lembur saya</h2><p className="text-xs text-muted-foreground">Pengajuan Anda sendiri dan perintah lembur dari atasan. Hanya menit yang disetujui yang masuk hasil kehadiran.</p></div></div>
                 {!overtimeFormOpen?<button type="button" onClick={()=>setOvertimeFormOpen(true)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border px-4 text-xs font-semibold text-brand-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Plus className="h-4 w-4" aria-hidden="true"/>Ajukan lembur</button>:null}
               </div>
               {overtimeFormOpen?<div className="mt-4 rounded-xl border border-border/70 p-4">
@@ -433,8 +442,13 @@ export function EmployeeAttendancePage() {
               </div>
             </section>
 
+            {/* ATT-006-UX3: satu-satunya pintu masuk klarifikasi. Clock In/Out dan Riwayat
+                mengarah ke sini, jadi tombolnya harus ada dan tidak bergantung status hari ini. */}
             <section id="clarifications" className="scroll-mt-28 rounded-2xl border border-border/80 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
-              <div className="flex items-center gap-2"><ClipboardCheck className="h-5 w-5 text-brand-primary-deep"/><div><h2 className="font-semibold text-brand-heading">Klarifikasi</h2><p className="text-xs text-muted-foreground">Ajukan dari sebuah hari di Riwayat, hingga 7 hari ke belakang.</p></div></div>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-center gap-2"><ClipboardCheck className="h-5 w-5 text-brand-primary-deep"/><div><h2 className="font-semibold text-brand-heading">Klarifikasi</h2><p className="text-xs text-muted-foreground">Untuk hari sebelumnya, buka harinya di Riwayat ({CLARIFICATION_LOOKBACK_DAYS} hari ke belakang).</p></div></div>
+                <button type="button" onClick={()=>showClarification(today)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border px-4 text-xs font-semibold text-brand-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Plus className="h-4 w-4" aria-hidden="true"/>Ajukan untuk hari ini</button>
+              </div>
               <div className="mt-3 space-y-2">
                 {clarifications.slice(0,10).map(item=><div key={item.id} className="flex items-start justify-between gap-3 rounded-xl bg-surface p-3 text-xs">
                   <div><p className="font-medium">{formatDate(item.workDate)} · {clarificationKindLabel(item.kind)} · {clarificationModeLabel(item.mode)}</p><p className="mt-1 text-muted-foreground">{requestStatusLabel(item.status)}{item.decisionNote?` · ${item.decisionNote}`:""}</p></div>
@@ -450,16 +464,20 @@ export function EmployeeAttendancePage() {
       {transactionDate?<DetailDialog title={formatDate(transactionDate)} description="Setiap scan yang diterima, apa adanya. Ini bukan hasil kehadiran." onClose={closeTransactions}>
         <MyTransactionList items={(transactions?.items??[]).filter(entry=>entry.workDate===transactionDate)} refreshing={refreshingTransactions} generatedAt={transactions?.generatedAt??null} error={transactionsError} onRefresh={()=>void loadTransactions()}/>
         <TransactionResultNote row={history.find(entry=>entry.workDate===transactionDate)??null} day={dayFor(transactionDate)}/>
-        {canClarifyDate(transactionDate,today,history.find(entry=>entry.workDate===transactionDate)?.result?.status)?
+        {/* ATT-006-UX3: ditawarkan untuk setiap hari di dalam jendela, bukan hanya hari yang
+            berstatus terlambat/belum lengkap/tidak hadir — jam yang salah pada hari "Hadir" pun
+            sah diklarifikasi, dan server memang menerimanya. */}
+        {clarificationWindowOpen(transactionDate,today)?
           <button type="button" onClick={()=>{closeTransactions();showClarification(transactionDate);}} className="mt-4 inline-flex min-h-10 items-center rounded-xl border px-4 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Ajukan klarifikasi</button>
           :null}
       </DetailDialog>:null}
-      {clarifyDate?<DetailDialog title={clarifyRow?`Klarifikasi untuk ${formatDate(clarifyRow.workDate)}`:"Klarifikasi kehadiran"} onClose={closeClarification}>
+      {clarifyDate?<DetailDialog title={`Klarifikasi untuk ${formatDate(clarifyDate)}`}
+        description="Justifikasi mempertahankan jam aktual; koreksi mengusulkan jam baru tanpa mengubah bukti." onClose={closeClarification}>
         <DialogMessages error={error}/>
-        {clarifyRow&&clarifiable?<ClarificationForm key={clarifyRow.workDate} workDate={clarifyRow.workDate} defaultKind={kindFor(clarifyRow.result?.status)}
+        {clarifiable?<ClarificationForm key={clarifyDate} workDate={clarifyDate} defaultKind={kindFor(clarifyRow?.result?.status)}
           onError={(message)=>{setNotice(null);setError(message);}} onCancel={closeClarification}
           onSubmitted={async(message)=>{closeClarification();setError(null);setNotice(message);await load();}}/>
-          :<p className="text-sm text-muted-foreground">Tanggal ini tidak dapat diklarifikasi. Ajukan dari sebuah hari di Riwayat, hingga 7 hari ke belakang.</p>}
+          :<p className="text-sm text-muted-foreground">Tanggal ini di luar jendela klarifikasi: hanya hari ini dan {CLARIFICATION_LOOKBACK_DAYS} hari sebelumnya yang dapat diajukan.</p>}
       </DetailDialog>:null}
     </>:null}
   </AppShell>;

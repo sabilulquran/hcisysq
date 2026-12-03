@@ -88,9 +88,12 @@ export function zoomCrop(width: number, height: number, crop: SquareCrop, zoom: 
   return clampCrop(width, height, { ...crop, zoom });
 }
 
-/** Sisi keluaran: 720, atau sisi potongan bila kamera lebih kecil (tidak pernah memperbesar). */
-export function outputSide(width: number, height: number, crop: SquareCrop, target = PHOTO_TARGET_SIDE): number {
-  return Math.max(1, Math.min(target, Math.floor(cropSide(width, height, crop.zoom))));
+/**
+ * Sisi keluaran: 720, atau sisi pendek kamera bila kamera lebih kecil. Zoom tidak mengecilkan
+ * keluaran, sehingga semua foto presensi dari kamera yang sama berukuran sama.
+ */
+export function outputSide(width: number, height: number, _crop: SquareCrop, target = PHOTO_TARGET_SIDE): number {
+  return Math.max(1, Math.min(target, Math.floor(Math.min(width, height))));
 }
 
 type DrawTarget = Pick<CanvasRenderingContext2D, "save" | "restore" | "translate" | "scale" | "drawImage" | "clearRect"> & {

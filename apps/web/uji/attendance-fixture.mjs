@@ -103,12 +103,49 @@ function transactionsFor(items, mode) {
 }
 
 /**
+ * ATT-006-UX2 Beranda/Clock evidence. `?hari=<state>` picks today's attendance:
+ *   belum (default) · masuk · keluar · libur · izin · nonaktif
+ * `?kirim=gagal-sekali` makes the next clock POST answer 503 once (retry evidence).
+ * A clock POST is answered like the real API and the uploaded photo is kept in memory only, so
+ * GET /api/uji/unggahan-terakhir can prove the previewed blob is the uploaded one. Synthetic.
+ */
+function todayState(state, today) {
+  const sched = state === "libur" ? schedule(today, "off") : schedule(today);
+  if (state === "masuk") {
+    return { schedule: sched, result: result(today, { status: "pending", lastCheckOutAt: null, incompleteSession: true, workedMinutes: 0,
+      sessions: [{ sequence: 1, checkInAt: at(today, 7, 4), checkOutAt: null, workedMinutes: null, complete: false, sourceSummary: "mobile" }] }) };
+  }
+  if (state === "keluar") return { schedule: sched, result: result(today) };
+  if (state === "izin") return { schedule: sched, result: result(today, { status: "leave", firstCheckInAt: null, lastCheckOutAt: null, sessions: [], workedMinutes: 0 }) };
+  return { schedule: sched, result: null };
+}
+
+function jpegSize(bytes) {
+  let offset = 2;
+  while (offset + 9 < bytes.length) {
+    if (bytes[offset] !== 0xff) return null;
+    const marker = bytes[offset + 1];
+    const length = (bytes[offset + 2] << 8) | bytes[offset + 3];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { height: (bytes[offset + 5] << 8) | bytes[offset + 6], width: (bytes[offset + 7] << 8) | bytes[offset + 8] };
+    }
+    offset += 2 + length;
+  }
+  return null;
+}
+
+/**
  * `?uji=<mode>` on the page picks the state; the mode is remembered per browser session so the
  * app's own fetches (which carry no query of their own) stay in it.
  *   terisi (default) · kosong · error · lambat
  */
 export function attendanceFixture() {
   let mode = "terisi";
+  let hari = "belum";
+  let kirim = "normal";
+  let lastUpload = null;
+  const seenKeys = new Set();
+  const postedKeys = [];
   return {
     name: "uji-kehadiran",
     configureServer(server) {
@@ -116,6 +153,8 @@ export function attendanceFixture() {
         const url = new URL(req.url, "http://127.0.0.1");
         const asked = url.searchParams.get("uji");
         if (asked) mode = asked;
+        if (url.searchParams.get("hari")) hari = url.searchParams.get("hari");
+        if (url.searchParams.get("kirim")) kirim = url.searchParams.get("kirim");
         if (!url.pathname.startsWith("/api/")) return next();
 
         const send = (status, body) => {
@@ -136,14 +175,12 @@ export function attendanceFixture() {
         }
 
         if (url.pathname === "/api/attendance/me/workforce") {
-          const mine = historyRange(from, today, mode);
-          // With no day on record the screen still has a today: scheduled, nothing scanned.
-          const todayRow = mine[mine.length - 1] ?? { schedule: schedule(today), result: null };
+          const todayRow = todayState(hari, today);
           return send(200, {
             employee: { id: "uji-1", fullName: "Pegawai Uji", employeeNumber: "000000" },
             workDate: today,
-            mobileEnabled: true,
-            mobileReadiness: { captureReady: true, captureReason: "ready", scheduleState: todayRow.schedule.state, scheduleReason: null, hasWorkLocation: true, workLocationId: "loc-uji", workLocationSource: "shift" },
+            mobileEnabled: hari !== "nonaktif",
+            mobileReadiness: { captureReady: hari !== "nonaktif", captureReason: hari === "nonaktif" ? "runtime_disabled" : "ready", scheduleState: todayRow.schedule.state, scheduleReason: null, hasWorkLocation: true, workLocationId: "loc-uji", workLocationSource: "shift" },
             schedule: todayRow.schedule,
             result: todayRow.result,
             clarifications: [],
@@ -173,6 +210,42 @@ export function attendanceFixture() {
             { id: "kl-1", workDate: jakartaDate(-3), kind: "lateness", mode: "justification", reason: "Menunggu jemputan", status: "submitted", proposedCheckInAt: null, proposedCheckOutAt: null, decisionNote: null, createdAt: at(jakartaDate(-3), 17, 30) },
             { id: "kl-2", workDate: jakartaDate(-6), kind: "missing_check_out", mode: "correction", reason: "Lupa scan pulang", status: "approved", proposedCheckInAt: null, proposedCheckOutAt: at(jakartaDate(-6), 16, 10), decisionNote: "Dikoreksi HC", createdAt: at(jakartaDate(-6), 18, 0) },
           ] });
+        }
+
+        if (url.pathname === "/api/uji/unggahan-terakhir") return send(200, { ...(lastUpload ?? { none: true }), postedKeys });
+
+        if (url.pathname === "/api/leave/me/summary") {
+          return send(200, {
+            referenceDate: today,
+            employee: { id: "uji-1", employeeNumber: "000000", fullName: "Pegawai Uji", unitName: "Unit Uji", positionName: "Staf Uji", leaveEntitlementGroup: "non_education", startedOn: "2020-01-01" },
+            annualPolicy: { key: "annual", name: "Cuti Tahunan", minimumNoticeDays: 3 },
+            annualLeave: { annualEntitlementDays: 12, eligibleFrom: "2021-01-01", eligible: true, availableNowDays: 3, periods: [{ status: "current", label: "Periode uji", remainingDays: 3, allocationDays: 3 }] },
+            requests: [], pendingApprovalCount: 0,
+          });
+        }
+        if (url.pathname === "/api/leave/special/me/summary") return send(200, { requests: [], hasHumanCapitalRole: false, policies: [] });
+        if (url.pathname === "/api/attendance/resolutions/me") return send(200, { items: [] });
+
+        if (url.pathname === "/api/attendance/mobile/clock" && req.method === "POST") {
+          const chunks = [];
+          req.on("data", (chunk) => chunks.push(chunk));
+          req.on("end", async () => {
+            const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+            const key = req.headers["idempotency-key"];
+            postedKeys.push(key);
+            if (kirim === "gagal-sekali") { kirim = "normal"; return send(503, { code: "UJI_SERVER_BUSY", message: "Server uji sengaja menolak sekali." }); }
+            const bytes = Buffer.from(body.photoBase64, "base64");
+            const { createHash } = await import("node:crypto");
+            const duplicate = seenKeys.has(key);
+            seenKeys.add(key);
+            lastUpload = { action: body.action, idempotencyKey: key, bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"),
+              jpeg: bytes[0] === 0xff && bytes[1] === 0xd8, exif: bytes.includes(Buffer.from("Exif  ", "latin1")), size: jpegSize(bytes),
+              accuracyMeters: body.accuracyMeters, attempts: (lastUpload?.idempotencyKey === key ? lastUpload.attempts : 0) + 1 };
+            if (!duplicate) hari = body.action === "check_in" ? "masuk" : "keluar";
+            const row = todayState(hari, today);
+            return send(duplicate ? 200 : 201, { duplicate, evidenceId: "ev-uji", workDate: today, geofenceStatus: "inside", reviewState: "accepted", distanceMeters: 12, workLocationId: "loc-uji", workLocationSource: "shift", result: row.result });
+          });
+          return;
         }
 
         // Writes answer success without storing anything: the flows are exercised, nothing persists.

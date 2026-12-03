@@ -132,7 +132,11 @@ export function ClockFlow({
   const mountedRef = useRef(true);
   const submitter = useMemo(() => createClockSubmitter(clockMobileAttendance), []);
 
+  // Every camera start gets a generation; a start that was overtaken (step left, StrictMode
+  // re-run, a second tap) stops its own stream and never touches the current one.
+  const cameraGenerationRef = useRef(0);
   const stopCamera = useCallback(() => {
+    cameraGenerationRef.current += 1;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
@@ -157,8 +161,14 @@ export function ClockFlow({
     else if (step === "selesai" && !doneMessage) goTo("foto", { replace: true });
   }, [step, frame, photo, outstanding, doneMessage, goTo]);
 
-  // Each step opens from the top with focus on its heading (keyboard and screen reader users).
-  useEffect(() => { headingRef.current?.focus(); }, [step]);
+  // Each step change moves focus to the new step's heading (keyboard and screen reader users).
+  // Not on first mount: a dialog records the focused element as its opener in its own effect,
+  // which runs after this one, and must get the real opener (the Clock in button) to return to.
+  const shownStepRef = useRef<ClockStep | null>(null);
+  useEffect(() => {
+    if (shownStepRef.current !== null && shownStepRef.current !== step) headingRef.current?.focus();
+    shownStepRef.current = step;
+  }, [step]);
 
   const readLocation = useCallback(() => {
     setLocationError(null);
@@ -184,20 +194,26 @@ export function ClockFlow({
     setError(null);
     if (!window.isSecureContext) { setError("Kamera memerlukan halaman HTTPS. Buka HCIS melalui alamat HTTPS resminya."); return; }
     if (!navigator.mediaDevices?.getUserMedia) { setError("Kamera tidak didukung atau diblokir browser ini. Periksa izin kamera atau gunakan HP."); return; }
+    const generation = ++cameraGenerationRef.current;
+    const current = () => mountedRef.current && generation === cameraGenerationRef.current;
     setCameraState("opening");
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    let stream: MediaStream | null = null;
     try {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
       });
-      if (!mountedRef.current) { stream.getTracks().forEach((track) => track.stop()); return; }
+      if (!current()) { stream.getTracks().forEach((track) => track.stop()); return; }
       streamRef.current = stream;
       if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
-      if (mountedRef.current) setCameraState("live");
+      if (current()) setCameraState("live");
     } catch (cause) {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
+      if (!current()) { stream?.getTracks().forEach((track) => track.stop()); return; }
+      stream?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
-      if (mountedRef.current) { setCameraState("idle"); setError(cameraErrorMessage(cause)); }
+      setCameraState("idle");
+      setError(cameraErrorMessage(cause));
     }
   }, []);
 

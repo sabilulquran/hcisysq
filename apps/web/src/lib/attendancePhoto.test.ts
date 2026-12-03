@@ -49,11 +49,11 @@ describe("crop math", () => {
     expect(cropRect(720, 1280, down).sy).toBe(200);
   });
 
-  it("outputs 720 px, or the crop's own side when the camera is smaller (no upscaling)", () => {
+  it("outputs 720 px, or the camera's short side when the camera is smaller; zoom keeps the size", () => {
     expect(outputSide(1280, 720, INITIAL_CROP)).toBe(720);
     expect(outputSide(1920, 1080, INITIAL_CROP)).toBe(720);
     expect(outputSide(640, 480, INITIAL_CROP)).toBe(480);
-    expect(outputSide(1280, 720, { ...INITIAL_CROP, zoom: 2 })).toBe(360);
+    expect(outputSide(1280, 720, { ...INITIAL_CROP, zoom: 2 })).toBe(720);
   });
 });
 

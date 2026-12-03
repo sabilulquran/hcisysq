@@ -57,8 +57,15 @@ export function AdminEmployeeCardPrintPage() {
     <main>
       <style>{PRINT_CSS}</style>
       <div className="card-screen-only flex flex-wrap items-center gap-3 border-b border-border bg-surface-raised p-4">
-        <p className="text-sm font-bold text-brand-heading">
-          {batch ? `${batch.items.length} kartu · ${batch.items.length * 2} halaman ${CARD_WIDTH_MM} × ${CARD_HEIGHT_MM} mm` : "Memuat kartu…"}
+        {/* Tanpa cabang galat, baris ini tetap berkata "Memuat kartu…" selamanya ketika
+            permintaan sudah gagal, berdampingan dengan pesan galat di bawahnya.
+            `role="status"` membuat perubahan keadaan ini terbaca pembaca layar. */}
+        <p role="status" className="text-sm font-bold text-brand-heading">
+          {batch
+            ? `${batch.items.length} kartu · ${batch.items.length * 2} halaman ${CARD_WIDTH_MM} × ${CARD_HEIGHT_MM} mm`
+            : error
+              ? "Kartu tidak dapat dimuat"
+              : "Memuat kartu…"}
         </p>
         <button type="button" onClick={() => void print()} disabled={!batch?.items.length || printing}
           className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50">

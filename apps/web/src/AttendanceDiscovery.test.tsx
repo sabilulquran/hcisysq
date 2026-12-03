@@ -19,11 +19,14 @@ const session = (permissions: string[]): AuthSession => ({
 });
 
 describe("employee attendance discoverability", () => {
-  it.each(["Clock In/Out", "Tukar Shift"])("shows the attendance actions from %s while retaining five mobile destinations", (activeItem) => {
+  // The transaction screens carry one way back to Kehadiran, where Riwayat, Jadwal, Pengajuan,
+  // Clock In/Out and Tukar Shift all live. The five-pill row they used to carry wrapped to three
+  // rows on a 342 px phone and pushed the screen's own action below the fold.
+  it.each(["Clock In/Out", "Tukar Shift"])("offers one way back to Kehadiran from %s, with the mobile destinations intact", (activeItem) => {
     const html = renderToStaticMarkup(<AppShell user={employee} activeItem={activeItem}><p>Synthetic content</p></AppShell>);
-    expect(html).toContain('aria-label="Layanan kehadiran pegawai"');
-    expect(html).toContain('href="/app/attendance/clock"');
-    expect(html).toContain('href="/app/attendance/shift-swap"');
+    expect(html).toContain('aria-label="Kembali ke kehadiran"');
+    expect(html).not.toContain('aria-label="Layanan kehadiran pegawai"');
+    expect(html).toContain('href="/app/attendance"');
     const mobile = html.split('aria-label="Navigasi mobile pegawai"')[1]?.split("</nav>")[0] ?? "";
     expect(mobile.match(/href=/g)).toHaveLength(4);
     expect(mobile).toContain(">Lainnya<");
@@ -40,11 +43,11 @@ describe("employee attendance discoverability", () => {
     const mobile = html.split('aria-label="Navigasi mobile pegawai"')[1]?.split("</nav>")[0] ?? "";
     expect(mobile.match(/href=/g)).toHaveLength(4);
   });
-  it("does not hide attendance actions beyond a horizontal scroll strip", () => {
-    const html = renderToStaticMarkup(<EmployeeAttendanceNavigation currentPath="/app/attendance/shift-swap" />);
-    expect(html).toContain('href="/app/attendance/shift-swap" aria-current="page"');
-    expect(html).toContain('href="/app/attendance#overtime"');
-    expect(html).toContain('href="/app/attendance#clarifications"');
+  it("keeps the way back reachable, without a horizontal scroll strip", () => {
+    const html = renderToStaticMarkup(<EmployeeAttendanceNavigation />);
+    expect(html).toContain('href="/app/attendance"');
+    // No pill repeats the screen the reader is already on.
+    expect(html).not.toContain("aria-current");
     expect(html).not.toContain("overflow-x-auto");
     expect(html).toContain("min-h-11");
   });

@@ -270,8 +270,9 @@ export function AppShell({
       previewMode={previewMode}
     >
       {/* /app/attendance carries these destinations itself — its own primary button, Tukar Shift
-          beside it, and tabs for Riwayat, Jadwal and Pengajuan — so the row is not repeated there. */}
-      {attendanceActive && currentPath !== "/app/attendance" ? <EmployeeAttendanceNavigation currentPath={currentPath} /> : null}
+          beside it, and tabs for Riwayat, Jadwal and Pengajuan — so the way back is only offered
+          from the transaction screens that sit under it. */}
+      {attendanceActive && currentPath !== "/app/attendance" ? <EmployeeAttendanceNavigation /> : null}
       {children}
     </CoreShell>
   );

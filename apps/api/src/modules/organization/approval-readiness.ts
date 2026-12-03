@@ -82,7 +82,7 @@ const LINE_ONLY_LEGACY = { directManager: "REQUIRED", unitApprover: "UNUSED" } a
 
 const LEAVE_NOTE = "Rantai disimpan pada saat pengajuan (snapshot); perubahan bagan atau mode tidak mengubah pengajuan yang sudah ada.";
 const LINE_ONLY_STRUCTURE_NOTE =
-  "Pada STRUCTURE runtime meminta rantai LINE_AND_UNIT, jadi kursi penyetuju unit ikut harus layak walaupun alur ini hanya memakai atasan langsung.";
+  "Hanya atasan langsung yang dibaca (LINE_ONLY, D-R9); kursi penyetuju unit tidak menentukan kesiapan alur ini.";
 
 export const WORKFLOW_APPROVAL_PROFILES: Record<OrganizationWorkflowKey, WorkflowApprovalProfile> = {
   "leave.annual": {
@@ -126,12 +126,12 @@ export const WORKFLOW_APPROVAL_PROFILES: Record<OrganizationWorkflowKey, Workflo
     ],
   },
   OVERTIME: {
-    workflowKey: "OVERTIME", label: "Lembur", requirement: "LINE_AND_UNIT",
+    workflowKey: "OVERTIME", label: "Lembur", requirement: "LINE_ONLY",
     legacy: LINE_ONLY_LEGACY, unresolvedIsAssignedByHc: false, accountCapability: null,
     notes: [LINE_ONLY_STRUCTURE_NOTE, "Daftar bawahan untuk perintah lembur masih membaca kolom atasan lama pada semua mode."],
   },
   PERF: {
-    workflowKey: "PERF", label: "Penilaian Kinerja", requirement: "LINE_AND_UNIT",
+    workflowKey: "PERF", label: "Penilaian Kinerja", requirement: "LINE_ONLY",
     legacy: LINE_ONLY_LEGACY, unresolvedIsAssignedByHc: true, accountCapability: null,
     notes: [LINE_ONLY_STRUCTURE_NOTE, "Penilai yang tidak ditemukan tidak menolak; HC menugaskannya."],
   },
@@ -140,7 +140,7 @@ export const WORKFLOW_APPROVAL_PROFILES: Record<OrganizationWorkflowKey, Workflo
     legacy: LINE_AND_UNIT_LEGACY, unresolvedIsAssignedByHc: false, accountCapability: null, notes: [],
   },
   TRAINING: {
-    workflowKey: "TRAINING", label: "Evaluasi Pelatihan", requirement: "LINE_AND_UNIT",
+    workflowKey: "TRAINING", label: "Evaluasi Pelatihan", requirement: "LINE_ONLY",
     legacy: LINE_ONLY_LEGACY, unresolvedIsAssignedByHc: true, accountCapability: null,
     notes: [LINE_ONLY_STRUCTURE_NOTE, "Penilai yang tidak ditemukan tidak menolak; HC menugaskannya."],
   },
@@ -578,7 +578,7 @@ export async function buildApprovalReadiness(input: ApprovalReadinessInput): Pro
 
     if (!snapshot || !resolver) {
       rungs.push({
-        rung: profile.requirement === "LINE_AND_UNIT" ? "DIRECT_MANAGER" : "UNIT_APPROVER",
+        rung: profile.requirement === "LINE_AND_UNIT" || profile.requirement === "LINE_ONLY" ? "DIRECT_MANAGER" : "UNIT_APPROVER",
         category: "NO_PLACEMENT", code: "NO_STRUCTURE", candidate: null,
         conditional: false, droppedAsSelf: false, skippedSeats: [],
       });
@@ -607,14 +607,18 @@ export async function buildApprovalReadiness(input: ApprovalReadinessInput): Pro
       }
 
       if (!governanceApplied) {
-        if (profile.requirement === "LINE_AND_UNIT") {
+        if (profile.requirement === "LINE_AND_UNIT" || profile.requirement === "LINE_ONLY") {
           const manager = await attempt(() => resolver.resolveDirectManager(resolution));
           rungs.push(manager.ok
             ? readyRung(input, snapshot, "DIRECT_MANAGER", manager.value)
             : failedRung(input, snapshot, "DIRECT_MANAGER", manager.error));
         }
-        const approver = await attempt(() => resolver.resolveUnitApprover(resolution));
-        if (!approver.ok) {
+        const approver = profile.requirement === "LINE_ONLY"
+          ? null
+          : await attempt(() => resolver.resolveUnitApprover(resolution));
+        if (!approver) {
+          // D-R9: alur garis saja tidak membaca kursi penyetuju unit.
+        } else if (!approver.ok) {
           rungs.push(failedRung(input, snapshot, "UNIT_APPROVER", approver.error));
         } else if (approver.value) {
           rungs.push(readyRung(input, snapshot, "UNIT_APPROVER", approver.value));

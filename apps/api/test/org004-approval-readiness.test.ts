@@ -13,6 +13,8 @@ import type {
   OrganizationSnapshot,
 } from "../src/modules/organization/domain.js";
 import { OrganizationResolutionError } from "../src/modules/organization/domain.js";
+import { OrganizationAuthorityResolver } from "../src/modules/organization/resolver.js";
+import { OrganizationRolloutService } from "../src/modules/organization/rollout.js";
 import {
   APPROVAL_READINESS_CATEGORY_ORDER,
   buildApprovalReadiness,
@@ -354,6 +356,51 @@ describe("ORG-004 D-R8 mode sumber approval adalah sumbu tersendiri", () => {
     const [row] = await run({ workflowKey: "OVERTIME", employees: [employee("e-guru", { dm: "e-kepala" })] });
     expect(row!.legacy.unitApprover.use).toBe("UNUSED");
     expect(row!.legacy.blocker).toBeNull();
+  });
+});
+
+describe("ORG-004 D-R9 LINE_ONLY untuk alur yang hanya memakai atasan langsung", () => {
+  // Bagan tanpa satu pun ikatan penyetuju unit: Cuti Tahunan tertolak, Lembur tidak.
+  const withoutUnitApprovers = () => {
+    const base = snapshot();
+    return { ...base, authorityBindings: base.authorityBindings.filter((item) => item.bindingType !== "UNIT_APPROVER") } as OrganizationSnapshot;
+  };
+
+  it("penyetuju unit yang kosong tidak menolak OVERTIME/PERF/TRAINING, dan tidak muncul sebagai langkah", async () => {
+    for (const workflowKey of ["OVERTIME", "PERF", "TRAINING"] as const) {
+      const [row] = await run({ workflowKey, snapshot: withoutUnitApprovers() });
+      expect(row!.category, workflowKey).toBe("READY");
+      expect(row!.rungs.map((rung) => rung.rung), workflowKey).toEqual(["DIRECT_MANAGER"]);
+    }
+    const [annual] = await run({ snapshot: withoutUnitApprovers() });
+    expect(annual!.rungs.find((rung) => rung.rung === "UNIT_APPROVER")!.category).toBe("SEAT_EMPTY");
+  });
+
+  it("resolver: LINE_ONLY memberi satu langkah atasan langsung; pintas tata kelola tetap berlaku", async () => {
+    const resolver = new OrganizationAuthorityResolver(
+      { loadEffectiveSnapshot: async () => withoutUnitApprovers() }, { eligibilityValidator: validator({}) },
+    );
+    const result = await resolver.resolveLineAuthorities(
+      { requesterEmployeeId: "e-guru", effectiveDate: AS_OF, workflowKey: "OVERTIME" }, "LINE_ONLY",
+    );
+    expect(result.authorities.map((item) => [item.employeeId, item.source])).toEqual([["e-kepala", "DIRECT_MANAGER"]]);
+    await expect(resolver.resolveLineAuthorities(
+      { requesterEmployeeId: "e-guru", effectiveDate: AS_OF, workflowKey: "leave.annual" }, "LINE_AND_UNIT",
+    )).rejects.toMatchObject({ code: "AUTHORITY_NOT_CONFIGURED" });
+  });
+
+  it("SHADOW LINE_ONLY: data lama tanpa penyetuju unit cocok dengan bagan, tidak lagi selalu 'jumlah berbeda'", async () => {
+    const repository = { loadEffectiveSnapshot: async () => snapshot(), resolveRolloutSetting: async () => ({ mode: "SHADOW" as const, nodeKey: null }) };
+    const rollout = new OrganizationRolloutService(
+      repository as never, new OrganizationAuthorityResolver(repository, { eligibilityValidator: validator({}) }),
+    );
+    const result = await rollout.resolveAuthorities({
+      workflowKey: "OVERTIME", requesterEmployeeId: "e-guru", effectiveDate: AS_OF,
+      legacy: { directManagerEmployeeId: "e-kepala", unitApproverEmployeeId: "e-kabid" },
+      authorityRequirement: "LINE_ONLY",
+    });
+    expect(result.authorities.map((item) => item.employeeId)).toEqual(["e-kepala"]);
+    expect(result.shadow).toMatchObject({ matches: true, mismatchReasons: [] });
   });
 });
 

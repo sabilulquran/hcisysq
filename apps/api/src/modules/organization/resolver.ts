@@ -129,10 +129,14 @@ export class OrganizationAuthorityResolver {
       };
     }
 
-    const directManager = authorityRequirement === "LINE_AND_UNIT"
+    const directManager = authorityRequirement === "LINE_AND_UNIT" || authorityRequirement === "LINE_ONLY"
       ? await this.resolveDirectManagerInContext(context)
       : null;
-    const unitApprover = await this.resolveUnitApproverInContext(context);
+    // D-R9: `LINE_ONLY` never reads the unit approver binding, so it can neither block nor join
+    // the chain.
+    const unitApprover = authorityRequirement === "LINE_ONLY"
+      ? { authority: null, requesterIsUnitApprover: false }
+      : await this.resolveUnitApproverInContext(context);
     const authorities: ResolvedAuthority[] = [];
     if (directManager) appendAuthority(authorities, directManager);
     if (unitApprover.authority) appendAuthority(authorities, unitApprover.authority);

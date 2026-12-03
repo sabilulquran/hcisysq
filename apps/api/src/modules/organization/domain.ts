@@ -33,11 +33,15 @@ export type ResolvedAuthoritySource =
 /**
  * Which chain a workflow's policy asks the resolver for.
  * - `LINE_AND_UNIT` / `UNIT_ONLY`: the Leave shapes, unchanged.
+ * - `LINE_ONLY` (ORG-004 D-R9 DRAFT): the direct manager alone, for workflows that only ever read
+ *   that rung (overtime, performance rating, training evaluation). The unit approver is neither
+ *   resolved nor validated, so its readiness cannot block them. The governance shortcut still
+ *   applies, exactly as for `LINE_AND_UNIT`.
  * - `UNIT_AND_APPROVAL_SEATS` (LOAN-002): the requester's unit approver followed by the fixed
  *   seats the caller names, in the caller's order. The caller knows the amount, so it decides
  *   whether the Pembina seat is on the list.
  */
-export type AuthorityRequirement = "LINE_AND_UNIT" | "UNIT_ONLY" | "UNIT_AND_APPROVAL_SEATS";
+export type AuthorityRequirement = "LINE_AND_UNIT" | "LINE_ONLY" | "UNIT_ONLY" | "UNIT_AND_APPROVAL_SEATS";
 
 /** LOAN-002: one seat of a `UNIT_AND_APPROVAL_SEATS` chain, already looked up in the registry. */
 export interface ApprovalSeatTarget {

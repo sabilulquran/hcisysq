@@ -298,7 +298,14 @@ export function AdminShell({ children, active, title, description, previewMode }
     <CoreShell
       space="admin"
       canSwitchSpace={session?.principal.principalType === "EMPLOYEE"}
-      user={{ name, initials: name.slice(0, 2).toUpperCase(), detail: email || "Memuat sesi...", roles: ["Administrator HCIS"] }}
+      user={{
+        name,
+        initials: name.slice(0, 2).toUpperCase(),
+        detail: email || "Memuat sesi...",
+        roles: ["Administrator HCIS"],
+        // EMP-013 P-01: an employee who administers still reaches their own profile.
+        ...(session?.principal.principalType === "EMPLOYEE" ? { profileHref: "/app/profile" } : {}),
+      }}
       unreadNotifications={unreadNotifications}
       navigation={navigation}
       mobileItems={mobileItems}

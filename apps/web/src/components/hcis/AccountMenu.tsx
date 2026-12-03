@@ -1,4 +1,4 @@
-import { ChevronDown, LogOut, UserRound } from "lucide-react";
+import { ChevronDown, IdCard, LogOut, UserRound } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
 import { ThemeToggle } from "@/components/shell/ThemeToggle";
@@ -14,6 +14,8 @@ export interface AccountMenuUser {
   detail: string;
   /** Role badges; the first one also shows under the name in the header. */
   roles: string[];
+  /** EMP-013 P-01: the employment profile in HCIS, for a session linked to an employee. */
+  profileHref?: string;
 }
 
 interface AccountMenuProps {
@@ -103,6 +105,20 @@ export function AccountMenu({ user, previewOpen = false }: AccountMenuProps) {
               </div>
             </div>
             <div className="my-1 h-px bg-border/70" aria-hidden="true" />
+            {/* EMP-013 P-01: the employment profile lives in HCIS; Akun SQ settings stay a separate, labelled link. */}
+            {user.profileHref ? (
+              <a
+                href={user.profileHref}
+                role="menuitem"
+                className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <IdCard className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" />
+                <span className="flex min-w-0 flex-col">
+                  Profil kepegawaian
+                  <span className="text-xs font-normal text-muted-foreground">Data diri, dokumen, Perjanjian Kerja &amp; SK</span>
+                </span>
+              </a>
+            ) : null}
             <a
               href={`${SQ_HUB_URL}/account`}
               role="menuitem"
@@ -110,8 +126,8 @@ export function AccountMenu({ user, previewOpen = false }: AccountMenuProps) {
             >
               <UserRound className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" />
               <span className="flex min-w-0 flex-col">
-                Akun SQ
-                <span className="text-xs font-normal text-muted-foreground">Profil, keamanan, dan sesi</span>
+                Pengaturan Akun SQ
+                <span className="text-xs font-normal text-muted-foreground">Sandi, keamanan, dan sesi · dibuka di SQ Hub</span>
               </span>
             </a>
             <div className="flex min-h-11 items-center justify-between gap-3 px-3 py-1.5">

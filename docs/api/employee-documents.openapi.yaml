@@ -24,6 +24,10 @@ paths:
       operationId: listMyEmployeeDocuments
       summary: The employee's own PENDING_REVIEW, VERIFIED and REJECTED documents
       parameters:
+        - name: documentType
+          in: query
+          description: D-18, only this type; byType still covers every type
+          schema: { $ref: '#/components/schemas/DocumentTypeCode' }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -33,8 +37,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, pagination, types, canPropose, maxPending]
+                required: [items, pagination, byType, types, canPropose, maxPending]
                 properties:
+                  byType: { type: array, items: { $ref: '#/components/schemas/DocumentTypeSummary' } }
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/EmployeeDocument' }
@@ -68,7 +73,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409':
-          description: EMPLOYEE_DOCUMENT_PENDING_LIMIT, EMPLOYEE_DOCUMENT_REPLACE_INVALID or EMPLOYEE_OUTSIDE_HCIS_READ_ONLY
+          description: EMPLOYEE_DOCUMENT_PENDING_LIMIT, EMPLOYEE_DOCUMENT_REPLACE_INVALID, EMPLOYEE_DOCUMENT_REPLACE_REQUIRED (D-17) or EMPLOYEE_OUTSIDE_HCIS_READ_ONLY
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -175,6 +180,10 @@ paths:
           in: query
           description: true adds REPLACED, REJECTED, WITHDRAWN and REMOVED documents
           schema: { type: string, enum: ['true', 'false'] }
+        - name: documentType
+          in: query
+          description: D-18, only this type; byType still covers every type
+          schema: { $ref: '#/components/schemas/DocumentTypeCode' }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -184,8 +193,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [employee, items, pagination, types]
+                required: [employee, items, pagination, byType, types]
                 properties:
+                  byType: { type: array, items: { $ref: '#/components/schemas/DocumentTypeSummary' } }
                   employee:
                     type: object
                     required: [id, managementScope]
@@ -396,12 +406,29 @@ components:
       enum: [KTP, KK, NPWP, BPJS_KESEHATAN, BPJS_KETENAGAKERJAAN, IJAZAH, TRANSKRIP, SERTIFIKAT, SIM, PASPOR, SKCK, SURAT_SEHAT, LAINNYA]
     DocumentType:
       type: object
-      required: [code, label, expiry, titleRequired]
+      required: [code, label, expiry, titleRequired, repeatable]
       properties:
         code: { $ref: '#/components/schemas/DocumentTypeCode' }
         label: { type: string }
         expiry: { type: string, enum: [REQUIRED, OPTIONAL] }
         titleRequired: { type: boolean }
+        repeatable:
+          type: boolean
+          description: |
+            D-17. true (IJAZAH, TRANSKRIP, SERTIFIKAT, LAINNYA) allows several VERIFIED documents;
+            false allows one, so a new one must name the current one in replacesDocumentId or is
+            refused with 409 EMPLOYEE_DOCUMENT_REPLACE_REQUIRED (on upload and on verify).
+    DocumentTypeSummary:
+      type: object
+      description: D-18, counts per type over the active documents, independent of the documentType filter.
+      required: [documentType, verified, pending, rejected, nextExpiresOn, nextExpired]
+      properties:
+        documentType: { $ref: '#/components/schemas/DocumentTypeCode' }
+        verified: { type: integer }
+        pending: { type: integer }
+        rejected: { type: integer }
+        nextExpiresOn: { type: [string, 'null'], format: date }
+        nextExpired: { type: boolean }
     FileUpload:
       type: object
       required: [contentType, contentBase64]

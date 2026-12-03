@@ -8,6 +8,11 @@
 // employee-document storage boundary (EmployeeFileStore, D-01). Attaching needs employment.manage;
 // replacing the file of a locked document also needs employment.correct and a reason; reading
 // needs employment.read. Every attach, replace and read is audited.
+//
+// §4.5.5 (decision of the Kepala HCM, 2026-12-03): HC publishes a document with a scan to its
+// employees (employment.manage). Publishing locks it like a link does. The employees it concerns
+// list and download it from their own session; they have no route that writes, and any other
+// document answers 404 exactly like a missing one.
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
@@ -36,6 +41,10 @@ import {
 import {
   DecisionDocumentNumberTaken,
   getDecisionDocument,
+  getDecisionDocumentSubjects,
+  getPublishedDecisionDocumentForEmployee,
+  listPublishedDecisionDocumentsForEmployee,
+  publishDecisionDocument,
   getDecisionDocumentCorrections,
   getDecisionDocumentLinks,
   insertDecisionDocument,
@@ -93,6 +102,10 @@ const listQuery = z.object({
 });
 
 const documentParams = z.object({ documentId: z.string().uuid() });
+const employeePageQuery = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
 const actionParams = z.object({ actionId: z.string().uuid() });
 const linkBody = z.object({ documentIds: z.array(z.string().uuid()).min(1).max(10) }).strict();
 
@@ -310,7 +323,7 @@ export async function registerDecisionDocumentRoutes(
       entityType: "employment_decision_document",
       entityId: document.id,
       employeeId: document.employeeId,
-      payload: { documentKind: document.documentKind, fileId: file.id },
+      payload: { documentKind: document.documentKind, fileId: file.id, via: "HC" },
     });
     const prefix = document.documentKind === "PERJANJIAN_KERJA" ? "PK" : "SK";
     reply.headers(fileDownloadHeaders(file.contentType, downloadFileName(prefix, file.createdAt, file.contentType)));
@@ -345,7 +358,7 @@ export async function registerDecisionDocumentRoutes(
       } else if (current && existing.locked && !permissions.includes("employment.correct")) {
         outcome = {
           status: 403,
-          body: { code: "EMPLOYMENT_FORBIDDEN", message: "Mengganti berkas dokumen yang sudah dipakai pada tindakan butuh izin koreksi." },
+          body: { code: "EMPLOYMENT_FORBIDDEN", message: "Mengganti berkas dokumen yang sudah dipakai pada tindakan atau sudah diterbitkan butuh izin koreksi." },
         };
       } else if (current && existing.locked && !body.data.reason) {
         outcome = {
@@ -389,6 +402,142 @@ export async function registerDecisionDocumentRoutes(
       client.release();
     }
     return send(reply, outcome.status, outcome.body);
+  });
+
+  /**
+   * §4.5.5: publish a register document to the employees it concerns. Needs a current scan and at
+   * least one subject; never by an officer who is a subject; never for a record outside HCIS
+   * management. Decided on the row locked FOR UPDATE, answered after COMMIT.
+   */
+  app.post("/admin/decision-documents/:documentId/publish", async (request, reply) => {
+    const principal = await authenticate(request, reply, "employment.manage");
+    if (!principal) return;
+    const params = documentParams.safeParse(request.params);
+    if (!params.success) return invalid(reply, "Dokumen tidak valid.");
+    if (!(await requireEnabled(reply))) return;
+
+    const client = await pool.connect();
+    let outcome: { status: number; body: unknown };
+    try {
+      await client.query("BEGIN");
+      const existing = await lockDecisionDocument(client, params.data.documentId);
+      const file = existing
+        ? await files.current(client, { purpose: "DECISION_DOCUMENT", decisionDocumentId: existing.id })
+        : null;
+      const subjects = existing ? await getDecisionDocumentSubjects(client, existing.id) : [];
+      const actor = await client.query<{ employeeId: string }>(
+        `SELECT employee_id AS "employeeId" FROM accounts WHERE id = $1 AND employee_id IS NOT NULL`,
+        [principal.id],
+      );
+      const actorEmployeeId = actor.rows[0]?.employeeId ?? null;
+      if (!existing) {
+        outcome = { status: 404, body: { code: "DECISION_DOCUMENT_NOT_FOUND", message: "Dokumen tidak ditemukan." } };
+      } else if (existing.publishedAt) {
+        outcome = { status: 409, body: { code: "DECISION_DOCUMENT_ALREADY_PUBLISHED", message: "Dokumen ini sudah diterbitkan." } };
+      } else if (!file) {
+        outcome = {
+          status: 409,
+          body: { code: "DECISION_DOCUMENT_FILE_REQUIRED", message: "Lampirkan berkas pindaian sebelum menerbitkan." },
+        };
+      } else if (subjects.length === 0) {
+        outcome = {
+          status: 409,
+          body: { code: "DECISION_DOCUMENT_NO_SUBJECT", message: "SK ini belum ditautkan ke tindakan pegawai mana pun." },
+        };
+      } else if (actorEmployeeId && subjects.some((subject) => subject.employeeId === actorEmployeeId)) {
+        outcome = {
+          status: 403,
+          body: {
+            code: "EMPLOYMENT_SELF_ACTION_FORBIDDEN",
+            message: "Dokumen kepegawaian Anda sendiri harus diterbitkan oleh petugas lain.",
+          },
+        };
+      } else if (subjects.some((subject) => subject.outside)) {
+        outcome = { status: 409, body: { code: OUTSIDE_HCIS_CODE, message: OUTSIDE_HCIS_MESSAGE } };
+      } else {
+        await publishDecisionDocument(client, existing.id, principal.id);
+        await audit(client, {
+          actorAccountId: principal.id,
+          action: "employment.document.published",
+          entityType: "employment_decision_document",
+          entityId: existing.id,
+          employeeId: existing.employeeId,
+          payload: { documentKind: existing.documentKind, fileId: file.id, subjectCount: subjects.length },
+        });
+        outcome = { status: 200, body: null };
+      }
+      await client.query(outcome.status === 200 ? "COMMIT" : "ROLLBACK");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+    if (outcome.status !== 200) return send(reply, outcome.status, outcome.body);
+    return send(reply, 200, await getDecisionDocument(pool, params.data.documentId));
+  });
+
+  /** The employee behind an EMPLOYEE session; the id never comes from the request. */
+  async function employeeOfSession(request: FastifyRequest, reply: FastifyReply): Promise<{ accountId: string; employeeId: string } | null> {
+    const session = await auth.getSession(readCookie(request.headers.cookie, AUTH_COOKIE_NAME));
+    if (!session) {
+      await send(reply, 401, { code: "UNAUTHENTICATED", message: "Sesi tidak ditemukan atau sudah berakhir." });
+      return null;
+    }
+    const result = await pool.query<{ employeeId: string }>(
+      `SELECT a.employee_id AS "employeeId"
+         FROM accounts a JOIN employees e ON e.id = a.employee_id AND e.removed_at IS NULL
+        WHERE a.id = $1 AND a.principal_type = 'EMPLOYEE'`,
+      [session.principal.id],
+    );
+    const employeeId = result.rows[0]?.employeeId;
+    if (!employeeId) {
+      await send(reply, 403, { code: "EMPLOYEE_ACCOUNT_REQUIRED", message: "Halaman ini hanya untuk akun pegawai." });
+      return null;
+    }
+    return { accountId: session.principal.id, employeeId };
+  }
+
+  app.get("/employees/me/decision-documents", async (request, reply) => {
+    const me = await employeeOfSession(request, reply);
+    if (!me) return;
+    const query = employeePageQuery.safeParse(request.query);
+    if (!query.success) return invalid(reply, "Halaman tidak valid.");
+    if (!(await requireEnabled(reply))) return;
+    const result = await listPublishedDecisionDocumentsForEmployee(pool, me.employeeId, query.data);
+    const withFiles = await Promise.all(result.rows.map(async (row) => {
+      const file = await files.current(pool, { purpose: "DECISION_DOCUMENT", decisionDocumentId: row.id });
+      return {
+        ...row,
+        file: file ? { contentType: file.contentType, byteSize: file.byteSize, uploadedAt: file.createdAt } : null,
+      };
+    }));
+    return send(reply, 200, { page: query.data.page, pageSize: query.data.pageSize, total: result.total, rows: withFiles });
+  });
+
+  app.get("/employees/me/decision-documents/:documentId/file", async (request, reply) => {
+    const me = await employeeOfSession(request, reply);
+    if (!me) return;
+    const params = documentParams.safeParse(request.params);
+    if (!params.success) return send(reply, 404, { code: "DECISION_DOCUMENT_NOT_FOUND", message: "Dokumen tidak ditemukan." });
+    if (!(await requireEnabled(reply))) return;
+    const document = await getPublishedDecisionDocumentForEmployee(pool, me.employeeId, params.data.documentId);
+    const file = document ? await files.read(pool, { purpose: "DECISION_DOCUMENT", decisionDocumentId: document.id }) : null;
+    // Another employee's document, an unpublished one and a missing one look the same.
+    if (!document || !file || !file.bytes) {
+      return send(reply, 404, { code: "DECISION_DOCUMENT_NOT_FOUND", message: "Dokumen tidak ditemukan." });
+    }
+    await audit(pool, {
+      actorAccountId: me.accountId,
+      action: "employment.document.file_read",
+      entityType: "employment_decision_document",
+      entityId: document.id,
+      employeeId: me.employeeId,
+      payload: { documentKind: document.documentKind, fileId: file.id, via: "SELF" },
+    });
+    const prefix = document.documentKind === "PERJANJIAN_KERJA" ? "PK" : "SK";
+    reply.headers(fileDownloadHeaders(file.contentType, downloadFileName(prefix, file.createdAt, file.contentType)));
+    return reply.status(200).send(file.bytes);
   });
 
   /**
@@ -451,7 +600,7 @@ export async function registerDecisionDocumentRoutes(
         await client.query("ROLLBACK");
         return send(reply, 409, {
           code: "DECISION_DOCUMENT_LOCKED",
-          message: "Dokumen sudah dipakai pada tindakan; gunakan koreksi.",
+          message: "Dokumen sudah dipakai pada tindakan atau sudah diterbitkan; gunakan koreksi.",
         });
       }
       if (body.expectedUpdatedAt && body.expectedUpdatedAt !== existing.updatedAt) {
@@ -587,6 +736,11 @@ export async function registerDecisionDocumentRoutes(
         existing.rows.map((row) => row.documentId),
         DEFAULT_EMPLOYMENT_POLICY,
       );
+      // §4.5.5: linking a published SK shows it to this employee at once; the audit says so.
+      const published = new Set((await client.query<{ id: string }>(
+        "SELECT id FROM employment_decision_documents WHERE id = ANY($1::uuid[]) AND published_at IS NOT NULL",
+        [plan.link],
+      )).rows.map((row) => row.id));
       for (const documentId of plan.link) {
         await client.query(
           "INSERT INTO employment_action_documents (action_id, document_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
@@ -598,7 +752,7 @@ export async function registerDecisionDocumentRoutes(
           entityType: "employment_decision_document",
           entityId: documentId,
           employeeId: action.employeeId,
-          payload: { documentId, actionId: action.id, actionType: action.actionType, after: "RECORDED" },
+          payload: { documentId, actionId: action.id, actionType: action.actionType, after: "RECORDED", published: published.has(documentId) },
         });
       }
       await client.query("COMMIT");

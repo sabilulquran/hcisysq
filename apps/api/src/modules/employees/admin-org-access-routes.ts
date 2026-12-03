@@ -43,6 +43,8 @@ import {
 } from "../auth/role-seat-check.js";
 import { jakartaBusinessDate } from "../organization/jakarta-date.js";
 import { PostgresOrganizationRepository } from "../organization/repository.js";
+import { legacyColumnReaders, supersededDirectManagerColumns } from "../organization/legacy-manager-guard.js";
+import { structuralLineManagers } from "../organization/structure-line.js";
 
 const employeeIdSchema = z.object({ employeeId: z.string().uuid() });
 const accountIdSchema = z.object({ accountId: z.string().uuid() });
@@ -384,9 +386,34 @@ export async function registerOrgAccessAdminRoutes(
       return reply.status(404).send({ code: "EMPLOYEE_NOT_FOUND", message: "Pegawai tidak ditemukan." });
     }
 
+    // ORG-004 D-R11: dari mana atasan langsung pegawai ini dibaca. `legacyReadBy` kosong berarti
+    // kolom lama sudah tidak dibaca alur mana pun dan tidak dapat diubah lagi dari layar ini.
+    const asOf = jakartaBusinessDate();
+    const [readers, structural] = await Promise.all([
+      legacyColumnReaders(pool, "DIRECT_MANAGER", [employeeId], asOf),
+      structuralLineManagers(pool, { workflowKey: "leave.annual", employeeIds: [employeeId], effectiveDate: asOf }),
+    ]);
+    const legacyReadBy = readers.get(employeeId) ?? [];
+    const structuralAnswer = structural.get(employeeId) ?? null;
+    const structuralManager = structuralAnswer?.employeeId
+      ? (await pool.query<{ employeeId: string; employeeNumber: string; fullName: string }>(
+          `SELECT id AS "employeeId", employee_number AS "employeeNumber", full_name AS "fullName"
+             FROM employees WHERE id = $1`,
+          [structuralAnswer.employeeId],
+        )).rows[0] ?? null
+      : null;
+
     reply.header("Cache-Control", "no-store");
     return reply.send({
       employee: row,
+      managerSource: {
+        asOf,
+        legacyReadBy,
+        superseded: legacyReadBy.length === 0,
+        structural: structuralAnswer
+          ? { manager: structuralManager, unresolvedCode: structuralAnswer.unresolvedCode }
+          : null,
+      },
       managerCandidates: candidates.rows,
       assignments: assignments.rows.map((item) => ({
         ...item,
@@ -438,6 +465,7 @@ export async function registerOrgAccessAdminRoutes(
       [{ key: "single", employeeId, managerEmployeeId: managerId }],
       facts,
       currentEdges,
+      await supersededDirectManagerColumns(pool, [employeeId]),
     ).get("single")!;
     if (outcome.status === "refused") {
       reply.header("Cache-Control", "no-store");

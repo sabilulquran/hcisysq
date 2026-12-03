@@ -1,4 +1,4 @@
-﻿// ORG-004 D-R11 (DRAFT, 2026-12-03): kolom atasan lama berhenti menjadi input kedua â€” tetapi hanya
+// ORG-004 D-R11 (DRAFT, 2026-12-03): kolom atasan lama berhenti menjadi input kedua â€” tetapi hanya
 // ketika tidak satu pun alur masih membacanya. Selama mode campuran, penulisan tetap terbuka;
 // mengakhiri baris rollout (D-R4) membuka kembali penulisan dan kolom lama tidak pernah diubah.
 //

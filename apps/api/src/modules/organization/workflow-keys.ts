@@ -91,6 +91,9 @@ export function isOrganizationWorkflowKey(value: unknown): value is Organization
  *   pada nominal pinjaman);
  * - `OVERTIME` — `attendance/overtime-approver.ts`;
  * - `PERF` dan `TRAINING` — `organization/line-manager.ts`;
+ *   ketiganya `LINE_ONLY` sejak D-R9: pemanggilnya hanya mengambil rung atasan langsung (atau
+ *   penyetuju tata kelola), sehingga kursi penyetuju unit dulu hanya validasi tambahan yang bisa
+ *   menolak tanpa pernah dipakai;
  * - `REIMBURSEMENT`, `TRIP`, `WORK_ARRANGEMENT` — route modulnya masing-masing.
  *
  * Menambah kunci workflow baru tanpa menambahnya di sini gagal pada typecheck, karena peta ini
@@ -107,10 +110,10 @@ export const ORGANIZATION_WORKFLOW_AUTHORITY_REQUIREMENTS: Record<
   "leave.hajj": "LINE_AND_UNIT",
   "leave.unpaid": "UNIT_ONLY",
   LOAN: "UNIT_AND_APPROVAL_SEATS",
-  OVERTIME: "LINE_AND_UNIT",
-  PERF: "LINE_AND_UNIT",
+  OVERTIME: "LINE_ONLY",
+  PERF: "LINE_ONLY",
   REIMBURSEMENT: "LINE_AND_UNIT",
-  TRAINING: "LINE_AND_UNIT",
+  TRAINING: "LINE_ONLY",
   TRIP: "LINE_AND_UNIT",
   WORK_ARRANGEMENT: "LINE_AND_UNIT",
 };

@@ -6,7 +6,7 @@ import {
   OrganizationRolloutService,
   PostgresOrganizationRepository,
 } from "../organization/index.js";
-import type { OrganizationWorkflowKey } from "../organization/workflow-keys.js";
+import { authorityRequirementOf, type OrganizationWorkflowKey } from "../organization/workflow-keys.js";
 import { legibleAuthorityError } from "../leave/organization-authority.js";
 
 const OVERTIME_WORKFLOW_KEY: OrganizationWorkflowKey = "OVERTIME";
@@ -50,7 +50,7 @@ export async function resolveOvertimeApprover(db: Db, employeeId: string, workDa
       requesterEmployeeId: employeeId,
       effectiveDate: workDate,
       legacy: { directManagerEmployeeId: legacy.rows[0]?.directManagerEmployeeId ?? null, unitApproverEmployeeId: null },
-      authorityRequirement: "LINE_AND_UNIT",
+      authorityRequirement: authorityRequirementOf(OVERTIME_WORKFLOW_KEY),
     });
   } catch (error) {
     // ORG-004 D-R5: dulu setiap galat resolver diganti "Atasan Anda belum tercatat. Hubungi HC."

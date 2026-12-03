@@ -6,7 +6,7 @@ import {
   OrganizationRolloutService,
   PostgresOrganizationRepository,
 } from "./index.js";
-import type { OrganizationWorkflowKey } from "./workflow-keys.js";
+import { authorityRequirementOf, type OrganizationWorkflowKey } from "./workflow-keys.js";
 
 // The line manager who rates or assesses an employee for one workflow: the same resolver as
 // APR-001 and overtime (ORG-002 data while the workflow is LEGACY, the ORG-004 structure when it
@@ -37,7 +37,7 @@ export async function resolveLineManager(
       requesterEmployeeId: employeeId,
       effectiveDate,
       legacy: { directManagerEmployeeId: legacy.rows[0]?.directManagerEmployeeId ?? null, unitApproverEmployeeId: null },
-      authorityRequirement: "LINE_AND_UNIT",
+      authorityRequirement: authorityRequirementOf(workflowKey),
     });
   } catch (error) {
     if (error instanceof OrganizationResolutionError) {

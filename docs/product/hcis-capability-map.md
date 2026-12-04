@@ -2,7 +2,7 @@
 
 **Status:** ACCEPTED PRODUCT DIRECTION
 **Decision date:** 2026-09-18
-**Updated:** 2026-11-16 (terms aligned to SQ-Hub ADR-0014; recruitment, DOC-003 and CAL-001 notes)
+**Updated:** 2026-12-04 (CAL-001 ownership scheduled to move to Kerja SQ, SQ-Hub ADR-0015) · 2026-11-16 (terms aligned to SQ-Hub ADR-0014; recruitment, DOC-003 and CAL-001 notes)
 **Related:** UX-001 and `docs/product/feature-parity.yaml`
 **Reference benchmark:** `docs/product/semarthris-benchmark-2026-09-22.md`
 **Legacy parity audit:** `docs/product/legacy-parity-audit-2026-11-02.md` (legacy features not recorded before are listed below as DISCOVERY)
@@ -128,7 +128,7 @@ Employee services continue with:
 - Recipient-owned in-app notification center — NOTIF-004.
 - Announcements — NOTIF-002. Package 1 is implemented; see `docs/domain/announcements-and-reminders.md`. Scheduled auto-publication and external channels are not included.
 - Reminders and scheduled notifications — NOTIF-003. Package 1 is implemented (`docs/domain/reminders.md`): an in-process engine with ten DRAFT rules (approval digest, HC queues, contract/probation ending, certificate and EMP-011 document expiry, performance due dates, payroll cutoff and pay date), 04:00–23:00 WIB, in-app plus WhatsApp per rule with a per-employee WhatsApp switch under Notifikasi.
-- Meeting invitations with participant time blocking and a personal calendar — CAL-001. Package 1 is accepted in `docs/domain/meeting-calendar.md` and implemented (menu Kalender, `/me/calendar`, `/me/meetings`): in-app and WhatsApp (Kirim SQ) notifications and a 30-minute reminder; no room booking. WhatsApp runs on the `log` adapter (dry run) until the HCIS number is paired. `TBD`: the boundary between CAL-001 (invitations, time blocking, personal calendar) and the proposed Rapat SQ application (meetings, minutes, decision list) is not documented yet; no rule is assumed here.
+- Meeting invitations with participant time blocking and a personal calendar — CAL-001. Package 1 is accepted in `docs/domain/meeting-calendar.md` and implemented (menu Kalender, `/me/calendar`, `/me/meetings`): in-app and WhatsApp (Kirim SQ) notifications and a 30-minute reminder; no room booking. WhatsApp runs on the `log` adapter (dry run) until the HCIS number is paired. **Ownership is scheduled to move.** On 2026-12-04 the Product Owner decided that the calendar and the scheduling of activities move in full to Kerja SQ, after Kerja SQ R3 (SQ-Hub ADR-0015; implementation waits for `KERJA-IMPL-004` and is not scheduled). Until that cutover CAL-001 stays accepted and Paket 1 keeps running here. This also settles part of the earlier `TBD` on the Rapat SQ boundary: scheduling belongs to Kerja SQ, and Rapat SQ — if it is built — reads the agenda rather than owning it. What stays in HCIS: leave, business trips, field assignment, training, the working calendar, and committees (ORG-012); Kerja SQ reads them through a contract, never the tables. Paket 2 and 3 do not start without a new decision.
 
 ### 7. Recruitment hand-off (recruitment itself is Karir SQ)
 

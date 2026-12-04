@@ -2,6 +2,8 @@
 
 **Status:** ACCEPTED (Paket 1) — pemilik produk menyetujui K-01..K-08 pada 2026-11-02, dengan K-05 dan K-06 diubah (§3). Spesifikasi ini mengizinkan implementasi Paket 1. Aturan bisnis yang belum tertulis ditandai `DRAFT` dan memakai default paling masuk akal.
 **Implementasi:** Paket 1 terpasang 2026-11-02 (migrasi `0117_meeting_calendar.sql`, `apps/api/src/modules/meetings/`, layar `/app/calendar`, kontrak `docs/api/meeting-calendar.openapi.yaml`). Keputusan implementasi di §16. WhatsApp tetap adapter `log` (dry run) sampai prasyarat §15 terpenuhi.
+**Kepemilikan dijadwalkan pindah (2026-12-04).** Product Owner memutuskan kalender dan pengagendaan kegiatan pindah **penuh** ke Kerja SQ, setelah Kerja SQ R3. Keputusannya ada di SQ-Hub [ADR-0015](https://github.com/sabilulquran/SQ-Hub/blob/main/docs/architecture/adr/0015-calendar-moves-from-hcis-to-kerja-sq.md); implementasinya menunggu `KERJA-IMPL-004` dan belum dijadwalkan. Sampai cutover itu terjadi, **spesifikasi ini tetap berlaku dan Paket 1 tetap berjalan di HCIS**; jangan hentikan pemeliharaannya atas dasar catatan ini. Yang tidak ikut pindah: cuti, perjalanan dinas, tugas luar, pelatihan, kalender kerja, dan kepanitiaan (ORG-012) tetap milik HCIS, dan Kerja SQ membacanya lewat contract, bukan tabel. Paket 2 dan 3 (section 14) tidak dimulai tanpa keputusan baru.
+
 **Spesifikasi:** CAL-001
 **Tanggal:** 2026-11-02
 **Terkait:** LEAVE-001, LEAVE-002, TRIP-001, NOTIF-001, NOTIF-003, NOTIF-004, ATT-011, AUTH-011, ENG-LIST-001, WORK-001 (removed); SQ Hub ADR-0011 dan KIRIM-001 (Kirim SQ)

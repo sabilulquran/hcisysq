@@ -15,6 +15,7 @@ import {
   PK_TYPE_LABEL,
   SK_TYPE_LABEL,
   attachDecisionDocumentFile,
+  publishDecisionDocument,
   correctDecisionDocument,
   decisionDocumentFileUrl,
   createDecisionDocument,
@@ -508,7 +509,7 @@ export function DocumentForm({
         <button type="button" className={quietButton} onClick={onCancel}>Batal</button>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
-        Paket ini menyimpan metadata dokumen; berkas hasil pindai belum dapat diunggah.
+        Setelah disimpan, lampirkan berkas pindaian dari detail dokumen, lalu terbitkan agar pegawai terkait dapat melihat dan mengunduhnya.
       </p>
     </form>
   );
@@ -596,6 +597,7 @@ export function DocumentDetail({
       </dl>
 
       <DecisionDocumentFile document={document} canManage={canManage} canCorrect={canCorrect} onChanged={onFileChanged} />
+      <DecisionDocumentPublication document={document} canManage={canManage} onChanged={onFileChanged} />
 
       <h3 className="mt-5 text-sm font-bold text-brand-heading">Dipakai pada tindakan</h3>
       {document.links.length === 0 ? (
@@ -698,6 +700,77 @@ function DecisionDocumentFile({
           ) : null}
           <button type="submit" className={primaryButton} disabled={busy || !picked}>{busy ? "Mengunggah…" : "Unggah"}</button>
         </form>
+      ) : null}
+      {error ? <p role="alert" className="mt-1 text-sm text-danger-ink">{error}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * EMP-010 §4.5.5: publish to the employees the document concerns. The API requires a scan and at
+ * least one subject, refuses an officer who is a subject, and locks the document afterwards.
+ */
+function DecisionDocumentPublication({
+  document,
+  canManage,
+  onChanged,
+}: {
+  document: DecisionDocumentDetail;
+  canManage: boolean;
+  onChanged: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const subjects = document.documentKind === "PERJANJIAN_KERJA"
+    ? 1
+    : new Set(document.links.filter((link) => link.state === "RECORDED").map((link) => link.employeeId)).size;
+
+  async function publish() {
+    setBusy(true);
+    setError(null);
+    try {
+      await publishDecisionDocument(document.id);
+      setConfirming(false);
+      onChanged();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Dokumen tidak dapat diterbitkan.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-5">
+      <h3 className="text-sm font-bold text-brand-heading">Penerbitan ke pegawai</h3>
+      {document.publishedAt ? (
+        <p className="mt-1 text-sm text-muted-foreground">
+          Diterbitkan {new Date(document.publishedAt).toLocaleDateString("id-ID")}. Pegawai terkait dapat melihat dan mengunduhnya;
+          perubahan selanjutnya hanya lewat koreksi.
+        </p>
+      ) : (
+        <p className="mt-1 text-sm text-muted-foreground">
+          Belum diterbitkan; pegawai belum dapat melihat dokumen ini.
+          {!document.file ? " Lampirkan berkas pindaian terlebih dahulu." : ""}
+          {document.file && subjects === 0 ? " Tautkan SK ke tindakan pegawai terlebih dahulu." : ""}
+        </p>
+      )}
+      {canManage && !document.publishedAt && document.file && subjects > 0 ? (
+        confirming ? (
+          <div className="mt-2 space-y-2 rounded-xl border border-warning-line bg-warning-soft p-3">
+            <p className="text-sm font-semibold text-warning-ink">
+              Terbitkan ke {subjects} pegawai? Setelah terbit, pegawai dapat mengunduh berkasnya, dan dokumen hanya dapat diubah lewat koreksi.
+            </p>
+            <div className="flex gap-2">
+              <button type="button" className={primaryButton} disabled={busy} onClick={() => void publish()}>
+                {busy ? "Menerbitkan…" : "Terbitkan"}
+              </button>
+              <button type="button" className={quietButton} disabled={busy} onClick={() => setConfirming(false)}>Batal</button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className={`${primaryButton} mt-2`} onClick={() => setConfirming(true)}>Terbitkan ke pegawai</button>
+        )
       ) : null}
       {error ? <p role="alert" className="mt-1 text-sm text-danger-ink">{error}</p> : null}
     </div>

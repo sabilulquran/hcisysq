@@ -97,13 +97,35 @@ describe("AppShell account affordances", () => {
       <AccountMenu user={{ name: "Pegawai Sintetis", initials: "PS", detail: "Staf · Unit Sintetis", roles: ["Staf", "Administrator HCIS"] }} previewOpen />,
     );
     expect(html).toContain('href="https://hub.sabilulquran.or.id/account"');
-    expect(html).toContain("Akun SQ");
+    expect(html).toContain("Pengaturan Akun SQ");
+    expect(html).toContain("dibuka di SQ Hub");
+    // EMP-013 P-01: without an employee link there is no employment profile entry.
+    expect(html).not.toContain("Profil kepegawaian");
     expect(html).toContain("Terang");
     expect(html).toContain("Gelap");
     expect(html).toContain("Sistem");
     expect(html).toContain("Administrator HCIS");
     expect(html).toContain("Keluar");
     expect(html).not.toContain("Segera");
+  });
+});
+
+describe("EMP-013 P-01 profile entry", () => {
+  it("the employee shell opens the HCIS employment profile, separate from Akun SQ settings", () => {
+    const html = renderToStaticMarkup(
+      <AccountMenu user={{ name: "Pegawai Sintetis", initials: "PS", detail: "Staf", roles: ["Staf"], profileHref: "/app/profile" }} previewOpen />,
+    );
+    expect(html).toContain('href="/app/profile"');
+    expect(html).toContain("Profil kepegawaian");
+    expect(html).toContain("Pengaturan Akun SQ");
+    expect(html.indexOf("Profil kepegawaian")).toBeLessThan(html.indexOf("Pengaturan Akun SQ"));
+  });
+
+  it("the sidebar names the page Profil Saya and points it at /app/profile", () => {
+    const html = renderShell();
+    expect(html).toContain('href="/app/profile"');
+    expect(html).toContain("Profil Saya");
+    expect(html).not.toContain('href="/app/my-data"');
   });
 });
 

@@ -10,22 +10,39 @@ export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 export const DOCUMENT_STATUSES = ["PENDING_REVIEW", "VERIFIED", "REJECTED", "WITHDRAWN", "REPLACED", "REMOVED"] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 
-/** D-04: how each type treats the expiry date and the title. */
-export const DOCUMENT_TYPE_RULES: Record<DocumentType, { label: string; expiry: "REQUIRED" | "OPTIONAL"; titleRequired: boolean }> = {
-  KTP: { label: "KTP", expiry: "OPTIONAL", titleRequired: false },
-  KK: { label: "Kartu Keluarga", expiry: "OPTIONAL", titleRequired: false },
-  NPWP: { label: "NPWP", expiry: "OPTIONAL", titleRequired: false },
-  BPJS_KESEHATAN: { label: "Kartu BPJS Kesehatan", expiry: "OPTIONAL", titleRequired: false },
-  BPJS_KETENAGAKERJAAN: { label: "Kartu BPJS Ketenagakerjaan", expiry: "OPTIONAL", titleRequired: false },
-  IJAZAH: { label: "Ijazah", expiry: "OPTIONAL", titleRequired: false },
-  TRANSKRIP: { label: "Transkrip nilai", expiry: "OPTIONAL", titleRequired: false },
-  SERTIFIKAT: { label: "Sertifikat", expiry: "OPTIONAL", titleRequired: false },
-  SIM: { label: "SIM", expiry: "REQUIRED", titleRequired: false },
-  PASPOR: { label: "Paspor", expiry: "REQUIRED", titleRequired: false },
-  SKCK: { label: "SKCK", expiry: "REQUIRED", titleRequired: false },
-  SURAT_SEHAT: { label: "Surat keterangan sehat", expiry: "REQUIRED", titleRequired: false },
-  LAINNYA: { label: "Dokumen lain", expiry: "OPTIONAL", titleRequired: true },
+/**
+ * D-04: how each type treats the expiry date and the title.
+ * D-17: `repeatable` types may hold several VERIFIED documents at once (EMP-008 keeps many
+ * certificates, EMP-007 one record per level of education, LAINNYA carries a distinguishing title);
+ * the others hold one current VERIFIED document, and a newer one must replace it.
+ */
+export const DOCUMENT_TYPE_RULES: Record<
+  DocumentType,
+  { label: string; expiry: "REQUIRED" | "OPTIONAL"; titleRequired: boolean; repeatable: boolean }
+> = {
+  KTP: { label: "KTP", expiry: "OPTIONAL", titleRequired: false, repeatable: false },
+  KK: { label: "Kartu Keluarga", expiry: "OPTIONAL", titleRequired: false, repeatable: false },
+  NPWP: { label: "NPWP", expiry: "OPTIONAL", titleRequired: false, repeatable: false },
+  BPJS_KESEHATAN: { label: "Kartu BPJS Kesehatan", expiry: "OPTIONAL", titleRequired: false, repeatable: false },
+  BPJS_KETENAGAKERJAAN: { label: "Kartu BPJS Ketenagakerjaan", expiry: "OPTIONAL", titleRequired: false, repeatable: false },
+  IJAZAH: { label: "Ijazah", expiry: "OPTIONAL", titleRequired: false, repeatable: true },
+  TRANSKRIP: { label: "Transkrip nilai", expiry: "OPTIONAL", titleRequired: false, repeatable: true },
+  SERTIFIKAT: { label: "Sertifikat", expiry: "OPTIONAL", titleRequired: false, repeatable: true },
+  SIM: { label: "SIM", expiry: "REQUIRED", titleRequired: false, repeatable: false },
+  PASPOR: { label: "Paspor", expiry: "REQUIRED", titleRequired: false, repeatable: false },
+  SKCK: { label: "SKCK", expiry: "REQUIRED", titleRequired: false, repeatable: false },
+  SURAT_SEHAT: { label: "Surat keterangan sehat", expiry: "REQUIRED", titleRequired: false, repeatable: false },
+  LAINNYA: { label: "Dokumen lain", expiry: "OPTIONAL", titleRequired: true, repeatable: true },
 };
+
+/** D-17: the refusal when a single-document type already has a VERIFIED document and nothing replaces it. */
+export function replaceRequiredError(documentType: DocumentType): EmployeeDocumentError {
+  return new EmployeeDocumentError(
+    409, "EMPLOYEE_DOCUMENT_REPLACE_REQUIRED",
+    `${DOCUMENT_TYPE_RULES[documentType].label} hanya menyimpan satu dokumen yang berlaku. Gunakan Ganti untuk mengunggah versi baru.`,
+    "replacesDocumentId",
+  );
+}
 
 export const FILE_CONTENT_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
 export type FileContentType = (typeof FILE_CONTENT_TYPES)[number];

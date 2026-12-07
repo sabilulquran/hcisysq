@@ -102,7 +102,6 @@ function Card({ id, title, note, action, children }: { id: string; title: string
   );
 }
 
-/** Label/value pairs; empty values read "—" so a missing fact is visible, never hidden. */
 /** ENG-LIST-001-C: a capped list says so (EMP-013 §4). */
 export function TruncatedNotice({ show }: { show: boolean }) {
   if (!show) return null;
@@ -113,7 +112,8 @@ export function TruncatedNotice({ show }: { show: boolean }) {
   );
 }
 
-function Facts({ rows }:{ rows: [string, ReactNode][] }) {
+/** Label/value pairs; empty values read "—" so a missing fact is visible, never hidden. */
+function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
     <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
       {rows.map(([label, value]) => (

@@ -18,13 +18,130 @@ RESTORE_CHECK_HOUR_UTC=20
 PIDDIR="$STATE/sq-core-pids"
 mkdir -p "$PIDDIR"
 
-if [ -s "$PIDFILE" ]; then
-  old=$(cat "$PIDFILE" 2>/dev/null || true)
-  if [ -n "$old" ] && [ -r "/proc/$old/cmdline" ] && tr '\000' ' ' <"/proc/$old/cmdline" 2>/dev/null | grep -q 'sq-core-worker.sh'; then
+LOCKDIR="$STATE/sq-core-worker.lock"
+
+# BEGIN singleton (OPS-MI8-SUP-002)
+# Only one worker may run. The guard this replaces read the pid file and then
+# wrote it, which is two steps. `release-mi8.sh` and `start-services.sh` both
+# start a worker, and in the seconds between a KILL and the new pid file both
+# of them passed the read and both wrote. The loser became an orphan that no
+# pid file named, kept the release path it had been started with, and went on
+# supervising the same services for hours (2026-12-03: pid 23426 beside 23457).
+#
+# `mkdir` is the one atomic test-and-set this shell has. It is not by itself
+# enough -- a lock left by a crash still has to be broken, and breaking is
+# where a second winner can appear -- so the guard has two halves: take the
+# lock carefully here, and once per loop ask whether it is still ours
+# (`hold_or_yield`). The second half is what makes the result converge no
+# matter which interleaving wins the first.
+worker_alive() {
+  [ -n "${1:-}" ] && [ -r "/proc/$1/cmdline" ] &&
+    tr '\000' ' ' <"/proc/$1/cmdline" 2>/dev/null | grep -q 'sq-core-worker.sh'
+}
+# Seconds since the lock directory was created.
+lock_age() {
+  now=$(date +%s)
+  born=$(stat -c %Y "$LOCKDIR" 2>/dev/null || echo "$now")
+  echo $((now - born))
+}
+# Move the lock out of the way -- but only the very lock we judged dead. A bare
+# `rm -rf` here is what lets two breakers delete each other's *fresh* lock and
+# both walk away owning one, so the moved directory is checked and handed back
+# when it turns out to belong to somebody who arrived in the meantime.
+break_stale_lock() {
+  rm -rf "$LOCKDIR.stale.$$"
+  mv "$LOCKDIR" "$LOCKDIR.stale.$$" 2>/dev/null || return 1
+  moved=$(cat "$LOCKDIR.stale.$$/pid" 2>/dev/null || true)
+  if [ "$moved" = "${1:-}" ]; then
+    rm -rf "$LOCKDIR.stale.$$"
+    return 0
+  fi
+  # Hand it back only while nothing has taken its place. `mv` of a directory
+  # onto an *empty* directory succeeds, so an unguarded hand-back would delete
+  # the lock of a worker that arrived in the gap. If the place is taken, the
+  # worker whose lock we moved is no longer the owner and stands down on its
+  # next `hold_or_yield`; dropping the moved copy is then the right answer.
+  [ -d "$LOCKDIR" ] || mv "$LOCKDIR.stale.$$" "$LOCKDIR" 2>/dev/null || true
+  rm -rf "$LOCKDIR.stale.$$"
+  return 1
+}
+# 0 = this process now owns the lock; 1 = another live worker owns it, or the
+# lock could not be taken. Never leaves behind a lock that nobody can break.
+acquire_singleton() {
+  # Only our own leftovers. A glob over every `.stale.*` would delete another
+  # breaker's in-flight copy and strand the lock it was holding.
+  rm -rf "$LOCKDIR.stale.$$" 2>/dev/null || true
+  i=0
+  # 30 tries of at most a second each, so the 20 s debris rule below is
+  # reachable: a budget equal to the threshold can never cross it.
+  while [ "$i" -lt 30 ]; do
+    i=$((i + 1))
+    if mkdir "$LOCKDIR" 2>/dev/null; then
+      if echo $$ >"$LOCKDIR/pid" 2>/dev/null; then
+        return 0
+      fi
+      # /data is full or read-only. Leaving an empty lock here would strand the
+      # device with no supervisor, so take it back down and let the next
+      # starter try.
+      rm -rf "$LOCKDIR"
+      return 1
+    fi
+    owner=$(cat "$LOCKDIR/pid" 2>/dev/null || true)
+    if [ -n "$owner" ]; then
+      worker_alive "$owner" && return 1
+      break_stale_lock "$owner" || true
+      continue
+    fi
+    # No pid inside. A winner writes it in the same breath, so a lock that
+    # stays empty is debris from a crash between the mkdir and the write. It
+    # has to be breakable: an empty lock nobody breaks is a device with no
+    # supervisor and nothing in any log to say why.
+    if [ "$(lock_age)" -gt 20 ]; then
+      rm -rf "$LOCKDIR"
+    else
+      sleep 1
+    fi
+  done
+  return 1
+}
+# Give up the lock, but only while it is still ours. A worker stopped with KILL
+# leaves it behind on purpose: the next starter sees a dead owner and breaks it.
+release_singleton() {
+  [ "$(cat "$LOCKDIR/pid" 2>/dev/null || true)" = "$$" ] && rm -rf "$LOCKDIR"
+  return 0
+}
+# The pid file is a label on the lock, not the lock itself.
+stamp_pidfile() {
+  [ "$(cat "$PIDFILE" 2>/dev/null || true)" = "$$" ] || echo $$ >"$PIDFILE"
+  return 0
+}
+# Asked at the top of every loop, so that no `continue` can skip it, and again
+# before each piece of work that can run long. No lock dance is proof against
+# every interleaving; this is what bounds the damage when one gets through: a
+# worker that is not the owner stands down at the next check instead of running
+# unseen for hours, and a worker whose lock went missing takes it back. The
+# checks sit before the backup and the restore check because those are the two
+# places where one iteration can last half an hour -- long enough for a second
+# worker to run a second backup beside the first one.
+hold_or_yield() {
+  owner=$(cat "$LOCKDIR/pid" 2>/dev/null || true)
+  [ "$owner" = "$$" ] && return 0
+  if [ -n "$owner" ] && worker_alive "$owner"; then
+    log "worker yield: lock held by pid $owner, stopping pid $$"
     exit 0
   fi
-fi
-echo $$ >"$PIDFILE"
+  [ -n "$owner" ] && { break_stale_lock "$owner" || true; }
+  if mkdir "$LOCKDIR" 2>/dev/null; then
+    # Same reason as in `acquire_singleton`: an empty lock this worker can
+    # never re-stamp is debris that costs the device its supervisor.
+    echo $$ >"$LOCKDIR/pid" 2>/dev/null || rm -rf "$LOCKDIR"
+  fi
+  return 0
+}
+# END singleton
+
+acquire_singleton || exit 0
+stamp_pidfile
 exec >>"$LOG" 2>&1
 echo "SQ Core worker started $(date), pid=$$"
 
@@ -33,7 +150,7 @@ log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 # setsid) and dies from an untrapped SIGTERM or SIGINT, Android mksh runs
 # kill(0, sig) and takes down every service still in its group. Trapping the
 # signal makes it a plain exit.
-trap 'log "worker stop on TERM/INT, pid=$$"; exit 0' TERM INT
+trap 'log "worker stop on TERM/INT, pid=$$"; release_singleton; exit 0' TERM INT
 http_code() { chroot "$ROOT" /usr/bin/curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 3 --max-time 8 "$1" 2>/dev/null || true; }
 https_code_insecure() { chroot "$ROOT" /usr/bin/curl -ksS -o /dev/null -w '%{http_code}' --connect-timeout 3 --max-time 8 "$1" 2>/dev/null || true; }
 pg_ready() {
@@ -152,6 +269,8 @@ offhost_copy() {
     >>"$STATE/sq-core-offhost.log" 2>&1
 }
 while :; do
+  hold_or_yield
+  stamp_pidfile
   now=$(date +%s)
   if [ $((now - last_rotate)) -ge 900 ]; then
     "$ROTATE" || log 'log rotation failed'
@@ -160,6 +279,7 @@ while :; do
   day=$(date -u +%F)
   hour=$(date -u +%H)
   if [ "$hour" = "$BACKUP_HOUR_UTC" ] && [ "$day" != "$last_backup_day" ]; then
+    hold_or_yield
     if "$BACKUP"; then
       log "scheduled backup completed"
       if offhost_copy; then
@@ -174,6 +294,7 @@ while :; do
   fi
   if [ "$(date -u +%u)" = "$RESTORE_CHECK_DOW_UTC" ] && [ "$hour" = "$RESTORE_CHECK_HOUR_UTC" ] \
     && [ "$day" != "$last_restore_check_day" ]; then
+    hold_or_yield
     if "$RESTORE_CHECK" >>"$STATE/sq-core-restore-check.log" 2>&1; then
       log "weekly restore check passed"
     else

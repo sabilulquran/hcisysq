@@ -125,6 +125,23 @@ running_release() {
 # Count references to a release in a root script.
 refs() { grep -c "/srv/hcis/releases/$2/" "$1" || true; }
 other_refs() { grep -o '/srv/hcis/releases/[^/]*/' "$1" | grep -v "/srv/hcis/releases/$2/" | sort -u || true; }
+# Every live worker, whatever the pid file says. `pgrep -f` is not on this
+# device, so the process list is read from /proc directly.
+# BEGIN worker_pids (OPS-MI8-SUP-002)
+# Every live worker, whatever the pid file says. `pgrep -f` is not on this
+# device, so the process list is read from /proc directly. The explicit
+# `return 0` is load-bearing: without it the status is that of the last /proc
+# entry examined -- almost never a worker. Pipelines and `for` hide that, but a
+# plain `wp=$(worker_pids)` under `set -eu` would end the script in the middle
+# of a cutover, so the function always reports success and the callers read the
+# output, never the status.
+worker_pids() {
+  for d in /proc/[0-9]*; do
+    tr '\000' ' ' <"$d/cmdline" 2>/dev/null | grep -q "sq-core-worker[.]sh" && echo "${d#/proc/}"
+  done
+  return 0
+}
+# END worker_pids
 wait_worker_gone() {
   i=0; while [ "$i" -lt 20 ] && [ -d "/proc/$1" ]; do sleep 1; i=$((i+1)); done
   [ -d "/proc/$1" ] && kill -KILL "$1" 2>/dev/null || true
@@ -135,20 +152,43 @@ wait_worker_gone() {
 # group (2026-10-16: 1-2.5 min web outages). KILL runs no shell code. The
 # services keep running and the new worker finds them by cwd.
 restart_worker() {
-  wp=$(cat "$S/sq-core-worker.pid" 2>/dev/null || true)
-  if [ -n "$wp" ] && tr '\000' ' ' <"/proc/$wp/cmdline" 2>/dev/null | grep -q sq-core-worker.sh; then
+  # Stop every live worker, not only the one the pid file names. A worker the
+  # pid file has lost -- the 2026-12-03 orphan -- would otherwise survive the
+  # restart and keep supervising from the release it was started with.
+  for wp in $(worker_pids); do
     echo "worker_stop pid=$wp"; kill -KILL "$wp" 2>/dev/null || true; wait_worker_gone "$wp"
-  fi
+  done
   rm -f "$S/sq-core-worker.pid"
+  # The lock outlives a KILL on purpose, so clear it for the replacement. This
+  # is not a proof that nobody owns it: `start-services.sh` fires every 120 s
+  # and may have started a worker since the scan above. That is why the worker
+  # re-takes a missing lock and stands down when it is not the owner -- the
+  # count below is what turns a lost race into a failed release, not silence.
+  rm -rf "$S/sq-core-worker.lock" "$S"/sq-core-worker.lock.stale.*
   if command -v setsid >/dev/null 2>&1; then
     setsid nohup /system/bin/sh "$S/sq-core-worker.sh" </dev/null >/dev/null 2>&1 &
   else
     nohup /system/bin/sh "$S/sq-core-worker.sh" </dev/null >/dev/null 2>&1 &
   fi
-  sleep 3
-  wp=$(cat "$S/sq-core-worker.pid" 2>/dev/null || true)
-  [ -n "$wp" ] && tr '\000' ' ' <"/proc/$wp/cmdline" 2>/dev/null | grep -q sq-core-worker.sh || fail "worker did not restart"
-  echo "worker_start pid=$wp"
+  # Wait for the count to settle rather than guessing a duration. A starter
+  # that lost the lock carries the worker cmdline until it exits, and a second
+  # worker needs one check of its own to stand down, so both are counted for a
+  # while after the replacement is already up. Polling says what actually
+  # happened; a fixed sleep that is a few seconds short fails the release in
+  # the middle of a cutover for no reason.
+  i=0; n=0; wp=
+  while [ "$i" -lt 60 ]; do
+    i=$((i + 1)); sleep 1
+    n=$(worker_pids | wc -l | tr -d ' ')
+    [ "$n" -eq 1 ] || continue
+    wp=$(worker_pids | sed -n 1p)
+    [ "$(cat "$S/sq-core-worker.pid" 2>/dev/null || true)" = "$wp" ] || continue
+    break
+  done
+  [ "$n" -eq 1 ] || fail "expected exactly 1 worker after restart, found $n"
+  [ -n "$wp" ] && [ "$(cat "$S/sq-core-worker.pid" 2>/dev/null || true)" = "$wp" ] ||
+    fail "worker pid file does not name the running worker (pid $wp)"
+  echo "worker_start pid=$wp after ${i}s"
 }
 wait_release() {
   want=$1; i=0
@@ -697,6 +737,18 @@ check "web / no-store" "$(http_headers http://127.0.0.1:3201/ | grep -ci '^cache
 check "current symlink" "$(readlink "$R/srv/hcis/current")" "releases/$NAME"
 wp=$(cat "$S/sq-core-worker.pid" 2>/dev/null || true)
 check "worker alive" "$(tr '\000' ' ' <"/proc/$wp/cmdline" 2>/dev/null | grep -c sq-core-worker.sh)" 1
+# Counted twice: a starter in its first second, or the setsid/nohup wrapper of
+# one, carries the worker cmdline and would be a false second worker.
+count_workers() {
+  c=0
+  for d in /proc/[0-9]*; do
+    tr '\000' ' ' <"$d/cmdline" 2>/dev/null | grep -q "sq-core-worker[.]sh" && c=$((c + 1))
+  done
+  echo "$c"
+}
+live=$(count_workers)
+if [ "$live" != 1 ]; then sleep 5; live=$(count_workers); fi
+check "exactly one worker" "$live" 1
 echo "--- recent HCIS worker events"
 grep -E 'hcis|worker started' "$S/sq-core-worker.log" | tail -n 8
 [ "$ok" = 1 ] || fail "verification failed"

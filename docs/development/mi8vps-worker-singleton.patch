@@ -1,0 +1,38 @@
+--- a/data/local/mi8vps/start-services.sh
++++ b/data/local/mi8vps/start-services.sh
+@@
+ # SQ Core has an independent worker. Existing management, RuangHadir, and
+ # Samijaya workers remain separate and are intentionally not restarted here.
+ SQ_CORE_OK=0
+ if [ -s "$STATE/sq-core-worker.pid" ]; then
+     P="$(cat "$STATE/sq-core-worker.pid" 2>/dev/null)"
+     if [ -n "$P" ] && [ -r "/proc/$P/cmdline" ]; then
+         CMD="$(tr '\000' ' ' < "/proc/$P/cmdline" 2>/dev/null)"
+         case "$CMD" in *sq-core-worker.sh*) SQ_CORE_OK=1 ;; esac
+     fi
+ fi
++# OPS-MI8-SUP-002: the pid file is a label on the worker, not the worker. It is
++# missing for a few seconds during an OPS-MI8-REL-001 restart, and the worker
++# re-stamps it only at the top of a loop iteration. Looking for a live worker
++# process as well is what keeps this runner from starting a second one in that
++# window. The scan matches the whole cmdline, so a starter in its first second
++# counts as a worker: the cost of that is one skipped start -- 120 s -- not a
++# second supervisor, which is the right way round.
++if [ "$SQ_CORE_OK" != "1" ]; then
++    for D in /proc/[0-9]*; do
++        if tr '\000' ' ' < "$D/cmdline" 2>/dev/null | grep -q "sq-core-worker[.]sh"; then
++            SQ_CORE_OK=1
++            break
++        fi
++    done
++fi
+ if [ "$SQ_CORE_OK" != "1" ]; then
+-    rm -f "$STATE/sq-core-worker.pid"
++    # Never delete the pid file here. A worker that is alive but whose pid file
++    # this runner removed becomes invisible to the next starter, which is half
++    # of how two workers came to exist on 2026-12-03.
+     nohup /system/bin/sh "$STATE/sq-core-worker.sh" \
+         </dev/null >/dev/null 2>&1 &
+     sleep 2
+ fi
+ echo "[6] SQ Core worker ensured"

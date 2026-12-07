@@ -215,7 +215,7 @@ export function OrganizationReadinessTab({
                       tone="warning"
                       count={breakdown.notConfigured}
                       label="pegawai sudah ditempatkan, tetapi struktur belum menunjuk atasannya (penempatan atau aturannya belum terpetakan, ganda, atau bertentangan)"
-                      actionLabel="Lihat"
+                      actionLabel="Lihat daftar gabungan"
                       onAction={() => onOpenIssue("UNRESOLVED_MANAGER")}
                     />
                   ) : null}
@@ -224,7 +224,7 @@ export function OrganizationReadinessTab({
                       tone="warning"
                       count={breakdown.vacantAuthority}
                       label="pegawai atasannya tertahan karena kursi atasan kosong (jabatan tanpa pejabat atau Plt, atau tidak ada pemimpin unit sampai puncak)"
-                      actionLabel="Lihat"
+                      actionLabel="Lihat daftar gabungan"
                       onAction={() => onOpenIssue("UNRESOLVED_MANAGER")}
                     />
                   ) : null}
@@ -275,7 +275,7 @@ export function OrganizationReadinessTab({
 
             <ReadinessGroup
               title="Kesiapan akun & izin"
-              description="Jabatannya terisi; yang kurang adalah status akun HCIS atau izin pemegangnya. Ini bukan jabatan kosong dan tidak dibereskan dari bagan."
+              description="Struktur sudah menunjuk orangnya; yang kurang adalah status akun HCIS, izin, atau status kepegawaian pemegangnya. Dua baris pertama tidak dibereskan dari bagan."
             >
               {readiness.ineligibleManagers === 0
                 && candidateNotReady.accountNotActive === 0
@@ -304,7 +304,7 @@ export function OrganizationReadinessTab({
                 <IssueLine
                   tone="info"
                   count={readiness.ineligibleManagers}
-                  label="pegawai dengan langkah mana pun (atasan atau penyetuju unit) yang pejabatnya belum berakun aktif/berizin — tumpang tindih dengan baris di atas"
+                  label="pegawai dengan langkah mana pun (atasan atau penyetuju unit) yang pejabatnya tidak layak menyetujui — akun belum aktif, izin kurang, atau pejabat bukan lagi pegawai aktif; tumpang tindih dengan baris di atas"
                   actionLabel="Lihat"
                   onAction={() => onOpenIssue("AUTHORITY_INELIGIBLE")}
                 />

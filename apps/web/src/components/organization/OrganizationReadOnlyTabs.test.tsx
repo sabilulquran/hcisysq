@@ -147,7 +147,7 @@ describe("ORG-008-2b Kesiapan", () => {
     expect(structure).toContain("3 pegawai belum punya atasan karena belum ditempatkan (sudah terhitung");
     // Inactive accounts and missing permissions are not structural vacancies.
     expect(structure).not.toContain("akun HCIS");
-    expect(account).toContain("bukan jabatan kosong");
+    expect(account).toContain("Struktur sudah menunjuk orangnya");
     expect(account).toContain("4 pegawai yang atasannya sudah ditunjuk bagan, tetapi akun HCIS atasan itu belum aktif");
     expect(account).toContain("5 pegawai dengan langkah mana pun");
     expect(text).not.toContain("6 pegawai");
@@ -366,7 +366,7 @@ describe("ORG-008-2b banner is now exact (acceptance ORG-008-K)", () => {
     expect(banner.tone).toBe("info");
   });
 
-  it("warns, and no longer hedges, once a unit is on another mode", () => {
+  it("SHADOW alone still decides from the legacy columns: Legacy, with the comparison named (review PR #443)", () => {
     const banner = organizationModeBanner({
       mode: "SHADOW", workflowKey: "leave.annual", organizationalNodeKey: null, configuredRowCount: 2,
       settings: [
@@ -375,8 +375,24 @@ describe("ORG-008-2b banner is now exact (acceptance ORG-008-K)", () => {
       ],
     });
     expect(banner.certain).toBe(true);
-    expect(banner.tone).toBe("warning");
-    expect(banner.title).toContain("Sebagian unit");
+    expect(banner.tone).toBe("info");
+    expect(banner.source).toBe("LEGACY");
+    expect(banner.title).toContain("Legacy");
+    expect(banner.title).not.toContain("Sebagian unit");
     expect(banner.detail).toContain("uji banding");
+  });
+
+  it("warns, and no longer hedges, once a unit decides from the structure", () => {
+    const banner = organizationModeBanner({
+      mode: "STRUCTURE", workflowKey: "leave.annual", organizationalNodeKey: null, configuredRowCount: 2,
+      settings: [
+        { workflowKey: "leave.annual", organizationalNodeKey: null, mode: "LEGACY", effectiveFrom: "2026-01-01", effectiveTo: null },
+        { workflowKey: "leave.annual", organizationalNodeKey: "node-sdit", mode: "STRUCTURE", effectiveFrom: "2026-10-01", effectiveTo: null },
+      ],
+    });
+    expect(banner.certain).toBe(true);
+    expect(banner.tone).toBe("warning");
+    expect(banner.source).toBe("MIXED");
+    expect(banner.title).toContain("Sebagian unit");
   });
 });

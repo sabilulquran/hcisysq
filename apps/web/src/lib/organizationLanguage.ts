@@ -364,6 +364,16 @@ export function organizationModeBanner(
         ...LEGACY_BANNER,
       };
     }
+    // SHADOW compares the chart but still decides from the legacy columns, so with no STRUCTURE row
+    // every approval still runs on Legacy data. Saying "sudah tidak memakai data atasan lama" here
+    // would be false (review PR #443).
+    if (!nonLegacy.some((setting) => setting.mode === "STRUCTURE")) {
+      return {
+        ...LEGACY_BANNER,
+        detail: `${LEGACY_BANNER.detail} ${nonLegacy.length} pengaturan uji banding (SHADOW) berlaku hari ini: `
+          + "bagan dibandingkan dengan data lama, tetapi keputusan tetap dari data lama.",
+      };
+    }
     const modes = [...new Set(nonLegacy.map((setting) => ROLLOUT_MODE_WORDING[setting.mode] ?? setting.mode))];
     return {
       tone: "warning",

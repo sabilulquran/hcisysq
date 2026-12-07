@@ -513,7 +513,8 @@ export function computeOrganizationReadiness(input: {
   for (const row of rows) {
     if (row.directManager !== null || candidateNotReady(row)) continue;
     const category = row.issues.find((issue) => issue.scope === "DIRECT_MANAGER")?.category;
-    // `noPlacement` is the physical test, so it matches `withoutUnit` exactly. A placed employee
+    // `noPlacement` is the physical test, so it is a subset of `withoutUnit` (an unplaced employee
+    // with a reporting override has a manager and is not counted here). A placed employee
     // whose membership D-R8 still calls NO_PLACEMENT (ambiguous, or a unit the structure does not
     // configure) is a configuration matter and lands in `notConfigured`.
     if (row.unit === null && row.position === null) unresolvedManagerBreakdown.noPlacement += 1;

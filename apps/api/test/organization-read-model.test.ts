@@ -271,6 +271,55 @@ describe("ORG-008-2 readiness counts", () => {
     expect(readiness.vacantRequiringActing).toBe(1);
     expect(readiness.unresolvedManager).toBe(2);
   });
+
+  it("splits unresolved managers into buckets that do not overlap and add up exactly", async () => {
+    // Kepala SDIT is seated but the account behind it cannot approve; Citra is in no unit at all;
+    // Dina is in a unit with no leader anywhere above it.
+    const loose = snapshot({
+      nodes: [node(SCHOOL, "SDIT", null), node(CURRICULUM, "Kurikulum", SCHOOL), node("node-orphan", "Gudang", null)],
+      memberships: [membership("employee-teacher", CURRICULUM), membership("employee-dina", "node-orphan")],
+    });
+    const headIneligible: AuthorityEligibilityValidator = {
+      validate: async (employeeId) => employeeId === "employee-head"
+        ? { eligible: false, reason: "ACCOUNT_NOT_ACTIVE" }
+        : { eligible: true, reason: null },
+    };
+    const rows = await buildOrganizationPeopleView({
+      snapshot: loose,
+      employees: [...people, employee("employee-floating", "Citra Sintetis"), employee("employee-dina", "Dina Sintetis")],
+      eligibility: headIneligible,
+      asOf: "2026-10-24",
+    });
+    const readiness = computeOrganizationReadiness({ rows, snapshot: loose, asOf: "2026-10-24" });
+    const breakdown = readiness.unresolvedManagerBreakdown;
+
+    // Citra is in no unit. Hasan heads the top unit, so no leader binding exists up to the top: the
+    // D-R8 classifier calls that SEAT_EMPTY. Dina's unit is one the structure does not configure.
+    expect(breakdown).toEqual({ noPlacement: 1, vacantAuthority: 1, notConfigured: 1 });
+    expect(breakdown.noPlacement + breakdown.vacantAuthority + breakdown.notConfigured)
+      .toBe(readiness.unresolvedManager);
+    // ORG-004 D-R8: the teacher whose chart-named head has no active account is counted there, not here.
+    expect(readiness.managerCandidateNotReady).toEqual({ accountNotActive: 1, capabilityMissing: 0 });
+    // The account problem is not a structural one: the seat is filled.
+    expect(readiness.vacantRequiringActing).toBe(0);
+  });
+
+  it("counts a seat left empty without an acting holder as a vacancy, not as missing structure", async () => {
+    const blocked = snapshot({
+      positions: [
+        { ...position(HEAD, SCHOOL, "Kepala SDIT", null), vacancyPolicy: "REQUIRE_ACTING_OR_BLOCK" as const },
+        position(VICE, CURRICULUM, "Wakil Kepala Kurikulum", HEAD),
+      ],
+      incumbencies: [],
+    });
+    const rows = await build({ snapshot: blocked });
+    const readiness = computeOrganizationReadiness({ rows, snapshot: blocked, asOf: "2026-10-24" });
+
+    // The teacher's chain stops at the empty Kepala seat; Hasan holds no seat now, so he is unplaced.
+    expect(readiness.unresolvedManagerBreakdown).toEqual({
+      noPlacement: 1, vacantAuthority: 1, notConfigured: 0,
+    });
+  });
 });
 
 describe("ORG-008-2 explanation steps", () => {

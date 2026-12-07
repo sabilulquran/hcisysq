@@ -88,8 +88,9 @@ describe("ORG-008-2b Kesiapan", () => {
     );
     const text = visibleText(html);
 
-    expect(text).toContain("23 pegawai aktif belum punya unit");
-    expect(text).toContain("7 pegawai yang atasannya belum ditunjuk bagan");
+    expect(text).toContain("23 pegawai aktif belum punya unit maupun jabatan");
+    // An older server sends no split: the total is shown, and says the cause is not broken down.
+    expect(text).toContain("7 pegawai yang atasannya belum ditunjuk bagan — sebabnya tidak dirinci");
     // ORG-004 D-R8: the readiness list no longer uses the single conflating
     // label (the legacy comparison below keeps its own "belum bisa ditentukan").
     expect(text).not.toContain("pegawai yang atasannya belum bisa ditentukan");
@@ -110,6 +111,66 @@ describe("ORG-008-2b Kesiapan", () => {
     expect(text).toContain("1 pegawai yang atasannya belum ditunjuk bagan");
     expect(text).toContain("95 pegawai yang atasannya sudah ditunjuk bagan, tetapi akun HCIS atasan itu belum aktif — bagan tidak perlu diubah");
     expect(text).not.toContain("izinnya belum cukup");
+  });
+
+  it("warns that the counts overlap and must not be added up", () => {
+    const text = visibleText(renderToStaticMarkup(
+      <OrganizationReadinessTab
+        readiness={readiness} loading={false} error={null}
+        onRetry={noop} onOpenIssue={noop} onOpenActing={noop}
+      />,
+    ));
+    expect(text).toContain("Angka di bawah bisa tumpang tindih");
+    expect(text).toContain("Jangan dijumlahkan");
+  });
+
+  it("separates structure from account readiness instead of one 'atasan belum bisa ditentukan' bucket", () => {
+    const split = {
+      ...readiness,
+      withoutUnit: 3,
+      unresolvedManager: 6,
+      unresolvedManagerBreakdown: { noPlacement: 3, vacantAuthority: 2, notConfigured: 1 },
+      managerCandidateNotReady: { accountNotActive: 4, capabilityMissing: 0 },
+      ineligibleManagers: 5,
+    };
+    const text = visibleText(renderToStaticMarkup(
+      <OrganizationReadinessTab
+        readiness={split} loading={false} error={null}
+        onRetry={noop} onOpenIssue={noop} onOpenActing={noop}
+      />,
+    ));
+    const structure = text.slice(text.indexOf("Kesiapan struktur"), text.indexOf("Kesiapan akun"));
+    const account = text.slice(text.indexOf("Kesiapan akun"), text.indexOf("Sumber persetujuan saat ini"));
+
+    expect(structure).toContain("1 pegawai sudah ditempatkan, tetapi struktur belum menunjuk atasannya");
+    expect(structure).toContain("2 pegawai atasannya tertahan karena kursi atasan kosong");
+    expect(structure).toContain("3 pegawai belum punya atasan karena belum ditempatkan (sudah terhitung");
+    // Inactive accounts and missing permissions are not structural vacancies.
+    expect(structure).not.toContain("akun HCIS");
+    expect(account).toContain("Struktur sudah menunjuk orangnya");
+    expect(account).toContain("4 pegawai yang atasannya sudah ditunjuk bagan, tetapi akun HCIS atasan itu belum aktif");
+    expect(account).toContain("5 pegawai dengan langkah mana pun");
+    expect(text).not.toContain("6 pegawai");
+  });
+
+  it("names the approval source the counts are measured against", () => {
+    const legacy = visibleText(renderToStaticMarkup(
+      <OrganizationReadinessTab
+        readiness={readiness} loading={false} error={null}
+        onRetry={noop} onOpenIssue={noop} onOpenActing={noop} approvalSource="LEGACY"
+      />,
+    ));
+    expect(legacy).toContain("Mode Legacy");
+    expect(legacy).toContain("bukan jalur persetujuan yang sedang dipakai");
+
+    const unknown = visibleText(renderToStaticMarkup(
+      <OrganizationReadinessTab
+        readiness={readiness} loading={false} error={null}
+        onRetry={noop} onOpenIssue={noop} onOpenActing={noop}
+      />,
+    ));
+    expect(unknown).toContain("tidak dapat dipastikan");
+    expect(unknown).not.toContain("Mode Legacy");
   });
 
   it("says plainly that the comparison changes nothing", () => {
@@ -305,7 +366,7 @@ describe("ORG-008-2b banner is now exact (acceptance ORG-008-K)", () => {
     expect(banner.tone).toBe("info");
   });
 
-  it("warns, and no longer hedges, once a unit is on another mode", () => {
+  it("SHADOW alone still decides from the legacy columns: Legacy, with the comparison named (review PR #443)", () => {
     const banner = organizationModeBanner({
       mode: "SHADOW", workflowKey: "leave.annual", organizationalNodeKey: null, configuredRowCount: 2,
       settings: [
@@ -314,8 +375,24 @@ describe("ORG-008-2b banner is now exact (acceptance ORG-008-K)", () => {
       ],
     });
     expect(banner.certain).toBe(true);
-    expect(banner.tone).toBe("warning");
-    expect(banner.title).toContain("Sebagian unit");
+    expect(banner.tone).toBe("info");
+    expect(banner.source).toBe("LEGACY");
+    expect(banner.title).toContain("Legacy");
+    expect(banner.title).not.toContain("Sebagian unit");
     expect(banner.detail).toContain("uji banding");
+  });
+
+  it("warns, and no longer hedges, once a unit decides from the structure", () => {
+    const banner = organizationModeBanner({
+      mode: "STRUCTURE", workflowKey: "leave.annual", organizationalNodeKey: null, configuredRowCount: 2,
+      settings: [
+        { workflowKey: "leave.annual", organizationalNodeKey: null, mode: "LEGACY", effectiveFrom: "2026-01-01", effectiveTo: null },
+        { workflowKey: "leave.annual", organizationalNodeKey: "node-sdit", mode: "STRUCTURE", effectiveFrom: "2026-10-01", effectiveTo: null },
+      ],
+    });
+    expect(banner.certain).toBe(true);
+    expect(banner.tone).toBe("warning");
+    expect(banner.source).toBe("MIXED");
+    expect(banner.title).toContain("Sebagian unit");
   });
 });

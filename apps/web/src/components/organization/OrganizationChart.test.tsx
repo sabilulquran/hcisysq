@@ -189,3 +189,29 @@ describe("Organization Designer chart", () => {
     expect(html).toContain("Tampilan: turun 2 tingkat");
   });
 });
+
+describe("Kepala HCM review: Bagan separates anggota from pejabat", () => {
+  it("shows a unit with no members but a filled seat without reading as empty", () => {
+    const seated: OrganizationPosition = {
+      ...vacantPosition,
+      primaryIncumbent: {
+        employeeId: "employee-director", employeeName: "Direktur Sintetis",
+        effectiveFrom: "2027-01-01", effectiveTo: null,
+      },
+    };
+    const html = renderChart([{ ...baseNode, memberCount: 0 }], [seated]);
+    const text = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+
+    expect(text).toContain("0 anggota · 1 dari 1 jabatan terisi");
+    expect(text).toContain("Pejabat dihitung per jabatan, bukan sebagai anggota");
+    expect(text).not.toContain("Kosong · belum ada pejabat");
+  });
+
+  it("keeps the vacant count honest when nobody holds the seat", () => {
+    const html = renderChart([baseNode], [vacantPosition]);
+    const text = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+
+    expect(text).toContain("2 anggota · 0 dari 1 jabatan terisi");
+    expect(text).not.toContain("Pejabat dihitung per jabatan");
+  });
+});

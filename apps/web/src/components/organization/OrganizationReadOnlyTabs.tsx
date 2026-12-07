@@ -103,6 +103,35 @@ function IssueLine({
   );
 }
 
+function ReadinessGroup({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3 className="text-sm font-bold text-brand-heading">{title}</h3>
+      <p className="mt-0.5 text-2xs leading-4 text-muted-foreground">{description}</p>
+      <ul className="mt-2 space-y-2">{children}</ul>
+    </section>
+  );
+}
+
+/** Where approvals take the approver from today, in the same words as the page banner. */
+function approvalSourceSentence(source: "LEGACY" | "MIXED" | "UNKNOWN"): { tone: "info" | "warning"; text: string } {
+  if (source === "LEGACY") {
+    return {
+      tone: "info",
+      text: "Mode Legacy: persetujuan yang berjalan masih memakai data atasan lama (Detail Pegawai dan Konfigurasi Cuti). "
+        + "Angka di atas menguji struktur ini, bukan jalur persetujuan yang sedang dipakai.",
+    };
+  }
+  if (source === "MIXED") {
+    return {
+      tone: "warning",
+      text: "Sebagian unit atau jenis pengajuan sudah memakai struktur ini; sisanya tetap mode Legacy. "
+        + "Untuk unit yang sudah pindah, angka di atas langsung memengaruhi persetujuan.",
+    };
+  }
+  return { tone: "warning", text: "Sumber persetujuan saat ini tidak dapat dipastikan. Lihat keterangan mode di atas halaman." };
+}
+
 export function OrganizationReadinessTab({
   readiness,
   loading,
@@ -110,6 +139,7 @@ export function OrganizationReadinessTab({
   onRetry,
   onOpenIssue,
   onOpenActing,
+  approvalSource = "UNKNOWN",
 }: {
   readiness: OrganizationReadiness | null;
   loading: boolean;
@@ -117,6 +147,8 @@ export function OrganizationReadinessTab({
   onRetry: () => void;
   onOpenIssue: (issue: string) => void;
   onOpenActing: () => void;
+  /** From the page banner (organizationModeBanner().source); this tab never reads rollout itself. */
+  approvalSource?: "LEGACY" | "MIXED" | "UNKNOWN";
 }) {
   if (error) return <Panel title="Kesiapan"><ErrorRow message={error} onRetry={onRetry} /></Panel>;
   if (loading || !readiness) return <Panel title="Kesiapan"><LoadingRow label="Menghitung kesiapan..." /></Panel>;
@@ -131,6 +163,14 @@ export function OrganizationReadinessTab({
     && candidateNotReady.accountNotActive === 0
     && candidateNotReady.capabilityMissing === 0
     && readiness.ineligibleManagers === 0;
+  const breakdown = readiness.unresolvedManagerBreakdown;
+  // Without the split (older server) the account part cannot be taken out, so the total is shown
+  // as what it is: every reason together, account problems included.
+  const structuralUnresolved = breakdown
+    ? breakdown.noPlacement + breakdown.vacantAuthority + breakdown.notConfigured
+    : readiness.unresolvedManager;
+  const structureClean = readiness.withoutUnit === 0 && structuralUnresolved === 0 && readiness.vacantRequiringActing === 0;
+  const source = approvalSourceSentence(approvalSource);
 
   return (
     <div className="space-y-5">
@@ -138,82 +178,147 @@ export function OrganizationReadinessTab({
         title="Perlu dibereskan"
         description={`Dihitung untuk tanggal ${readiness.asOf} atas ${readiness.activeEmployees} pegawai aktif.`}
       >
-        <ul className="space-y-2">
-          {nothingToFix ? (
+        {nothingToFix ? (
+          <ul className="space-y-2">
             <IssueLine tone="success" count={null} label="Tidak ada yang perlu dibereskan pada tanggal ini." />
-          ) : null}
-          {readiness.withoutUnit > 0 ? (
-            <IssueLine
-              tone="warning"
-              count={readiness.withoutUnit}
-              label="pegawai aktif belum punya unit"
-              actionLabel="Lihat"
-              onAction={() => onOpenIssue("NO_UNIT")}
-            />
-          ) : null}
-          {readiness.unresolvedManager > 0 ? (
-            <IssueLine
-              tone="warning"
-              count={readiness.unresolvedManager}
-              label="pegawai yang atasannya belum ditunjuk bagan (kursi/ikatan kosong atau aturan bertentangan)"
-              actionLabel="Lihat"
-              onAction={() => onOpenIssue("UNRESOLVED_MANAGER")}
-            />
-          ) : null}
-          {candidateNotReady.accountNotActive > 0 ? (
-            <IssueLine
-              tone="info"
-              count={candidateNotReady.accountNotActive}
-              label="pegawai yang atasannya sudah ditunjuk bagan, tetapi akun HCIS atasan itu belum aktif — bagan tidak perlu diubah"
-              actionLabel="Lihat"
-              onAction={() => onOpenIssue("CANDIDATE_NOT_READY")}
-            />
-          ) : null}
-          {candidateNotReady.capabilityMissing > 0 ? (
-            <IssueLine
-              tone="info"
-              count={candidateNotReady.capabilityMissing}
-              label="pegawai yang atasannya sudah ditunjuk bagan, tetapi izinnya belum cukup"
-              actionLabel="Lihat"
-              onAction={() => onOpenIssue("CANDIDATE_NOT_READY")}
-            />
-          ) : null}
-          {readiness.vacantRequiringActing > 0 ? (
-            <IssueLine
-              tone="warning"
-              count={readiness.vacantRequiringActing}
-              label="jabatan kosong yang mewajibkan Plt, tanpa Plt"
-              actionLabel="Lihat"
-              onAction={onOpenActing}
-            />
-          ) : null}
-          {readiness.ineligibleManagers > 0 ? (
-            <IssueLine
-              tone="info"
-              count={readiness.ineligibleManagers}
-              label="pegawai dengan langkah mana pun (atasan atau penyetuju unit) yang pejabatnya belum berakun aktif/berizin — tumpang tindih dengan baris di atas"
-              actionLabel="Lihat"
-              onAction={() => onOpenIssue("AUTHORITY_INELIGIBLE")}
-            />
-          ) : null}
-          {(readiness.withoutWorkLocation ?? 0) > 0 ? (
-            // ORG-005-1: informational; it never holds back publishing (D-5-3).
-            <IssueLine
-              tone="info"
-              count={readiness.withoutWorkLocation ?? 0}
-              label="pegawai di unit yang belum punya lokasi kerja (termasuk unit di atasnya)"
-            />
-          ) : null}
-          {readiness.actingEndingSoon.length > 0 ? (
-            <IssueLine
-              tone="info"
-              count={readiness.actingEndingSoon.length}
-              label="Plt berakhir dalam 14 hari"
-              actionLabel="Lihat"
-              onAction={onOpenActing}
-            />
-          ) : null}
-        </ul>
+          </ul>
+        ) : (
+          <div className="space-y-5">
+            <p className="flex items-start gap-2 rounded-xl border border-border/70 bg-surface px-3 py-2 text-xs leading-5 text-muted-foreground">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                Angka di bawah bisa tumpang tindih: satu pegawai dapat terhitung di lebih dari satu baris
+                (misalnya belum punya unit, sehingga atasannya juga belum bisa ditentukan). Jangan dijumlahkan.
+              </span>
+            </p>
+
+            <ReadinessGroup
+              title="Kesiapan struktur"
+              description="Unit, jabatan, dan atasan yang dihitung dari bagan ini."
+            >
+              {structureClean ? (
+                <IssueLine tone="success" count={null} label="Unit, jabatan, dan atasan menurut struktur sudah lengkap." />
+              ) : null}
+              {readiness.withoutUnit > 0 ? (
+                <IssueLine
+                  tone="warning"
+                  count={readiness.withoutUnit}
+                  label="pegawai aktif belum punya unit maupun jabatan"
+                  actionLabel="Lihat"
+                  onAction={() => onOpenIssue("NO_UNIT")}
+                />
+              ) : null}
+              {breakdown ? (
+                <>
+                  {breakdown.notConfigured > 0 ? (
+                    <IssueLine
+                      tone="warning"
+                      count={breakdown.notConfigured}
+                      label="pegawai sudah ditempatkan, tetapi struktur belum menunjuk atasannya (penempatan atau aturannya belum terpetakan, ganda, atau bertentangan)"
+                      actionLabel="Lihat daftar gabungan"
+                      onAction={() => onOpenIssue("UNRESOLVED_MANAGER")}
+                    />
+                  ) : null}
+                  {breakdown.vacantAuthority > 0 ? (
+                    <IssueLine
+                      tone="warning"
+                      count={breakdown.vacantAuthority}
+                      label="pegawai atasannya tertahan karena kursi atasan kosong (jabatan tanpa pejabat atau Plt, atau tidak ada pemimpin unit sampai puncak)"
+                      actionLabel="Lihat daftar gabungan"
+                      onAction={() => onOpenIssue("UNRESOLVED_MANAGER")}
+                    />
+                  ) : null}
+                  {breakdown.noPlacement > 0 ? (
+                    <IssueLine
+                      tone="info"
+                      count={breakdown.noPlacement}
+                      label="pegawai belum punya atasan karena belum ditempatkan (sudah terhitung pada baris belum punya unit)"
+                    />
+                  ) : null}
+                </>
+              ) : readiness.unresolvedManager > 0 ? (
+                <IssueLine
+                  tone="warning"
+                  count={readiness.unresolvedManager}
+                  label="pegawai yang atasannya belum ditunjuk bagan — sebabnya tidak dirinci oleh server ini, dan bisa termasuk yang belum punya unit"
+                  actionLabel="Lihat"
+                  onAction={() => onOpenIssue("UNRESOLVED_MANAGER")}
+                />
+              ) : null}
+              {readiness.vacantRequiringActing > 0 ? (
+                <IssueLine
+                  tone="warning"
+                  count={readiness.vacantRequiringActing}
+                  label="jabatan kosong yang mewajibkan Plt, tanpa Plt (dihitung per jabatan, bukan per pegawai)"
+                  actionLabel="Lihat"
+                  onAction={onOpenActing}
+                />
+              ) : null}
+              {(readiness.withoutWorkLocation ?? 0) > 0 ? (
+                // ORG-005-1: informational; it never holds back publishing (D-5-3).
+                <IssueLine
+                  tone="info"
+                  count={readiness.withoutWorkLocation ?? 0}
+                  label="pegawai di unit yang belum punya lokasi kerja (termasuk unit di atasnya)"
+                />
+              ) : null}
+              {readiness.actingEndingSoon.length > 0 ? (
+                <IssueLine
+                  tone="info"
+                  count={readiness.actingEndingSoon.length}
+                  label="Plt berakhir dalam 14 hari"
+                  actionLabel="Lihat"
+                  onAction={onOpenActing}
+                />
+              ) : null}
+            </ReadinessGroup>
+
+            <ReadinessGroup
+              title="Kesiapan akun & izin"
+              description="Struktur sudah menunjuk orangnya; yang kurang adalah status akun HCIS, izin, atau status kepegawaian pemegangnya. Dua baris pertama tidak dibereskan dari bagan."
+            >
+              {readiness.ineligibleManagers === 0
+                && candidateNotReady.accountNotActive === 0
+                && candidateNotReady.capabilityMissing === 0 ? (
+                <IssueLine tone="success" count={null} label="Semua atasan dan penyetuju menurut struktur punya akun aktif dan izin menyetujui." />
+              ) : null}
+              {candidateNotReady.accountNotActive > 0 ? (
+                <IssueLine
+                  tone="info"
+                  count={candidateNotReady.accountNotActive}
+                  label="pegawai yang atasannya sudah ditunjuk bagan, tetapi akun HCIS atasan itu belum aktif — bagan tidak perlu diubah"
+                  actionLabel="Lihat"
+                  onAction={() => onOpenIssue("CANDIDATE_NOT_READY")}
+                />
+              ) : null}
+              {candidateNotReady.capabilityMissing > 0 ? (
+                <IssueLine
+                  tone="info"
+                  count={candidateNotReady.capabilityMissing}
+                  label="pegawai yang atasannya sudah ditunjuk bagan, tetapi izinnya belum cukup"
+                  actionLabel="Lihat"
+                  onAction={() => onOpenIssue("CANDIDATE_NOT_READY")}
+                />
+              ) : null}
+              {readiness.ineligibleManagers > 0 ? (
+                <IssueLine
+                  tone="info"
+                  count={readiness.ineligibleManagers}
+                  label="pegawai dengan langkah mana pun (atasan atau penyetuju unit) yang pejabatnya tidak layak menyetujui — akun belum aktif, izin kurang, atau pejabat bukan lagi pegawai aktif; tumpang tindih dengan baris di atas"
+                  actionLabel="Lihat"
+                  onAction={() => onOpenIssue("AUTHORITY_INELIGIBLE")}
+                />
+              ) : null}
+            </ReadinessGroup>
+          </div>
+        )}
+
+        <div className="mt-5">
+          <h3 className="text-sm font-bold text-brand-heading">Sumber persetujuan saat ini</h3>
+          <ul className="mt-2 space-y-2">
+            <IssueLine tone={source.tone} count={null} label={source.text} />
+          </ul>
+        </div>
       </Panel>
 
       {readiness.comparison ? (

@@ -269,7 +269,7 @@ function Modal({
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <div className="p-5 sm:p-6">{children}</div>
+        <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">{children}</div>
       </section>
     </div>
   );
@@ -1274,6 +1274,7 @@ export function OrganizationDesignerWorkspace({
           <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm border border-dashed border-warning-line bg-warning-soft" /> Jabatan kosong</span>
           <span className="inline-flex items-center gap-1.5"><span className="h-px w-5 bg-brand-primary/40" /> Hubungan unit dan jabatan</span>
           <span className="inline-flex items-center gap-1.5"><ArrowDownToLine className="h-3.5 w-3.5 text-info-ink" /> Tampilan tidak memengaruhi persetujuan</span>
+          <span className="inline-flex items-center gap-1.5"><UsersRound className="h-3.5 w-3.5" /> Anggota = pegawai yang ditempatkan di unit; jabatan terisi = ada pejabat atau Plt, dihitung terpisah</span>
         </div>
       </section>
 
@@ -1818,17 +1819,31 @@ function MembersModal({
   );
 }
 
-function TabBar({ active, onChange }: { active: OrganizationTab; onChange: (tab: OrganizationTab) => void }) {
+/**
+ * Kepala HCM review 2026-12 (mobile): eight tabs wrapped into three or four rows on a phone and
+ * pushed the content below the fold. Below `sm` they now sit on one row that scrolls sideways, with
+ * the active tab kept in view; from `sm` up they wrap as before.
+ */
+export function TabBar({ active, onChange }: { active: OrganizationTab; onChange: (tab: OrganizationTab) => void }) {
+  const activeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    activeRef.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active]);
   return (
-    <nav aria-label="Bagian Struktur Organisasi" className="mb-4 flex flex-wrap gap-2">
+    <nav
+      aria-label="Bagian Struktur Organisasi"
+      data-organization-tabs
+      className="-mx-4 mb-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+    >
       {ORGANIZATION_TABS.map((tab) => (
         <button
           key={tab.key}
+          ref={active === tab.key ? activeRef : undefined}
           type="button"
           aria-current={active === tab.key ? "page" : undefined}
           onClick={() => onChange(tab.key)}
           className={cn(
-            "h-10 rounded-xl border px-3 text-xs font-bold",
+            "h-10 shrink-0 snap-start whitespace-nowrap rounded-xl border px-3 text-xs font-bold",
             active === tab.key
               ? "border-brand-primary bg-brand-primary-pale/60 text-brand-primary-deep"
               : "border-border bg-surface-raised hover:bg-muted",
@@ -2042,6 +2057,7 @@ export function AdminOrganizationPage() {
       title="Struktur Organisasi"
       description="Lihat dan susun unit, jabatan, dan pejabat berdasarkan tanggal berlaku. Siapa menyetujui siapa tetap dihitung dan diperiksa oleh server."
     >
+      <div data-organization-page className="pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:pb-0">
       <TabBar active={tab} onChange={setTab} />
 
       {/* The mode banner belongs on every tab (spec 4.1). The composing surface renders its own,
@@ -2097,6 +2113,7 @@ export function AdminOrganizationPage() {
             onRetry={loadReadiness}
             onOpenIssue={openIssue}
             onOpenActing={() => setTab("plt")}
+            approvalSource={banner.source}
           />
           {/* ORG-004 D-R8: per-workflow approval readiness reads the published chart only, so it is
               not shown while a draft is open (the draft's readiness above already covers it). */}
@@ -2151,6 +2168,7 @@ export function AdminOrganizationPage() {
           legacyPerson={people?.items.find((person) => person.employeeId === checkEmployeeId) ?? null}
         />
       ) : null}
+      </div>
     </AdminShell>
   );
 }

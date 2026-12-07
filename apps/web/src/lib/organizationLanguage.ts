@@ -26,6 +26,25 @@ export function organizationNodeTypeLabel(nodeType: string): string {
   return NODE_TYPE_LABELS[nodeType.trim().toUpperCase()] ?? "Unit lainnya";
 }
 
+/**
+ * Kepala HCM review 2026-12: "anggota" counts the employees placed in the unit, which is not the
+ * same as the people holding its seats. A unit with no members but filled seats read as empty, so
+ * the chart states both, and says why they differ when the first is zero and the second is not.
+ */
+export function organizationUnitHeadcount(
+  memberCount: number,
+  positions: ReadonlyArray<{ primaryIncumbent?: unknown; actingIncumbent?: unknown }>,
+): { members: string; seats: string; note: string | null } {
+  const filled = positions.filter((position) => position.primaryIncumbent || position.actingIncumbent).length;
+  return {
+    members: `${memberCount} anggota`,
+    seats: positions.length === 0 ? "belum ada jabatan" : `${filled} dari ${positions.length} jabatan terisi`,
+    note: memberCount === 0 && filled > 0
+      ? "Pejabat dihitung per jabatan, bukan sebagai anggota. Anggota adalah pegawai yang ditempatkan di unit ini."
+      : null,
+  };
+}
+
 const VACANCY_POLICY_LABELS: Record<OrganizationVacancyPolicy, string> = {
   CLIMB_TO_PARENT: "Bila kosong: naik ke atasan berikutnya",
   REQUIRE_ACTING_OR_BLOCK: "Bila kosong: wajib ada Plt, kalau tidak pengajuan ditahan",
@@ -253,8 +272,28 @@ export type OrganizationModeBanner = {
   tone: "info" | "warning";
   /** True only when zero rollout rows exist, which is the one state this screen can prove. */
   certain: boolean;
+  /**
+   * Where approvals take the approver from today: LEGACY when every approval still reads the old
+   * manager fields, MIXED when at least one unit/workflow has moved, UNKNOWN when not proven here.
+   */
+  source: "LEGACY" | "MIXED" | "UNKNOWN";
   title: string;
   detail: string;
+};
+
+/**
+ * Kepala HCM review 2026-12: the banner names the mode approvals actually run on, and says in so
+ * many words that this structure is not yet the source of approvers. Neither fact changes here.
+ */
+const LEGACY_BANNER: OrganizationModeBanner = {
+  tone: "info",
+  certain: true,
+  source: "LEGACY",
+  title: "Mode persetujuan: Legacy — persetujuan masih memakai data atasan lama.",
+  detail:
+    "Penyetuju diambil dari atasan langsung di Detail Pegawai dan penyetuju cuti di Konfigurasi Cuti. "
+    + "Struktur di halaman ini belum dipakai untuk persetujuan dan belum menjadi acuan resmi siapa menyetujui siapa; "
+    + "menerbitkan struktur tidak mengubahnya.",
 };
 
 export const ROLLOUT_MODE_WORDING: Record<string, string> = {
@@ -301,6 +340,7 @@ export function organizationModeBanner(
     return {
       tone: "info",
       certain: false,
+      source: "UNKNOWN",
       title: "Memeriksa mode persetujuan...",
       detail: "Sebentar lagi halaman ini menyatakan apakah persetujuan cuti memakai data atasan lama atau struktur.",
     };
@@ -309,6 +349,7 @@ export function organizationModeBanner(
     return {
       tone: "warning",
       certain: false,
+      source: "UNKNOWN",
       title: "Mode persetujuan tidak dapat dimuat.",
       detail:
         "Halaman ini tidak dapat memastikan apakah persetujuan cuti memakai data atasan lama atau struktur. Coba muat ulang halaman.",
@@ -320,34 +361,38 @@ export function organizationModeBanner(
     const nonLegacy = (rollout.settings ?? []).filter((setting) => setting.mode !== "LEGACY");
     if (rollout.configuredRowCount === 0 || nonLegacy.length === 0) {
       return {
-        tone: "info",
-        certain: true,
-        title: "Persetujuan cuti saat ini memakai data atasan lama.",
-        detail:
-          "Sumbernya Detail Pegawai dan Konfigurasi Cuti. Struktur di halaman ini belum dipakai untuk persetujuan, dan menerbitkan struktur tidak mengubahnya.",
+        ...LEGACY_BANNER,
+      };
+    }
+    // SHADOW compares the chart but still decides from the legacy columns, so with no STRUCTURE row
+    // every approval still runs on Legacy data. Saying "sudah tidak memakai data atasan lama" here
+    // would be false (review PR #443).
+    if (!nonLegacy.some((setting) => setting.mode === "STRUCTURE")) {
+      return {
+        ...LEGACY_BANNER,
+        detail: `${LEGACY_BANNER.detail} ${nonLegacy.length} pengaturan uji banding (SHADOW) berlaku hari ini: `
+          + "bagan dibandingkan dengan data lama, tetapi keputusan tetap dari data lama.",
       };
     }
     const modes = [...new Set(nonLegacy.map((setting) => ROLLOUT_MODE_WORDING[setting.mode] ?? setting.mode))];
     return {
       tone: "warning",
       certain: true,
+      source: "MIXED",
       title: "Sebagian unit sudah tidak memakai data atasan lama.",
-      detail: `${nonLegacy.length} pengaturan berlaku hari ini (${modes.join(", ")}). Periksa daftar pengaturan rollout untuk mengetahui unit dan jenis pengajuan yang terdampak.`,
+      detail: `${nonLegacy.length} pengaturan berlaku hari ini (${modes.join(", ")}). Unit dan jenis pengajuan lain tetap pada mode Legacy (data atasan lama). Periksa daftar pengaturan rollout untuk mengetahui unit dan jenis pengajuan yang terdampak.`,
     };
   }
   if (rollout.updatedAt === undefined) {
     return {
-      tone: "info",
-      certain: true,
-      title: "Persetujuan cuti saat ini memakai data atasan lama.",
-      detail:
-        "Sumbernya Detail Pegawai dan Konfigurasi Cuti. Struktur di halaman ini belum dipakai untuk persetujuan, dan menerbitkan struktur tidak mengubahnya.",
+      ...LEGACY_BANNER,
     };
   }
   const wording = ROLLOUT_MODE_WORDING[rollout.mode] ?? "pengaturan yang belum dikenali";
   return {
     tone: "warning",
     certain: false,
+    source: "UNKNOWN",
     title: "Mode persetujuan tidak dapat dipastikan dari halaman ini.",
     detail: `Sudah ada pengaturan rollout yang tercatat (${wording}), tetapi halaman ini belum dapat menampilkan mode yang berlaku untuk setiap unit dan jenis pengajuan. Periksa pengaturan rollout sebelum menyimpulkan.`,
   };

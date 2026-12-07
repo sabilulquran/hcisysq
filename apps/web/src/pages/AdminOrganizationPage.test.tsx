@@ -6,7 +6,7 @@ import type {
   OrganizationEmployeeOption,
   OrganizationRolloutConfiguration,
 } from "@/lib/organizationDesigner";
-import { OrganizationDesignerWorkspace, classificationOptions, positionClassificationPatch } from "@/pages/AdminOrganizationPage";
+import { OrganizationDesignerWorkspace, TabBar, classificationOptions, positionClassificationPatch } from "@/pages/AdminOrganizationPage";
 import type { JobClassification } from "@/lib/jobClassifications";
 import type { AuthSession, PrincipalType } from "@/types/hcis";
 
@@ -160,14 +160,15 @@ describe("ORG-008-1 tombol mengikuti izin yang benar-benar dipakai API", () => {
 describe("ORG-008-1 banner mode selalu tampil (acceptance ORG-008-K)", () => {
   it("states that approvals still use the legacy manager data", () => {
     const html = render({ actor: hcAdmin });
-    expect(html).toContain("Persetujuan cuti saat ini memakai data atasan lama.");
+    expect(html).toContain("Mode persetujuan: Legacy — persetujuan masih memakai data atasan lama.");
     expect(html).toContain("belum dipakai untuk persetujuan");
+    expect(html).toContain("belum menjadi acuan resmi");
   });
 
   it("does not claim a mode when the rollout endpoint fails", () => {
     const html = render({ actor: hcAdmin, rollout: null, rolloutFailed: true });
     expect(html).toContain("Mode persetujuan tidak dapat dimuat.");
-    expect(html).not.toContain("Persetujuan cuti saat ini memakai data atasan lama.");
+    expect(html).not.toContain("Mode persetujuan: Legacy");
   });
 });
 
@@ -305,5 +306,23 @@ describe("ORG-008 follow-up: membuang perubahan yang menghalangi (O-7)", () => {
   it("lists open changes only on the Perubahan tab", () => {
     expect(visibleText(render({ actor: hcAdmin, showOpenChanges: true }))).toContain("Perubahan terbuka");
     expect(visibleText(render({ actor: hcAdmin }))).not.toContain("Perubahan terbuka");
+  });
+});
+
+describe("Kepala HCM review: tab Struktur Organisasi tetap terbaca di ponsel", () => {
+  const html = renderToStaticMarkup(<TabBar active="perubahan" onChange={() => undefined} />);
+
+  it("keeps the tabs on one scrollable row below sm and wraps them from sm up", () => {
+    const nav = html.slice(0, html.indexOf(">") + 1);
+    expect(nav).toContain("overflow-x-auto");
+    expect(nav).toContain("sm:flex-wrap");
+    expect(nav).not.toMatch(/class="[^"]*(?<!sm:)flex-wrap/);
+  });
+
+  it("never shrinks or breaks a tab label, and marks the active tab", () => {
+    expect(html.match(/whitespace-nowrap/g)?.length).toBe(8);
+    expect(html.match(/shrink-0/g)?.length).toBe(8);
+    expect(html).toMatch(/aria-current="page"[^>]*>Perubahan</);
+    expect(html).toContain("Kursi persetujuan");
   });
 });

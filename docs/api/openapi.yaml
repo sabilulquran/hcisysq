@@ -2288,6 +2288,17 @@ paths:
                       direct-manager rung. Excludes employees whose chart-named manager merely
                       cannot approve yet; those are counted in managerCandidateNotReady.
                     type: integer
+                  unresolvedManagerBreakdown:
+                    description: >-
+                      ORG-008-2. Why unresolvedManager has no direct manager, in structure buckets
+                      that do not overlap and add up to it exactly. Account and permission causes
+                      are not here; they are in managerCandidateNotReady (D-R8).
+                    type: object
+                    required: [noPlacement, vacantAuthority, notConfigured]
+                    properties:
+                      noPlacement: { type: integer, description: No unit and no position of their own }
+                      vacantAuthority: { type: integer, description: "D-R8 SEAT_EMPTY: the answering seat is empty and has no acting holder" }
+                      notConfigured: { type: integer, description: "Placed, and D-R8 CHAIN_NOT_MAPPED, NO_PLACEMENT (ambiguous or unconfigured membership) or no category: the structure points nowhere or contradicts itself" }
                   managerCandidateNotReady:
                     description: >
                       ORG-004 D-R8. The chart names the direct manager, but the account is not active

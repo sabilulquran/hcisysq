@@ -23,6 +23,7 @@ import type {
 import {
   organizationNodeTypeLabel,
   organizationSeatEditability,
+  organizationUnitHeadcount,
 } from "@/lib/organizationLanguage";
 import {
   buildOrganizationTree,
@@ -183,6 +184,7 @@ function TreeBranch({
   const setExpanded = () => onToggleCollapse(item.stableKey);
   const selected = selection?.kind === "node" && selection.key === item.stableKey;
   const hasDetails = item.positions.length > 0 || item.children.length > 0;
+  const headcount = organizationUnitHeadcount(item.memberCount, item.positions);
   const nodeOffsetHeight = item.visualRankOffset * 48;
   const connectorHeight = (parentKey ? 28 : 0) + nodeOffsetHeight;
 
@@ -232,8 +234,8 @@ function TreeBranch({
             </span>
             <span className="min-w-0">
               <span className="block truncate text-sm font-bold text-brand-heading">{item.name}</span>
-              <span className="mt-0.5 block text-2xs text-muted-foreground">
-                {organizationNodeTypeLabel(item.nodeType)} · {item.memberCount} anggota
+              <span className="mt-0.5 block text-2xs text-muted-foreground" data-unit-headcount>
+                {organizationNodeTypeLabel(item.nodeType)} · {headcount.members} · {headcount.seats}
               </span>
             </span>
           </div>
@@ -251,6 +253,10 @@ function TreeBranch({
             </button>
           ) : null}
         </div>
+
+        {headcount.note ? (
+          <p className="mt-2 text-2xs leading-4 text-muted-foreground">{headcount.note}</p>
+        ) : null}
 
         {item.visualRankOffset > 0 ? (
           <div className="mt-3 rounded-lg bg-info-soft px-2.5 py-2 text-2xs leading-4 text-info-ink">
@@ -360,15 +366,17 @@ function MobileBranch({
   item: OrganizationTreeNode;
   onSelect: (selection: Exclude<OrganizationSelection, null>) => void;
 }) {
+  const headcount = organizationUnitHeadcount(item.memberCount, item.positions);
   return (
     <li className="border-l border-border/60 pl-3">
       <details open>
         <summary className="cursor-pointer py-2 text-sm font-bold text-brand-heading">
           {item.name}
-          <span className="ml-2 text-2xs font-semibold text-muted-foreground">
-            {organizationNodeTypeLabel(item.nodeType)} &middot; {item.memberCount} anggota
+          <span className="ml-2 text-2xs font-semibold text-muted-foreground" data-unit-headcount>
+            {organizationNodeTypeLabel(item.nodeType)} &middot; {headcount.members} &middot; {headcount.seats}
           </span>
         </summary>
+        {headcount.note ? <p className="mb-2 text-2xs leading-4 text-muted-foreground">{headcount.note}</p> : null}
         {item.positions.length > 0 ? (
           <ul className="mb-2 space-y-1">
             {item.positions.map((position) => (

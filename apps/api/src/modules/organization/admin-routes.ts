@@ -12,7 +12,7 @@ import { resolveAuthorizationContext } from "../auth/permissions.js";
 import { AuthError, AuthService, type AuthPrincipal } from "../auth/service.js";
 import {
   LEAVE_GOVERNANCE_CAPABILITY,
-  LOAN_GOVERNANCE_CAPABILITY,
+  OrganizationResolutionError,
   type AuthorityBindingType,
 } from "./domain.js";
 import {
@@ -864,28 +864,10 @@ export async function registerOrganizationAdminRoutes(
     );
     let seats: Parameters<typeof buildApprovalReadiness>[0]["seats"];
     if (WORKFLOW_APPROVAL_PROFILES[workflowKey].requirement === "UNIT_AND_APPROVAL_SEATS") {
-      const mappings = await loadApprovalSeatMappings(pool, asOf);
-      const capable = await pool.query<{ id: string }>(
-        `SELECT account.id
-           FROM accounts account
-          WHERE account.principal_type = 'FOUNDATION_BOARD'
-            AND account.employee_id IS NULL
-            AND account.status = 'active'
-            AND EXISTS (
-              SELECT 1
-                FROM account_role_assignments assignment
-                JOIN role_permissions grant_row ON grant_row.role_id = assignment.role_id
-               WHERE assignment.account_id = account.id
-                 AND assignment.scope_type = 'organization'
-                 AND grant_row.permission_key = $1
-                 AND (assignment.starts_on IS NULL OR assignment.starts_on <= $2::date)
-                 AND (assignment.ends_on IS NULL OR assignment.ends_on >= $2::date)
-            )`,
-        [LOAN_GOVERNANCE_CAPABILITY, asOf],
-      );
+      // ORG-013-1a: organ-account eligibility (active + loan capability) is judged by the resolver
+      // through the eligibility validator, exactly as the kasbon chain judges it at submission.
       seats = {
-        mappings,
-        capableAccountIds: new Set(capable.rows.map((row) => row.id)),
+        mappings: await loadApprovalSeatMappings(pool, asOf),
         conditionalSeats: LOAN_CONDITIONAL_SEATS,
       };
     }
@@ -1930,7 +1912,15 @@ export async function registerOrganizationAdminRoutes(
           source: item.incumbentKind })), oversight: null, warnings: [] });
     } catch (error) {
       const item = error as { code?: string; message?: string };
-      return reply.status(409).send({ code: item.code ?? "ORGANIZATION_RESOLUTION_FAILED", message: item.message ?? "Authority cannot be resolved." });
+      // ORG-013-1a: pratinjau draf memberi HC rincian yang sama dengan pratinjau bagan
+      // (`seatState`, kursi, akun pejabat, syarat yang kurang). Route ini hanya untuk
+      // `organization.manage`; permukaan pegawai tidak pernah meneruskan `details`.
+      const details = error instanceof OrganizationResolutionError ? error.details : undefined;
+      return reply.status(409).send({
+        code: item.code ?? "ORGANIZATION_RESOLUTION_FAILED",
+        message: item.message ?? "Authority cannot be resolved.",
+        ...(details ? { details } : {}),
+      });
     }
   });
 

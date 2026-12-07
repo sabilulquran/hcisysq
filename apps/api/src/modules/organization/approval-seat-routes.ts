@@ -12,9 +12,10 @@ import {
   loadApprovalSeatMappings,
   type ApprovalSeatKey,
 } from "./approval-seats.js";
-import { LOAN_GOVERNANCE_CAPABILITY } from "./domain.js";
 import { effectiveDateOrToday, jakartaBusinessDate } from "./jakarta-date.js";
 import { PostgresOrganizationRepository } from "./repository.js";
+import { RequestScopedEligibilityValidator } from "./read-model.js";
+import { OrganizationAuthorityResolver } from "./resolver.js";
 import { searchPositions } from "./structure-lookups.js";
 
 /**
@@ -143,49 +144,22 @@ export function registerApprovalSeatRoutes(app: FastifyInstance, pool: Pool, man
   }
 
   /**
-   * F2 (§16.6 prasyarat 2): which organ accounts could actually decide a loan step on `asOf` —
-   * active, and holding `loans.governance.approve` at organization scope. Holding the seat is
-   * never the capability (ORG-013-1), and the role is granted through the AUTH-014 channel, so a
-   * seat can be perfectly mapped and occupied while every kasbon still fails.
+   * F2 (§16.6 prasyarat 2) and ORG-013-1a: each mapped seat is judged by the same resolver and the
+   * same eligibility validator the kasbon chain uses at submission — PRIMARY then ACTING, account
+   * active and holding `loans.governance.approve`, `BLOCK` forced. The screen used to compute its
+   * own verdict from the PRIMARY row alone, which reported a seat as failing while the runtime
+   * resolved its eligible Plt (review PR #439). Holding the seat is never the capability.
    */
-  async function capableAccounts(asOf: string, accountIds: readonly string[]): Promise<Set<string>> {
-    if (accountIds.length === 0) return new Set();
-    const rows = await pool.query<{ id: string }>(
-      `SELECT account.id
-         FROM accounts account
-        WHERE account.id = ANY($1::uuid[])
-          AND account.principal_type = 'FOUNDATION_BOARD'
-          AND account.employee_id IS NULL
-          AND account.status = 'active'
-          AND EXISTS (
-            SELECT 1
-              FROM account_role_assignments assignment
-              JOIN role_permissions grant_row ON grant_row.role_id = assignment.role_id
-             WHERE assignment.account_id = account.id
-               AND assignment.scope_type = 'organization'
-               AND grant_row.permission_key = $2
-               AND (assignment.starts_on IS NULL OR assignment.starts_on <= $3::date)
-               AND (assignment.ends_on IS NULL OR assignment.ends_on >= $3::date)
-          )`,
-      [[...accountIds], LOAN_GOVERNANCE_CAPABILITY, asOf],
-    );
-    return new Set(rows.rows.map((row) => row.id));
-  }
-
   async function readiness(asOf: string, employeeId?: string | undefined) {
     const [mappings, snapshot, requester] = await Promise.all([
       loadApprovalSeatMappings(pool, asOf),
       repository.loadEffectiveSnapshot(asOf),
       requesterFor(employeeId),
     ]);
-    // Only the accounts sitting in a mapped seat matter, so this asks about those and no others.
-    const mappedPositions = new Set(mappings.map((item) => item.positionKey));
-    const seatAccountIds = (snapshot?.incumbencies ?? [])
-      .filter((item) => mappedPositions.has(item.positionKey) && item.accountId)
-      .map((item) => item.accountId!);
-    const items = approvalSeatReadiness(
-      mappings, snapshot, asOf, requester, await capableAccounts(asOf, seatAccountIds),
-    );
+    const resolver = new OrganizationAuthorityResolver(repository, {
+      eligibilityValidator: new RequestScopedEligibilityValidator(repository),
+    });
+    const items = await approvalSeatReadiness(mappings, snapshot, asOf, resolver, requester);
     return {
       asOf,
       structurePublished: snapshot !== null,

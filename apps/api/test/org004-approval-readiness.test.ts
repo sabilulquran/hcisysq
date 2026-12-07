@@ -429,9 +429,16 @@ describe("ORG-004 D-R8 kasbon memakai kursi persetujuan (LOAN-002)", () => {
     const [row] = await run({
       workflowKey: "LOAN",
       accounts,
-      eligibility: validator({ accounts }),
+      // ORG-013-1a: kelayakan akun organ dinilai resolver lewat validator, seperti runtime kasbon.
+      eligibility: validator({
+        accounts,
+        organ: {
+          "acc-ketua": { kind: "INELIGIBLE", reason: "ACCOUNT_NOT_ACTIVE" },
+          "acc-bendahara": { kind: "INELIGIBLE", reason: "CAPABILITY_MISSING" },
+        },
+      }),
       organAccounts: new Map([["acc-ketua", "invited"], ["acc-bendahara", "active"]]),
-      seats: { mappings, capableAccountIds: new Set(), conditionalSeats: LOAN_CONDITIONAL_SEATS },
+      seats: { mappings, conditionalSeats: LOAN_CONDITIONAL_SEATS },
     });
     const byRung = Object.fromEntries(row!.rungs.map((rung) => [rung.rung, rung]));
     expect(byRung.UNIT_APPROVER!.category).toBe("READY");
@@ -451,9 +458,54 @@ describe("ORG-004 D-R8 kasbon memakai kursi persetujuan (LOAN-002)", () => {
     const [row] = await run({
       workflowKey: "LOAN", employees: [employee("e-keu")],
       organAccounts: new Map([["acc-ketua", "active"], ["acc-bendahara", "active"]]),
-      seats: { mappings, capableAccountIds: new Set(["acc-ketua", "acc-bendahara"]), conditionalSeats: LOAN_CONDITIONAL_SEATS },
+      seats: { mappings, conditionalSeats: LOAN_CONDITIONAL_SEATS },
     });
     expect(row!.rungs.find((rung) => rung.rung === "SEAT_KEPALA_KEUANGAN")).toMatchObject({ category: "CHAIN_NOT_MAPPED", code: "LOAN_APPROVAL_SEAT_SELF" });
+  });
+
+  // ORG-013-1a (integrasi #437 + #439): layar kesiapan kursi memakai resolver runtime, bukan
+  // tebakan "pejabat PRIMARY", sehingga layar dan pengajuan kasbon tidak pernah berbeda jawaban.
+  const keuanganWith = (incumbencies: ReturnType<typeof incumbency>[]) => {
+    const base = snapshot();
+    return snapshot({
+      incumbencies: [...base.incumbencies.filter((item) => item.positionKey !== P.keuangan), ...incumbencies],
+    });
+  };
+  const seatOf = async (snap: OrganizationSnapshot, accounts: Record<string, string | null>, inactiveEmployees: string[] = []) => {
+    const [row] = await run({
+      workflowKey: "LOAN", snapshot: snap, accounts,
+      eligibility: validator({ accounts, inactiveEmployees }),
+      organAccounts: new Map([["acc-ketua", "active"], ["acc-bendahara", "active"]]),
+      seats: { mappings, conditionalSeats: LOAN_CONDITIONAL_SEATS },
+    });
+    return row!.rungs.find((rung) => rung.rung === "SEAT_KEPALA_KEUANGAN")!;
+  };
+
+  it("PRIMARY belum berakun aktif + Plt aktif: kursi READY lewat Plt, seperti runtime", async () => {
+    const snap = keuanganWith([incumbency(P.keuangan, { employeeId: "e-keu" }), incumbency(P.keuangan, { employeeId: "e-plt" }, "ACTING")]);
+    expect(await seatOf(snap, { "e-keu": "invited" })).toMatchObject({
+      category: "READY", candidate: { employeeId: "e-plt", incumbentKind: "ACTING" },
+    });
+  });
+
+  it("PRIMARY dan Plt sama-sama belum siap: tertahan dengan calon PRIMARY, bukan READY", async () => {
+    const snap = keuanganWith([incumbency(P.keuangan, { employeeId: "e-keu" }), incumbency(P.keuangan, { employeeId: "e-plt" }, "ACTING")]);
+    expect(await seatOf(snap, { "e-keu": "invited", "e-plt": "invited" })).toMatchObject({
+      category: "CANDIDATE_ACCOUNT_NOT_ACTIVE", candidate: { employeeId: "e-keu" },
+    });
+  });
+
+  it("pejabat yang bukan lagi pegawai aktif tetapi akunnya aktif: tidak pernah READY", async () => {
+    const snap = keuanganWith([incumbency(P.keuangan, { employeeId: "e-keu" })]);
+    expect((await seatOf(snap, {}, ["e-keu"])).category).not.toBe("READY");
+  });
+
+  it("dua PRIMARY pada satu kursi: data bentrok, tidak pernah READY", async () => {
+    const snap = keuanganWith([
+      incumbency(P.keuangan, { employeeId: "e-keu" }),
+      { ...incumbency(P.keuangan, { employeeId: "e-kabid" }), id: "i-keu-dup" },
+    ]);
+    expect((await seatOf(snap, {})).category).not.toBe("READY");
   });
 
   it("kursi bersyarat yang sama dengan modul kasbon", () => {

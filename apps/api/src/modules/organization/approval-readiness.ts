@@ -36,7 +36,6 @@ import { OrganizationAuthorityResolver } from "./resolver.js";
 import {
   APPROVAL_SEAT_KEYS,
   APPROVAL_SEAT_LABELS,
-  approvalSeatReadiness,
   type ApprovalSeatKey,
   type ApprovalSeatMapping,
 } from "./approval-seats.js";
@@ -293,10 +292,9 @@ export interface ApprovalReadinessInput {
   /** Status akun organ (ORG-013) per account id, untuk kursi yang dipegang akun. */
   organAccounts?: ReadonlyMap<string, string> | undefined;
   modes: ReadonlyMap<string, OrganizationRolloutMode>;
-  /** LOAN saja: kursi persetujuan yang berlaku dan akun organ yang layak. */
+  /** LOAN saja: kursi persetujuan yang berlaku. Kelayakan akun organ dinilai resolver (`eligibility`). */
   seats?: {
     mappings: readonly ApprovalSeatMapping[];
-    capableAccountIds: ReadonlySet<string>;
     /** Kursi yang hanya masuk rantai di atas ambang nominal. */
     conditionalSeats: ReadonlySet<ApprovalSeatKey>;
   } | undefined;
@@ -470,12 +468,21 @@ async function attempt<T>(work: () => Promise<T>): Promise<{ ok: true; value: T 
   }
 }
 
-/** Kursi persetujuan kasbon, dibaca seperti `approvalSeatReadiness` (LOAN-002) membacanya. */
-function seatRungs(
+/**
+ * Kursi persetujuan kasbon. ORG-013-1a (integrasi #437 + #439): setiap kursi yang terpetakan dan
+ * berlaku di-resolve dengan panggilan resolver yang sama dengan rantai kasbon saat pengajuan
+ * (`resolveApprovalSeatInSnapshot`, konteks `LOAN` + izin pinjaman akun organ), lalu penolakannya
+ * diklasifikasi `classifyResolutionError`. Tidak ada lagi tebakan "pejabat PRIMARY" di sini, jadi
+ * Plt yang menyelamatkan kursi terbaca READY, kursi berpejabat yang belum siap menahan dengan
+ * calon PRIMARY-nya, dan data kursi yang bentrok (dua PRIMARY, akun organ CONFLICT) tidak pernah
+ * terbaca READY.
+ */
+async function seatRungs(
   input: ApprovalReadinessInput,
   snapshot: OrganizationSnapshot,
   employeeId: string,
-): ApprovalRungReadiness[] {
+  resolver: OrganizationAuthorityResolver,
+): Promise<ApprovalRungReadiness[]> {
   const seats = input.seats;
   if (!seats) {
     return APPROVAL_SEAT_KEYS.map((seatKey) => ({
@@ -483,38 +490,42 @@ function seatRungs(
       candidate: null, conditional: false, droppedAsSelf: false, skippedSeats: [],
     }));
   }
-  const states = approvalSeatReadiness(seats.mappings, snapshot, input.asOf, { employeeId }, seats.capableAccountIds);
-  return states.map((state): ApprovalRungReadiness => {
-    const conditional = seats.conditionalSeats.has(state.seatKey);
-    const base = {
-      rung: `SEAT_${state.seatKey}` as const, conditional, droppedAsSelf: false, skippedSeats: [],
-    };
-    if (state.state === "UNMAPPED" || state.state === "POSITION_NOT_IN_FORCE") {
-      return { ...base, category: state.state === "UNMAPPED" ? "CHAIN_NOT_MAPPED" : "SEAT_EMPTY", code: state.state === "UNMAPPED" ? "APPROVAL_SEAT_UNMAPPED" : "POSITION_NOT_IN_FORCE", candidate: null };
+  const byKey = new Map(seats.mappings.map((item) => [item.seatKey, item]));
+  const rungs: ApprovalRungReadiness[] = [];
+  // Berurutan, seperti `approvalSeatReadiness`: satu validator, lima kursi.
+  for (const seatKey of APPROVAL_SEAT_KEYS) {
+    const rung = `SEAT_${seatKey}` as const;
+    const conditional = seats.conditionalSeats.has(seatKey);
+    const mapping = byKey.get(seatKey);
+    if (!mapping) {
+      rungs.push({ rung, category: "CHAIN_NOT_MAPPED", code: "APPROVAL_SEAT_UNMAPPED", candidate: null, conditional, droppedAsSelf: false, skippedSeats: [] });
+      continue;
     }
-    if (state.state === "VACANT") return { ...base, category: "SEAT_EMPTY", code: "VACANT", candidate: null };
-    // Pejabat yang resolver akan pilih: PRIMARY lebih dulu, lalu ACTING — seperti N1 di LOAN-002.
-    const holders = snapshot.incumbencies.filter((item) => item.positionKey === state.positionKey
-      && isEffective(item.effectiveFrom, item.effectiveTo, input.asOf)
-      && (state.holderSource === "ACCOUNT" ? Boolean(item.accountId) : Boolean(item.employeeId)));
-    const holder = holders.find((item) => item.kind === "PRIMARY") ?? holders[0];
-    const candidate = holder
-      ? candidateOf(input, snapshot, {
-          employeeId: holder.employeeId ?? null,
-          accountId: holder.accountId ?? null,
-          positionKey: state.positionKey,
-          incumbentKind: holder.kind,
-        })
-      : null;
-    if (state.state === "SEAT_HELD_BY_REQUESTER") return { ...base, category: "CHAIN_NOT_MAPPED", code: "LOAN_APPROVAL_SEAT_SELF", candidate };
-    // LOAN-002 F2 menyatukan "akun organ belum aktif" dan "izinnya belum ada"; di sini keduanya
-    // dipisah lagi, karena jalan keluarnya berbeda (aktivasi versus peran).
-    if (candidate && candidate.accountStatus !== "active") {
-      return { ...base, category: "CANDIDATE_ACCOUNT_NOT_ACTIVE", code: "APPROVER_ACCOUNT_NOT_READY", candidate };
+    const position = snapshot.positions.find((item) => item.stableKey === mapping.positionKey);
+    if (!position || !position.active || !isEffective(position.effectiveFrom, position.effectiveTo, input.asOf)) {
+      rungs.push({ rung, category: "SEAT_EMPTY", code: "POSITION_NOT_IN_FORCE", candidate: null, conditional, droppedAsSelf: false, skippedSeats: [] });
+      continue;
     }
-    if (state.state === "ACCOUNT_CAPABILITY_MISSING") return { ...base, category: "CANDIDATE_CAPABILITY_MISSING", code: "APPROVER_CAPABILITY_MISSING", candidate };
-    return { ...base, category: "READY", code: null, candidate };
-  });
+    const resolved = await attempt(() => resolver.resolveApprovalSeatInSnapshot(snapshot, {
+      workflowKey: "LOAN",
+      accountCapability: LOAN_GOVERNANCE_CAPABILITY,
+      effectiveDate: input.asOf,
+      requesterEmployeeId: employeeId,
+    }, { source: rung, positionKey: mapping.positionKey }));
+    if (resolved.ok) {
+      rungs.push({ ...readyRung(input, snapshot, rung, resolved.value), conditional });
+    } else if (resolved.error instanceof OrganizationResolutionError && resolved.error.code === "AUTHORITY_SELF_RESOLUTION") {
+      // LOAN-002 D-19: kursinya dipegang pemohon sendiri; kasbonnya tidak dapat melewati rantai ini.
+      rungs.push({
+        rung, category: "CHAIN_NOT_MAPPED", code: "LOAN_APPROVAL_SEAT_SELF",
+        candidate: candidateOf(input, snapshot, { employeeId, accountId: null, positionKey: mapping.positionKey }),
+        conditional, droppedAsSelf: false, skippedSeats: [],
+      });
+    } else {
+      rungs.push({ ...failedRung(input, snapshot, rung, resolved.error), conditional });
+    }
+  }
+  return rungs;
 }
 
 function legacyReadiness(
@@ -633,7 +644,7 @@ export async function buildApprovalReadiness(input: ApprovalReadinessInput): Pro
             candidate: null, conditional: false, droppedAsSelf: !selfIsFatal, skippedSeats: [],
           });
         }
-        if (profile.requirement === "UNIT_AND_APPROVAL_SEATS") rungs.push(...seatRungs(input, snapshot, employee.id));
+        if (profile.requirement === "UNIT_AND_APPROVAL_SEATS") rungs.push(...await seatRungs(input, snapshot, employee.id, resolver));
       }
     }
 

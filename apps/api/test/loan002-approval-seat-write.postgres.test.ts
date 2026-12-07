@@ -351,4 +351,91 @@ describe.skipIf(!allowed)("LOAN-002 approval seat write path (PostgreSQL)", () =
     expect(body.neverMapped).not.toContain("KEPALA_KEUANGAN");
     expect(body.ready).toBe(false);
   });
+
+  describe("ORG-013-1a: kesiapan kursi memakai aturan resolver runtime", () => {
+    let roleId = "";
+    const organ = async (label: string, status: "active" | "invited") => {
+      const id = randomUUID();
+      await client.query(
+        `INSERT INTO accounts(id, employee_id, email, principal_type, status, identity_issuer, identity_subject)
+         VALUES ($1, NULL, $2, 'FOUNDATION_BOARD', $3, 'https://akun.example.invalid', $4)`,
+        [id, `organ-${label}-${id}@example.invalid`, status, `subject-${id}`],
+      );
+      return id;
+    };
+    const grant = async (accountId: string) => {
+      await client.query(
+        `INSERT INTO account_role_assignments(id, account_id, role_id, scope_type, ends_on, reason)
+         VALUES ($1,$2,$3,'organization','2099-12-31','Synthetic SK ORG-013-1a')`,
+        [randomUUID(), accountId, roleId],
+      );
+    };
+    const seatHolder = async (accountId: string, kind: "PRIMARY" | "ACTING") => {
+      await client.query(
+        `INSERT INTO organization_incumbencies (id, change_set_id, position_key, employee_id, account_id, kind, effective_from)
+         VALUES ($1, $2, $3, NULL, $4, $5, '2026-01-01')`,
+        [randomUUID(), changeSetId, chairPosition, accountId, kind],
+      );
+    };
+    const ketua = async (account = hcAccount) => {
+      const response = await as(account)("GET", "/admin/organization/approval-seats");
+      return { response, seat: response.statusCode === 200
+        ? response.json().items.find((item: { seatKey: string }) => item.seatKey === "KETUA_YAYASAN")
+        : undefined };
+    };
+
+    beforeEach(async () => {
+      roleId = (await client.query("SELECT id FROM roles WHERE role_key = 'governance_loan_approver'")).rows[0].id;
+      expect((await map({ seatKey: "KETUA_YAYASAN", positionKey: chairPosition })).statusCode).toBe(201);
+    });
+
+    it("PRIMARY invited + Plt aktif berizin: READY lewat Plt, tidak dinilai gagal", async () => {
+      const primary = await organ("ketua", "invited");
+      await grant(primary);
+      const acting = await organ("plt-ketua", "active");
+      await grant(acting);
+      await seatHolder(primary, "PRIMARY");
+      await seatHolder(acting, "ACTING");
+      const { seat } = await ketua();
+      expect(seat).toMatchObject({
+        state: "READY", resolvedIncumbentKind: "ACTING", seatState: null, notReadyReason: null, resolutionCode: null,
+      });
+    });
+
+    it("PRIMARY invited + Plt aktif tanpa izin: tertahan dengan sebab pejabat tetap, bukan kosong", async () => {
+      const primary = await organ("ketua", "invited");
+      await grant(primary);
+      const acting = await organ("plt-ketua", "active");
+      await seatHolder(primary, "PRIMARY");
+      await seatHolder(acting, "ACTING");
+      const { seat, response } = await ketua();
+      expect(seat).toMatchObject({
+        state: "HOLDER_ACCOUNT_NOT_ACTIVE", seatState: "HELD_NOT_READY",
+        notReadyReason: "ACCOUNT_NOT_ACTIVE", resolutionCode: "AUTHORITY_INELIGIBLE", resolvedIncumbentKind: null,
+      });
+      expect(response.json().ready).toBe(false);
+    });
+
+    it("PRIMARY aktif tanpa izin dan tanpa Plt: ACCOUNT_CAPABILITY_MISSING", async () => {
+      await seatHolder(await organ("ketua", "active"), "PRIMARY");
+      expect((await ketua()).seat).toMatchObject({
+        state: "ACCOUNT_CAPABILITY_MISSING", seatState: "HELD_NOT_READY", notReadyReason: "CAPABILITY_MISSING",
+      });
+    });
+
+    it("kursi akun yang benar-benar kosong: VACANT dengan seatState VACANT", async () => {
+      expect((await ketua()).seat).toMatchObject({
+        state: "VACANT", seatState: "VACANT", resolutionCode: "AUTHORITY_VACANT", holderSource: "ACCOUNT",
+      });
+    });
+
+    it("pegawai tanpa organization.manage tidak mendapat kesiapan kursi atau rincian akun", async () => {
+      const primary = await organ("ketua", "invited");
+      await seatHolder(primary, "PRIMARY");
+      const { response } = await ketua(plainAccount);
+      expect(response.statusCode).toBe(403);
+      expect(response.body).not.toContain(primary);
+      expect(response.body).not.toMatch(/HOLDER_|notReadyReason|seatState/);
+    });
+  });
 });

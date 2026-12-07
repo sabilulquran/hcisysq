@@ -48,7 +48,7 @@ Saat traversal resolver mencapai incumbent efektif:
 
 1. **Bentuk data.** Jabatan `ACCOUNT` hanya menerima baris incumbency yang berisi `accountId`. Baris tersebut diproses dengan aturan di bawah. Baris incumbency berisi `accountId` pada jabatan `EMPLOYEE`, atau baris berisi `employeeId` pada jabatan `ACCOUNT`, tetap gagal `INVALID_AUTHORITY_PRINCIPAL`. Keduanya tidak dianggap kursi kosong.
 2. **Tipe akun.** Principal akun hanya untuk akun `FOUNDATION_BOARD` tanpa `employee_id`. Bila `accountId` pada baris incumbency milik akun `EMPLOYEE`, akun itu diselesaikan sebagai principal pegawai lewat eligibility validator pegawai. Bila pegawainya tidak aktif, ia tidak eligible dan resolver mengikuti `vacancy_policy` jabatan. Bentuk lain (tipe akun lain, atau `FOUNDATION_BOARD` dengan `employee_id`) gagal `INVALID_AUTHORITY_PRINCIPAL`.
-3. **Eligibility akun.** Akun `FOUNDATION_BOARD` harus `active` dan memegang `leave.governance.approve` melalui assignment `governance_leave_approver` yang efektif pada tanggal resolusi. Untuk principal akun, `requiredCapability` workflow LEAVE dipetakan ke `leave.governance.approve`, bukan `leave.approve`. Akun yang tidak memenuhi syarat dianggap tidak eligible, dan resolver mengikuti `vacancy_policy`. Kepemilikan jabatan tidak pernah memberi capability.
+3. **Eligibility akun.** Akun `FOUNDATION_BOARD` harus `active` dan memegang `leave.governance.approve` melalui assignment `governance_leave_approver` yang efektif pada tanggal resolusi. Untuk principal akun, `requiredCapability` workflow LEAVE dipetakan ke `leave.governance.approve`, bukan `leave.approve`. Akun yang tidak memenuhi syarat dianggap tidak eligible. Kepemilikan jabatan tidak pernah memberi capability. ~~Resolver mengikuti `vacancy_policy`.~~ **Diganti ORG-013-1a (2026-12-04):** kursi yang berpejabat tetapi akunnya tidak eligible menahan persetujuan; lihat di bawah.
 4. **Orang yang sama.** Dua principal dianggap orang yang sama bila memiliki akun yang sama atau `accounts.employee_id` yang sama. Invarian: anggota organ yang juga pegawai tidak boleh memegang akun `FOUNDATION_BOARD` aktif, sehingga hand-over ORG-010 §5 wajib dilakukan. Satu identitas Akun SQ hanya terpasang pada satu akun (indeks unik migrasi 0020), sehingga pelanggaran invarian ini berbentuk dua akun dengan identitas berbeda. Karena itu invarian ditegakkan dengan pencocokan email:
    - kanal pemberian menolak `governance_leave_approver` untuk akun `FOUNDATION_BOARD` bila email akun itu, atau email pada profil Akun SQ-nya, cocok dengan email pegawai aktif, dan pemberi wajib menyatakan "bukan pegawai" di alasan;
    - email dibandingkan setelah trim dan lowercase; email kosong di salah satu sisi tidak dianggap cocok, tetapi akun `FOUNDATION_BOARD` tanpa email ditolak di kanal pemberian;
@@ -57,6 +57,33 @@ Saat traversal resolver mencapai incumbent efektif:
 6. **Duplicate approver.** Aturan APR-001 memakai kunci (tipe principal, id) setelah normalisasi orang yang sama. Dua principal akun yang berbeda tidak pernah digabung.
 
 Kegagalan tetap fail-closed. Tidak ada fallback diam-diam ke `LEGACY`.
+
+### ORG-013-1a Kursi pengurus berpejabat yang belum siap menahan persetujuan
+
+**Keputusan Kepala HCM, 2026-12-04 (keputusan produk).** Bila kursi persetujuan pengurus yayasan sudah memiliki pejabat, tetapi akun pejabat itu belum aktif atau izin menyetujuinya kurang, approval tertahan dengan alasan yang jelas; tidak naik diam-diam ke kursi atas. Ini menggantikan bagian ORG-013-1 butir 3 yang membiarkan kursi akun organ yang tidak eligible mengikuti `vacancy_policy`, dan menyamakan kursi akun organ dengan kursi pegawai (ORG-004 D-R5).
+
+Dua keadaan yang dibedakan tegas:
+
+| Keadaan kursi | Artinya | Perilaku | Kode, `details.seatState` |
+|---|---|---|---|
+| **Berpejabat, belum siap** | ada baris incumbency `PRIMARY` (dan/atau `ACTING`) yang berlaku pada tanggal resolusi, tetapi akunnya `ACCOUNT_NOT_ACTIVE` (`invited`, `suspended`, `inactive`) atau `CAPABILITY_MISSING` | **menahan**, apa pun `vacancy_policy`-nya, termasuk `CLIMB_TO_PARENT` dan `REQUIRE_ACTING_OR_BLOCK` | `AUTHORITY_INELIGIBLE`, `HELD_NOT_READY` |
+| **Benar-benar kosong** | tidak ada baris incumbency yang berlaku | mengikuti `vacancy_policy`: `CLIMB_TO_PARENT` memanjat, `BLOCK` menahan, `REQUIRE_ACTING_OR_BLOCK` menuntut Plt | `AUTHORITY_VACANT` / `ACTING_AUTHORITY_REQUIRED`, `VACANT` |
+
+Aturan:
+
+1. **Plt dicoba lebih dulu.** Resolver membaca `PRIMARY` lalu `ACTING` pada kursi yang sama. Pejabat Plt yang menduduki kursi itu secara eksplisit dan eligible menjadi principal langkahnya (`incumbentKind: "ACTING"`). Tidak ada kursi induk yang dicoba karena pejabat tetapnya belum siap.
+2. **Fail closed dengan alasan.** Bila tidak ada pejabat eligible di kursi yang terisi, resolusi gagal `AUTHORITY_INELIGIBLE` dengan `details` berisi `seatState: "HELD_NOT_READY"`, `ineligibleReason`, `ineligiblePositionKey`, `ineligiblePositionTitle`, dan `ineligibleAccountId`. Detail ini hanya untuk log dan permukaan Human Capital.
+3. **Permukaan HC** (pratinjau persetujuan bagan, `POST /admin/organization/resolution-preview` dan pratinjau draf `POST /admin/organization/designer/drafts/:draftId/resolution-preview`, keduanya `organization.manage`) menampilkan kode dan `details` itu, sehingga HCM melihat kursi, pejabat (akun), dan syarat yang kurang (`ACCOUNT_NOT_ACTIVE` atau `CAPABILITY_MISSING`). Pratinjau draf sebelumnya hanya mengembalikan `code`/`message`; kini ia juga meneruskan `details`. Tanpa `organization.manage` kedua route menjawab 403 tanpa rincian. Layar kesiapan kursi kasbon (`GET /admin/organization/approval-seats`) menilai setiap kursi dengan panggilan resolver yang sama dengan pengajuan dan menampilkan `resolvedIncumbentKind`, `seatState`, `notReadyReason`, dan `resolutionCode` (LOAN-002 §16.2.1).
+4. **Permukaan pegawai menjaga privasi akun organ.** Cuti (dan alur yang memakai `resolveLeaveAuthorities`) menjawab `409 APPROVER_ACCOUNT_NOT_READY` dengan kalimat yang menyebut kursi, menyatakan pengajuan tertahan dan tidak dialihkan, dan tidak menyebut akun, surel, atau syarat yang kurang. Kasbon menjawab `409 LOAN_APPROVAL_SEAT_UNAVAILABLE` dengan kalimat yang sama maknanya. Tidak satu pun menyebut kursi kosong.
+5. **Tidak ada langkah yang menyusut diam-diam.** Karena kursi tidak dilewati, rantai bertahap (misalnya kasbon enam langkah) tidak pernah kehilangan langkah pengurus; ia tertahan atau utuh.
+6. **Snapshot-on-submit tidak berubah** (APR-001). Langkah yang sudah tersimpan untuk Plt tetap milik Plt walau pejabat tetapnya kemudian aktif atau Plt-nya berakhir.
+7. **Oversight.** Penerima oversight yang kursinya berpejabat tetapi akunnya tidak aktif juga tidak dialihkan ke kursi di atasnya; kegagalannya tercatat sebagai `leave.oversight.unresolved` seperti sebelumnya dan tidak pernah menggagalkan keputusan. Akibatnya, selama akun itu belum aktif, pemberitahuan oversight tidak terkirim ke siapa pun; HC melihatnya dari riwayat pengajuan.
+8. **Anggota organ yang sudah tidak menjabat** harus diakhiri baris incumbency-nya (`effective_to`) di bagan. Kursinya lalu benar-benar kosong dan `vacancy_policy` berlaku. Akun yang dinonaktifkan tanpa mengakhiri incumbency akan menahan pengajuan — itu disengaja: resolver tidak dapat membedakan "belum diaktifkan" dari "sudah tidak menjabat".
+9. **Sebab yang dilaporkan adalah pejabat yang menahan.** Bila pejabat tetap belum siap lalu Plt-nya juga gagal (dengan alasan apa pun), `details` tetap menunjuk pejabat pertama yang menahan (pejabat tetap), bukan Plt.
+10. **Kursi pegawai pada `REQUIRE_ACTING_OR_BLOCK`.** Aturan "kursi berpejabat tidak pernah disebut kosong" berlaku juga untuk kursi pegawai: pejabat pegawai yang akun HCIS-nya belum aktif pada kursi `REQUIRE_ACTING_OR_BLOCK` kini menjawab `AUTHORITY_INELIGIBLE` `HELD_NOT_READY` (cuti: `APPROVER_ACCOUNT_NOT_READY`), bukan `ACTING_AUTHORITY_REQUIRED`. Keduanya fail closed; hanya sebab dan kalimatnya yang menjadi benar.
+11. **Layar kesiapan mengikuti resolver.** Layar kesiapan kursi kasbon (LOAN-002, `approval-seats.ts`) tidak lagi menilai sendiri dari baris `PRIMARY`; ia memanggil `resolveApprovalSeatInSnapshot` dengan validator kelayakan runtime. Pejabat tetap belum siap dengan Plt yang layak terbaca `READY` (`resolvedIncumbentKind: "ACTING"`); keduanya belum siap terbaca sebab pejabat tetap (`HOLDER_ACCOUNT_NOT_ACTIVE` atau `ACCOUNT_CAPABILITY_MISSING`, `seatState: "HELD_NOT_READY"`); kursi tanpa incumbency terbaca `VACANT`.
+
+Tidak ada migrasi, kolom, role, atau permission baru. Kursi kasbon (LOAN-002) memang sudah tidak pernah memanjat (`BLOCK` dipaksakan); yang berubah di sana hanya kalimatnya. Rollback: revert perubahan resolver; tidak ada data yang diubah.
 
 ### ORG-013-2 Pemberian role ke akun Organ Yayasan
 
@@ -102,7 +129,7 @@ Satu event riwayat baru: `leave.oversight.unresolved` di `leave_request_events`,
 ## Test wajib
 
 - jabatan `ACCOUNT` dengan akun `FOUNDATION_BOARD` aktif yang memegang `leave.governance.approve` menghasilkan langkah `approver_account_id`;
-- akun tanpa capability, akun suspended, atau akun inactive mengikuti `vacancy_policy` (BLOCK menghasilkan error, CLIMB naik);
+- ~~akun tanpa capability, akun suspended, atau akun inactive mengikuti `vacancy_policy` (BLOCK menghasilkan error, CLIMB naik);~~ **ORG-013-1a:** akun `invited`/suspended/inactive atau tanpa capability pada kursi berpejabat menahan dengan `AUTHORITY_INELIGIBLE` `HELD_NOT_READY` walau kebijakannya `CLIMB_TO_PARENT`; Plt yang eligible pada kursi yang sama dipakai; kursi tanpa incumbency tetap mengikuti `vacancy_policy`;
 - akun `EMPLOYEE` pada jabatan `ACCOUNT` menghasilkan `approver_employee_id`, dan bila pegawainya tidak aktif, resolver mengikuti `vacancy_policy`;
 - bentuk data salah (akun pada jabatan `EMPLOYEE`, pegawai pada jabatan `ACCOUNT`, `FOUNDATION_BOARD` dengan `employee_id`) gagal `INVALID_AUTHORITY_PRINCIPAL`;
 - akun `FOUNDATION_BOARD` dan akun `EMPLOYEE` aktif dengan identitas berbeda tetapi email sama ditolak di kanal pemberian dan menghasilkan configuration error di resolver;
@@ -127,7 +154,7 @@ Satu event riwayat baru: `leave.oversight.unresolved` di `leave_request_events`,
 | Kanal pemberian dan allowlist target | `apps/api/src/modules/auth/role-assignment.ts` |
 | Preview "Cek persetujuan" HC untuk cuti | `apps/api/src/modules/organization/admin-routes.ts` |
 | Kotak persetujuan `/board` (v1, `DRAFT`) | `apps/web/src/components/board/BoardApprovalsSection.tsx` |
-| Test | `apps/api/test/org013-organ-account-approver.test.ts`, `org013-organ-account-approver.postgres.test.ts` |
+| Test | `apps/api/test/org013-organ-account-approver.test.ts`, `org013-organ-account-approver.postgres.test.ts`, `org013-held-organ-seat.postgres.test.ts` (ORG-013-1a), `loan002-seat-chain.postgres.test.ts` (ORG-013-1a kasbon), `loan002-approval-seat-chain.test.ts` dan `loan002-approval-seat-write.postgres.test.ts` (kesiapan kursi mengikuti resolver), pratinjau admin end-to-end di `org013-held-organ-seat.postgres.test.ts` |
 
 Tindak lanjut yang sudah ditutup:
 

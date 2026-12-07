@@ -56,15 +56,25 @@ break_stale_lock() {
     rm -rf "$LOCKDIR.stale.$$"
     return 0
   fi
-  mv "$LOCKDIR.stale.$$" "$LOCKDIR" 2>/dev/null || rm -rf "$LOCKDIR.stale.$$"
+  # Hand it back only while nothing has taken its place. `mv` of a directory
+  # onto an *empty* directory succeeds, so an unguarded hand-back would delete
+  # the lock of a worker that arrived in the gap. If the place is taken, the
+  # worker whose lock we moved is no longer the owner and stands down on its
+  # next `hold_or_yield`; dropping the moved copy is then the right answer.
+  [ -d "$LOCKDIR" ] || mv "$LOCKDIR.stale.$$" "$LOCKDIR" 2>/dev/null || true
+  rm -rf "$LOCKDIR.stale.$$"
   return 1
 }
 # 0 = this process now owns the lock; 1 = another live worker owns it, or the
 # lock could not be taken. Never leaves behind a lock that nobody can break.
 acquire_singleton() {
-  rm -rf "$LOCKDIR".stale.* 2>/dev/null || true
+  # Only our own leftovers. A glob over every `.stale.*` would delete another
+  # breaker's in-flight copy and strand the lock it was holding.
+  rm -rf "$LOCKDIR.stale.$$" 2>/dev/null || true
   i=0
-  while [ "$i" -lt 20 ]; do
+  # 30 tries of at most a second each, so the 20 s debris rule below is
+  # reachable: a budget equal to the threshold can never cross it.
+  while [ "$i" -lt 30 ]; do
     i=$((i + 1))
     if mkdir "$LOCKDIR" 2>/dev/null; then
       if echo $$ >"$LOCKDIR/pid" 2>/dev/null; then
@@ -105,11 +115,14 @@ stamp_pidfile() {
   [ "$(cat "$PIDFILE" 2>/dev/null || true)" = "$$" ] || echo $$ >"$PIDFILE"
   return 0
 }
-# Asked once per loop, at the top, so that no `continue` can skip it. No lock
-# dance is proof against every interleaving; this is what bounds the damage
-# when one gets through. A worker that is not the owner stands down inside one
-# 15 s iteration instead of running unseen for hours, and a worker whose lock
-# went missing takes it back.
+# Asked at the top of every loop, so that no `continue` can skip it, and again
+# before each piece of work that can run long. No lock dance is proof against
+# every interleaving; this is what bounds the damage when one gets through: a
+# worker that is not the owner stands down at the next check instead of running
+# unseen for hours, and a worker whose lock went missing takes it back. The
+# checks sit before the backup and the restore check because those are the two
+# places where one iteration can last half an hour -- long enough for a second
+# worker to run a second backup beside the first one.
 hold_or_yield() {
   owner=$(cat "$LOCKDIR/pid" 2>/dev/null || true)
   [ "$owner" = "$$" ] && return 0
@@ -119,7 +132,9 @@ hold_or_yield() {
   fi
   [ -n "$owner" ] && { break_stale_lock "$owner" || true; }
   if mkdir "$LOCKDIR" 2>/dev/null; then
-    echo $$ >"$LOCKDIR/pid" 2>/dev/null || true
+    # Same reason as in `acquire_singleton`: an empty lock this worker can
+    # never re-stamp is debris that costs the device its supervisor.
+    echo $$ >"$LOCKDIR/pid" 2>/dev/null || rm -rf "$LOCKDIR"
   fi
   return 0
 }
@@ -264,6 +279,7 @@ while :; do
   day=$(date -u +%F)
   hour=$(date -u +%H)
   if [ "$hour" = "$BACKUP_HOUR_UTC" ] && [ "$day" != "$last_backup_day" ]; then
+    hold_or_yield
     if "$BACKUP"; then
       log "scheduled backup completed"
       if offhost_copy; then
@@ -278,6 +294,7 @@ while :; do
   fi
   if [ "$(date -u +%u)" = "$RESTORE_CHECK_DOW_UTC" ] && [ "$hour" = "$RESTORE_CHECK_HOUR_UTC" ] \
     && [ "$day" != "$last_restore_check_day" ]; then
+    hold_or_yield
     if "$RESTORE_CHECK" >>"$STATE/sq-core-restore-check.log" 2>&1; then
       log "weekly restore check passed"
     else

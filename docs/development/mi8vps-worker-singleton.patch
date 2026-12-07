@@ -13,8 +13,11 @@
  fi
 +# OPS-MI8-SUP-002: the pid file is a label on the worker, not the worker. It is
 +# missing for a few seconds during an OPS-MI8-REL-001 restart, and the worker
-+# re-stamps it only once per 15 s loop. Looking for a live worker process as
-+# well is what keeps this runner from starting a second one in that window.
++# re-stamps it only at the top of a loop iteration. Looking for a live worker
++# process as well is what keeps this runner from starting a second one in that
++# window. The scan matches the whole cmdline, so a starter in its first second
++# counts as a worker: the cost of that is one skipped start -- 120 s -- not a
++# second supervisor, which is the right way round.
 +if [ "$SQ_CORE_OK" != "1" ]; then
 +    for D in /proc/[0-9]*; do
 +        if tr '\000' ' ' < "$D/cmdline" 2>/dev/null | grep -q "sq-core-worker[.]sh"; then

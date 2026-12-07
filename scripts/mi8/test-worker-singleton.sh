@@ -17,6 +17,15 @@ LOCKDIR="$TMP/lock"
 PIDFILE="$TMP/pid"
 eval "$block"
 
+# `worker_alive` greps the whole cmdline, so passing the worker path as an
+# argument makes this test process look like a worker to its own assertions
+# and three cases fail for a reason that has nothing to do with the code.
+if worker_alive $$; then
+  echo "FAIL this test process looks like a worker; run it from the directory"
+  echo "     holding sq-core-worker.sh without naming the file as an argument"
+  rm -rf "$TMP"; exit 1
+fi
+
 pass=0; fail=0
 ok()   { pass=$((pass + 1)); echo "PASS $1"; }
 bad()  { fail=$((fail + 1)); echo "FAIL $1"; }
@@ -110,6 +119,19 @@ else
   echo "SKIP empty-lock ageing (this shell cannot backdate a directory)"
 fi
 
+# 5bb. The retry budget has to outlast the debris threshold. With a budget
+#      equal to it, a starter that meets a brand-new empty lock sleeps its way
+#      to one second short of the threshold and gives up without ever breaking
+#      it -- the device then has no supervisor until the next 120 s runner.
+reset
+mkdir -p "$LOCKDIR"
+t0=$(date +%s)
+if acquire_singleton; then ok "outlasts a brand-new empty lock"
+else bad "outlasts a brand-new empty lock (gave up before the 20 s threshold)"; fi
+t1=$(date +%s)
+if [ $((t1 - t0)) -ge 20 ]; then ok "and waited out the threshold first ($((t1 - t0))s)"
+else bad "and waited out the threshold first (only $((t1 - t0))s)"; fi
+
 # 5c. The break is verified. A breaker that finds a different owner inside the
 #     lock it moved has grabbed somebody else's newer lock: it must hand it back
 #     and take nothing. This is the interleaving that produced two winners.
@@ -118,6 +140,25 @@ mkdir -p "$LOCKDIR"; echo 555555 >"$LOCKDIR/pid"
 if break_stale_lock 999999; then bad "refuses to break a lock that changed hands"
 else ok "refuses to break a lock that changed hands"; fi
 check "hands the lock back untouched" "$(cat "$LOCKDIR/pid" 2>/dev/null || echo gone)" "555555"
+
+# 5d. The hand-back never overwrites a lock that appeared while the break was
+#     in flight. The in-flight copy is staged by hand so the case is a decision,
+#     not a race: a stale copy is waiting, and the place it came from is taken.
+reset
+mkdir -p "$LOCKDIR.stale.$$"; echo 777777 >"$LOCKDIR.stale.$$/pid"
+mkdir -p "$LOCKDIR"; echo 888888 >"$LOCKDIR/pid"
+break_stale_lock 999999 || true
+check "an occupied place keeps its own lock" "$(cat "$LOCKDIR/pid" 2>/dev/null || echo gone)" "888888"
+if [ -d "$LOCKDIR.stale.$$" ]; then bad "the moved copy is dropped, not left as debris"
+else ok "the moved copy is dropped, not left as debris"; fi
+
+# 5e. Starting up must not delete another breaker's in-flight copy: that copy
+#     is the only remaining record of the lock it moved.
+reset
+mkdir -p "$LOCKDIR.stale.999999"; echo 111111 >"$LOCKDIR.stale.999999/pid"
+acquire_singleton
+check "leaves another breaker's in-flight copy alone"   "$(cat "$LOCKDIR.stale.999999/pid" 2>/dev/null || echo gone)" "111111"
+rm -rf "$LOCKDIR.stale.999999"
 
 # 6. The lock is given up only by its own owner.
 reset
@@ -183,9 +224,13 @@ check "the owner keeps running" "$out" "LANJUT"
 other=$!
 sleep 2
 echo "$other" >"$LOCKDIR/pid"
-out=$( (hold_or_yield; echo LANJUT) 2>/dev/null )
+out=$( (hold_or_yield; echo LANJUT) 2>/dev/null ); rc=$?
 if [ "$out" = "LANJUT" ]; then bad "a worker that is not the owner stands down"
 else ok "a worker that is not the owner stands down"; fi
+# Absence of LANJUT alone would also be satisfied by a crash, so check that it
+# stood down cleanly and left the owner's lock exactly as it found it.
+check "stands down with a clean exit" "$rc" "0"
+check "and leaves the owner's lock alone" "$(cat "$LOCKDIR/pid" 2>/dev/null || echo gone)" "$other"
 kill -KILL "$other" 2>/dev/null || true
 wait "$other" 2>/dev/null || true
 
@@ -204,11 +249,15 @@ REL="$(dirname "$0")/release-mi8.sh"
 if [ -r "$REL" ]; then
   wp_block=$(sed -n '/^# BEGIN worker_pids/,/^# END worker_pids/p' "$REL")
   if [ -n "$wp_block" ]; then
-    out=$(/system/bin/sh -c "set -eu
+    # Every construct release-mi8.sh uses, plus the plain assignment that has
+    # no live call site today and is the one that needs the `return 0`.
+    for form in 'v=$(worker_pids)' 'for v in $(worker_pids); do :; done'       'v=$(worker_pids | wc -l | tr -d " ")' 'v=$(worker_pids | sed -n 1p)'; do
+      out=$(/system/bin/sh -c "set -eu
 $wp_block
-v=\$(worker_pids)
+$form
 echo SELAMAT" 2>/dev/null || true)
-    check "worker_pids survives a plain assignment under set -eu" "$out" "SELAMAT"
+      check "worker_pids survives \`$form\` under set -eu" "$out" "SELAMAT"
+    done
   else
     bad "worker_pids block not found in release-mi8.sh"
   fi

@@ -53,7 +53,8 @@ import { AdminEmploymentConsistencyPage } from "@/pages/AdminEmploymentConsisten
 import { AdminDataChangeRequestsPage } from "@/pages/AdminDataChangeRequestsPage";
 import { AdminExpiringCertificatesPage } from "@/pages/AdminExpiringCertificatesPage";
 import { AdminEmployeeDocumentsPage } from "@/pages/AdminEmployeeDocumentsPage";
-import { EmployeeDataChangesPage } from "@/pages/EmployeeDataChangesPage";
+import { EmployeeDocumentTypePage } from "@/pages/EmployeeDocumentTypePage";
+import { EmployeeProfilePage } from "@/pages/EmployeeProfilePage";
 import { AdminEmployeeImportPage } from "@/pages/AdminEmployeeImportPage";
 import { AdminEmployeesPage } from "@/pages/AdminEmployeesPage";
 import { AdminLeaveCalendarPage } from "@/pages/AdminLeaveCalendarPage";
@@ -360,11 +361,29 @@ const employeeLeaveRoute = createRoute({
   component: EmployeeLeavePage,
 });
 
+// EMP-013: "Profil Saya", the employee's own full profile.
+const employeeProfileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/app/profile",
+  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  component: EmployeeProfilePage,
+});
+
+// EMP-011 D-18: one document type's own archive and upload flow.
+const employeeDocumentTypeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/app/profile/dokumen/$jenis",
+  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  component: EmployeeDocumentTypePage,
+});
+
+// EMP-013 P-01: "Data Saya" became Profil Saya; old links (and their ?usulan=/?dokumen=) keep working.
 const employeeDataChangesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/my-data",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeDataChangesPage,
+  beforeLoad: ({ location }) => {
+    throw redirect({ href: `/app/profile${location.searchStr ?? ""}`, replace: true });
+  },
 });
 
 const adminDataChangeRequestsRoute = createRoute({
@@ -993,6 +1012,8 @@ const routeTree = rootRoute.addChildren([
   employeeCalendarRoute,
   employeeAnnouncementsRoute,
   employeeLeaveRoute,
+  employeeProfileRoute,
+  employeeDocumentTypeRoute,
   employeeDataChangesRoute,
   adminDataChangeRequestsRoute,
   employeePayslipsRoute,

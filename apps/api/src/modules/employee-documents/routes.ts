@@ -39,6 +39,7 @@ import {
   MAX_PENDING_PER_EMPLOYEE,
   MAX_PROPOSALS_PER_DAY,
   numberLast4,
+  replaceRequiredError,
   UPLOAD_BODY_LIMIT,
   validateMetadata,
   wibDate,
@@ -81,7 +82,11 @@ const updateBody = z.object({
   notes: optionalText(500),
 }).strict();
 const reasonBody = z.object({ reason: z.string().trim().min(5).max(300).refine(noNul) });
-const adminListQuery = pageQuerySchema.extend({
+/** D-18: the archive of one type is the same list filtered before LIMIT. */
+const selfListQuery = pageQuerySchema.extend({
+  documentType: z.enum(DOCUMENT_TYPES).optional(),
+});
+const adminListQuery = selfListQuery.extend({
   includeHistory: z.enum(["true", "false"]).optional(),
 });
 const expiringQuery = pageQuerySchema.extend({
@@ -381,6 +386,7 @@ export async function registerEmployeeDocumentRoutes(
     const metadata = validateMetadata(input.body, today);
     const replaces = input.body.replacesDocumentId ?? null;
     if (replaces) await lockReplaceable(client, replaces, input.employeeId, input.body.documentType);
+    else await assertSingleTypeFree(client, input.employeeId, input.body.documentType, null);
     const id = randomUUID();
     const number = encryptNumber(metadata.documentNumber);
     const verified = input.source === "HC";
@@ -415,6 +421,42 @@ export async function registerEmployeeDocumentRoutes(
     return present((await loadDocument(client, id))!, today, input.source === "HC" ? "HC" : "SELF");
   }
 
+  /**
+   * D-17: a single-document type keeps one current VERIFIED document. Called under the employee
+   * row lock, so two uploads for the same person cannot both pass. Older duplicates are left alone.
+   */
+  async function assertSingleTypeFree(db: Db, employeeId: string, documentType: DocumentType, exceptId: string | null) {
+    if (DOCUMENT_TYPE_RULES[documentType].repeatable) return;
+    const found = await db.query<{ id: string }>(
+      `SELECT id FROM employee_documents
+        WHERE employee_id = $1 AND document_type = $2 AND status = 'VERIFIED' AND ($3::uuid IS NULL OR id <> $3::uuid)
+        LIMIT 1`,
+      [employeeId, documentType, exceptId],
+    );
+    if (found.rows[0]) throw replaceRequiredError(documentType);
+  }
+
+  /** D-18: per-type counts over the same rows the list shows, before any type filter or LIMIT. */
+  async function summaryByType(db: Db, where: string, values: unknown[], todayWib: string) {
+    const found = await db.query<{
+      documentType: DocumentType; verified: number; pending: number; rejected: number; nextExpiresOn: string | null;
+    }>(
+      `SELECT doc.document_type AS "documentType",
+              count(*) FILTER (WHERE doc.status = 'VERIFIED')::int AS verified,
+              count(*) FILTER (WHERE doc.status = 'PENDING_REVIEW')::int AS pending,
+              count(*) FILTER (WHERE doc.status = 'REJECTED')::int AS rejected,
+              to_char(min(doc.expires_on) FILTER (WHERE doc.status = 'VERIFIED'), 'YYYY-MM-DD') AS "nextExpiresOn"
+         FROM employee_documents doc
+        WHERE ${where}
+        GROUP BY doc.document_type`,
+      values,
+    );
+    return found.rows.map((row) => ({
+      ...row,
+      nextExpired: row.nextExpiresOn !== null && row.nextExpiresOn < todayWib,
+    }));
+  }
+
   async function sendFile(reply: FastifyReply, db: Db, document: DocumentRow, actorAccountId: string, via: "SELF" | "HC") {
     const file = await store.read(db, { purpose: "EMPLOYEE_DOCUMENT", employeeDocumentId: document.id });
     if (!file) return send(reply, 404, { code: "EMPLOYEE_DOCUMENT_FILE_NOT_FOUND", message: "Berkas tidak ditemukan." });
@@ -443,18 +485,20 @@ export async function registerEmployeeDocumentRoutes(
   app.get("/me/employee-documents", async (request, reply) => {
     const principal = await requireEmployee(request, reply);
     if (!principal) return;
-    const query = pageQuerySchema.safeParse(request.query);
+    const query = selfListQuery.safeParse(request.query);
     if (!query.success) return send(reply, 400, { code: "INVALID_EMPLOYEE_DOCUMENT_FILTER", message: "Halaman tidak valid." });
     const self = await selfEmployee(pool, principal.id);
     if (!self) return send(reply, 404, { code: "EMPLOYEE_NOT_FOUND", message: "Akun tidak terhubung ke data pegawai." });
     const today = wibDate(now());
+    const base = `doc.employee_id = $1 AND doc.status IN ('PENDING_REVIEW', 'VERIFIED', 'REJECTED')`;
     const { total, rows } = await page(
-      pool, `doc.employee_id = $1 AND doc.status IN ('PENDING_REVIEW', 'VERIFIED', 'REJECTED')`, [self.id], query.data,
+      pool, `${base} AND ($2::text IS NULL OR doc.document_type = $2::text)`, [self.id, query.data.documentType ?? null], query.data,
       `CASE doc.status WHEN 'PENDING_REVIEW' THEN 0 WHEN 'VERIFIED' THEN 1 ELSE 2 END, doc.document_type, doc.created_at DESC`,
     );
     return send(reply, 200, {
       items: rows.map((row) => present(row, today, "SELF")),
       pagination: pagination(query.data, total),
+      byType: await summaryByType(pool, base, [self.id], today),
       types: TYPE_CATALOG,
       canPropose: self.managementScope !== "OUTSIDE_HCIS" && self.active,
       maxPending: MAX_PENDING_PER_EMPLOYEE,
@@ -615,21 +659,23 @@ export async function registerEmployeeDocumentRoutes(
     if (!employee.rows[0]) return send(reply, 404, { code: "EMPLOYEE_NOT_FOUND", message: "Pegawai tidak ditemukan." });
     const history = query.data.includeHistory === "true";
     const today = wibDate(now());
+    const base = `doc.employee_id = $1 ${history ? "" : "AND doc.status IN ('PENDING_REVIEW', 'VERIFIED')"}`;
     const { total, rows } = await page(
       pool,
-      `doc.employee_id = $1 ${history ? "" : "AND doc.status IN ('PENDING_REVIEW', 'VERIFIED')"}`,
-      [params.data.employeeId],
+      `${base} AND ($2::text IS NULL OR doc.document_type = $2::text)`,
+      [params.data.employeeId, query.data.documentType ?? null],
       query.data,
       `CASE doc.status WHEN 'PENDING_REVIEW' THEN 0 WHEN 'VERIFIED' THEN 1 ELSE 2 END, doc.document_type, doc.created_at DESC`,
     );
     await writeAudit(pool, {
       eventType: "employee_document.list_read", employeeId: params.data.employeeId, actorAccountId: principal.id,
-      metadata: { count: total, includeHistory: history },
+      metadata: { count: total, includeHistory: history, ...(query.data.documentType ? { documentType: query.data.documentType } : {}) },
     });
     return send(reply, 200, {
       employee: employee.rows[0],
       items: rows.map((row) => present(row, today, "HC")),
       pagination: pagination(query.data, total),
+      byType: await summaryByType(pool, base, [params.data.employeeId], today),
       types: TYPE_CATALOG,
     });
   });
@@ -733,7 +779,8 @@ export async function registerEmployeeDocumentRoutes(
       const document = await loadDocument(client, params.data.documentId, { lock: true });
       if (!document) throw notFound();
       assertTransition("verify", document.status);
-      await assertManaged(client, document.employeeId);
+      // Serializes with uploads for the same person, so the D-17 check below sees every VERIFIED row.
+      await lockManagedEmployee(client, document.employeeId);
       await client.query(
         `UPDATE employee_documents SET status = 'VERIFIED', decided_by_account_id = $2, decided_at = now(), updated_at = now()
           WHERE id = $1`,
@@ -755,7 +802,12 @@ export async function registerEmployeeDocumentRoutes(
             oldId: document.replacesDocumentId, newId: document.id, employeeId: document.employeeId,
             documentType: document.documentType, actorAccountId: principal.id,
           });
+        } else {
+          // The document it named is gone; D-17 still holds one current document of a single type.
+          await assertSingleTypeFree(client, document.employeeId, document.documentType, document.id);
         }
+      } else {
+        await assertSingleTypeFree(client, document.employeeId, document.documentType, document.id);
       }
       return present((await loadDocument(client, document.id))!, wibDate(now()), "HC");
     });

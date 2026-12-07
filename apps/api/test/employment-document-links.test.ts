@@ -148,6 +148,8 @@ async function call(persona: Persona, documentIds: string[], options: Options = 
       return id ? { rows: [{ employeeId: id }], rowCount: 1 } : { rows: [], rowCount: 0 };
     }
     if (sql.includes("FOR UPDATE") && sql.includes("employment_decision_documents")) return { rows: [], rowCount: 0 };
+    // EMP-010 §4.5.5: which of the linked documents are already published (none here).
+    if (sql.includes("published_at IS NOT NULL")) return { rows: [], rowCount: 0 };
     if (sql.includes("FROM employment_decision_documents WHERE id = ANY")) {
       const known = [sk(SK_END, "SK_PEMBERHENTIAN"), sk(SK_MUTASI, "SK_MUTASI")];
       return { rows: known.filter((row) => documentIds.includes(row.id)), rowCount: 1 };
@@ -187,7 +189,7 @@ describe("EMP-010-A POST /admin/employment-actions/{actionId}/documents", () => 
     expect(response.statusCode).toBe(201);
     expect(response.json()).toEqual({ actionId: ACTION, linkedDocumentIds: [SK_END], alreadyLinkedDocumentIds: [] });
     expect(writes).toEqual(["link", "audit"]);
-    expect(auditPayloads).toEqual([{ documentId: SK_END, actionId: ACTION, actionType: "TERMINATION", after: "RECORDED" }]);
+    expect(auditPayloads).toEqual([{ documentId: SK_END, actionId: ACTION, actionType: "TERMINATION", after: "RECORDED", published: false }]);
     expect(response.headers["cache-control"]).toBe("no-store");
   });
 

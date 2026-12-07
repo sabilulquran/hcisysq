@@ -277,6 +277,22 @@ Rules:
 - Every link, at recording time and afterwards, is audited as `employment.decision_document.linked` (§10).
 - The document pickers search the register by number or subject and show at most 10 matches (ENG-LIST-001); a Perjanjian Kerja is offered only for its own employee.
 
+#### 4.5.5 Publication to the employee (added 2026-12-03, decision of the Kepala HCM, review HCIS kelompok 1)
+
+HC uploads the scanned PK/SK (EMP-011 D-16) and then **publishes** (*Terbitkan*) it. Until published, a document is HC's working record and the employee sees nothing of it beyond the PK/SK number in their D-17 timeline.
+
+| Item | Rule |
+| --- | --- |
+| Who publishes | `employment.manage`, rollout mode other than `OFF` (the register's own gate, D-16). Never by an officer who is one of the document's subjects (same self-action guard as linking): 403 `EMPLOYMENT_SELF_ACTION_FORBIDDEN`. |
+| Precondition | A current scanned file is attached (409 `DECISION_DOCUMENT_FILE_REQUIRED` otherwise). The document has at least one employee subject (below; 409 `DECISION_DOCUMENT_NO_SUBJECT` otherwise). Not already published (409 `DECISION_DOCUMENT_ALREADY_PUBLISHED`). No subject is outside HCIS management (409 `EMPLOYEE_OUTSIDE_HCIS_READ_ONLY`). |
+| Effect | `published_at`, `published_by_account_id` set in one transaction under `FOR UPDATE`. Audited `employment.document.published` (document kind, file id, subject count, and the subjects' employee ids so an SK — which has no `employee_id` of its own — is findable from each employee's audit trail; no names, no numbers). |
+| Subjects ("pegawai terkait") | For a PK, its `employee_id`. For an SK, every employee of a recorded, non-reversed action linked to it (`employment_action_documents`). An SK linked later to another employee's action becomes visible to that employee too, because it is already published; that link's `employment.decision_document.linked` audit carries `published: true`. An employee removed from the master is not a subject, and the employee routes refuse a session whose employee is removed (403 `EMPLOYEE_ACCOUNT_REQUIRED`). |
+| After publication | The document is **locked** exactly like a document linked to an action (D-09): metadata changes only through an audited correction (`employment.correct`, reason); replacing the file needs `employment.correct` and a reason, is stored as a correction, and the previous file stays stored (EMP-011 D-16). The employee then sees the current file. There is no unpublish in this step (`DRAFT`): a wrong file is corrected; a document published to the wrong employee is corrected by HC with the existing correction rules and reported as an incident. |
+| Employee | Reads the list of published documents where they are a subject and downloads the current file. The employee **cannot** delete, replace, or edit: no such route exists for an employee session. Notes, external archive reference, and corrections' reasons are never sent to the employee. Each download is audited `employment.document.file_read` with `via = SELF`. Another employee's document, an unpublished document, and a missing one all answer 404. While the rollout mode is `OFF` the employee routes answer 409 `EMPLOYMENT_HISTORY_DISABLED`, like D-17. |
+| Collective SK | A published collective SK (e.g. one SK Mutasi for several teachers) is visible to each subject in full, as the signed paper would be handed to each of them. HC decides by publishing; when the scan lists people who should not see each other, HC uploads an extract per employee instead (`DRAFT`). |
+
+Employee routes: `GET /employees/me/decision-documents` (paginated, ENG-LIST-001) and `GET /employees/me/decision-documents/{documentId}/file`. HC route: `POST /admin/decision-documents/{documentId}/publish`. Migration 0187 adds the two nullable columns only.
+
 ## 5. Action taxonomy (Package 1)
 
 Operator labels are in Indonesian; codes are stable API values.
@@ -615,6 +631,7 @@ Stored in a new `employment_audit_events` table written in the same transaction 
 | `employment.action.recorded` | Any action recorded | action id, type, employment id, effective_on, opened/closed row ids, SK ids, acknowledged warning codes |
 | `employment.action.reversed` | Reversal | reversal action id, reversed action id, reason code |
 | `employment.decision_document.created` / `.updated` / `.corrected` | PK/SK register | document id, kind, type, changed field names |
+| `employment.document.published` | HC publishes a PK/SK to its employees (§4.5.5) | document id, document kind, file id, subject count |
 | `employment.decision_document.linked` | Link to action, at recording time or afterwards (EMP-010-A) | document id, action id, action type, `after` = `NEW_ACTION` (linked while recording) or `RECORDED` (linked to an action already recorded) |
 | `employment.projection.refreshed` | Daily/manual job | date, number of employees re-projected, number of mismatches |
 | `employment.mode.changed` | Rollout mode | from, to, reason length, actor |
@@ -651,7 +668,10 @@ All failures return an error code and an Indonesian message; nothing is partiall
 | `DECISION_DOCUMENT_REQUIRED` | 422 | PK/SK required by policy. | "Tindakan ini membutuhkan dokumen dasar (Perjanjian Kerja atau SK)." |
 | `DECISION_DOCUMENT_KIND_INVALID` | 422 | Wrong kind/type for the action (e.g. SK for an extension). | "Jenis dokumen tidak sesuai. Perpanjangan kontrak memakai Perjanjian Kerja; mutasi/promosi/demosi/pengangkatan/pemberhentian memakai SK." |
 | `PK_TERM_MISMATCH` | 422 | Contract period/category differs from the linked PK. | "Masa kontrak tidak sama dengan yang tertulis di Perjanjian Kerja." |
-| `DECISION_DOCUMENT_LOCKED` | 409 | Editing a PK/SK already linked. | "Dokumen sudah dipakai pada tindakan; gunakan koreksi." |
+| `DECISION_DOCUMENT_LOCKED` | 409 | Editing a PK/SK already linked or already published (§4.5.5). | "Dokumen sudah dipakai pada tindakan atau sudah diterbitkan; gunakan koreksi." |
+| `DECISION_DOCUMENT_FILE_REQUIRED` | 409 | Publishing without a scanned file (§4.5.5). | "Lampirkan berkas pindaian sebelum menerbitkan." |
+| `DECISION_DOCUMENT_NO_SUBJECT` | 409 | Publishing an SK not yet linked to any employee's action, or a PK whose employee was removed from the master (§4.5.5). | SK: "SK ini belum ditautkan ke tindakan pegawai mana pun." PK: "Pegawai pada PK ini sudah tidak ada di data pegawai." |
+| `DECISION_DOCUMENT_ALREADY_PUBLISHED` | 409 | Publishing twice. | "Dokumen ini sudah diterbitkan." |
 | `DECISION_DOCUMENT_LINK_NOT_ALLOWED` | 409 | Linking a document to a reversed action or to a reversal. | "Dokumen hanya dapat ditautkan ke tindakan yang masih berlaku." |
 | `DECISION_DOCUMENT_NOT_FOUND` | 404 | The PK/SK, or the previous PK referenced, does not exist. (Added with S4.) | "Dokumen tidak ditemukan." |
 | `DECISION_DOCUMENT_NUMBER_TAKEN` | 409 | The number already exists in the same kind and signing year. (Added with S4.) | "Nomor dokumen ini sudah tercatat untuk tahun yang sama." |
@@ -768,6 +788,7 @@ EMP-010:
 - EMP-010-A: Perjanjian Kerja and SK are separate document kinds with their own numbering and fields; both can be created, searched, and linked to actions (SK to many employees, PK to one).
 - EMP-010-B: An SK linked to a recorded action cannot be silently edited; corrections keep prior values and are audited.
 - EMP-010-C: The required document kind is enforced per action type (§5); a wrong kind and a PK/term mismatch are rejected.
+- EMP-010-D (§4.5.5): Publishing needs `employment.manage`, a scanned file and at least one subject, and is audited; a published document is locked (edits and file replacement only by correction). The employee lists and downloads only published documents where they are a subject; everything else answers 404; the employee has no write route; each download is audited.
 
 Cross-cutting:
 

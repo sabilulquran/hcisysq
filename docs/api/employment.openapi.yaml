@@ -429,6 +429,106 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '413': { $ref: '#/components/responses/Error' }
 
+  /admin/decision-documents/{documentId}/publish:
+    post:
+      tags: [Employment]
+      operationId: publishDecisionDocument
+      summary: Publish a PK/SK to the employees it concerns (EMP-010 §4.5.5)
+      description: |
+        Requires employment.manage and a rollout mode other than OFF. The subjects are the PK's
+        employee, or the employees of the RECORDED actions an SK is linked to. Refused with 409
+        DECISION_DOCUMENT_ALREADY_PUBLISHED, DECISION_DOCUMENT_FILE_REQUIRED (no current scan),
+        DECISION_DOCUMENT_NO_SUBJECT, or EMPLOYEE_OUTSIDE_HCIS_READ_ONLY; 403
+        EMPLOYMENT_SELF_ACTION_FORBIDDEN when the officer is a subject. Once published the document
+        is locked like a linked one: only a correction (employment.correct, with a reason) changes
+        it. Publishing cannot be undone (DRAFT). Audited as employment.document.published.
+      parameters: [{ $ref: '#/components/parameters/DocumentId' }]
+      responses:
+        '200':
+          description: The published document
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecisionDocumentDetail' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /employees/me/decision-documents:
+    get:
+      tags: [EmployeeProfile]
+      operationId: listMyDecisionDocuments
+      summary: The signed-in employee's published PK/SK (EMP-010 §4.5.5)
+      description: |
+        An employee session, no permission; the employee comes from the session. Only published
+        documents of which the employee is a subject; never HC notes, the physical-archive
+        reference, or other employees' names. Read only: there is no write route for an employee.
+        Unavailable (409) while the rollout mode is OFF. Paginated server-side (ENG-LIST-001).
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      responses:
+        '200':
+          description: Newest signed first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [page, pageSize, total, rows]
+                properties:
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+                  rows: { type: array, items: { $ref: '#/components/schemas/MyDecisionDocument' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /employees/me/decision-documents/{documentId}/file:
+    get:
+      tags: [EmployeeProfile]
+      operationId: downloadMyDecisionDocumentFile
+      summary: Download the scan of one's own published PK/SK (EMP-010 §4.5.5)
+      description: |
+        An employee session. Another employee's document, an unpublished one and a missing one
+        all answer 404. Audited as employment.document.file_read with via SELF before the file is
+        sent, with the same download headers as the HC route.
+      parameters: [{ $ref: '#/components/parameters/DocumentId' }]
+      responses:
+        '200':
+          description: The decrypted file
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /employees/me/profile:
+    get:
+      tags: [EmployeeProfile]
+      operationId: getMyProfile
+      summary: The signed-in employee's employment profile (EMP-013)
+      description: |
+        An employee session, no permission; the employee comes from the session and the request
+        cannot name another one. Sections: main, sensitive (masked numbers of VERIFIED identity
+        documents only, KTP address, family), contact (email, phone, domicile address, emergency
+        contacts), education, skills. HC notes, certificate numbers and voided records are never
+        returned. Each list carries at most 50 rows with a truncated flag (ENG-LIST-001 exception
+        recorded in EMP-013). Not audited (own data). Cache-Control no-store.
+      responses:
+        '200':
+          description: The profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyProfile' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
   /admin/employees/{employeeId}/employment-actions/preview:
     post:
       tags: [Employment]
@@ -1380,6 +1480,8 @@ components:
         EMPLOYEE_NOT_FOUND, EMPLOYMENT_HISTORY_DISABLED, EMPLOYMENT_MODE_NOT_AVAILABLE,
         DECISION_DOCUMENT_INVALID (with a field name), DECISION_DOCUMENT_NOT_FOUND,
         DECISION_DOCUMENT_NUMBER_TAKEN, DECISION_DOCUMENT_LOCKED,
+        DECISION_DOCUMENT_ALREADY_PUBLISHED, DECISION_DOCUMENT_FILE_REQUIRED,
+        DECISION_DOCUMENT_NO_SUBJECT,
         EMPLOYEE_RECORD_INVALID (with a field name), EMPLOYEE_RECORD_NOT_FOUND,
         EMPLOYEE_RECORD_VOIDED,
         FAMILY_SPOUSE_OVERLAP, EMERGENCY_PRIORITY_TAKEN, ADDRESS_PERIOD_OVERLAP,
@@ -1938,9 +2040,71 @@ components:
             employeeName: { type: [string, 'null'] }
             previousPkNumber: { type: [string, 'null'] }
             linkedActionCount: { type: integer }
-            locked: { type: boolean, description: True once an action uses the document; only a correction may change it. }
+            locked: { type: boolean, description: True once an action uses the document or it is published; only a correction may change it. }
+            publishedAt: { type: [string, 'null'], format: date-time, description: Set once the document is published to its employees (§4.5.5). }
             createdAt: { type: string, format: date-time }
             updatedAt: { type: string, format: date-time }
+    MyDecisionDocument:
+      type: object
+      description: A published PK/SK as its employee sees it; no notes, archive reference, or other names.
+      required: [id, documentKind, documentNumber, signedOn, publishedAt, file]
+      properties:
+        id: { type: string, format: uuid }
+        documentKind: { type: string, enum: [PERJANJIAN_KERJA, SURAT_KEPUTUSAN] }
+        documentNumber: { type: string }
+        signedOn: { type: string, format: date }
+        pkType: { type: [string, 'null'] }
+        contractFrom: { type: [string, 'null'], format: date }
+        contractTo: { type: [string, 'null'], format: date }
+        category: { type: [string, 'null'] }
+        skType: { type: [string, 'null'] }
+        subject: { type: [string, 'null'] }
+        issuingAuthorityLabel: { type: [string, 'null'] }
+        effectiveOn: { type: [string, 'null'], format: date }
+        effectiveTo: { type: [string, 'null'], format: date }
+        publishedAt: { type: string, format: date-time }
+        file:
+          oneOf:
+            - type: 'null'
+            - { $ref: '#/components/schemas/DecisionDocumentFile' }
+    MyProfile:
+      type: object
+      description: EMP-013 sections; see docs/domain/employee-profile.md for every field.
+      required: [main, sensitive, contact, education, skills, canPropose]
+      properties:
+        main: { type: object, description: Name, employee number, unit, position, status and start date. }
+        sensitive:
+          type: object
+          required: [identityNumbers, ktpAddress, family, familyTruncated]
+          properties:
+            identityNumbers:
+              type: array
+              items:
+                type: object
+                required: [documentType, label, numberMasked, onFile]
+                properties:
+                  documentType: { type: string, enum: [KTP, KK, NPWP, BPJS_KESEHATAN, BPJS_KETENAGAKERJAAN] }
+                  label: { type: string }
+                  numberMasked: { type: [string, 'null'], description: Last four digits of a VERIFIED document only. }
+                  onFile: { type: boolean }
+            ktpAddress: { type: [object, 'null'] }
+            family: { type: array, items: { type: object } }
+            familyTruncated: { type: boolean }
+        contact:
+          type: object
+          properties:
+            email: { type: [string, 'null'] }
+            phone: { type: [string, 'null'] }
+            domicileAddress: { type: [object, 'null'] }
+            emergencyContacts: { type: array, items: { type: object } }
+            emergencyContactsTruncated: { type: boolean }
+        education:
+          type: object
+          properties: { rows: { type: array, items: { type: object } }, truncated: { type: boolean } }
+        skills:
+          type: object
+          properties: { rows: { type: array, items: { type: object } }, truncated: { type: boolean } }
+        canPropose: { type: boolean }
     DecisionDocumentFile:
       type: object
       description: The current scanned file of a register document (EMP-011 D-16); never its content or original name.

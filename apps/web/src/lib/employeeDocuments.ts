@@ -13,6 +13,18 @@ export interface DocumentTypeRule {
   label: string;
   expiry: "REQUIRED" | "OPTIONAL";
   titleRequired: boolean;
+  /** D-17: several current documents allowed ("Tambah lainnya"); otherwise one, replaced by "Ganti". */
+  repeatable: boolean;
+}
+
+/** D-18: per-type counts the API computes over the whole archive, before any filter or page. */
+export interface DocumentTypeSummary {
+  documentType: DocumentTypeCode;
+  verified: number;
+  pending: number;
+  rejected: number;
+  nextExpiresOn: string | null;
+  nextExpired: boolean;
 }
 
 export interface Pagination {
@@ -49,6 +61,7 @@ export interface EmployeeDocument {
 export interface MyDocumentList {
   items: EmployeeDocument[];
   pagination: Pagination;
+  byType: DocumentTypeSummary[];
   types: DocumentTypeRule[];
   canPropose: boolean;
   maxPending: number;
@@ -58,6 +71,7 @@ export interface EmployeeDocumentList {
   employee: { id: string; managementScope: "MANAGED" | "OUTSIDE_HCIS" };
   items: EmployeeDocument[];
   pagination: Pagination;
+  byType: DocumentTypeSummary[];
   types: DocumentTypeRule[];
 }
 
@@ -144,7 +158,11 @@ function metadataPayload(draft: DocumentDraft, withNotes: boolean) {
 
 // ---------------------------------------------------------------- employee
 
-export const getMyDocuments = (page = 1) => request<MyDocumentList>(`/api/me/employee-documents?page=${page}`);
+export function getMyDocuments(page = 1, documentType?: DocumentTypeCode) {
+  const params = new URLSearchParams({ page: String(page) });
+  if (documentType) params.set("documentType", documentType);
+  return request<MyDocumentList>(`/api/me/employee-documents?${params.toString()}`);
+}
 export const proposeMyDocument = (draft: DocumentDraft, file: UploadFile) =>
   post<EmployeeDocument>("/api/me/employee-documents", { ...metadataPayload(draft, false), file });
 export const withdrawMyDocument = (id: string) => post<{ id: string }>(`/api/me/employee-documents/${encodeURIComponent(id)}/withdraw`);
@@ -152,9 +170,13 @@ export const myDocumentFileUrl = (id: string) => `/api/me/employee-documents/${e
 
 // ---------------------------------------------------------------- HC
 
-export function getEmployeeDocuments(employeeId: string, options: { page?: number; includeHistory?: boolean } = {}) {
+export function getEmployeeDocuments(
+  employeeId: string,
+  options: { page?: number; includeHistory?: boolean; documentType?: DocumentTypeCode } = {},
+) {
   const params = new URLSearchParams({ page: String(options.page ?? 1) });
   if (options.includeHistory) params.set("includeHistory", "true");
+  if (options.documentType) params.set("documentType", options.documentType);
   return request<EmployeeDocumentList>(`/api/admin/employee-documents/employees/${encodeURIComponent(employeeId)}?${params.toString()}`);
 }
 export const uploadEmployeeDocument = (employeeId: string, draft: DocumentDraft, file: UploadFile) =>
@@ -237,4 +259,35 @@ export function statusTone(document: Pick<EmployeeDocument, "status" | "expired"
 
 export function formatBytes(bytes: number) {
   return bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** D-18: the URL segment of a type's own archive, e.g. /app/profile/dokumen/bpjs-kesehatan. */
+export const typeSlug = (code: DocumentTypeCode) => code.toLowerCase().replace(/_/g, "-");
+export function typeFromSlug(slug: string): DocumentTypeCode | null {
+  const code = slug.toUpperCase().replace(/-/g, "_");
+  return (DOCUMENT_TYPE_CODES as readonly string[]).includes(code) ? (code as DocumentTypeCode) : null;
+}
+export const DOCUMENT_TYPE_CODES: readonly DocumentTypeCode[] = [
+  "KTP", "KK", "NPWP", "BPJS_KESEHATAN", "BPJS_KETENAGAKERJAAN", "IJAZAH", "TRANSKRIP",
+  "SERTIFIKAT", "SIM", "PASPOR", "SKCK", "SURAT_SEHAT", "LAINNYA",
+];
+
+/**
+ * D-17/D-18: the upload action a type offers, given its current VERIFIED documents.
+ * Single types replace the one current document; repeatable types add another.
+ */
+export function uploadActionFor(rule: Pick<DocumentTypeRule, "label" | "repeatable">, verifiedCount: number) {
+  if (rule.repeatable) return verifiedCount > 0 ? `Tambah ${rule.label.toLowerCase()} lainnya` : `Unggah ${rule.label}`;
+  return verifiedCount > 0 ? `Ganti ${rule.label}` : `Unggah ${rule.label}`;
+}
+
+/** One-line state of a type's archive for the overview row. */
+export function typeSummaryText(summary: DocumentTypeSummary | undefined, formatDate: (value: string) => string) {
+  if (!summary || summary.verified + summary.pending + summary.rejected === 0) return "Belum ada dokumen";
+  const parts: string[] = [];
+  if (summary.verified) parts.push(`${summary.verified} terverifikasi`);
+  if (summary.pending) parts.push(`${summary.pending} menunggu verifikasi`);
+  if (summary.rejected) parts.push(`${summary.rejected} ditolak`);
+  if (summary.nextExpiresOn) parts.push(summary.nextExpired ? `berakhir ${formatDate(summary.nextExpiresOn)}` : `berlaku s.d. ${formatDate(summary.nextExpiresOn)}`);
+  return parts.join(" · ");
 }

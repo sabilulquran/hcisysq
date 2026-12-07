@@ -12,7 +12,7 @@ import {
   StateBadge,
 } from "@/components/employment/DataChangePanels";
 import { payloadLines, type DataChangeRequest } from "@/lib/employeeDataChanges";
-import { viewFromDataChangeError } from "@/pages/EmployeeDataChangesPage";
+import { viewFromDataChangeError } from "@/pages/EmployeeProfilePage";
 import { EmploymentApiError } from "@/lib/employment";
 import { canAccessAdminPath } from "@/lib/authorization";
 import type { AuthSession } from "@/types/hcis";

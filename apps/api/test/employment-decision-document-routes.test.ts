@@ -56,6 +56,7 @@ const PK_ROW = {
   employeeName: "Pegawai Sintetis",
   previousPkNumber: null,
   linkedActionCount: 0,
+  publishedAt: null,
   createdAt: new Date("2027-06-20T03:00:00Z"),
   updatedAt: new Date("2027-06-20T03:00:00Z"),
 };

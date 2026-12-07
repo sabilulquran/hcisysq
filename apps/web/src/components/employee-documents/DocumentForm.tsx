@@ -1,5 +1,7 @@
 // EMP-011: one form for the HC upload, the employee proposal and the HC metadata edit.
 // It shows the type catalog the API sent; the API validates everything again (§5.2).
+// D-18: an upload is always opened from one type's archive, so the type is fixed (`fixedType`);
+// D-17: a single-document type replaces its current document, a repeatable one may add another.
 
 import { useState, type FormEvent } from "react";
 
@@ -9,6 +11,7 @@ import {
   emptyDraft,
   readDocumentFile,
   type DocumentDraft,
+  type DocumentTypeCode,
   type DocumentTypeRule,
   type EmployeeDocument,
   type UploadFile,
@@ -25,6 +28,8 @@ export function DocumentForm({
   types,
   replaceable,
   initial,
+  fixedType,
+  presetReplacesId,
   onSubmit,
   onCancel,
 }: {
@@ -33,6 +38,10 @@ export function DocumentForm({
   /** VERIFIED documents the new one may replace (D-14). */
   replaceable: EmployeeDocument[];
   initial?: EmployeeDocument;
+  /** D-18: the archive the form was opened from; the type cannot be changed. */
+  fixedType?: DocumentTypeCode;
+  /** D-17: the document "Ganti" was pressed on. */
+  presetReplacesId?: string;
   onSubmit: (draft: DocumentDraft, file: UploadFile | null, clearNumber: boolean) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -43,7 +52,7 @@ export function DocumentForm({
     issuedOn: initial.issuedOn ?? "",
     expiresOn: initial.expiresOn ?? "",
     notes: initial.notes ?? "",
-  } : emptyDraft(types[0]?.code ?? "KTP"));
+  } : { ...emptyDraft(fixedType ?? types[0]?.code ?? "KTP"), replacesDocumentId: presetReplacesId ?? "" });
   const [picked, setPicked] = useState<File | null>(null);
   const [clearNumber, setClearNumber] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -51,6 +60,9 @@ export function DocumentForm({
   const editing = mode === "hc-edit";
   const rule = types.find((type) => type.code === draft.documentType);
   const candidates = replaceable.filter((document) => document.documentType === draft.documentType && document.status === "VERIFIED");
+  // D-17: a single type with a current document can only be replaced; the API refuses an addition.
+  const mustReplace = !editing && rule ? !rule.repeatable && candidates.length > 0 : false;
+  const replacesValue = mustReplace && !draft.replacesDocumentId ? candidates[0]!.id : draft.replacesDocumentId;
   const set = (patch: Partial<DocumentDraft>) => setDraft((current) => ({ ...current, ...patch }));
 
   async function submit(event: FormEvent) {
@@ -63,7 +75,7 @@ export function DocumentForm({
     setBusy(true);
     try {
       const file = picked ? await readDocumentFile(picked) : null;
-      await onSubmit(draft, file, clearNumber);
+      await onSubmit({ ...draft, replacesDocumentId: replacesValue }, file, clearNumber);
     } catch (cause) {
       setError(cause instanceof EmployeeDocumentApiError || cause instanceof Error ? cause.message : "Dokumen tidak dapat disimpan.");
     } finally {
@@ -73,6 +85,12 @@ export function DocumentForm({
 
   return (
     <form onSubmit={submit} className="grid gap-3 rounded-2xl border border-border/70 bg-surface p-4 sm:grid-cols-2" aria-label="Formulir dokumen">
+      {fixedType ? (
+        <p className="text-sm sm:col-span-2">
+          <span className="block text-xs font-semibold text-muted-foreground">Jenis dokumen</span>
+          <span className="font-bold text-brand-heading">{rule?.label ?? fixedType}</span>
+        </p>
+      ) : (
       <label className="block text-sm">
         <span className="mb-1 block text-xs font-semibold text-muted-foreground">Jenis dokumen</span>
         <select
@@ -84,6 +102,7 @@ export function DocumentForm({
           {types.map((type) => <option key={type.code} value={type.code}>{type.label}</option>)}
         </select>
       </label>
+      )}
       <label className="block text-sm">
         <span className="mb-1 block text-xs font-semibold text-muted-foreground">
           Judul{rule?.titleRequired ? " (wajib)" : " (opsional)"}
@@ -131,8 +150,8 @@ export function DocumentForm({
       {!editing && candidates.length ? (
         <label className="block text-sm sm:col-span-2">
           <span className="mb-1 block text-xs font-semibold text-muted-foreground">Menggantikan dokumen</span>
-          <select className={field} value={draft.replacesDocumentId} onChange={(event) => set({ replacesDocumentId: event.target.value })}>
-            <option value="">Tidak — dokumen tambahan</option>
+          <select className={field} value={replacesValue} onChange={(event) => set({ replacesDocumentId: event.target.value })}>
+            {mustReplace ? null : <option value="">Tidak — dokumen tambahan</option>}
             {candidates.map((document) => (
               <option key={document.id} value={document.id}>
                 {document.title ?? document.typeLabel}{document.expiresOn ? ` · s.d. ${document.expiresOn}` : ""}

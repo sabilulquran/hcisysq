@@ -3,7 +3,8 @@
 **Status:** ACCEPTED (Paket 1) — spesifikasi ini mengizinkan implementasi Paket 1. Keputusan aturan bisnis yang belum tertulis ditandai `DRAFT` dan memakai default paling masuk akal.
 **Spesifikasi:** EMP-011 (arsip berkas dokumen pegawai dengan masa berlaku); juga menetapkan **batas penyimpanan berkas dokumen pegawai** yang ditunggu EMP-010.
 **Tanggal:** 2026-11-11
-**Terkait:** EMP-003, EMP-007, EMP-010, EMP-012, TRAIN-001 D-10, AUTH-011, ENG-LIST-001, ADR-0002
+**Terkait:** EMP-003, EMP-007, EMP-010, EMP-012, EMP-013, TRAIN-001 D-10, AUTH-011, ENG-LIST-001, ADR-0002
+**Perubahan 2026-12-03 (review HCIS kelompok 1, keputusan Kepala HCM):** arsip dan alur unggah per jenis dokumen (D-17..D-19); pegawai membaca PK/SK yang sudah diterbitkan HC (EMP-010 §4.5.5).
 **Roadmap:** `docs/product/hcis-capability-map.md` §5
 
 ## 1. Tujuan
@@ -35,7 +36,7 @@ Termasuk (Paket 1):
 | Notifikasi otomatis ke pegawai menjelang kedaluwarsa | Dikirim oleh NOTIF-003 sejak 2026-11-13: aturan `employee.document_expiring` (H-30 dan H-7, in-app dan WhatsApp sesuai preferensi; `docs/domain/reminders.md` §4). Daftar kerja HC tetap di sini. |
 | Penghapusan otomatis menurut masa retensi | Masa retensi `DRAFT` (D-12); penghapusannya manual oleh HC sampai owner menetapkan. |
 | Atasan membaca dokumen bawahan | Tidak pernah secara bawaan (D-09). |
-| Pegawai membaca berkas PK/SK miliknya | Register EMP-010 belum punya layar pegawai; menyusul bersama layar itu. `TBD`. |
+| ~~Pegawai membaca berkas PK/SK miliknya~~ | Sejak 2026-12-03 tersedia setelah HC **menerbitkan** dokumennya (EMP-010 Paket 1 §4.5.5, keputusan Kepala HCM). |
 | Menautkan sertifikat ke catatan kualifikasi EMP-007 | Paket 1 menyimpan berkasnya; tautan ke catatan EMP-007 menyusul. `TBD`. |
 | Dokumen yang diterbitkan HCIS (DOC-001/DOC-002) | Dirender HCIS dari data, bukan berkas unggahan (`hr-documents.md` D-01). |
 
@@ -59,6 +60,9 @@ Termasuk (Paket 1):
 | D-14 | **Ganti dokumen:** HC mengunggah dokumen baru dengan `replacesDocumentId` (jenis sama, pegawai sama, status `VERIFIED`); yang lama menjadi `REPLACED` dalam transaksi yang sama. Usulan pegawai dapat menyebut dokumen yang ingin diganti; penggantian terjadi saat HC memverifikasi. | DRAFT |
 | D-15 | **Daftar kerja kedaluwarsa** memuat dokumen `VERIFIED` milik pegawai aktif yang dikelola HCIS dengan tanggal berakhir dalam 30/60/90/180 hari ke depan (bawaan 60), **termasuk yang sudah lewat** dan belum diganti, urut tanggal berakhir. Dokumen tidak kedaluwarsa dengan sendirinya: statusnya tetap `VERIFIED` sampai diganti; "kedaluwarsa" dihitung saat dibaca (WIB). | DRAFT (pola EMP-007 §7.5) |
 | D-16 | **Lampiran EMP-010:** satu berkas aktif per dokumen register. Melampirkan butuh `employment.manage`. Mengganti berkas dokumen yang **sudah terkunci** (sudah ditautkan ke tindakan) butuh juga `employment.correct` dan alasan (10–500 karakter), sejalan dengan EMP-010 D-09; berkas lama tetap tersimpan sebagai jejak. Membaca butuh `employment.read`. Event masuk `employment_audit_events` (`employment.document.file_attached`, `employment.document.file_replaced`, `employment.document.file_read`). Penggantian berkas dokumen terkunci juga dicatat sebagai koreksi EMP-010 (`employment_decision_document_corrections`) beserta alasannya dan id berkas lama, sehingga muncul di Riwayat koreksi. Berkas PK/SK lama tidak dapat dihapus isinya di Paket 1 (`TBD`). Mengikuti mode rollout register: tidak tersedia saat `OFF`. | DRAFT |
+| D-17 | **Jenis berulang dan jenis tunggal.** Ditentukan dari model yang sudah ada, tanpa jenis baru. **Berulang** (seorang pegawai dapat memiliki beberapa dokumen terverifikasi sekaligus): `SERTIFIKAT` (EMP-008 menyimpan banyak sertifikat per pegawai), `IJAZAH` dan `TRANSKRIP` (EMP-007 menyimpan riwayat pendidikan per jenjang), dan `LAINNYA` (wajib judul pembeda, D-04). **Tunggal** (satu dokumen `VERIFIED` yang berlaku per jenis; versi lama disimpan sebagai `REPLACED`): `KTP`, `KK`, `NPWP`, `BPJS_KESEHATAN`, `BPJS_KETENAGAKERJAAN`, `SIM`, `PASPOR`, `SKCK`, `SURAT_SEHAT`. Katalog API mengirim `repeatable` per jenis. Unggahan HC atau usulan pegawai untuk jenis tunggal yang sudah punya dokumen `VERIFIED` wajib menyebut `replacesDocumentId` dokumen itu; tanpa itu 409 `EMPLOYEE_DOCUMENT_REPLACE_REQUIRED`. Verifikasi usulan jenis tunggal yang tidak menyebut dokumen yang diganti, sementara dokumen `VERIFIED` lain sudah ada, juga 409 `EMPLOYEE_DOCUMENT_REPLACE_REQUIRED`. Data lama yang sudah punya beberapa dokumen jenis tunggal tidak diubah; HC merapikannya dengan Ganti atau Hapus. | ACCEPTED (keputusan Kepala HCM: arsip per jenis, "Tambah lainnya" untuk jenis berulang); daftar jenis berulang `DRAFT` (`SIM` diperlakukan tunggal: satu dokumen untuk semua golongan SIM; konfirmasi Kepala HCM) |
+| D-18 | **Arsip dan alur unggah per jenis.** Layar pegawai dan tab Dokumen HC menampilkan satu kelompok per jenis dengan jumlah, status, dan masa berlaku; setiap jenis punya rute dalam sendiri (pegawai: `/app/profile/dokumen/{jenis}`) dengan daftar dokumennya, tombol **Unggah {jenis}** (jenis tunggal, belum ada), **Ganti** (jenis tunggal, sudah ada), atau **Tambah {jenis} lainnya** (jenis berulang). Formulir unggah sudah terkunci pada jenisnya; tidak ada lagi satu formulir gabungan berpilihan jenis. API daftar menerima filter `documentType` (dijalankan sebelum `LIMIT`) dan mengirim ringkasan `byType` (jumlah `VERIFIED`, `PENDING_REVIEW`, `REJECTED`, dan tanggal berakhir terdekat per jenis). | ACCEPTED (keputusan Kepala HCM) |
+| D-19 | Verifikasi HC, batas usulan (D-06), pembatasan akses (D-08, D-09), audit (D-11), dan aturan berkas (D-02, D-07) **tidak berubah** oleh D-17/D-18. Satu catatan teknis: verifikasi kini mengunci baris pegawai yang sama dengan unggahan (agar aturan satu dokumen D-17 tidak balapan), sehingga usulan milik pegawai yang sudah dihapus dari master tidak lagi dapat diverifikasi (404 `EMPLOYEE_NOT_FOUND`); usulan itu ditolak. | ACCEPTED |
 
 ## 4. Actor
 
@@ -158,11 +162,11 @@ Kontrak: `docs/api/employee-documents.openapi.yaml` dan, untuk lampiran EMP-010,
 
 | Metode | Path | Akses | Bentuk |
 | --- | --- | --- | --- |
-| GET | `/me/employee-documents` | pegawai | halaman (`page`/`pageSize`, `total`) |
+| GET | `/me/employee-documents` | pegawai | halaman (`page`/`pageSize`, `total`); `documentType` opsional; `byType` |
 | POST | `/me/employee-documents` | pegawai | satu (usulan) |
 | GET | `/me/employee-documents/{documentId}/file` | pegawai | berkas |
 | POST | `/me/employee-documents/{documentId}/withdraw` | pegawai | satu |
-| GET | `/admin/employee-documents/employees/{employeeId}` | `employee_documents.read` | halaman; `includeHistory=true` menyertakan `REPLACED`/`REJECTED`/`WITHDRAWN`/`REMOVED` |
+| GET | `/admin/employee-documents/employees/{employeeId}` | `employee_documents.read` | halaman; `includeHistory=true` menyertakan `REPLACED`/`REJECTED`/`WITHDRAWN`/`REMOVED`; `documentType` opsional; `byType` |
 | POST | `/admin/employee-documents/employees/{employeeId}` | `employee_documents.manage` | satu |
 | GET | `/admin/employee-documents/expiring` | `employee_documents.read` | halaman; `withinDays` 30/60/90/180 |
 | GET | `/admin/employee-documents/pending` | `employee_documents.read` | halaman |
@@ -182,9 +186,9 @@ Semua daftar memakai pagination server-side ENG-LIST-001 (`page`, `pageSize` baw
 
 | Layar | Isi |
 | --- | --- |
-| Detail pegawai → tab **Dokumen** (HC, `employee_documents.read`) | Daftar dokumen dengan jenis, judul, nomor tersamar, tanggal, status kedaluwarsa, sumber; unduh; untuk `manage`: unggah, ganti, verifikasi/tolak usulan, ubah, hapus berkas; tombol "Tampilkan riwayat". |
+| Detail pegawai → tab **Dokumen** (HC, `employee_documents.read`) | Dikelompokkan per jenis (D-18); tiap kelompok punya tombol **Unggah**/**Ganti**/**Tambah lainnya** untuk jenis itu. Daftar dokumen dengan jenis, judul, nomor tersamar, tanggal, status kedaluwarsa, sumber; unduh; untuk `manage`: unggah, ganti, verifikasi/tolak usulan, ubah, hapus berkas; tombol "Tampilkan riwayat". |
 | **Kepegawaian → Dokumen Pegawai** (`/admin/employee-documents`, `employee_documents.read`) | Dua tampilan: **Akan berakhir** (30/60/90/180 hari, termasuk yang lewat) dan **Menunggu verifikasi**; tautan ke tab Dokumen pegawai. |
-| **Data Saya → Dokumen Pribadi** (pegawai) | Dokumen sendiri dengan status dan sisa masa berlaku; unduh; formulir usulan unggah; tarik usulan; alasan penolakan. |
+| **Profil Saya → Dokumen Pribadi** (pegawai, EMP-013) | Satu baris per jenis (D-18) dengan jumlah dan status; rute dalam `/app/profile/dokumen/{jenis}` berisi dokumen jenis itu dengan status dan sisa masa berlaku, unduh, unggah/ganti/tambah lainnya untuk jenis itu, tarik usulan, alasan penolakan. |
 | **Perjanjian Kerja & SK** → detail dokumen | Lampirkan/ganti berkas, unduh berkas. |
 
 Setiap layar menampilkan state memuat, kosong, galat, dan terlarang (403), dan dapat dipakai pada lebar ponsel.
@@ -201,6 +205,7 @@ Setiap layar menampilkan state memuat, kosong, galat, dan terlarang (403), dan d
 | EMP-011-F | Daftar kerja memuat dokumen yang segera/sudah kedaluwarsa milik pegawai aktif dan usulan yang menunggu, dengan pagination. | postgres test |
 | EMP-011-G | Lampiran EMP-010: melampirkan butuh `employment.manage`, mengganti berkas dokumen terkunci butuh `employment.correct` dan alasan, membaca butuh `employment.read` dan diaudit. | postgres test |
 | EMP-011-H | Batas 5 usulan terbuka dan 10 unggahan per 24 jam; pegawai di luar pengelolaan HCIS tidak dapat ditulis. | postgres test |
+| EMP-011-I | Jenis tunggal yang sudah punya dokumen `VERIFIED` menolak unggahan/usulan/verifikasi tanpa `replacesDocumentId` (409); jenis berulang menerima beberapa dokumen; filter `documentType` dan ringkasan `byType` bekerja dengan pagination. | postgres test |
 
 ## 12. Asumsi DRAFT yang perlu dikonfirmasi pemilik produk
 
@@ -214,3 +219,4 @@ Setiap layar menampilkan state memuat, kosong, galat, dan terlarang (403), dan d
 | D-12 | Masa retensi | 5 tahun setelah hubungan kerja berakhir; usulan ditolak/ditarik dihapus segera |
 | D-15 | Rentang daftar kerja | 30/60/90/180 hari, bawaan 60 |
 | D-16 | Mengganti berkas PK/SK terkunci | butuh `employment.correct` dan alasan |
+| D-17 | Jenis berulang | `SERTIFIKAT`, `IJAZAH`, `TRANSKRIP`, `LAINNYA`; `SIM` tunggal |

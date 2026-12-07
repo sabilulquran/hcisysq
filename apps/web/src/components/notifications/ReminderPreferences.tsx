@@ -92,7 +92,7 @@ export function ReminderPreferences() {
       <h2 className="text-sm font-bold text-brand-heading">Pengaturan pengingat</h2>
       <p className="mt-1 text-xs leading-5 text-muted-foreground">
         Pengingat selalu masuk ke Notifikasi ini antara pukul 04.00 dan 23.00 WIB. Pilih pengingat yang juga dikirim lewat WhatsApp ke
-        nomor di Data Saya. Pengingat hanya Anda terima bila menyangkut tugas atau data Anda.
+        nomor di Profil Saya. Pengingat hanya Anda terima bila menyangkut tugas atau data Anda.
       </p>
       {message ? <p role="alert" className="mt-3 text-sm text-danger-ink">{message}</p> : null}
       {state === "loading" ? (

@@ -1656,6 +1656,19 @@
       "url": "/public/rewards/verify/:code",
       "list": "single",
       "reason": "Satu pemeriksaan sertifikat publik."
+    },
+    {
+      "url": "/employees/me/decision-documents",
+      "list": "paged"
+    },
+    {
+      "url": "/employees/me/decision-documents/:documentId/file",
+      "list": "single"
+    },
+    {
+      "url": "/employees/me/profile",
+      "list": "bounded",
+      "reason": "EMP-013: profil pegawai sendiri; setiap daftar di dalamnya (keluarga, pendidikan, keahlian) dibatasi 50 baris dengan penanda truncated, pengecualian tercatat di docs/domain/employee-profile.md."
     }
   ]
 }

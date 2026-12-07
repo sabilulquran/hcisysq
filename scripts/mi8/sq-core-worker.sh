@@ -18,13 +18,67 @@ RESTORE_CHECK_HOUR_UTC=20
 PIDDIR="$STATE/sq-core-pids"
 mkdir -p "$PIDDIR"
 
-if [ -s "$PIDFILE" ]; then
-  old=$(cat "$PIDFILE" 2>/dev/null || true)
-  if [ -n "$old" ] && [ -r "/proc/$old/cmdline" ] && tr '\000' ' ' <"/proc/$old/cmdline" 2>/dev/null | grep -q 'sq-core-worker.sh'; then
-    exit 0
-  fi
-fi
-echo $$ >"$PIDFILE"
+LOCKDIR="$STATE/sq-core-worker.lock"
+
+# BEGIN singleton (OPS-MI8-SUP-002)
+# Only one worker may run. The guard this replaces read the pid file and then
+# wrote it, which is two steps. `release-mi8.sh` and `start-services.sh` both
+# start a worker, and in the seconds between a KILL and the new pid file both
+# of them passed the read and both wrote. The loser became an orphan that no
+# pid file named, kept the release path it had been started with, and went on
+# supervising the same services for hours (2026-12-03: pid 23426 beside 23457).
+#
+# `mkdir` is the one atomic test-and-set this shell has: it fails when the
+# directory already exists, so exactly one process can create it. The owner's
+# pid goes inside, which is what tells a lock held by a live worker apart from
+# one left behind by KILL, a crash or a reboot.
+worker_alive() {
+  [ -n "${1:-}" ] && [ -r "/proc/$1/cmdline" ] &&
+    tr '\000' ' ' <"/proc/$1/cmdline" 2>/dev/null | grep -q 'sq-core-worker.sh'
+}
+# 0 = this process now owns the lock; 1 = another live worker owns it.
+acquire_singleton() {
+  i=0
+  while [ "$i" -lt 10 ]; do
+    i=$((i + 1))
+    if mkdir "$LOCKDIR" 2>/dev/null; then
+      echo $$ >"$LOCKDIR/pid"
+      return 0
+    fi
+    owner=$(cat "$LOCKDIR/pid" 2>/dev/null || true)
+    if worker_alive "$owner"; then
+      return 1
+    fi
+    if [ -z "$owner" ]; then
+      # A winner that has not written its pid yet. Waiting is what keeps this
+      # safe: breaking in here would hand the lock to two processes at once.
+      sleep 1
+      continue
+    fi
+    # The owner is gone (KILL, crash, reboot, recycled pid). Break the lock --
+    # but only one process may break it. A plain `rm -rf` lets two breakers
+    # delete each other's fresh lock and both end up owning one. Renaming is a
+    # test-and-set: the second rename fails because the name is already gone.
+    rm -rf "$LOCKDIR.stale.$$"
+    mv "$LOCKDIR" "$LOCKDIR.stale.$$" 2>/dev/null && rm -rf "$LOCKDIR.stale.$$"
+  done
+  return 1
+}
+# Give up the lock, but only while it is still ours. A worker stopped with KILL
+# leaves it behind on purpose: the next starter sees a dead owner and breaks it.
+release_singleton() {
+  [ "$(cat "$LOCKDIR/pid" 2>/dev/null || true)" = "$$" ] && rm -rf "$LOCKDIR"
+}
+# The pid file is a label on the lock, not the lock itself. `start-services.sh`
+# deletes it before starting a worker, so re-stamp it whenever it stops naming
+# us; otherwise that delete would make this worker invisible to the next starter.
+stamp_pidfile() {
+  [ "$(cat "$PIDFILE" 2>/dev/null || true)" = "$$" ] || echo $$ >"$PIDFILE"
+}
+# END singleton
+
+acquire_singleton || exit 0
+stamp_pidfile
 exec >>"$LOG" 2>&1
 echo "SQ Core worker started $(date), pid=$$"
 
@@ -33,7 +87,7 @@ log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 # setsid) and dies from an untrapped SIGTERM or SIGINT, Android mksh runs
 # kill(0, sig) and takes down every service still in its group. Trapping the
 # signal makes it a plain exit.
-trap 'log "worker stop on TERM/INT, pid=$$"; exit 0' TERM INT
+trap 'log "worker stop on TERM/INT, pid=$$"; release_singleton; exit 0' TERM INT
 http_code() { chroot "$ROOT" /usr/bin/curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 3 --max-time 8 "$1" 2>/dev/null || true; }
 https_code_insecure() { chroot "$ROOT" /usr/bin/curl -ksS -o /dev/null -w '%{http_code}' --connect-timeout 3 --max-time 8 "$1" 2>/dev/null || true; }
 pg_ready() {
@@ -198,5 +252,6 @@ while :; do
     log 'Aset dependency gate: HCIS or Hub unavailable'
   fi
   attempts=0
+  stamp_pidfile
   sleep 15
 done

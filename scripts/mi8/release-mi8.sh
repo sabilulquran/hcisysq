@@ -125,6 +125,13 @@ running_release() {
 # Count references to a release in a root script.
 refs() { grep -c "/srv/hcis/releases/$2/" "$1" || true; }
 other_refs() { grep -o '/srv/hcis/releases/[^/]*/' "$1" | grep -v "/srv/hcis/releases/$2/" | sort -u || true; }
+# Every live worker, whatever the pid file says. `pgrep -f` is not on this
+# device, so the process list is read from /proc directly.
+worker_pids() {
+  for d in /proc/[0-9]*; do
+    tr '\000' ' ' <"$d/cmdline" 2>/dev/null | grep -q "sq-core-worker[.]sh" && echo "${d#/proc/}"
+  done
+}
 wait_worker_gone() {
   i=0; while [ "$i" -lt 20 ] && [ -d "/proc/$1" ]; do sleep 1; i=$((i+1)); done
   [ -d "/proc/$1" ] && kill -KILL "$1" 2>/dev/null || true
@@ -135,19 +142,27 @@ wait_worker_gone() {
 # group (2026-10-16: 1-2.5 min web outages). KILL runs no shell code. The
 # services keep running and the new worker finds them by cwd.
 restart_worker() {
-  wp=$(cat "$S/sq-core-worker.pid" 2>/dev/null || true)
-  if [ -n "$wp" ] && tr '\000' ' ' <"/proc/$wp/cmdline" 2>/dev/null | grep -q sq-core-worker.sh; then
+  # Stop every live worker, not only the one the pid file names. A worker the
+  # pid file has lost -- the 2026-12-03 orphan -- would otherwise survive the
+  # restart and keep supervising from the release it was started with.
+  for wp in $(worker_pids); do
     echo "worker_stop pid=$wp"; kill -KILL "$wp" 2>/dev/null || true; wait_worker_gone "$wp"
-  fi
+  done
   rm -f "$S/sq-core-worker.pid"
+  # The lock outlives a KILL on purpose. Clear it here, now that no worker is
+  # alive to own it, so the replacement does not spend its first seconds
+  # breaking a lock instead of supervising.
+  [ -n "$(worker_pids)" ] || rm -rf "$S/sq-core-worker.lock"
   if command -v setsid >/dev/null 2>&1; then
     setsid nohup /system/bin/sh "$S/sq-core-worker.sh" </dev/null >/dev/null 2>&1 &
   else
     nohup /system/bin/sh "$S/sq-core-worker.sh" </dev/null >/dev/null 2>&1 &
   fi
   sleep 3
-  wp=$(cat "$S/sq-core-worker.pid" 2>/dev/null || true)
-  [ -n "$wp" ] && tr '\000' ' ' <"/proc/$wp/cmdline" 2>/dev/null | grep -q sq-core-worker.sh || fail "worker did not restart"
+  n=$(worker_pids | wc -w)
+  [ "$n" = 1 ] || fail "expected exactly 1 worker after restart, found $n"
+  wp=$(worker_pids)
+  [ "$(cat "$S/sq-core-worker.pid" 2>/dev/null || true)" = "$wp" ] || fail "worker pid file does not name the running worker"
   echo "worker_start pid=$wp"
 }
 wait_release() {
@@ -697,6 +712,11 @@ check "web / no-store" "$(http_headers http://127.0.0.1:3201/ | grep -ci '^cache
 check "current symlink" "$(readlink "$R/srv/hcis/current")" "releases/$NAME"
 wp=$(cat "$S/sq-core-worker.pid" 2>/dev/null || true)
 check "worker alive" "$(tr '\000' ' ' <"/proc/$wp/cmdline" 2>/dev/null | grep -c sq-core-worker.sh)" 1
+live=0
+for d in /proc/[0-9]*; do
+  tr '\000' ' ' <"$d/cmdline" 2>/dev/null | grep -q "sq-core-worker[.]sh" && live=$((live + 1))
+done
+check "exactly one worker" "$live" 1
 echo "--- recent HCIS worker events"
 grep -E 'hcis|worker started' "$S/sq-core-worker.log" | tail -n 8
 [ "$ok" = 1 ] || fail "verification failed"

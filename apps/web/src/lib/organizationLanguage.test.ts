@@ -7,6 +7,7 @@ import {
   organizationDraftStatusLabel,
   organizationIssueSentence,
   organizationModeBanner,
+  organizationUnitHeadcount,
   organizationNodeTypeLabel,
   organizationSeatEditability,
   organizationVacancyPolicyLabel,
@@ -141,6 +142,10 @@ describe("ORG-008-1 banner mode (acceptance ORG-008-K)", () => {
     expect(banner.tone).toBe("info");
     expect(banner.title).toContain("data atasan lama");
     expect(banner.detail).toContain("belum dipakai untuk persetujuan");
+    // Kepala HCM review: the mode is named, and the structure is said not to be authoritative yet.
+    expect(banner.source).toBe("LEGACY");
+    expect(banner.title).toContain("Mode persetujuan: Legacy");
+    expect(banner.detail).toContain("belum menjadi acuan resmi siapa menyetujui siapa");
   });
 
   it("refuses to claim a mode once any rollout row is configured", () => {
@@ -157,6 +162,7 @@ describe("ORG-008-1 banner mode (acceptance ORG-008-K)", () => {
   it("says so plainly when the mode cannot be loaded", () => {
     const banner = organizationModeBanner(null, { loadFailed: true });
     expect(banner.certain).toBe(false);
+    expect(banner.source).toBe("UNKNOWN");
     expect(banner.title).toContain("tidak dapat dimuat");
   });
 
@@ -203,5 +209,28 @@ describe("ORG-008-1 jabatan read-only", () => {
       },
     }));
     expect(result).toEqual({ editable: true, badge: null, reason: null });
+  });
+});
+
+describe("Kepala HCM review: anggota is not the same as pejabat", () => {
+  const filled = { primaryIncumbent: { employeeName: "Pejabat Sintetis" }, actingIncumbent: null };
+  const acting = { primaryIncumbent: null, actingIncumbent: { employeeName: "Plt Sintetis" } };
+  const empty = { primaryIncumbent: null, actingIncumbent: null };
+
+  it("states members and filled seats separately", () => {
+    expect(organizationUnitHeadcount(12, [filled, empty])).toEqual({
+      members: "12 anggota", seats: "1 dari 2 jabatan terisi", note: null,
+    });
+  });
+
+  it("explains a unit with no members but occupied seats", () => {
+    const headcount = organizationUnitHeadcount(0, [filled, acting, empty]);
+    expect(headcount.members).toBe("0 anggota");
+    expect(headcount.seats).toBe("2 dari 3 jabatan terisi");
+    expect(headcount.note).toContain("Pejabat dihitung per jabatan, bukan sebagai anggota");
+  });
+
+  it("does not invent seats for a unit that has none", () => {
+    expect(organizationUnitHeadcount(0, [])).toEqual({ members: "0 anggota", seats: "belum ada jabatan", note: null });
   });
 });

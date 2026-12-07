@@ -73,6 +73,12 @@ export interface OrganizationReadiness {
   withoutWorkLocation?: number;
   /** ORG-004 D-R8: the chart names nobody for the direct-manager rung. */
   unresolvedManager: number;
+  /** ORG-008-2: exclusive structure split of `unresolvedManager`; absent from an older server. */
+  unresolvedManagerBreakdown?: {
+    noPlacement: number;
+    vacantAuthority: number;
+    notConfigured: number;
+  };
   /** ORG-004 D-R8: the chart names someone who cannot approve yet. Disjoint from unresolvedManager. */
   managerCandidateNotReady?: { accountNotActive: number; capabilityMissing: number };
   ineligibleManagers: number;

@@ -444,6 +444,19 @@ export interface OrganizationReadiness {
    */
   unresolvedManager: number;
   /**
+   * ORG-008-2: why `unresolvedManager` has no direct manager, in structure buckets that do not
+   * overlap and add up to it exactly. Account/permission causes are not here: D-R8 already moved
+   * them out of `unresolvedManager` into `managerCandidateNotReady`.
+   */
+  unresolvedManagerBreakdown: {
+    /** No unit and no position of their own, so the structure has nowhere to start. */
+    noPlacement: number;
+    /** D-R8 `SEAT_EMPTY`: the answering seat or binding is empty (no holder, no Plt, no leader up to the top). */
+    vacantAuthority: number;
+    /** Placed, and D-R8 says `CHAIN_NOT_MAPPED`/`NO_PLACEMENT`: the structure points nowhere or contradicts itself. */
+    notConfigured: number;
+  };
+  /**
    * ORG-004 D-R8: the chart names the direct manager, but that person cannot approve yet. Disjoint
    * from `unresolvedManager`; together they are every row without a usable direct manager.
    */
@@ -494,6 +507,20 @@ export function computeOrganizationReadiness(input: {
       endsOn: item.effectiveTo!,
     }));
 
+  // ORG-008-2 over D-R8: split exactly the rows `unresolvedManager` counts, using the category the
+  // D-R8 classifier already gave the direct-manager issue, so the two screens can never disagree.
+  const unresolvedManagerBreakdown = { noPlacement: 0, vacantAuthority: 0, notConfigured: 0 };
+  for (const row of rows) {
+    if (row.directManager !== null || candidateNotReady(row)) continue;
+    const category = row.issues.find((issue) => issue.scope === "DIRECT_MANAGER")?.category;
+    // `noPlacement` is the physical test, so it matches `withoutUnit` exactly. A placed employee
+    // whose membership D-R8 still calls NO_PLACEMENT (ambiguous, or a unit the structure does not
+    // configure) is a configuration matter and lands in `notConfigured`.
+    if (row.unit === null && row.position === null) unresolvedManagerBreakdown.noPlacement += 1;
+    else if (category === "SEAT_EMPTY") unresolvedManagerBreakdown.vacantAuthority += 1;
+    else unresolvedManagerBreakdown.notConfigured += 1;
+  }
+
   const withLegacy = rows.filter((row) => row.legacy !== null);
   return {
     asOf,
@@ -503,6 +530,7 @@ export function computeOrganizationReadiness(input: {
     // ORG-005-1: informational only, never a reason to refuse publishing (D-5-3).
     withoutWorkLocation: rows.filter((row) => row.unit !== null && row.workLocation === null).length,
     unresolvedManager: rows.filter((row) => row.directManager === null && !candidateNotReady(row)).length,
+    unresolvedManagerBreakdown,
     managerCandidateNotReady: {
       accountNotActive: rows.filter((row) => candidateNotReady(row) === "CANDIDATE_ACCOUNT_NOT_ACTIVE").length,
       capabilityMissing: rows.filter((row) => candidateNotReady(row) === "CANDIDATE_CAPABILITY_MISSING").length,

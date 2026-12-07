@@ -118,7 +118,8 @@ function organizationServices(db: Queryable) {
  * Hanya kalimatnya yang kini berbahasa Indonesia dan menyebut kursi serta orangnya.
  *
  * Yang ditulis ulang di sini hanyalah kalimat dan kodenya. Kapan resolusi menolak sama sekali
- * tetap keputusan resolver (D-R5), dan untuk kursi akun organ ORG-013 keputusan itu tidak berubah.
+ * tetap keputusan resolver (D-R5); sejak ORG-013-1a kursi akun organ yang berpejabat tetapi belum
+ * siap juga menahan, seperti kursi pegawai.
  */
 /**
  * ORG-004 (D-R6, 2026-11-24): penolakan resolver yang sampai ke layar pegawai, dalam bahasa yang

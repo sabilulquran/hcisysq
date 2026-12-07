@@ -460,7 +460,6 @@ export class OrganizationAuthorityResolver {
        * kode `AUTHORITY_INELIGIBLE` dan `AUTHORITY_VACANT`, seperti sebelum D-R5.
        */
       let ineligibleHere: IneligibleIncumbent | null = null;
-      /** Benar bila alasan pada kursi ini menolak pendakian (D-R5). */
       // Pejabat pertama (PRIMARY lebih dulu) yang alasannya menolak memanjat. Disimpan terpisah
       // dari `ineligibleHere` agar kegagalan Plt sesudahnya tidak menutupi sebab penahanan.
       let heldBy: IneligibleIncumbent | null = null;

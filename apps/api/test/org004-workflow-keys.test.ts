@@ -11,6 +11,7 @@
 // keluhan, lalu `resolveRolloutSetting` jatuh diam-diam ke `LEGACY`. Operator mengira satu unit
 // sudah pindah ke `STRUCTURE` padahal tidak, dan tidak ada apa pun di layar yang mengatakannya.
 
+import { readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 
 import Fastify from "fastify";
@@ -169,8 +170,22 @@ describe("ORG-004 rantai yang diminta tiap workflow", () => {
     // alih-alih satu. Kasbon menambah kursi tetap di atas approver unit.
     expect(authorityRequirementOf("leave.unpaid")).toBe("UNIT_ONLY");
     expect(authorityRequirementOf("LOAN")).toBe("UNIT_AND_APPROVAL_SEATS");
+    // D-R9: tiga alur yang pemanggilnya hanya mengambil atasan langsung.
+    const lineOnly = ["OVERTIME", "PERF", "TRAINING"] as const;
+    for (const key of lineOnly) expect(authorityRequirementOf(key)).toBe("LINE_ONLY");
     const others = ORGANIZATION_WORKFLOW_KEYS
-      .filter((key) => key !== "leave.unpaid" && key !== "LOAN");
+      .filter((key) => key !== "leave.unpaid" && key !== "LOAN" && !(lineOnly as readonly string[]).includes(key));
     expect(others.map(authorityRequirementOf)).toEqual(others.map(() => "LINE_AND_UNIT"));
+  });
+
+  it("D-R9: LINE_ONLY tidak meresolusi penyetuju unit, jadi penyetuju unit yang kosong tidak menolak", () => {
+    // Pemanggil OVERTIME/PERF/TRAINING hanya mencari rung DIRECT_MANAGER atau GOVERNANCE_APPROVER.
+    const callers = ["src/modules/attendance/overtime-approver.ts", "src/modules/organization/line-manager.ts"];
+    for (const path of callers) {
+      const source = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+      expect(source).toContain("authorityRequirementOf(");
+      expect(source).not.toContain("authorityRequirement: \"LINE_AND_UNIT\"");
+      expect(source).not.toMatch(/includes\("UNIT_APPROVER"\)/);
+    }
   });
 });

@@ -313,6 +313,14 @@ export function AdminLeaveConfigurationPage() {
                   <td className="px-5 py-3 font-semibold">{unit.name}</td>
                   <td className="px-5 py-3 text-right text-muted-foreground">{unit.activeEmployeeCount}</td>
                   <td className="px-5 py-3">
+                    {unit.approverSuperseded ? (
+                      // ORG-004 D-R11: tidak ada lagi alur yang membaca kolom ini untuk pegawai unit
+                      // ini; server menolak perubahannya, jadi pilihan tidak ditawarkan.
+                      <p className="text-xs leading-5 text-muted-foreground" data-testid="unit-approver-structure">
+                        <span className="font-semibold text-foreground">Dari bagan organisasi.</span>{" "}
+                        Ubah penyetuju lewat Struktur Organisasi.
+                      </p>
+                    ) : (
                     <select
                       value={unit.approverEmployeeId ?? ""}
                       disabled={savingKey === `unit:${unit.id}`}
@@ -328,6 +336,7 @@ export function AdminLeaveConfigurationPage() {
                         </option>
                       ))}
                     </select>
+                    )}
                   </td>
                 </tr>
               ))}

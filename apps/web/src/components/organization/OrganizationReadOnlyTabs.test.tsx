@@ -89,10 +89,27 @@ describe("ORG-008-2b Kesiapan", () => {
     const text = visibleText(html);
 
     expect(text).toContain("23 pegawai aktif belum punya unit");
-    expect(text).toContain("7 pegawai atasannya belum bisa ditentukan");
+    expect(text).toContain("7 pegawai yang atasannya belum ditunjuk bagan");
+    // ORG-004 D-R8: the readiness list no longer uses the single conflating
+    // label (the legacy comparison below keeps its own "belum bisa ditentukan").
+    expect(text).not.toContain("pegawai yang atasannya belum bisa ditentukan");
     expect(text).toContain("2 jabatan kosong yang mewajibkan Plt, tanpa Plt");
     expect(text).toContain("1 Plt berakhir dalam 14 hari");
     expect(text).toContain("412 pegawai aktif");
+  });
+
+  it("ORG-004 D-R8: separates 'the chart names nobody' from 'the named manager cannot approve yet'", () => {
+    const html = renderToStaticMarkup(
+      <OrganizationReadinessTab
+        readiness={{ ...readiness, unresolvedManager: 1, managerCandidateNotReady: { accountNotActive: 95, capabilityMissing: 0 } }}
+        loading={false} error={null}
+        onRetry={noop} onOpenIssue={noop} onOpenActing={noop}
+      />,
+    );
+    const text = visibleText(html);
+    expect(text).toContain("1 pegawai yang atasannya belum ditunjuk bagan");
+    expect(text).toContain("95 pegawai yang atasannya sudah ditunjuk bagan, tetapi akun HCIS atasan itu belum aktif — bagan tidak perlu diubah");
+    expect(text).not.toContain("izinnya belum cukup");
   });
 
   it("says plainly that the comparison changes nothing", () => {

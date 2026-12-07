@@ -124,7 +124,8 @@ Perubahan yang sedang disusun
 
 Perlu dibereskan                                   (dihitung untuk tanggal: [hari ini ▼])
   ⚠ 23 pegawai aktif belum punya unit                                   [Tempatkan]
-  ⚠ 7 pegawai atasannya belum bisa ditentukan                           [Lihat]
+  ⚠ 7 pegawai yang atasannya belum ditunjuk bagan                       [Lihat]
+  ⓘ 95 pegawai: atasan sudah ditunjuk bagan, akun HCIS-nya belum aktif   [Lihat]
   ⚠ 2 jabatan kosong yang mewajibkan Plt, tanpa Plt                      [Lihat]
   ⓘ 1 Plt berakhir dalam 14 hari (Kepala Divisi Sosial, 31 Okt)          [Perpanjang]
   ⓘ 4 atasan belum punya akun HCIS aktif / izin menyetujui               [Lihat]
@@ -135,6 +136,7 @@ Dibanding data atasan lama                                               [Buka l
 ```
 
 - Setiap baris membuka tab terkait yang sudah difilter.
+- **ORG-004 D-R8:** "belum ditunjuk bagan" dan "ditunjuk, akunnya/izinnya belum siap" adalah dua baris berbeda; yang kedua tidak berarti bagan kosong dan tidak diselesaikan dengan mengubah bagan. Di bawah ringkasan ini tampil panel **Kesiapan persetujuan per alur** (`GET /admin/organization/approval-readiness`): hitungan per kategori yang disjoint (jumlahnya = pegawai aktif), hitungan per langkah yang tumpang tindih dan diberi tanda "jangan dijumlahkan", mode sumber approval per alur, dan tabel per pegawai berisi calon dari bagan untuk setiap langkah. Lihat [`approval-source-transition.md`](approval-source-transition.md).
 - "Dibanding data atasan lama" = laporan read-only §4.6; **bukan** mode `SHADOW` dan tidak menyentuh rollout.
 - Empty (belum ada struktur terbit): "Belum ada struktur. [Mulai dari data yang sudah ada] [Mulai dari kosong]" (O-3). **Selesai (ORG-008-7b).** Tombol pertama hanya tampil bagi sesi yang juga boleh menulis pejabat dan kewenangan, karena tanpa itu ia pasti berakhir 403 (acceptance ORG-008-J). Dialognya menyebutkan lebih dulu bahwa hasilnya usulan, bahwa tidak ada yang disimpulkan dari nama jabatan, bahwa susunannya datar sehingga menyusun tingkatan tetap pekerjaan operator, dan bahwa pegawai tanpa unit atau tanpa atasan dilaporkan jumlahnya alih-alih ditebak. Setelah selesai, hitungan hasilnya ditampilkan termasuk apa yang belum terjawab.
 - Forbidden: tanpa `organization.manage` menu tidak tampil; akses langsung → "Anda tidak punya akses ke Struktur Organisasi".

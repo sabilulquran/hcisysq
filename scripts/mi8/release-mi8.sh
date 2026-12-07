@@ -135,9 +135,25 @@ other_refs() { grep -o '/srv/hcis/releases/[^/]*/' "$1" | grep -v "/srv/hcis/rel
 # plain `wp=$(worker_pids)` under `set -eu` would end the script in the middle
 # of a cutover, so the function always reports success and the callers read the
 # output, never the status.
+#
+# Every cmdline read is bounded in time and size (OPS-MI8-REL-001, 2026-12-07):
+# the verify scan of release ba81c7d8 hung for ten minutes on one
+# `tr <"/proc/$pid/cmdline"` that never returned and spun at 100% CPU, most
+# likely on a process that was exiting while it was read. `head -c` ends a read
+# that never reaches EOF and `timeout` ends one that blocks, so one odd /proc
+# entry costs at most two seconds, never the release. Where `timeout` is
+# missing (not the device) the read is bounded in size only.
+read_cmdline() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 2 head -c 4096 "$1" 2>/dev/null | tr '\000' ' '
+  else
+    head -c 4096 "$1" 2>/dev/null | tr '\000' ' '
+  fi
+  return 0
+}
 worker_pids() {
   for d in /proc/[0-9]*; do
-    tr '\000' ' ' <"$d/cmdline" 2>/dev/null | grep -q "sq-core-worker[.]sh" && echo "${d#/proc/}"
+    read_cmdline "$d/cmdline" | grep -q "sq-core-worker[.]sh" && echo "${d#/proc/}"
   done
   return 0
 }
@@ -736,16 +752,11 @@ check "api /ready" "$(http_code http://127.0.0.1:3301/ready)" 200
 check "web / no-store" "$(http_headers http://127.0.0.1:3201/ | grep -ci '^cache-control:.*no-store')" 1
 check "current symlink" "$(readlink "$R/srv/hcis/current")" "releases/$NAME"
 wp=$(cat "$S/sq-core-worker.pid" 2>/dev/null || true)
-check "worker alive" "$(tr '\000' ' ' <"/proc/$wp/cmdline" 2>/dev/null | grep -c sq-core-worker.sh)" 1
+check "worker alive" "$(read_cmdline "/proc/$wp/cmdline" | grep -c sq-core-worker.sh)" 1
 # Counted twice: a starter in its first second, or the setsid/nohup wrapper of
-# one, carries the worker cmdline and would be a false second worker.
-count_workers() {
-  c=0
-  for d in /proc/[0-9]*; do
-    tr '\000' ' ' <"$d/cmdline" 2>/dev/null | grep -q "sq-core-worker[.]sh" && c=$((c + 1))
-  done
-  echo "$c"
-}
+# one, carries the worker cmdline and would be a false second worker. The same
+# bounded scan as restart_worker (read_cmdline, worker_pids above).
+count_workers() { worker_pids | wc -l | tr -d ' '; }
 live=$(count_workers)
 if [ "$live" != 1 ]; then sleep 5; live=$(count_workers); fi
 check "exactly one worker" "$live" 1

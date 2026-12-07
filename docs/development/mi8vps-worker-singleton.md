@@ -174,6 +174,7 @@ Dijalankan di perangkat dengan `/system/bin/sh` (mksh), dihapus sesudahnya. `sh 
 | **pemegang di-KILL lalu dua penyala berlomba → satu pengganti**, pemegang kunci = pemenang, kunci bebas saat ia keluar | skenario rilis 3 Des persis |
 | `hold_or_yield`: pemilik lanjut; bukan pemilik mundur dengan keluar bersih dan kunci pemilik utuh; kunci yang hilang diambil kembali | penyatuan pada pemeriksaan berikutnya, dan mundurnya bukan sekadar "tidak mencetak apa-apa" |
 | `worker_pids` selamat dari keempat bentuk pemanggilan di bawah `set -eu` | cutover dan rollback tidak putus di tengah |
+| `read_cmdline` kembali dari pembacaan yang memblok (FIFO tanpa penulis) dalam batas 2 detik, dan membaca paling banyak 4096 byte dari sumber tanpa EOF (`/dev/zero`) | pemindaian `/proc` tidak lagi dapat menahan cutover atau verify (7 Des 2026: verify rilis `ba81c7d8` macet 10 menit di satu `tr <cmdline>`); dijalankan di perangkat 7 Des 2026, **42/42 lulus** |
 
 Yang **tidak** diuji, dan diketahui sebagai batas:
 

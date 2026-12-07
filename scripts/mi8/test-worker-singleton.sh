@@ -265,6 +265,25 @@ else
   echo "SKIP release-mi8.sh not next to this script"
 fi
 
+# 12. read_cmdline never hangs the scan (2026-12-07: the verify of release
+#     ba81c7d8 hung ten minutes on one /proc cmdline read). A FIFO with no writer
+#     stands in for a read that blocks, /dev/zero for one that never reaches EOF.
+if [ -n "${wp_block:-}" ]; then
+  mkfifo "$TMP/blocking"
+  t0=$(date +%s)
+  out=$(/system/bin/sh -c "set -eu
+$wp_block
+read_cmdline \"$TMP/blocking\" | wc -c | tr -d ' '
+echo SELAMAT" 2>/dev/null || true)
+  t1=$(date +%s)
+  check "read_cmdline returns from a blocking read" "$(echo "$out" | tail -n 1)" "SELAMAT"
+  check "and within the 2 s bound (+1 s slack)" "$([ $((t1 - t0)) -le 3 ] && echo yes || echo "no, $((t1 - t0)) s")" "yes"
+  out=$(/system/bin/sh -c "set -eu
+$wp_block
+read_cmdline /dev/zero | wc -c | tr -d ' '" 2>/dev/null || true)
+  check "read_cmdline reads at most 4096 bytes of an endless source" "$out" "4096"
+fi
+
 rm -rf "$TMP"
 echo "---"
 echo "$pass passed, $fail failed"

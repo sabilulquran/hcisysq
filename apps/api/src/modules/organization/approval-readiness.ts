@@ -244,6 +244,11 @@ export interface LegacyReadiness {
   unitApprover: { employeeId: string | null; name: string | null; accountStatus: string | null; use: LegacyColumnUse };
   /** Kode yang akan dijawab runtime `LEGACY` hari ini, atau null bila kolomnya cukup. */
   blocker: string | null;
+  /**
+   * PERF/TRAINING: kolom atasan lama kosong tidak menolak — item disimpan tanpa penilai dan HC
+   * menugaskannya. Bukan blocker, tetapi juga bukan "data lama cukup".
+   */
+  assignedByHc: boolean;
 }
 
 export interface ApprovalReadinessRow {
@@ -279,7 +284,12 @@ export interface ApprovalReadinessInput {
   employees: ApprovalReadinessEmployee[];
   eligibility: AuthorityEligibilityValidator;
   /** Nama dan status akun setiap pegawai yang mungkin menjadi calon (termasuk yang tidak aktif). */
-  people: ReadonlyMap<string, { fullName: string; accountStatus: string | null }>;
+  people: ReadonlyMap<string, {
+    fullName: string;
+    accountStatus: string | null;
+    /** Pegawai aktif, belum dihapus, dan dikelola HCIS (`hydrateApprovalChain`). Tanpa nilai: dianggap aktif. */
+    approverActive?: boolean;
+  }>;
   /** Status akun organ (ORG-013) per account id, untuk kursi yang dipegang akun. */
   organAccounts?: ReadonlyMap<string, string> | undefined;
   modes: ReadonlyMap<string, OrganizationRolloutMode>;
@@ -516,28 +526,38 @@ function legacyReadiness(
     const person = employeeId ? input.people.get(employeeId) : undefined;
     return { employeeId, name: person?.fullName ?? null, accountStatus: person?.accountStatus ?? null, use };
   };
+  // Seperti `hydrateApprovalChain`: approver yang bukan pegawai aktif, sudah dihapus, atau di luar
+  // pengelolaan HCIS tidak ditemukan, sehingga runtime menjawab APPROVER_NOT_ACTIVE.
+  const approverActive = (employeeId: string | null) => {
+    const person = employeeId ? input.people.get(employeeId) : undefined;
+    return person !== undefined && (person.approverActive ?? true);
+  };
   const directManager = side(employee.legacyDirectManagerEmployeeId, profile.legacy.directManager);
   const unitApprover = side(employee.legacyUnitApproverEmployeeId, profile.legacy.unitApprover);
   let blocker: string | null = null;
+  let assignedByHc = false;
   // Urutan sama dengan `resolveLeaveLineApprovalChain`/`snapshotLeaveRolloutAuthorities`: atasan
-  // langsung dulu, lalu penyetuju unit, lalu akun yang belum aktif.
+  // langsung dulu, lalu penyetuju unit, lalu pegawai yang tidak aktif, lalu akun yang belum aktif.
   // Atasan yang menunjuk pemohon sendiri dibuang `legacyAuthorities`, jadi terbaca sebagai kosong.
   // Pada PERF/TRAINING kosong berarti item disimpan tanpa penilai untuk ditugaskan HC — tidak
-  // menolak, tetapi juga tidak merutekan; kodenya tetap disebut supaya terlihat.
+  // menolak, tetapi juga tidak merutekan; itu dicatat sebagai `assignedByHc`, bukan blocker.
   if (directManager.use === "REQUIRED" && (!directManager.employeeId || directManager.employeeId === employee.id)) {
-    blocker = "DIRECT_MANAGER_MISSING";
+    if (profile.unresolvedIsAssignedByHc) assignedByHc = true;
+    else blocker = "DIRECT_MANAGER_MISSING";
   } else if (unitApprover.use === "REQUIRED" && !unitApprover.employeeId) {
     blocker = "UNIT_APPROVER_MISSING";
   } else if (profile.requirement === "UNIT_ONLY" && unitApprover.employeeId === employee.id) {
     blocker = "UNIT_APPROVER_SELF";
-  } else {
+  } else if (!profile.unresolvedIsAssignedByHc) {
     const approvers = [directManager, unitApprover].filter((item) =>
       item.use !== "UNUSED" && item.employeeId && item.employeeId !== employee.id);
-    if (approvers.some((item) => item.accountStatus !== "active") && !profile.unresolvedIsAssignedByHc) {
+    if (approvers.some((item) => !approverActive(item.employeeId))) {
+      blocker = "APPROVER_NOT_ACTIVE";
+    } else if (approvers.some((item) => item.accountStatus !== "active")) {
       blocker = "APPROVER_ACCOUNT_NOT_READY";
     }
   }
-  return { directManager, unitApprover, blocker };
+  return { directManager, unitApprover, blocker, assignedByHc };
 }
 
 /** Kesiapan satu alur untuk setiap pegawai aktif. Satu resolver, satu cache kelayakan. */

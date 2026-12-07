@@ -164,7 +164,8 @@ export interface ApprovalReadinessRow {
   governanceApplied: boolean;
   category: ApprovalReadinessCategory;
   rungs: ApprovalRungReadiness[];
-  legacy: { directManager: ApprovalLegacySide; unitApprover: ApprovalLegacySide; blocker: string | null };
+  /** `assignedByHc` (PERF/TRAINING): no legacy manager, not refused; HC assigns the reviewer. Absent from an older server. */
+  legacy: { directManager: ApprovalLegacySide; unitApprover: ApprovalLegacySide; blocker: string | null; assignedByHc?: boolean };
   readyUnderCurrentSource: boolean;
 }
 

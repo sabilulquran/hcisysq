@@ -331,6 +331,25 @@ describe("ORG-004 D-R8 mode sumber approval adalah sumbu tersendiri", () => {
     expect(row!.legacy.unitApprover).toMatchObject({ employeeId: "e-kabid", accountStatus: "invited", use: "REQUIRED" });
   });
 
+  it("LEGACY: penyetuju yang sudah keluar tetapi akunnya masih aktif menjawab APPROVER_NOT_ACTIVE, seperti runtime cuti", async () => {
+    const roster = people();
+    roster.set("e-kepala", { ...roster.get("e-kepala")!, approverActive: false });
+    const [row] = await run({
+      people: roster, employees: [employee("e-guru", { dm: "e-kepala", ua: "e-kabid" })],
+    });
+    expect(row!.legacy.blocker).toBe("APPROVER_NOT_ACTIVE");
+    expect(row!.readyUnderCurrentSource).toBe(false);
+  });
+
+  it("LEGACY PERF/TRAINING tanpa atasan lama tidak ditolak: HC menugaskan penilai", async () => {
+    for (const workflowKey of ["PERF", "TRAINING"] as const) {
+      const [row] = await run({ workflowKey, employees: [employee("e-guru")] });
+      expect(row!.legacy).toMatchObject({ blocker: null, assignedByHc: true });
+    }
+    const [annual] = await run({ employees: [employee("e-guru")] });
+    expect(annual!.legacy).toMatchObject({ blocker: "DIRECT_MANAGER_MISSING", assignedByHc: false });
+  });
+
   it("alur yang tidak membaca kolom penyetuju unit tidak menuntutnya pada LEGACY", async () => {
     const [row] = await run({ workflowKey: "OVERTIME", employees: [employee("e-guru", { dm: "e-kepala" })] });
     expect(row!.legacy.unitApprover.use).toBe("UNUSED");

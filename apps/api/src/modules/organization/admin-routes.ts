@@ -844,13 +844,15 @@ export async function registerOrganizationAdminRoutes(
           WHERE e.status = 'active'
           ORDER BY e.full_name, e.employee_number`,
       ),
-      pool.query<{ id: string; fullName: string; accountStatus: string | null }>(
+      pool.query<{ id: string; fullName: string; accountStatus: string | null; approverActive: boolean }>(
         `SELECT e.id,
                 e.full_name AS "fullName",
                 (SELECT a.status FROM accounts a
                   WHERE a.employee_id = e.id AND a.principal_type = 'EMPLOYEE'
                   ORDER BY (a.status = 'active') DESC
-                  LIMIT 1) AS "accountStatus"
+                  LIMIT 1) AS "accountStatus",
+                -- Same test as leave hydrateApprovalChain (EMP-005 S2B §8.7).
+                (e.status = 'active' AND e.removed_at IS NULL AND e.management_scope = 'MANAGED') AS "approverActive"
            FROM employees e`,
       ),
       pool.query<{ id: string; status: string }>(
@@ -893,7 +895,9 @@ export async function registerOrganizationAdminRoutes(
       snapshot,
       employees: employees.rows,
       eligibility: new RequestScopedEligibilityValidator(repository),
-      people: new Map(people.rows.map((row) => [row.id, { fullName: row.fullName, accountStatus: row.accountStatus }])),
+      people: new Map(people.rows.map((row) => [row.id, {
+        fullName: row.fullName, accountStatus: row.accountStatus, approverActive: row.approverActive,
+      }])),
       organAccounts: new Map(organAccounts.rows.map((row) => [row.id, row.status])),
       modes,
       seats,

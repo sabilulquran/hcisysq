@@ -67,6 +67,7 @@ const LEGACY_BLOCKER_LABELS: Record<string, string> = {
   DIRECT_MANAGER_MISSING: "kolom atasan langsung lama kosong",
   UNIT_APPROVER_MISSING: "penyetuju unit lama kosong",
   UNIT_APPROVER_SELF: "penyetuju unit lama adalah pemohon sendiri",
+  APPROVER_NOT_ACTIVE: "penyetuju menurut data lama bukan lagi pegawai aktif yang dikelola HCIS",
   APPROVER_ACCOUNT_NOT_READY: "akun penyetuju menurut data lama belum aktif",
 };
 
@@ -150,8 +151,12 @@ function SourceCell({ row }: { row: ApprovalReadinessRow }) {
             Data lama: atasan {row.legacy.directManager.use === "UNUSED" ? "tidak dipakai" : row.legacy.directManager.name ?? "kosong"}
             {" · "}penyetuju unit {row.legacy.unitApprover.use === "UNUSED" ? "tidak dipakai" : row.legacy.unitApprover.name ?? "kosong"}
           </span>
-          <span className={cn("block", row.legacy.blocker ? "text-warning-ink" : "text-success-ink")}>
-            {row.legacy.blocker ? `Pengajuan hari ini ditolak: ${LEGACY_BLOCKER_LABELS[row.legacy.blocker] ?? row.legacy.blocker}` : "Data lama cukup untuk alur ini"}
+          <span className={cn("block", row.legacy.blocker || row.legacy.assignedByHc ? "text-warning-ink" : "text-success-ink")}>
+            {row.legacy.blocker
+              ? `Pengajuan hari ini ditolak: ${LEGACY_BLOCKER_LABELS[row.legacy.blocker] ?? row.legacy.blocker}`
+              : row.legacy.assignedByHc
+                ? "Tidak ditolak: atasan lama kosong, jadi item disimpan tanpa penilai dan HC menugaskannya"
+                : "Data lama cukup untuk alur ini"}
           </span>
         </>
       ) : (

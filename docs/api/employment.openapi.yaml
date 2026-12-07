@@ -2097,6 +2097,7 @@ components:
             phone: { type: [string, 'null'] }
             domicileAddress: { type: [object, 'null'] }
             emergencyContacts: { type: array, items: { type: object } }
+            emergencyContactsTruncated: { type: boolean }
         education:
           type: object
           properties: { rows: { type: array, items: { type: object } }, truncated: { type: boolean } }

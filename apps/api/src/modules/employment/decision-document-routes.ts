@@ -442,7 +442,12 @@ export async function registerDecisionDocumentRoutes(
       } else if (subjects.length === 0) {
         outcome = {
           status: 409,
-          body: { code: "DECISION_DOCUMENT_NO_SUBJECT", message: "SK ini belum ditautkan ke tindakan pegawai mana pun." },
+          body: {
+            code: "DECISION_DOCUMENT_NO_SUBJECT",
+            message: existing.documentKind === "PERJANJIAN_KERJA"
+              ? "Pegawai pada PK ini sudah tidak ada di data pegawai."
+              : "SK ini belum ditautkan ke tindakan pegawai mana pun.",
+          },
         };
       } else if (actorEmployeeId && subjects.some((subject) => subject.employeeId === actorEmployeeId)) {
         outcome = {
@@ -462,7 +467,14 @@ export async function registerDecisionDocumentRoutes(
           entityType: "employment_decision_document",
           entityId: existing.id,
           employeeId: existing.employeeId,
-          payload: { documentKind: existing.documentKind, fileId: file.id, subjectCount: subjects.length },
+          // An SK has no employee_id of its own, so its subjects are named in the payload: an
+          // employee's audit trail must be able to show that their SK was published.
+          payload: {
+            documentKind: existing.documentKind,
+            fileId: file.id,
+            subjectCount: subjects.length,
+            subjectEmployeeIds: subjects.map((subject) => subject.employeeId),
+          },
         });
         outcome = { status: 200, body: null };
       }

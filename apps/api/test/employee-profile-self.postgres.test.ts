@@ -139,6 +139,7 @@ describe.skipIf(!allowed)("EMP-013 Profil Saya", () => {
       { relation: "PASANGAN", fullName: "Pasangan Sintetis", birthDate: "1990-01-01", gender: null, isDependent: true },
     ]);
     expect(body.contact.emergencyContacts).toEqual([{ fullName: "Pasangan Sintetis", relation: "PASANGAN", phone: "0813000000", priority: 1 }]);
+    expect(body.contact.emergencyContactsTruncated).toBe(false);
     expect(body.education.rows).toHaveLength(1);
     const raw = JSON.stringify(body);
     expect(raw).not.toContain("catatan HC rahasia");

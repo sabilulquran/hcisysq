@@ -45,7 +45,7 @@ Paket 2 §7.3 sudah mencatat bahwa rute baca self-service atas data pegawai send
 | `contact` | email, telepon, alamat domisili yang berlaku, kontak darurat (nama, relasi, telepon, urutan) | `employees`, `employee_addresses`, `employee_family_members` |
 | `education`, `skills` | catatan yang tidak dibatalkan, beserta status verifikasi | `employee_education`, `employee_skills` |
 
-Catatan bebas (`notes`) dan alasan pembatalan yang ditulis HC tidak dikirim. Daftar keluarga, pendidikan, dan keahlian dibatasi oleh data satu pegawai (puluhan baris paling banyak) sehingga tidak dipaginasi; ini pengecualian ENG-LIST-001 yang dicatat di sini (`DRAFT`: bila lebih dari 50 baris, API mengirim 50 terbaru dan `truncated: true`).
+Catatan bebas (`notes`) dan alasan pembatalan yang ditulis HC tidak dikirim. Daftar keluarga, pendidikan, dan keahlian dibatasi oleh data satu pegawai (puluhan baris paling banyak) sehingga tidak dipaginasi; ini pengecualian ENG-LIST-001 yang dicatat di sini (`DRAFT`: bila lebih dari 50 baris, API mengirim 50 baris pertama menurut urutan tampilnya — keluarga per hubungan, pendidikan terbaru dulu, keahlian per jenis — dengan `truncated: true`, dan halaman menampilkan pemberitahuan "Menampilkan 50 baris pertama", sesuai ENG-LIST-001-C). Kontak darurat diambil dengan kuerinya sendiri, bukan dari daftar keluarga yang sudah dibatasi, dan membawa penandanya sendiri (`emergencyContactsTruncated`).
 
 Kegagalan: 401 `UNAUTHENTICATED`; 403 `EMPLOYEE_ACCOUNT_REQUIRED`; 404 `EMPLOYEE_NOT_FOUND` bila baris pegawai sudah dihapus dari master.
 

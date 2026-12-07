@@ -83,7 +83,7 @@ export async function registerEmployeeSelfProfileRoutes(
     if (!employee) return send(reply, 404, { code: "EMPLOYEE_NOT_FOUND", message: "Data pegawai tidak ditemukan." });
 
     const date = today();
-    const [identity, addresses, family, education, skills] = await Promise.all([
+    const [identity, addresses, family, education, skills, emergency] = await Promise.all([
       pool.query<{ documentType: DocumentType; numberLast4: string | null }>(
         `SELECT DISTINCT ON (document_type) document_type AS "documentType", number_last4 AS "numberLast4"
            FROM employee_documents
@@ -143,11 +143,23 @@ export async function registerEmployeeSelfProfileRoutes(
           LIMIT ${RECORD_CAP + 1}`,
         [employeeId],
       ),
+      // Its own query, not a filter over the capped family list: an emergency contact sorted
+      // past the family cap would otherwise disappear without any marker.
+      pool.query<{ fullName: string; relation: string; phone: string | null; priority: number | null }>(
+        `SELECT full_name AS "fullName", relation, emergency_phone AS "phone", emergency_priority AS "priority"
+           FROM employee_family_members
+          WHERE employee_id = $1 AND voided_at IS NULL AND is_emergency_contact
+            AND valid_from <= $2::date AND (valid_to IS NULL OR valid_to >= $2::date)
+          ORDER BY emergency_priority NULLS LAST, full_name
+          LIMIT ${RECORD_CAP + 1}`,
+        [employeeId, date],
+      ),
     ]);
 
     const numbers = new Map(identity.rows.map((row) => [row.documentType, row.numberLast4]));
     const address = (kind: "DOMISILI" | "KTP") => addresses.rows.find((row) => row.kind === kind) ?? null;
     const familyRows = capped(family.rows);
+    const emergencyRows = capped(emergency.rows);
     const { email, phone, ...mainFields } = employee;
 
     return send(reply, 200, {
@@ -173,10 +185,8 @@ export async function registerEmployeeSelfProfileRoutes(
         email,
         phone,
         domicileAddress: address("DOMISILI"),
-        emergencyContacts: family.rows
-          .filter((row) => row.isEmergencyContact)
-          .sort((left, right) => (left.emergencyPriority ?? 99) - (right.emergencyPriority ?? 99))
-          .map((row) => ({ fullName: row.fullName, relation: row.relation, phone: row.emergencyPhone, priority: row.emergencyPriority })),
+        emergencyContacts: emergencyRows.rows,
+        emergencyContactsTruncated: emergencyRows.truncated,
       },
       education: capped(education.rows),
       skills: capped(skills.rows),

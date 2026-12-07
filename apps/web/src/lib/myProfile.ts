@@ -43,6 +43,7 @@ export interface MyProfile {
     phone: string | null;
     domicileAddress: ProfileAddress | null;
     emergencyContacts: { fullName: string; relation: string; phone: string | null; priority: number | null }[];
+    emergencyContactsTruncated: boolean;
   };
   education: {
     rows: {

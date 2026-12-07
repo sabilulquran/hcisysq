@@ -541,7 +541,9 @@ describe.skipIf(!allowed)("EMP-011 employee documents", () => {
         [pk],
       );
       expect(audit.rows).toHaveLength(1);
-      expect(audit.rows[0]!.payload).toMatchObject({ documentKind: "PERJANJIAN_KERJA", subjectCount: 1 });
+      expect(audit.rows[0]!.payload).toMatchObject({
+        documentKind: "PERJANJIAN_KERJA", subjectCount: 1, subjectEmployeeIds: [people.aisyah.employeeId],
+      });
       expect(JSON.stringify(audit.rows)).not.toContain(tag);
     });
 

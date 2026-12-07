@@ -103,7 +103,17 @@ function Card({ id, title, note, action, children }: { id: string; title: string
 }
 
 /** Label/value pairs; empty values read "—" so a missing fact is visible, never hidden. */
-function Facts({ rows }: { rows: [string, ReactNode][] }) {
+/** ENG-LIST-001-C: a capped list says so (EMP-013 §4). */
+export function TruncatedNotice({ show }: { show: boolean }) {
+  if (!show) return null;
+  return (
+    <p className="mt-1 text-xs text-muted-foreground" role="note">
+      Menampilkan 50 baris pertama. Hubungi HC untuk daftar lengkap.
+    </p>
+  );
+}
+
+function Facts({ rows }:{ rows: [string, ReactNode][] }) {
   return (
     <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
       {rows.map(([label, value]) => (
@@ -284,6 +294,7 @@ export function EmployeeProfilePage() {
                     ))}
                   </ul>
                 )}
+                <TruncatedNotice show={data.sensitive.familyTruncated} />
               </div>
               <p className="text-xs text-muted-foreground">
                 Nomor lengkap ada di berkas dokumen pribadi. Perubahan alamat KTP diajukan lewat usulan alamat; keluarga dicatat oleh HC.
@@ -310,6 +321,7 @@ export function EmployeeProfilePage() {
                     ))}
                   </ul>
                 )}
+                <TruncatedNotice show={data.contact.emergencyContactsTruncated} />
               </div>
               <div className="flex flex-wrap gap-2">{proposeButton("KONTAK")}{proposeButton("ALAMAT")}</div>
             </Card>
@@ -463,6 +475,7 @@ export function EmployeeProfilePage() {
                   ))}
                 </ul>
               )}
+              <TruncatedNotice show={data.education.truncated} />
             </Card>
             <Card id="profile-skills" title="Keahlian & sertifikat">
               {data.skills.rows.length === 0 ? <p className="text-sm text-muted-foreground">Belum ada keahlian atau sertifikat.</p> : (
@@ -479,6 +492,7 @@ export function EmployeeProfilePage() {
                   ))}
                 </ul>
               )}
+              <TruncatedNotice show={data.skills.truncated} />
             </Card>
           </div>
         ) : null}

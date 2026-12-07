@@ -66,23 +66,58 @@ else bad "breaks a lock whose owner is gone"; fi
 check "takes ownership after breaking it" "$(cat "$LOCKDIR/pid")" "$$"
 
 # 4. A pid that lives again as something else is not a worker, so the lock is stale.
-#    This test process is that something else: its cmdline is this script, not the worker.
+#    The stand-in is a real live process that is plainly not a worker, so the case
+#    cannot pass merely because the pid is dead.
 reset
-mkdir -p "$LOCKDIR"; echo "$$" >"$LOCKDIR/pid"
-owner_before=$$
-if acquire_singleton; then ok "breaks a lock whose pid is not a worker"
-else bad "breaks a lock whose pid is not a worker"; fi
-check "owner is still this process afterwards" "$(cat "$LOCKDIR/pid")" "$owner_before"
+sleep 60 &
+notworker=$!
+mkdir -p "$LOCKDIR"; echo "$notworker" >"$LOCKDIR/pid"
+if acquire_singleton; then ok "breaks a lock whose live pid is not a worker"
+else bad "breaks a lock whose live pid is not a worker"; fi
+check "the lock changed hands to this process" "$(cat "$LOCKDIR/pid")" "$$"
+if [ -d "/proc/$notworker" ]; then ok "the stand-in was still alive, so liveness was not the reason"
+else bad "the stand-in died, so this case proved nothing"; fi
+kill -KILL "$notworker" 2>/dev/null || true
+wait "$notworker" 2>/dev/null || true
 
 # 5. A winner that has not written its pid yet is waited for, never broken in on.
 reset
 mkdir -p "$LOCKDIR"
 t0=$(date +%s)
-if acquire_singleton; then bad "waits out a lock with no pid yet"
-else ok "waits out a lock with no pid yet"; fi
+( acquire_singleton ) &
+waiter=$!
+sleep 4
+if [ -d "$LOCKDIR" ] && [ ! -s "$LOCKDIR/pid" ]; then ok "waits instead of breaking into a lock with no pid yet"
+else bad "waits instead of breaking into a lock with no pid yet"; fi
+echo 999998 >"$LOCKDIR/pid"   # the winner finally writes; it is dead, so the waiter may break it
+wait "$waiter" 2>/dev/null || true
 t1=$(date +%s)
-if [ $((t1 - t0)) -ge 5 ]; then ok "waited instead of breaking in ($((t1 - t0))s)"
-else bad "waited instead of breaking in (only $((t1 - t0))s)"; fi
+if [ $((t1 - t0)) -ge 3 ]; then ok "the wait was real ($((t1 - t0))s)"
+else bad "the wait was not real (only $((t1 - t0))s)"; fi
+
+# 5b. An empty lock that stays empty is debris, and debris must be breakable --
+#     otherwise the device is left with no supervisor and nothing in any log.
+reset
+mkdir -p "$LOCKDIR"
+# Age the lock past the 20 s threshold without waiting 20 s for it.
+touch -d "@$(( $(date +%s) - 120 ))" "$LOCKDIR" 2>/dev/null ||
+  touch -t "$(date -d @$(( $(date +%s) - 120 )) +%Y%m%d%H%M.%S 2>/dev/null)" "$LOCKDIR" 2>/dev/null || true
+if [ "$(lock_age)" -gt 20 ]; then
+  if acquire_singleton; then ok "breaks an empty lock that is older than the write window"
+  else bad "breaks an empty lock that is older than the write window"; fi
+  check "takes the broken empty lock" "$(cat "$LOCKDIR/pid")" "$$"
+else
+  echo "SKIP empty-lock ageing (this shell cannot backdate a directory)"
+fi
+
+# 5c. The break is verified. A breaker that finds a different owner inside the
+#     lock it moved has grabbed somebody else's newer lock: it must hand it back
+#     and take nothing. This is the interleaving that produced two winners.
+reset
+mkdir -p "$LOCKDIR"; echo 555555 >"$LOCKDIR/pid"
+if break_stale_lock 999999; then bad "refuses to break a lock that changed hands"
+else ok "refuses to break a lock that changed hands"; fi
+check "hands the lock back untouched" "$(cat "$LOCKDIR/pid" 2>/dev/null || echo gone)" "555555"
 
 # 6. The lock is given up only by its own owner.
 reset
@@ -134,6 +169,52 @@ check "a KILLed holder is replaced by exactly one worker" "$(wc -l <"$TMP/winner
 check "the replacement owns the lock while it runs" "$held_by" "$winner"
 if [ -d "$LOCKDIR" ]; then bad "the lock is free once the replacement exits"
 else ok "the lock is free once the replacement exits"; fi
+
+# 10. hold_or_yield is the half that makes the outcome converge, so each of its
+#     three answers is checked. It ends the process when it yields, so it runs
+#     in a subshell and the absence of LANJUT is the yield.
+log() { :; }
+reset
+acquire_singleton
+out=$( (hold_or_yield; echo LANJUT) )
+check "the owner keeps running" "$out" "LANJUT"
+
+/system/bin/sh "$RACER" 20 >/dev/null 2>&1 &
+other=$!
+sleep 2
+echo "$other" >"$LOCKDIR/pid"
+out=$( (hold_or_yield; echo LANJUT) 2>/dev/null )
+if [ "$out" = "LANJUT" ]; then bad "a worker that is not the owner stands down"
+else ok "a worker that is not the owner stands down"; fi
+kill -KILL "$other" 2>/dev/null || true
+wait "$other" 2>/dev/null || true
+
+reset
+acquire_singleton
+rm -rf "$LOCKDIR"
+out=$( (hold_or_yield; echo LANJUT) )
+check "a worker whose lock went missing keeps running" "$out" "LANJUT"
+check "and takes the lock back" "$(cat "$LOCKDIR/pid" 2>/dev/null || echo gone)" "$$"
+
+# 11. release-mi8.sh calls worker_pids in a plain assignment under `set -eu`.
+#     Without an explicit `return 0` the function's status is that of the last
+#     /proc entry it looked at, so the assignment ends the release script in the
+#     middle of a cutover, silently. This case is why that `return 0` is there.
+REL="$(dirname "$0")/release-mi8.sh"
+if [ -r "$REL" ]; then
+  wp_block=$(sed -n '/^# BEGIN worker_pids/,/^# END worker_pids/p' "$REL")
+  if [ -n "$wp_block" ]; then
+    out=$(/system/bin/sh -c "set -eu
+$wp_block
+v=\$(worker_pids)
+echo SELAMAT" 2>/dev/null || true)
+    check "worker_pids survives a plain assignment under set -eu" "$out" "SELAMAT"
+  else
+    bad "worker_pids block not found in release-mi8.sh"
+  fi
+else
+  echo "SKIP release-mi8.sh not next to this script"
+fi
 
 rm -rf "$TMP"
 echo "---"

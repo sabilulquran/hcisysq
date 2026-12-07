@@ -127,11 +127,19 @@ refs() { grep -c "/srv/hcis/releases/$2/" "$1" || true; }
 other_refs() { grep -o '/srv/hcis/releases/[^/]*/' "$1" | grep -v "/srv/hcis/releases/$2/" | sort -u || true; }
 # Every live worker, whatever the pid file says. `pgrep -f` is not on this
 # device, so the process list is read from /proc directly.
+# BEGIN worker_pids (OPS-MI8-SUP-002)
+# Every live worker, whatever the pid file says. `pgrep -f` is not on this
+# device, so the process list is read from /proc directly. The explicit
+# `return 0` is load-bearing: without it the status is that of the last /proc
+# entry examined -- almost never a worker -- and under `set -eu` a plain
+# `wp=$(worker_pids)` would end the script in the middle of a cutover.
 worker_pids() {
   for d in /proc/[0-9]*; do
     tr '\000' ' ' <"$d/cmdline" 2>/dev/null | grep -q "sq-core-worker[.]sh" && echo "${d#/proc/}"
   done
+  return 0
 }
+# END worker_pids
 wait_worker_gone() {
   i=0; while [ "$i" -lt 20 ] && [ -d "/proc/$1" ]; do sleep 1; i=$((i+1)); done
   [ -d "/proc/$1" ] && kill -KILL "$1" 2>/dev/null || true
@@ -149,19 +157,23 @@ restart_worker() {
     echo "worker_stop pid=$wp"; kill -KILL "$wp" 2>/dev/null || true; wait_worker_gone "$wp"
   done
   rm -f "$S/sq-core-worker.pid"
-  # The lock outlives a KILL on purpose. Clear it here, now that no worker is
-  # alive to own it, so the replacement does not spend its first seconds
-  # breaking a lock instead of supervising.
-  [ -n "$(worker_pids)" ] || rm -rf "$S/sq-core-worker.lock"
+  # The lock outlives a KILL on purpose, so clear it for the replacement. This
+  # is not a proof that nobody owns it: `start-services.sh` fires every 120 s
+  # and may have started a worker since the scan above. That is why the worker
+  # re-takes a missing lock and stands down when it is not the owner -- the
+  # count below is what turns a lost race into a failed release, not silence.
+  rm -rf "$S/sq-core-worker.lock" "$S"/sq-core-worker.lock.stale.*
   if command -v setsid >/dev/null 2>&1; then
     setsid nohup /system/bin/sh "$S/sq-core-worker.sh" </dev/null >/dev/null 2>&1 &
   else
     nohup /system/bin/sh "$S/sq-core-worker.sh" </dev/null >/dev/null 2>&1 &
   fi
-  sleep 3
-  n=$(worker_pids | wc -w)
-  [ "$n" = 1 ] || fail "expected exactly 1 worker after restart, found $n"
-  wp=$(worker_pids)
+  # Long enough for a starter that lost the lock to have given up and exited:
+  # it carries the worker cmdline until it does, and would be counted as one.
+  sleep 25
+  n=$(worker_pids | wc -w | tr -d ' ')
+  [ "$n" -eq 1 ] || fail "expected exactly 1 worker after restart, found $n"
+  wp=$(worker_pids | tr -d ' ')
   [ "$(cat "$S/sq-core-worker.pid" 2>/dev/null || true)" = "$wp" ] || fail "worker pid file does not name the running worker"
   echo "worker_start pid=$wp"
 }

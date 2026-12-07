@@ -28,39 +28,69 @@ LOCKDIR="$STATE/sq-core-worker.lock"
 # pid file named, kept the release path it had been started with, and went on
 # supervising the same services for hours (2026-12-03: pid 23426 beside 23457).
 #
-# `mkdir` is the one atomic test-and-set this shell has: it fails when the
-# directory already exists, so exactly one process can create it. The owner's
-# pid goes inside, which is what tells a lock held by a live worker apart from
-# one left behind by KILL, a crash or a reboot.
+# `mkdir` is the one atomic test-and-set this shell has. It is not by itself
+# enough -- a lock left by a crash still has to be broken, and breaking is
+# where a second winner can appear -- so the guard has two halves: take the
+# lock carefully here, and once per loop ask whether it is still ours
+# (`hold_or_yield`). The second half is what makes the result converge no
+# matter which interleaving wins the first.
 worker_alive() {
   [ -n "${1:-}" ] && [ -r "/proc/$1/cmdline" ] &&
     tr '\000' ' ' <"/proc/$1/cmdline" 2>/dev/null | grep -q 'sq-core-worker.sh'
 }
-# 0 = this process now owns the lock; 1 = another live worker owns it.
+# Seconds since the lock directory was created.
+lock_age() {
+  now=$(date +%s)
+  born=$(stat -c %Y "$LOCKDIR" 2>/dev/null || echo "$now")
+  echo $((now - born))
+}
+# Move the lock out of the way -- but only the very lock we judged dead. A bare
+# `rm -rf` here is what lets two breakers delete each other's *fresh* lock and
+# both walk away owning one, so the moved directory is checked and handed back
+# when it turns out to belong to somebody who arrived in the meantime.
+break_stale_lock() {
+  rm -rf "$LOCKDIR.stale.$$"
+  mv "$LOCKDIR" "$LOCKDIR.stale.$$" 2>/dev/null || return 1
+  moved=$(cat "$LOCKDIR.stale.$$/pid" 2>/dev/null || true)
+  if [ "$moved" = "${1:-}" ]; then
+    rm -rf "$LOCKDIR.stale.$$"
+    return 0
+  fi
+  mv "$LOCKDIR.stale.$$" "$LOCKDIR" 2>/dev/null || rm -rf "$LOCKDIR.stale.$$"
+  return 1
+}
+# 0 = this process now owns the lock; 1 = another live worker owns it, or the
+# lock could not be taken. Never leaves behind a lock that nobody can break.
 acquire_singleton() {
+  rm -rf "$LOCKDIR".stale.* 2>/dev/null || true
   i=0
-  while [ "$i" -lt 10 ]; do
+  while [ "$i" -lt 20 ]; do
     i=$((i + 1))
     if mkdir "$LOCKDIR" 2>/dev/null; then
-      echo $$ >"$LOCKDIR/pid"
-      return 0
-    fi
-    owner=$(cat "$LOCKDIR/pid" 2>/dev/null || true)
-    if worker_alive "$owner"; then
+      if echo $$ >"$LOCKDIR/pid" 2>/dev/null; then
+        return 0
+      fi
+      # /data is full or read-only. Leaving an empty lock here would strand the
+      # device with no supervisor, so take it back down and let the next
+      # starter try.
+      rm -rf "$LOCKDIR"
       return 1
     fi
-    if [ -z "$owner" ]; then
-      # A winner that has not written its pid yet. Waiting is what keeps this
-      # safe: breaking in here would hand the lock to two processes at once.
-      sleep 1
+    owner=$(cat "$LOCKDIR/pid" 2>/dev/null || true)
+    if [ -n "$owner" ]; then
+      worker_alive "$owner" && return 1
+      break_stale_lock "$owner" || true
       continue
     fi
-    # The owner is gone (KILL, crash, reboot, recycled pid). Break the lock --
-    # but only one process may break it. A plain `rm -rf` lets two breakers
-    # delete each other's fresh lock and both end up owning one. Renaming is a
-    # test-and-set: the second rename fails because the name is already gone.
-    rm -rf "$LOCKDIR.stale.$$"
-    mv "$LOCKDIR" "$LOCKDIR.stale.$$" 2>/dev/null && rm -rf "$LOCKDIR.stale.$$"
+    # No pid inside. A winner writes it in the same breath, so a lock that
+    # stays empty is debris from a crash between the mkdir and the write. It
+    # has to be breakable: an empty lock nobody breaks is a device with no
+    # supervisor and nothing in any log to say why.
+    if [ "$(lock_age)" -gt 20 ]; then
+      rm -rf "$LOCKDIR"
+    else
+      sleep 1
+    fi
   done
   return 1
 }
@@ -68,12 +98,30 @@ acquire_singleton() {
 # leaves it behind on purpose: the next starter sees a dead owner and breaks it.
 release_singleton() {
   [ "$(cat "$LOCKDIR/pid" 2>/dev/null || true)" = "$$" ] && rm -rf "$LOCKDIR"
+  return 0
 }
-# The pid file is a label on the lock, not the lock itself. `start-services.sh`
-# deletes it before starting a worker, so re-stamp it whenever it stops naming
-# us; otherwise that delete would make this worker invisible to the next starter.
+# The pid file is a label on the lock, not the lock itself.
 stamp_pidfile() {
   [ "$(cat "$PIDFILE" 2>/dev/null || true)" = "$$" ] || echo $$ >"$PIDFILE"
+  return 0
+}
+# Asked once per loop, at the top, so that no `continue` can skip it. No lock
+# dance is proof against every interleaving; this is what bounds the damage
+# when one gets through. A worker that is not the owner stands down inside one
+# 15 s iteration instead of running unseen for hours, and a worker whose lock
+# went missing takes it back.
+hold_or_yield() {
+  owner=$(cat "$LOCKDIR/pid" 2>/dev/null || true)
+  [ "$owner" = "$$" ] && return 0
+  if [ -n "$owner" ] && worker_alive "$owner"; then
+    log "worker yield: lock held by pid $owner, stopping pid $$"
+    exit 0
+  fi
+  [ -n "$owner" ] && { break_stale_lock "$owner" || true; }
+  if mkdir "$LOCKDIR" 2>/dev/null; then
+    echo $$ >"$LOCKDIR/pid" 2>/dev/null || true
+  fi
+  return 0
 }
 # END singleton
 
@@ -206,6 +254,8 @@ offhost_copy() {
     >>"$STATE/sq-core-offhost.log" 2>&1
 }
 while :; do
+  hold_or_yield
+  stamp_pidfile
   now=$(date +%s)
   if [ $((now - last_rotate)) -ge 900 ]; then
     "$ROTATE" || log 'log rotation failed'
@@ -252,6 +302,5 @@ while :; do
     log 'Aset dependency gate: HCIS or Hub unavailable'
   fi
   attempts=0
-  stamp_pidfile
   sleep 15
 done

@@ -50,35 +50,67 @@ mati karena sebab apa pun.
 
 ### 3.1 Worker menjamin dirinya tunggal (`sq-core-worker.sh`)
 
-Blok `# BEGIN singleton` … `# END singleton`. `mkdir` adalah satu-satunya uji-dan-set atomik yang
-dimiliki shell ini: ia gagal bila direktori sudah ada, jadi tepat satu proses dapat membuatnya.
+Blok `# BEGIN singleton` … `# END singleton`, dua bagian. `mkdir` adalah satu-satunya uji-dan-set
+atomik yang dimiliki shell ini, tetapi `mkdir` saja tidak cukup: kunci yang ditinggalkan crash tetap
+harus dipecahkan, dan **pemecahan itulah tempat pemenang kedua bisa muncul**. Karena itu ada bagian
+kedua yang membuat hasilnya menyatu, interleaving mana pun yang menang di bagian pertama.
+
+**Bagian pertama — mengambil kunci.**
 
 - `acquire_singleton` — `mkdir "$STATE/sq-core-worker.lock"`, lalu tulis pid pemilik di dalamnya.
-  Bila kunci sudah ada: pemiliknya hidup dan benar-benar worker → keluar `exit 0`; pemiliknya sudah
-  tiada (KILL, crash, reboot, pid terpakai ulang) → **pecahkan kunci dengan `mv`, bukan `rm -rf`**.
-  Rename adalah uji-dan-set juga: pemecah kedua gagal karena namanya sudah tidak ada. Dengan
-  `rm -rf`, dua pemecah dapat saling menghapus kunci baru dan keduanya merasa memiliki.
+  Bila penulisan pid gagal (`/data` penuh atau read-only), kunci **dibongkar lagi**: kunci kosong
+  yang tak seorang pun dapat pecahkan akan meninggalkan perangkat tanpa pengawas sama sekali.
+- Kunci yang pemiliknya hidup dan benar-benar worker → `exit 0`.
+- Kunci yang pemiliknya sudah tiada → `break_stale_lock`. Pemecahan memakai `mv`, lalu
+  **memeriksa isi yang dipindahkannya**: bila pid di dalamnya bukan pemilik yang tadi dinilai mati,
+  yang terpegang adalah kunci baru milik orang lain — kunci itu dikembalikan dan pemecahnya tidak
+  mengambil apa pun. Tanpa pemeriksaan ini, A yang tertinggal sepersekian milidetik dapat
+  memindahkan kunci hidup milik B lalu membuat kuncinya sendiri, dan keduanya berjalan.
 - Kunci yang ada tetapi pid-nya belum tertulis adalah pemenang yang sedang menulis; penjaga
-  **menunggu**, tidak menerobos.
-- `release_singleton` — hanya melepas kunci milik sendiri. Worker yang di-KILL sengaja meninggalkan
-  kuncinya; penyala berikutnya melihat pemilik yang mati lalu memecahkannya.
-- `stamp_pidfile` — pid file adalah label pada kunci, bukan kuncinya. Dipasang ulang tiap putaran
-  loop, sehingga `rm -f` oleh pihak lain tidak membuat worker ini tak terlihat.
+  menunggu. Tetapi menunggu selamanya juga salah: kunci kosong yang **tetap** kosong adalah puing
+  dari crash di antara `mkdir` dan penulisan pid, dan puing itu harus bisa dipecahkan. Di atas
+  20 detik, kunci kosong dianggap puing dan dibuang.
+
+**Bagian kedua — mempertahankan atau mundur.**
+
+`hold_or_yield` dijalankan sekali tiap putaran, **di awal badan loop** sehingga tidak ada `continue`
+yang dapat melewatinya. Ia menjawab satu pertanyaan: apakah kunci masih milik saya?
+
+- masih milik saya → lanjut;
+- milik worker lain yang hidup → **mundur, `exit 0`**;
+- kuncinya hilang atau pemiliknya mati → ambil kembali.
+
+Inilah yang membatasi kerusakan ketika sebuah interleaving lolos: dua worker menjadi satu di dalam
+satu putaran 15 detik, bukan berjam-jam tanpa terlihat seperti pada 3 Desember.
+
+`release_singleton` hanya melepas kunci milik sendiri; worker yang di-KILL sengaja meninggalkan
+kuncinya. `stamp_pidfile` memasang ulang pid file, yang hanyalah label pada kunci.
 
 ### 3.2 Rilis menghentikan setiap worker, bukan hanya yang tercatat (`release-mi8.sh`)
 
 `restart_worker` dulu hanya membaca pid file. Sekarang:
 
 - `worker_pids()` membaca `/proc` langsung (`pgrep -f` tidak ada di perangkat ini) dan mengembalikan
-  **setiap** worker hidup, termasuk yatim seperti pid 23426;
+  **setiap** worker hidup, termasuk yatim seperti pid 23426. Fungsinya diakhiri `return 0` dan itu
+  menanggung beban: tanpa itu statusnya adalah status entri `/proc` terakhir yang diperiksa — hampir
+  tidak pernah worker — sehingga `wp=$(worker_pids)` di bawah `set -eu` akan **menghentikan skrip
+  rilis di tengah cutover**, sesudah launcher dipindah dan sebelum layanan di-restart, tanpa pesan
+  apa pun. Jalur rollback putus dengan cara yang sama. Ada kasus uji khusus untuk ini.
 - setiap worker dihentikan dengan KILL (OPS-MI8-SUP-001: tetap KILL, tidak pernah TERM);
-- kunci dibersihkan hanya setelah dipastikan tidak ada worker hidup yang memilikinya;
-- sesudah penyalaan, rilis menuntut **tepat satu** worker dan pid file yang menunjuk worker itu;
-  bila tidak, rilis gagal, bukan lanjut diam-diam.
-- Fase `verify` mendapat pemeriksaan baru `exactly one worker`.
+- kunci dan sisa `*.stale.*` dibersihkan untuk pengganti. Ini **bukan** bukti bahwa tidak ada yang
+  memiliki kunci — `start-services.sh` menyala tiap 120 detik dan dapat menyalakan worker sesudah
+  pemindaian. Justru karena itu worker mengambil kembali kunci yang hilang dan mundur bila bukan
+  pemiliknya (§3.1 bagian kedua), dan hitungan di bawah yang mengubah lomba yang kalah menjadi
+  rilis yang gagal, bukan kesunyian.
+- penghitungan menunggu 25 detik lebih dulu, karena penyala yang kalah masih membawa baris perintah
+  worker sampai ia menyerah (batas 20 detik) dan akan ikut terhitung; perbandingannya `-eq` atas
+  keluaran `wc -w` yang sudah dibersihkan spasi, bukan perbandingan teks.
+- rilis menuntut **tepat satu** worker dan pid file yang menunjuk worker itu; bila tidak, rilis
+  gagal. Fase `verify` mendapat pemeriksaan baru `exactly one worker`.
 
-Pola `sq-core-worker[.]sh` dipakai pada pemindaian `/proc` supaya `grep` tidak mencocokkan
-baris perintahnya sendiri.
+Pola `sq-core-worker[.]sh` dipakai pada pemindaian `/proc` supaya `grep` tidak mencocokkan baris
+perintahnya sendiri. Di dalam worker polanya tetap `sq-core-worker.sh` biasa, karena worker tidak
+pernah memindai `/proc` — ia hanya membaca satu pid yang sudah diketahui.
 
 ### 3.3 Runner tidak lagi menghapus pid file (`start-services.sh`)
 
@@ -92,26 +124,34 @@ yang menghilangkan jendela 15 detik ketika pid file hilang dan membuat kegagalan
 
 ## 4. Bukti uji
 
-`scripts/mi8/test-worker-singleton.sh` mengambil hanya blok singleton dan menjalankannya di
-direktori buang: tidak menyentuh kunci, pid file, log, atau layanan yang sebenarnya. Pelomba di
-dalam uji adalah salinan blok yang diberi nama `sq-core-worker.sh`, supaya
-`/proc/<pid>/cmdline`-nya benar-benar cocok dengan yang dicari penjaga — racenya nyata, bukan
-model.
+`scripts/mi8/test-worker-singleton.sh` mengambil hanya blok singleton — dan, untuk satu kasus, blok
+`worker_pids` dari `release-mi8.sh` — lalu menjalankannya di direktori buang: tidak menyentuh kunci,
+pid file, log, atau layanan yang sebenarnya. Pelomba di dalam uji adalah salinan blok yang diberi
+nama `sq-core-worker.sh`, supaya `/proc/<pid>/cmdline`-nya benar-benar cocok dengan yang dicari
+penjaga — racenya nyata, bukan model.
 
 Dijalankan di perangkat dengan `/system/bin/sh` (mksh) di `/data/local/tmp/sing-test`, dihapus
-sesudahnya. `sh -n` lulus dan **19/19 kasus lulus**:
+sesudahnya. `sh -n` lulus dan **29/29 kasus lulus**:
 
 | Kasus | Yang dibuktikan |
 |---|---|
 | kunci bebas diambil, pid pemilik tercatat | jalur normal |
 | kunci milik worker hidup ditolak, pid pemiliknya tidak diubah | tidak ada worker kedua |
 | kunci dengan pemilik yang sudah tiada dipecahkan lalu diambil | aman sesudah KILL dan crash |
-| kunci dengan pid yang kini milik proses lain dipecahkan | aman sesudah reboot / pid terpakai ulang |
-| kunci tanpa pid ditunggu (11 detik), tidak diterobos | pemenang yang sedang menulis tidak dirampok |
+| kunci dengan pid **hidup** yang bukan worker dipecahkan, dan pid itu terbukti masih hidup saat itu | aman sesudah reboot / pid terpakai ulang, dan bukan lolos karena pid-nya kebetulan mati |
+| kunci tanpa pid ditunggu, bukan diterobos | pemenang yang sedang menulis tidak dirampok |
+| kunci kosong yang lebih tua dari jendela penulisan **dipecahkan** | puing crash tidak membuat perangkat tanpa pengawas selamanya |
+| `break_stale_lock` menolak kunci yang sudah berganti tangan dan mengembalikannya utuh | interleaving yang dulu menghasilkan dua pemenang |
 | pelepasan hanya oleh pemiliknya | tidak melepas kunci orang lain |
-| pid file dipasang ulang sesudah dihapus | tahan terhadap `rm -f` `start-services.sh` |
+| pid file dipasang ulang sesudah dihapus | tahan terhadap penghapusan oleh pihak mana pun |
 | **delapan penyalaan serentak → satu worker**, pid file menunjuk worker itu | race aslinya |
 | **pemegang di-KILL lalu dua penyala berlomba → satu pengganti**, pemegang kunci = pemenang, kunci bebas saat ia keluar | skenario rilis 3 Des persis |
+| `hold_or_yield`: pemilik lanjut; bukan pemilik mundur; kunci yang hilang diambil kembali | penyatuan dalam satu putaran |
+| `worker_pids` selamat dari penugasan biasa di bawah `set -eu` | cutover dan rollback tidak putus di tengah |
+
+Yang **tidak** diuji: `restart_worker` dan fase `verify` secara utuh tidak dapat dijalankan di luar
+perangkat produksi, sehingga buktinya adalah pemasangan di §5 dan catatan verifikasi rilis, bukan
+uji otomatis.
 
 ## 5. Pemasangan di perangkat
 

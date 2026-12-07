@@ -230,7 +230,7 @@ export async function buildManagerAssignmentPreview(
   // ORG-004 D-R11: baris untuk pegawai yang kolom atasan lamanya sudah tidak dibaca alur mana pun
   // ditolak, baik pada dry-run maupun pada penerapan (yang memanggil fungsi ini ulang).
   const superseded = await supersededDirectManagerColumns(db, entries.map((entry) => entry.employeeId));
-  const outcomes = evaluateManagerAssignments(entries, factsById, currentEdges, superseded);
+  const outcomes = evaluateManagerAssignments(entries, factsById, currentEdges, superseded, { unchangedPassesSuperseded: true });
   for (const entry of entries) {
     const outcome = outcomes.get(entry.key)!;
     const row = rows.get(Number(entry.key))!;

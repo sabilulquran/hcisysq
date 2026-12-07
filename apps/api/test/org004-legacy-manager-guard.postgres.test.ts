@@ -232,8 +232,14 @@ describe.skipIf(!allowed)("ORG-004 D-R11 penjagaan kolom atasan lama (PostgreSQL
     expect(await legacyManagerOfStaff()).toBe(ids.oldBoss);
     expect(await auditCount("employee.manager.updated")).toBe(0);
 
-    const preview = await buildManagerAssignmentPreview(db, [{ rowNumber: 2, employeeNumber: numbers.staff, managerEmployeeNumber: numbers.boss }]);
+    const preview = await buildManagerAssignmentPreview(db, [{ rowNumber: 2, employeeNumber: numbers.staff, managerNumber: numbers.boss }]);
     expect(preview.rows[0]).toMatchObject({ outcome: "refused", code: "LEGACY_MANAGER_SUPERSEDED" });
+    // Review PR #438: re-uploading the stored value changes nothing, so the batch reports it as
+    // unchanged and the file stays applicable; the single route above still refuses.
+    const repeat = await buildManagerAssignmentPreview(db, [{ rowNumber: 2, employeeNumber: numbers.staff, managerNumber: numbers.oldBoss }]);
+    expect(repeat.rows[0]).toMatchObject({ outcome: "unchanged" });
+    expect(repeat.applicable).toBe(true);
+    expect((await patchManager(ids.oldBoss)).statusCode).toBe(409);
 
     const detailOf = async () =>
       (await app.inject({ method: "GET", url: `/admin/employees/${ids.staff}`, headers: { cookie } })).json().managerSource;

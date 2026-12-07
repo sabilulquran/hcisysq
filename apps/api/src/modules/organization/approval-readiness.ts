@@ -128,7 +128,7 @@ export const WORKFLOW_APPROVAL_PROFILES: Record<OrganizationWorkflowKey, Workflo
   OVERTIME: {
     workflowKey: "OVERTIME", label: "Lembur", requirement: "LINE_ONLY",
     legacy: LINE_ONLY_LEGACY, unresolvedIsAssignedByHc: false, accountCapability: null,
-    notes: [LINE_ONLY_STRUCTURE_NOTE, "Daftar bawahan untuk perintah lembur masih membaca kolom atasan lama pada semua mode."],
+    notes: [LINE_ONLY_STRUCTURE_NOTE, "Daftar bawahan untuk perintah lembur mengikuti mode OVERTIME (D-R10): bagan pada STRUCTURE, kolom atasan lama pada LEGACY/SHADOW."],
   },
   PERF: {
     workflowKey: "PERF", label: "Penilaian Kinerja", requirement: "LINE_ONLY",

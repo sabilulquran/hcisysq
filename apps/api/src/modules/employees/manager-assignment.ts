@@ -91,6 +91,13 @@ export function evaluateManagerAssignments(
    * pembacanya `STRUCTURE`). Penetapan untuk mereka ditolak; pegawai lain tidak terpengaruh.
    */
   supersededEmployeeIds: ReadonlySet<string> = new Set(),
+  /**
+   * Batch file only: a superseded row that repeats the stored value is reported `unchanged`
+   * instead of refused, so a whole-roster re-upload still applies (batch apply writes and audits
+   * `change` rows only). The single route keeps the strict refusal because it writes and audits
+   * even an unchanged value.
+   */
+  options: { unchangedPassesSuperseded?: boolean } = {},
 ): Map<string, ManagerAssignmentOutcome> {
   const outcomes = new Map<string, ManagerAssignmentOutcome>();
   const accepted: ManagerAssignmentEntry[] = [];
@@ -106,7 +113,17 @@ export function evaluateManagerAssignments(
       continue;
     }
     if (supersededEmployeeIds.has(entry.employeeId)) {
-      outcomes.set(entry.key, refuse(LEGACY_MANAGER_SUPERSEDED_CODE));
+      // Batch: a row that repeats the stored value changes nothing, so it is reported as unchanged
+      // rather than refused; otherwise a whole-roster re-upload fails as soon as anyone is fully
+      // STRUCTURE (review PR #438). Only a row that would change the superseded column is refused.
+      const storedManager = entry.managerEmployeeId ? facts.get(entry.managerEmployeeId) ?? null : null;
+      if (options.unchangedPassesSuperseded
+        && employee.directManagerEmployeeId === entry.managerEmployeeId
+        && (entry.managerEmployeeId === null || storedManager !== null)) {
+        outcomes.set(entry.key, { status: "unchanged", employee, manager: storedManager });
+      } else {
+        outcomes.set(entry.key, refuse(LEGACY_MANAGER_SUPERSEDED_CODE));
+      }
       continue;
     }
     const manager = entry.managerEmployeeId ? facts.get(entry.managerEmployeeId) : null;

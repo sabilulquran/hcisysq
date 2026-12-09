@@ -21,7 +21,7 @@
 - **Keterangan lokasi** di Clock In/Out dan Kehadiran mengikuti lokasi yang benar-benar dipakai server (shift, lalu unit, lalu "belum terhubung" dengan peringatan tinjauan).
 - Pesan galat lokasi menyebut tombol yang ada.
 
-Isi panduan pegawai yang baru (ringkas): tempat membuka (Beranda, Clock In/Out, Kehadiran/Hadir); izin kamera dan lokasi, alamat https; ambil foto → atur 1:1 → pratinjau akhir → kirim satu kali; Clock out lalu cek Riwayat; scan diterima ≠ status resmi sebelum Kalkulasi HC; klarifikasi hari ini atau 7 hari ke belakang, Justifikasi vs Koreksi waktu; kamera/lokasi gagal; lokasi belum terhubung dan tanda Perlu ditinjau HC; Belum dihitung / Ada scan baru; jangan mengirim presensi kedua tanpa memeriksa Riwayat — gunakan Coba ulang pengiriman yang sama.
+Isi panduan pegawai yang baru (ringkas): tempat membuka (Beranda, Clock In/Out, Kehadiran/Hadir); izin kamera dan lokasi, alamat https; ambil foto → atur 1:1 → pratinjau akhir → kirim satu kali; Clock out lalu cek Riwayat; presensi HP langsung dihitung saat terkirim, sedangkan scan mesin menunggu Kalkulasi HC (Belum dihitung / Ada scan baru); klarifikasi hari ini atau 7 hari ke belakang, Justifikasi vs Koreksi waktu; kamera/lokasi gagal; lokasi belum terhubung dan tanda Perlu ditinjau HC; Belum dihitung / Ada scan baru; jangan mengirim presensi kedua tanpa memeriksa Riwayat — gunakan Coba ulang pengiriman yang sama.
 
 ## 3. Alur HCM (layar admin)
 
@@ -32,7 +32,7 @@ Pusat Bantuan tidak memuat bantuan ruang admin (HELP-001 §2), jadi alur HC dica
 | Menerbitkan panduan | `/admin/help`, filter topik Kehadiran | Baca tiap artikel (bertanda "Draf awal — perlu ditinjau"), sunting bila perlu, tekan Terbitkan per artikel. Setelah terbit, pegawai melihatnya di `/app/help?topik=attendance`. Isi kontak HC di tab Kontak agar kartu "Hubungi Human Capital" tidak kosong. |
 | Memantau scan hari ini | `/admin/attendance/daily` (Pantauan Hari Ini) | Scan mesin dan HP beserta pengecualian. |
 | Meninjau presensi HP yang ditandai | `/admin/attendance/action-queue` (Perlu Tindakan) dan Laporan dan Kalkulasi › Data Transaksi, filter Perlu ditinjau | Presensi tetap tersimpan; bila perlu diperbaiki, lewat koreksi beralasan. |
-| Menghitung status resmi | `/admin/attendance/reports` (Laporan dan Kalkulasi) | Pilih lingkup dan tanggal, jalankan Kalkulasi, tinjau tabel. Sampai dihitung, pegawai melihat "Belum dihitung"; scan yang masuk sesudahnya memberi tanda "Ada scan baru" sampai dihitung ulang. Jumlah "belum dihitung" berubah setiap hari; angka saat audit bukan angka tetap. |
+| Menghitung status resmi | `/admin/attendance/reports` (Laporan dan Kalkulasi) | Pilih lingkup dan tanggal, jalankan Kalkulasi, tinjau tabel. Presensi HP sudah dihitung saat terkirim (`materializeAttendanceResult` di rute clock); scan mesin baru dihitung lewat Kalkulasi. Sampai dihitung, pegawai melihat "Belum dihitung"; scan yang masuk sesudah hasil dibuat memberi tanda "Ada scan baru" sampai dihitung ulang. Jumlah "belum dihitung" berubah setiap hari; angka saat audit bukan angka tetap. |
 | Memutus klarifikasi pegawai dan koreksi HC | `/admin/attendance/corrections` (Perbaikan Absen) | Pengajuan pegawai dan input HC dalam satu daftar. Terima alasan (justifikasi) atau Perbaiki jam (koreksi). Menyetujui menghitung ulang tanggal itu; scan asli tidak diubah. |
 
 ## 4. Konfigurasi lokasi akun Kepala HCM yang kurang
@@ -52,6 +52,10 @@ Akibatnya setiap presensi HP Kepala HCM — dan seluruh pegawai yang shiftnya ta
    - **Shift (paling cepat):** `/admin/attendance/shifts` → edit "Yayasan Umum — Reguler" dan "Yayasan Umum — Rabu" → Lokasi kerja (absen HP) → pilih lokasinya, Berlaku mulai = besok (default). Berlaku untuk semua pemakai kedua shift (8 pegawai masing-masing), versi shift lama tetap tersimpan.
    - **Unit (lebih rapi untuk jangka panjang):** pasang lokasi pada unit induk Yayasan Umum (atau Human Capital Management saja) lewat change set struktur organisasi; unit di bawahnya mewarisi. Butuh validasi dan terbit change set dengan pemeriksa kedua.
 3. Verifikasi tanpa mengirim presensi: buka `/app/attendance/clock` dengan akun Kepala HCM → Rincian jadwal dan lokasi. Setelah rilis PR ini, baris "Lokasi pemeriksaan" harus menyebut nama lokasi (dari shift) atau "lokasi unit Anda", dan peringatan tinjauan hilang. Uji presensi nyata pertama dilakukan Kepala HCM sendiri.
+
+**Batas yang diketahui (sudah ada sebelum PR ini):** `/attendance/me/workforce` membaca lokasi untuk tanggal kalender hari ini, sedangkan rute clock memakai `resolveMobileWorkDate` yang dapat memilih shift kemarin untuk shift malam setelah tengah malam. Untuk shift lintas hari, label lokasi bisa berbeda dari lokasi yang diperiksa server pada jam-jam itu. Tidak berdampak pada shift Yayasan Umum (07.00–17.00).
+
+**Ketidakselarasan dokumen yang dicatat:** ATT-014 (`docs/domain/attendance-report-calculation.md`) menyatakan kehadiran tidak dihitung otomatis, tetapi rute clock HP menghitung hasil tanggal itu segera setelah menyimpan. Panduan pegawai mengikuti perilaku kode yang berjalan. Penyelarasan dokumen ATT-014 di luar lingkup PR ini.
 
 ## 5. Bukti uji
 

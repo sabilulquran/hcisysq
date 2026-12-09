@@ -428,7 +428,7 @@ Butir di bagian ini adalah yang harus benar sebelum ~97 pegawai diberi akses. Bu
 | | |
 |---|---|
 | **Status** | **Dirilis belum aktif.** Fiturnya ada; isinya dikirim sebagai draf untuk ditinjau HC sebelum terbit. |
-| **Bukti bertanggal** | `docs/product/hcis-capability-map.md` §9: "The initial content ships as drafts for HC to review before publishing". Apakah HC sudah menerbitkannya belum diukur. |
+| **Bukti bertanggal** | `docs/product/hcis-capability-map.md` §9: "The initial content ships as drafts for HC to review before publishing". **Diukur 2026-12-09 (read-only): 87 artikel, semuanya draf, 0 terbit**, sehingga `/app/help` menampilkan "Panduan sedang disiapkan" (`docs/development/attendance-help-guide-2026-12-09.md`). Isi Kehadiran diselaraskan dengan presensi HP yang berjalan oleh migration 0188 (HELP-001 §8.3), tetap sebagai draf. |
 | **Penghambat** | 97 orang yang masuk pertama kali akan mencari penjelasan; pusat bantuan kosong atau berisi draf membuat beban jatuh ke HC lewat WhatsApp pribadi. |
 | **Langkah berikutnya** | HC meninjau dan menerbitkan isi HELP-001 untuk layanan yang benar-benar dibuka (cuti, kehadiran, slip gaji), dan menulis satu pengumuman pembukaan. |
 | **Kriteria selesai** | Topik bantuan untuk setiap layanan yang dibuka berstatus terbit, dan pengumuman pembukaan tayang. |
@@ -577,7 +577,7 @@ Butir berikut tidak dapat dipastikan dari repository pada 2026-11-20, diperbarui
 | V9 | ~~Berapa pegawai aktif yang `management_scope <> 'MANAGED'` ("di luar pengelolaan HCIS")~~ | **Terjawab 2026-11-23: 0.** Tidak ada satu pun pegawai aktif yang ditandai di luar pengelolaan HCIS, jadi penyebut W1 tidak berkurang sama sekali. PR #400 yang terbuka (§4) mencatat pembacaan sejalan pada tanggal yang sama: `MANAGED` 328, `OUTSIDE_HCIS` 0 untuk seluruh status |
 | V10 | Berapa role assignment HC yang ada sekarang | OPS-READY-001 mencatat hanya 2 pada 2026-10-16 (1 Human Capital, 1 Human Capital Administrator). hitung `account_role_assignments` yang masih berlaku, digabung ke `roles`, read-only. Dua orang tidak cukup untuk melayani 97 pegawai |
 | V11 | Siapa saja yang ada di daftar izin WhatsApp (W9) | Periksa nilai daftar izin di `final.env` lewat operator; jangan salin nomor atau NIP ke dokumen mana pun |
-| V12 | Apakah isi HELP-001 sudah terbit atau masih draf (W10) | Buka layar admin Pusat Bantuan dengan akun HC, atau hitung baris berstatus terbit, read-only |
+| V12 | ~~Apakah isi HELP-001 sudah terbit atau masih draf (W10)~~ | **Terjawab 2026-12-09: masih draf seluruhnya** (87 draf, 0 terbit), dihitung read-only di `help_articles` |
 | V13 | Berapa perangkat ADMS aktif dan berapa punch dalam 7 hari terakhir (W5) | Read-only `count(*)` pada tabel perangkat dan `attendance_events` dengan filter tanggal, seperti pada OPS-READY-001 §1 |
 | V14 | Mengapa 93 penugasan jadwal untuk 97 pegawai aktif (W5) | Bandingkan daftar pegawai aktif dengan `attendance_schedule_assignments`, read-only; empat selisih itu bisa jadi pegawai yang memang tidak absen |
 | V15 | Apa yang masih kurang di sisi Aset SQ untuk ASSET-001 (L13) | Periksa repository Aset SQ: klien Keycloak `hcis-aset-custody`, flag ASQ-004, dan jalur privat |

@@ -117,6 +117,20 @@ export function topicHref(topic: HelpTopic) {
   return helpTopics.find((entry) => entry.topic === topic)?.href ?? null;
 }
 
+/**
+ * The topic a `?topik=` value names (the topic code, any case), or "" for none or an unknown value.
+ * Lets a service screen link straight to its own help topic, e.g. Kehadiran → `/app/help?topik=attendance`.
+ */
+export function topicFromParam(value: string | null | undefined): HelpTopic | "" {
+  const code = value?.trim().toUpperCase();
+  return helpTopics.find((entry) => entry.topic === code)?.topic ?? "";
+}
+
+/** The Pusat Bantuan address that opens one topic. */
+export function helpTopicHref(topic: HelpTopic) {
+  return `/app/help?topik=${topic.toLowerCase()}`;
+}
+
 export const kindLabel: Record<HelpKind, string> = { FAQ: "FAQ", GUIDE: "Panduan" };
 export const statusLabel: Record<HelpStatus, string> = { DRAFT: "Draf", PUBLISHED: "Terbit", ARCHIVED: "Arsip" };
 export const channelLabel: Record<HelpChannel, string> = {

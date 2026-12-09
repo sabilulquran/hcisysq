@@ -113,3 +113,26 @@ export function sentMessage(action: "check_in" | "check_out", result: { duplicat
   if (result.duplicate) return "Pengiriman ini sudah tercatat sebelumnya; tidak dibuat presensi kedua.";
   return `${CLOCK_ACTION_LABEL[action]} tersimpan — ${GEOFENCE_LABELS[result.geofenceStatus ?? ""] ?? "bukti diterima"}.`;
 }
+
+/**
+ * Which place an HP clock is checked against, as the server already resolved it (ORG-005-3): the
+ * shift's active work location, or — when the shift names none — the employee's unit location.
+ * Only reads the snapshot's readiness; the check itself stays on the server. `needsReview` is true
+ * when neither exists, so an HP clock that day is stored as `unassigned_location` for HC to review.
+ *
+ * Before this, the screens read only `schedule.workLocation` and told an employee whose unit has a
+ * location that their clock would need review, which the server does not do.
+ */
+export function clockLocationView(snapshot: Pick<WorkforceSnapshot, "schedule" | "mobileReadiness">): {
+  label: string;
+  needsReview: boolean;
+} {
+  const readiness = snapshot.mobileReadiness;
+  const shift = snapshot.schedule.workLocation;
+  if (!readiness.hasWorkLocation) return { label: "belum terhubung", needsReview: true };
+  const source = readiness.workLocationSource ?? (shift ? "shift" : "unit");
+  if (source === "shift" && shift) {
+    return { label: `${shift.name} · radius ${shift.radiusMeters} m (dari shift)`, needsReview: false };
+  }
+  return { label: "lokasi unit Anda pada struktur organisasi", needsReview: false };
+}

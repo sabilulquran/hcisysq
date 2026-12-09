@@ -26,7 +26,7 @@ export function prepareMobileClockAttempt(
 
 export function locationErrorMessage(code: number): string {
   if (code === 1) return "Izin lokasi ditolak. Pada pengaturan situs di sebelah alamat HCIS, izinkan Lokasi. Periksa juga layanan lokasi perangkat.";
-  if (code === 2) return "Lokasi belum dapat ditemukan. Aktifkan layanan lokasi perangkat, lalu coba Baca GPS lagi.";
+  if (code === 2) return "Lokasi belum dapat ditemukan. Aktifkan layanan lokasi perangkat, lalu tekan Coba baca lokasi lagi.";
   if (code === 3) return "Pembacaan GPS melewati batas waktu. Coba lagi di tempat dengan sinyal lokasi lebih baik.";
   return "Lokasi tidak dapat dibaca. Periksa izin lokasi browser dan perangkat.";
 }

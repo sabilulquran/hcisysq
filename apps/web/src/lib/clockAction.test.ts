@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clockActionFor, sentMessage } from "@/lib/clockAction";
+import { clockActionFor, clockLocationView, sentMessage } from "@/lib/clockAction";
 import type { WorkforceResult, WorkforceSnapshot } from "@/lib/workforceAttendance";
 
 // ATT-006-UX2: today's status -> the one primary action on Beranda and /app/attendance/clock.
@@ -81,5 +81,37 @@ describe("sentMessage", () => {
     expect(sentMessage("check_in", { duplicate: false, geofenceStatus: "inside" })).toBe("Clock in tersimpan — di dalam area kerja.");
     expect(sentMessage("check_out", { duplicate: false, geofenceStatus: "outside" })).toContain("Clock out tersimpan");
     expect(sentMessage("check_in", { duplicate: true })).toContain("tidak dibuat presensi kedua");
+  });
+});
+
+describe("clockLocationView (ORG-005-3)", () => {
+  const location = { id: "loc", name: "Kantor Uji", latitude: 0, longitude: 0, radiusMeters: 60 };
+  const readiness = (over: Partial<WorkforceSnapshot["mobileReadiness"]>) =>
+    ({ ...snapshot().mobileReadiness, ...over });
+
+  it("names the shift location when the server checks against it", () => {
+    const view = clockLocationView(snapshot({ schedule: { ...snapshot().schedule, workLocation: location } }));
+    expect(view).toEqual({ label: "Kantor Uji · radius 60 m (dari shift)", needsReview: false });
+  });
+
+  it("a unit location is not 'belum terhubung': the server checks against it", () => {
+    const view = clockLocationView(snapshot({ mobileReadiness: readiness({ hasWorkLocation: true, workLocationSource: "unit" }) }));
+    expect(view).toEqual({ label: "lokasi unit Anda pada struktur organisasi", needsReview: false });
+  });
+
+  it("an inactive shift location with a unit fallback names the unit", () => {
+    const view = clockLocationView(snapshot({
+      schedule: { ...snapshot().schedule, workLocation: location },
+      mobileReadiness: readiness({ hasWorkLocation: true, workLocationSource: "unit" }),
+    }));
+    expect(view.label).toBe("lokasi unit Anda pada struktur organisasi");
+  });
+
+  it("neither shift nor unit: needs review", () => {
+    const view = clockLocationView(snapshot({
+      schedule: { ...snapshot().schedule, workLocation: location },
+      mobileReadiness: readiness({ hasWorkLocation: false, workLocationId: null, workLocationSource: null }),
+    }));
+    expect(view).toEqual({ label: "belum terhubung", needsReview: true });
   });
 });

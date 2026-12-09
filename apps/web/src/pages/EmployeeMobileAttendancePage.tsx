@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { AppShell } from "@/layouts/AppShell";
 import { ClockFlow, type ClockAction, type ClockStep } from "@/components/attendance/ClockFlow";
 import { clarificationHref } from "@/lib/attendanceClarification";
-import { CLOCK_ACTION_LABEL, clockActionFor } from "@/lib/clockAction";
+import { CLOCK_ACTION_LABEL, clockActionFor, clockLocationView } from "@/lib/clockAction";
+import { helpTopicHref } from "@/lib/help";
 import { useWizardStep } from "@/lib/useWizardStep";
 import { getMyWorkforceAttendance, type WorkforceSnapshot } from "@/lib/workforceAttendance";
 import { getOutstandingClockAttempt, mobileRequestError, subscribeOutstandingClockAttempt } from "@/lib/mobileCapture";
@@ -107,6 +108,7 @@ export function EmployeeMobileAttendancePage() {
   };
   const flowStep: ClockStep | null = step === "mulai" ? null : step;
   const today = snapshot ? clockActionFor(snapshot) : null;
+  const place = snapshot ? clockLocationView(snapshot) : null;
 
   return (
     <AppShell user={user} activeItem="Clock In/Out">
@@ -166,13 +168,10 @@ export function EmployeeMobileAttendancePage() {
                   </summary>
                   <div className="mt-2 space-y-2 border-t border-border pt-3 text-xs leading-5 text-muted-foreground">
                     <p>Hari kerja {snapshot.workDate}</p>
-                    <p>
-                      Lokasi pada jadwal: {snapshot.schedule.workLocation?.name ?? "belum terhubung"}
-                      {snapshot.schedule.workLocation ? ` · radius ${snapshot.schedule.workLocation.radiusMeters} m` : ""}
-                    </p>
-                    {snapshot.schedule.workLocation ? null : (
-                      <p>Lokasi kerja belum dipilih pada jadwal Anda, jadi presensi ini akan ditandai untuk ditinjau.</p>
-                    )}
+                    <p>Lokasi pemeriksaan: {place?.label}</p>
+                    {place?.needsReview ? (
+                      <p>Lokasi kerja Anda belum terhubung, baik pada shift maupun pada unit, jadi presensi HP akan ditandai perlu ditinjau HC. Sampaikan kepada HC agar lokasinya dipasang.</p>
+                    ) : null}
                     <p>
                       Kesiapan server: {mobileReadinessMessage(snapshot.mobileReadiness.captureReason)}
                       {" "}Evaluasi jadwal: {statusLabel(snapshot.mobileReadiness.scheduleState)}
@@ -207,12 +206,12 @@ export function EmployeeMobileAttendancePage() {
                 </section>
               ) : null}
 
-              {/* Keduanya menuju Kehadiran: riwayat, dan pintu masuk klarifikasi yang sama. */}
-              <section className="mt-4 text-sm leading-6">
-                <a href="/app/attendance" className="font-semibold text-brand-primary-deep hover:underline">Riwayat kehadiran</a>
-                <span className="text-muted-foreground"> · </span>
-                <a href={clarificationHref("hari-ini")} className="font-semibold text-brand-primary-deep hover:underline">Ajukan klarifikasi hari ini</a>
-              </section>
+              {/* Riwayat dan klarifikasi menuju Kehadiran; Panduan membuka topik Kehadiran di Pusat Bantuan. */}
+              <nav aria-label="Tautan presensi" className="mt-4 flex flex-wrap gap-x-4 text-sm">
+                <a href="/app/attendance" className="inline-flex min-h-11 items-center font-semibold text-brand-primary-deep hover:underline">Riwayat kehadiran</a>
+                <a href={clarificationHref("hari-ini")} className="inline-flex min-h-11 items-center font-semibold text-brand-primary-deep hover:underline">Ajukan klarifikasi hari ini</a>
+                <a href={helpTopicHref("ATTENDANCE")} className="inline-flex min-h-11 items-center font-semibold text-brand-primary-deep hover:underline">Panduan presensi</a>
+              </nav>
             </>
           )}
         </>

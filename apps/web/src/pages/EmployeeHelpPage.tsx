@@ -15,6 +15,7 @@ import {
   helpTopics,
   listHelpArticles,
   paragraphs,
+  topicFromParam,
   topicHref,
   topicLabel,
   type HelpArticle,
@@ -29,11 +30,22 @@ const PAGE_SIZE = 25;
 
 function ArticleBody({ body }: { body: string }) {
   // D-05: plain text with paragraphs, rendered as text, never as HTML.
+  // A paragraph whose first line is a short label ending in ":" ("Langkah Clock in:") shows that
+  // line as a subheading, so a long guide scans on a phone. Still text, never markup.
   return (
     <>
-      {paragraphs(body).map((paragraph, index) => (
-        <p key={index} className="mt-2 whitespace-pre-line text-sm leading-6 text-brand-heading first:mt-0">{paragraph}</p>
-      ))}
+      {paragraphs(body).map((paragraph, index) => {
+        const [first = "", ...rest] = paragraph.split("\n");
+        const heading = first.length <= 60 && first.endsWith(":") ? first.slice(0, -1) : null;
+        return (
+          <div key={index} className="mt-3 first:mt-0">
+            {heading ? <h3 className="text-sm font-bold text-brand-heading">{heading}</h3> : null}
+            {(heading ? rest.join("\n") : paragraph) ? (
+              <p className={cn("whitespace-pre-line text-sm leading-6 text-brand-heading", heading && "mt-1")}>{heading ? rest.join("\n") : paragraph}</p>
+            ) : null}
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -117,7 +129,9 @@ export function EmployeeHelpPage() {
   const [overviewFailed, setOverviewFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const [topic, setTopic] = useState<HelpTopic | "">("");
+  // `?topik=attendance` (a service screen's "Panduan" link) opens that topic directly.
+  const [topic, setTopic] = useState<HelpTopic | "">(() =>
+    typeof window === "undefined" ? "" : topicFromParam(new URLSearchParams(window.location.search).get("topik")));
   const [page, setPage] = useState(1);
   const [articles, setArticles] = useState<HelpArticle[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
@@ -173,6 +187,11 @@ export function EmployeeHelpPage() {
 
   const chooseTopic = (next: HelpTopic | "") => {
     setTopic(next);
+    // Keep the address in step so a copied link or a reload lands on the same topic.
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set("topik", next.toLowerCase());
+    else url.searchParams.delete("topik");
+    window.history.replaceState(window.history.state, "", url);
     setPage(1);
     setOpenId(null);
     // A failed fetch must not leave the previous topic's articles under the new one.

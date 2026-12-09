@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { articleQuery, contactHref, helpTopics, isUnreviewedSeed, paragraphs, topicHref, topicLabel } from "@/lib/help";
+import { articleQuery, contactHref, helpTopicHref, helpTopics, isUnreviewedSeed, paragraphs, topicFromParam, topicHref, topicLabel } from "@/lib/help";
 
 describe("HELP-001 client helpers", () => {
+  it("opens a topic from ?topik= and builds that link (Kehadiran -> Pusat Bantuan)", () => {
+    expect(helpTopicHref("ATTENDANCE")).toBe("/app/help?topik=attendance");
+    expect(topicFromParam("attendance")).toBe("ATTENDANCE");
+    expect(topicFromParam(" Leave ")).toBe("LEAVE");
+    // Unknown or empty values fall back to "all topics" instead of an empty topic.
+    expect(topicFromParam("kehadiran")).toBe("");
+    expect(topicFromParam("")).toBe("");
+    expect(topicFromParam(null)).toBe("");
+    for (const entry of helpTopics) expect(topicFromParam(new URL(helpTopicHref(entry.topic), "https://x").searchParams.get("topik"))).toBe(entry.topic);
+  });
+
   it("keeps the fourteen topics in the API reading order (D-01)", () => {
     expect(helpTopics.map((entry) => entry.topic)).toEqual([
       "GENERAL", "ATTENDANCE", "OVERTIME", "LEAVE", "PAYSLIP", "TRIPS", "CALENDAR",

@@ -124,6 +124,18 @@ REIMB-001 menambah topik `REIMBURSEMENT` ("Reimbursement", tautan `/app/reimburs
 
 **Rollback/recovery:** hapus baris `help_audit_events`, `help_article_revisions`, dan `help_articles` bertopik `REIMBURSEMENT`, lalu pulihkan `CHECK` topik 0130. Teks TRIPS dikembalikan HC di layar admin bila perlu. Build lama tidak mengenal topik itu dan hanya tidak menampilkannya.
 
+### 8.3 Topik Kehadiran mengikuti presensi HP yang berjalan (2026-12-09)
+
+Isi awal Kehadiran 0130 masih menjelaskan layar presensi HP pertama (tombol terpisah "1. Baca GPS", "2. Buka kamera", "3. Ambil foto", dan kotak "Persiapan presensi" sebelum Clock in), membatasi klarifikasi pada tanggal berstatus terlambat/belum lengkap/tidak hadir, dan tidak menjelaskan beda scan yang diterima dengan hasil kalkulasi. Sejak ATT-006-UX2/UX3 alurnya: Clock in → ambil foto dalam bingkai persegi → atur potongan 1:1 → pratinjau akhir (Blob yang sama dengan yang diunggah) dan lokasi yang dibaca saat Clock in → kirim; klarifikasi terbuka untuk setiap tanggal dalam 7 hari. Migration `0188_help_center_attendance_guide.sql`, dengan aturan 8.1 yang sama (judul dan isi harus masih teks 0130; draf awal dikoreksi di tempat tetap versi 1, terbitan isi awal yang belum pernah disimpan HC disunting dengan versi naik, suntingan dan arsip HC dibiarkan; CR dibuang sebelum membandingkan):
+
+- mengoreksi panduan "Kehadiran dan Clock In/Out", FAQ lupa absen, FAQ di luar area (menyebut lokasi unit sebagai cadangan lokasi shift, ORG-005-3), dan FAQ tombol yang tidak bisa ditekan — judulnya menjadi "Kamera atau lokasi gagal dibuka saat presensi. Apa yang harus saya lakukan?";
+- menambah dua FAQ isi awal `DRAFT`/`SEED`: arti "Belum dihitung" dan "Ada scan baru" di Riwayat (presensi HP langsung dihitung saat terkirim; scan mesin menunggu Kalkulasi HC), dan apa yang dilakukan saat sinyal putus (Coba ulang pengiriman yang sama; periksa Riwayat sebelum mengirim presensi baru);
+- tidak menerbitkan apa pun (D-03). Pada 2026-12-09 production memuat 87 artikel, semuanya draf, dan keempat artikel yang dikoreksi masih draf awal yang belum disentuh (dibuktikan read-only dengan md5 judul dan isi). HC membaca lalu menerbitkannya di `/admin/help`.
+
+FAQ Justifikasi/Koreksi waktu, tukar shift, dan jadwal salah masih sesuai layar dan tidak diubah. Topik Lembur tidak disentuh.
+
+**Rollback/recovery:** hapus baris `help_audit_events`, `help_article_revisions`, dan `help_articles` untuk dua id FAQ baru (tercantum di migration). Teks empat artikel yang dikoreksi dikembalikan dengan menjalankan bagian `draft`/`draft_revision` migration dengan teks lama dan baru ditukar, atau oleh HC di layar admin bila sudah terbit. Build lama membaca artikel yang sama tanpa perubahan perilaku.
+
 ## 9. API
 
 Kontrak: `docs/api/help-center.openapi.yaml`.
@@ -145,7 +157,7 @@ Semua jawaban `Cache-Control: no-store`. Tanpa sesi 401 `UNAUTHENTICATED`; sesi 
 
 ## 10. Layar
 
-- **Pegawai `/app/help` ("Bantuan")**, di navigasi "Saya" dan katalog Semua Layanan: kotak pencarian, pilihan topik, panduan topik terpilih, FAQ sebagai daftar buka-tutup, tombol "Buka layanan", dan kartu "Hubungi HC". Keadaan memuat, gagal (dengan coba lagi), kosong (belum ada artikel terbit / pencarian tanpa hasil / kontak belum diisi) dan tampilan ponsel satu kolom.
+- **Pegawai `/app/help` ("Bantuan")**, di navigasi "Saya" dan katalog Semua Layanan: kotak pencarian, pilihan topik, panduan topik terpilih, FAQ sebagai daftar buka-tutup, tombol "Buka layanan", dan kartu "Hubungi HC". `?topik=<kode topik>` (huruf kecil, misalnya `?topik=attendance`) membuka satu topik langsung dan ikut berganti saat pegawai memilih topik lain; nilai yang tidak dikenal membuka "Semua topik". Layar layanan menautkan ke topiknya sendiri dengan alamat itu — saat ini Kehadiran (tombol "Panduan") dan Clock In/Out ("Panduan presensi"), arah kebalikan dari D-11. Keadaan memuat, gagal (dengan coba lagi), kosong (belum ada artikel terbit / pencarian tanpa hasil / kontak belum diisi) dan tampilan ponsel satu kolom.
 - **Admin `/admin/help` ("Pusat Bantuan")**, kartu di katalog layanan admin: tab Artikel (filter status/topik/jenis, pencarian, jumlah per status, pagination), formulir buat/edit (pop-up `?artikel=baru|<id>`), terbitkan, arsipkan, pulihkan, riwayat revisi per artikel (pop-up `?revisi=<id>`); tab Kontak; tab Riwayat (audit). Tanpa `help.manage` rute ditolak oleh guard admin.
 
 ## 11. Acceptance criteria

@@ -248,6 +248,107 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     expect(again.rowCount).toBe(4);
   });
 
+  const ATTENDANCE_0188 = [
+    "a8dbc441-2de2-50f5-b214-251ebdf67dfb", "4c7fa90b-0f67-56c3-ae00-a03fef434ecf",
+    "88620efe-5c47-54d8-8043-3d4c57d82f08", "5d0abedd-9ace-5d61-84ee-755ce119fa25",
+  ];
+  const NEW_0188 = ["7c3e1a90-5b2d-4f6e-8a11-0188a7e5c045", "7c3e1a90-5b2d-4f6e-8a11-0188a7e5c055"];
+
+  async function read0188() {
+    const sql = (await readFile(new URL("../migrations/0188_help_center_attendance_guide.sql", import.meta.url), "utf8"))
+      .replace(/\r\n/g, "\n");
+    const changes = [...sql.matchAll(
+      /\('([0-9a-f-]{36})',\n {3}\$help\$([\s\S]*?)\$help\$,\n {3}\$help\$([\s\S]*?)\$help\$,\n {3}\$help\$([\s\S]*?)\$help\$,\n {3}\$help\$([\s\S]*?)\$help\$,/g,
+    )].map((match) => ({ id: match[1]!, old: match[2]!, next: match[3]!, oldTitle: match[4]!, nextTitle: match[5]! }));
+    return { sql, changes };
+  }
+
+  it("HELP-001 §8.3: migration 0188 follows the running HP attendance flow and stays unreviewed", async () => {
+    const { changes } = await read0188();
+    expect(changes.map((change) => change.id)).toEqual(ATTENDANCE_0188);
+    const rows = await client.query<{ id: string; version: number; status: string; origin: string; title: string; body: string; revisionBody: string; revisionTitle: string; audits: number }>(
+      `SELECT a.id, a.version, a.status, a.origin, a.title, a.body, r.body AS "revisionBody", r.title AS "revisionTitle",
+              (SELECT count(*)::int FROM help_audit_events e
+                WHERE e.article_id = a.id AND e.metadata->>'migration' = '0188'
+                  AND e.event_type IN ('help.article.seed_corrected', 'help.article.created')) AS audits
+         FROM help_articles a
+         JOIN help_article_revisions r ON r.article_id = a.id AND r.version = 1
+        WHERE a.id = ANY($1::uuid[])`,
+      [[...ATTENDANCE_0188, ...NEW_0188]],
+    );
+    expect(rows.rows).toHaveLength(6);
+    const byId = new Map(rows.rows.map((row) => [row.id, row]));
+    for (const row of rows.rows) {
+      // Nothing reaches employees before HC publishes it (D-03).
+      expect(row, row.id).toMatchObject({ version: 1, status: "DRAFT", origin: "SEED", audits: 1 });
+      expect(row.revisionBody, row.id).toBe(row.body);
+      expect(row.revisionTitle, row.id).toBe(row.title);
+      expect(row.body, row.id).not.toContain("\r");
+      // The first HP screen and the status filter on clarifications are gone.
+      expect(row.body, row.id).not.toMatch(/Baca GPS|Persiapan presensi|Klarifikasi saya|Belum lengkap, Terlambat, atau Tidak hadir, paling/);
+    }
+    for (const change of changes) {
+      expect(byId.get(change.id)!.body).toBe(change.next);
+      expect(byId.get(change.id)!.title).toBe(change.nextTitle);
+    }
+    const guide = byId.get(ATTENDANCE_0188[0]!)!.body;
+    for (const words of ["Ambil foto", "Gunakan foto ini", "pratinjau akhir", "Kirim clock in", "Belum dihitung",
+      "Ada scan baru", "7 hari", "Justifikasi", "Koreksi waktu", "Coba ulang pengiriman yang sama"]) {
+      expect(guide).toContain(words);
+    }
+    // Still one guide per topic.
+    const guides = await client.query<{ n: number }>("SELECT count(*)::int AS n FROM help_articles WHERE topic = 'ATTENDANCE' AND kind = 'GUIDE'");
+    expect(guides.rows[0]!.n).toBe(1);
+  });
+
+  it("HELP-001 §8.3: migration 0188 edits a published untouched seed, never overrides HC, and re-runs cleanly", async () => {
+    const { sql, changes } = await read0188();
+    const [published, savedThenPublished, edited, archived] = changes;
+    for (const change of changes) {
+      await client.query("UPDATE help_articles SET title = $2, body = $3 WHERE id = $1", [change.id, change.oldTitle, change.old]);
+    }
+    // A CRLF-seeded row still matches.
+    await client.query("UPDATE help_articles SET body = replace(body, E'\\n', E'\\r\\n'), status = 'PUBLISHED', published_at = now() WHERE id = $1", [published!.id]);
+    await client.query(
+      `UPDATE help_articles SET status = 'PUBLISHED', published_at = now(), version = 2 WHERE id = $1`,
+      [savedThenPublished!.id],
+    );
+    await client.query(
+      `INSERT INTO help_article_revisions(id, article_id, version, kind, topic, title, body, status, actor_account_id)
+       SELECT $2, id, 2, kind, topic, title, body, 'DRAFT', $3 FROM help_articles WHERE id = $1`,
+      [savedThenPublished!.id, randomUUID(), accounts.hc],
+    );
+    await client.query("UPDATE help_articles SET body = body || ' Disunting HC.', version = 2 WHERE id = $1", [edited!.id]);
+    await client.query("UPDATE help_articles SET status = 'ARCHIVED', archived_at = now() WHERE id = $1", [archived!.id]);
+    // Only the correction audits are cleared; the new FAQs keep their creation event.
+    await client.query("DELETE FROM help_audit_events WHERE metadata->>'migration' = '0188' AND event_type <> 'help.article.created'");
+
+    await client.query(sql);
+    const rows = await client.query<{ id: string; version: number; title: string; body: string }>(
+      "SELECT id, version, title, body FROM help_articles WHERE id = ANY($1::uuid[])", [ATTENDANCE_0188],
+    );
+    const byId = new Map(rows.rows.map((row) => [row.id, row]));
+    expect(byId.get(published!.id)).toMatchObject({ version: 2, title: published!.nextTitle, body: published!.next });
+    const revision = await client.query(
+      "SELECT change_note FROM help_article_revisions WHERE article_id = $1 AND version = 2 AND actor_account_id IS NULL",
+      [published!.id],
+    );
+    expect(revision.rows[0]?.change_note).toMatch(/ATT-006/);
+    expect(byId.get(savedThenPublished!.id)).toMatchObject({ version: 2, body: savedThenPublished!.old });
+    expect(byId.get(edited!.id)!.body).toBe(`${edited!.old} Disunting HC.`);
+    expect(byId.get(archived!.id)).toMatchObject({ title: archived!.oldTitle, body: archived!.old });
+    const audits = await client.query<{ article_id: string; event_type: string }>(
+      "SELECT article_id, event_type FROM help_audit_events WHERE metadata->>'migration' = '0188' AND event_type <> 'help.article.created'",
+    );
+    expect(audits.rows).toEqual([{ article_id: published!.id, event_type: "help.article.edited" }]);
+
+    // Re-running finds nothing left to change and adds no second copy of the new FAQs.
+    await client.query(sql);
+    expect((await client.query("SELECT 1 FROM help_audit_events WHERE metadata->>'migration' = '0188'")).rowCount).toBe(3);
+    expect((await client.query("SELECT 1 FROM help_articles WHERE id = ANY($1::uuid[])", [NEW_0188])).rowCount).toBe(2);
+    expect((await client.query("SELECT 1 FROM help_article_revisions WHERE article_id = ANY($1::uuid[])", [NEW_0188])).rowCount).toBe(2);
+  });
+
   it("HELP-001-A: a reader sees only published articles, in lists, counts and by id", async () => {
     const draft = await create({ title: `Draf rahasia ${marker} belum terbit` });
     const live = await create({ title: `Cara melihat saldo cuti ${marker}?` });

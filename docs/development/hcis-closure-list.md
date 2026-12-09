@@ -428,7 +428,7 @@ Butir di bagian ini adalah yang harus benar sebelum ~97 pegawai diberi akses. Bu
 | | |
 |---|---|
 | **Status** | **Dirilis belum aktif.** Fiturnya ada; isinya dikirim sebagai draf untuk ditinjau HC sebelum terbit. |
-| **Bukti bertanggal** | `docs/product/hcis-capability-map.md` §9: "The initial content ships as drafts for HC to review before publishing". **Diukur 2026-12-09 (read-only): 87 artikel, semuanya draf, 0 terbit**, sehingga `/app/help` menampilkan "Panduan sedang disiapkan" (`docs/development/attendance-help-guide-2026-12-09.md`). Isi Kehadiran diselaraskan dengan presensi HP yang berjalan oleh migration 0188 (HELP-001 §8.3), tetap sebagai draf. |
+| **Bukti bertanggal** | `docs/product/hcis-capability-map.md` §9: "The initial content ships as drafts for HC to review before publishing". **Diukur 2026-12-09 (read-only): 87 artikel, semuanya draf, 0 terbit**, sehingga `/app/help` menampilkan "Panduan sedang disiapkan" (`docs/development/attendance-help-guide-2026-12-09.md`). Isi Kehadiran diselaraskan dengan presensi HP yang berjalan oleh migration 0188 (HELP-001 §8.3). **Dirilis dan diterbitkan 2026-12-09**: 6 artikel Kehadiran terbit, 83 artikel lain masih draf, kontak HC belum diisi (`production-release-verification-2026-12-09-afb44e05.md`). |
 | **Penghambat** | 97 orang yang masuk pertama kali akan mencari penjelasan; pusat bantuan kosong atau berisi draf membuat beban jatuh ke HC lewat WhatsApp pribadi. |
 | **Langkah berikutnya** | HC meninjau dan menerbitkan isi HELP-001 untuk layanan yang benar-benar dibuka (cuti, kehadiran, slip gaji), dan menulis satu pengumuman pembukaan. |
 | **Kriteria selesai** | Topik bantuan untuk setiap layanan yang dibuka berstatus terbit, dan pengumuman pembukaan tayang. |

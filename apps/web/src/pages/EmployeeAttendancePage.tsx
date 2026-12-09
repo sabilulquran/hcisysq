@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeftRight, CalendarRange, CheckCircle2, ChevronRight, ClipboardCheck, Loader2, MapPin, Plus, RefreshCw, TimerReset } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, CalendarRange, CheckCircle2, ChevronRight, ClipboardCheck, LifeBuoy, Loader2, MapPin, Plus, RefreshCw, TimerReset } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ClarificationForm } from "@/components/attendance/ClarificationForm";
@@ -11,6 +11,8 @@ import { AppShell } from "@/layouts/AppShell";
 import { OvertimeWarnings } from "@/components/attendance/OvertimeWarnings";
 import { clarificationKindLabel, clarificationModeLabel, requestStatusLabel } from "@/lib/attendanceLabels";
 import { CLARIFICATION_LOOKBACK_DAYS, clarificationWindowOpen, resolveClarificationDate } from "@/lib/attendanceClarification";
+import { clockLocationView } from "@/lib/clockAction";
+import { helpTopicHref } from "@/lib/help";
 import {
   awaitingLabel,
   cancelAttendanceOvertime,
@@ -333,6 +335,7 @@ export function EmployeeAttendancePage() {
         <a href="/app/attendance/clock" className="inline-flex min-h-11 items-center rounded-xl bg-brand-primary px-5 text-sm font-semibold text-brand-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Clock In/Out</a>
         <a href="/app/attendance/shift-swap" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium text-brand-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeftRight className="h-4 w-4" aria-hidden="true" />Tukar Shift</a>
         <a href="/app/attendance/arrangements" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium text-brand-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><MapPin className="h-4 w-4" aria-hidden="true" />Tugas Luar &amp; WFH</a>
+        <a href={helpTopicHref("ATTENDANCE")} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium text-brand-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><LifeBuoy className="h-4 w-4" aria-hidden="true" />Panduan</a>
       </div>
     </section>
     {error&&!clarifyDate?<div className="mt-5 flex gap-2 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink"><AlertTriangle className="h-4 w-4"/>{error}</div>:null}
@@ -350,7 +353,7 @@ export function EmployeeAttendancePage() {
         <details className="mt-4 border-t border-border/70 pt-3">
           <summary className="cursor-pointer text-sm font-medium text-brand-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Rincian hari ini</summary>
           <div className="mt-3 space-y-3">
-            <p className="text-xs text-muted-foreground">Lokasi: <span className="text-brand-heading">{snapshot.schedule.workLocation?.name??"Tidak ditetapkan"}</span></p>
+            <p className="text-xs text-muted-foreground">Lokasi presensi HP: <span className="text-brand-heading">{clockLocationView(snapshot).label}</span>{clockLocationView(snapshot).needsReview?" — presensi HP akan ditinjau HC":""}</p>
             <ResultFacts result={snapshot.result}/>
             {snapshot.result?.sessions?.length ? <div className="space-y-1 text-xs text-muted-foreground"><p className="font-medium text-brand-heading">Sesi kerja</p>{snapshot.result.sessions.map(s=><p key={s.sequence}>Sesi {s.sequence}: {formatTime(s.checkInAt)} – {formatTime(s.checkOutAt)} · {s.workedMinutes??0} mnt{s.complete?"":" · belum lengkap"}</p>)}</div>:null}
           </div>

@@ -1065,6 +1065,22 @@
     ]
   },
   {
+    "file": "apps/api/src/modules/leave/balance-ledger-admin-routes.ts",
+    "method": "GET",
+    "url": "/admin/leave/employees/:employeeId/annual-ledger",
+    "permissions": [
+      "leave.configuration.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/leave/balance-ledger-admin-routes.ts",
+    "method": "POST",
+    "url": "/admin/leave/employees/:employeeId/annual-ledger/adjustments",
+    "permissions": [
+      "leave.balance.adjust"
+    ]
+  },
+  {
     "file": "apps/api/src/modules/leave/admin-routes.ts",
     "method": "PATCH",
     "url": "/admin/leave/units/:unitId/approver",
@@ -2309,6 +2325,16 @@
     "file": "apps/api/src/modules/leave/employee-routes.ts",
     "method": "GET",
     "url": "/leave/me/summary",
+    "access": "self-service",
+    "principals": [
+      "EMPLOYEE"
+    ],
+    "permissions": []
+  },
+  {
+    "file": "apps/api/src/modules/leave/employee-routes.ts",
+    "method": "GET",
+    "url": "/leave/me/annual/ledger",
     "access": "self-service",
     "principals": [
       "EMPLOYEE"

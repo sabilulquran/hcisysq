@@ -36,6 +36,7 @@ import { jakartaBusinessDate } from "../organization/jakarta-date.js";
 import { PostgresOrganizationRepository } from "../organization/index.js";
 import { leaveWorkflowKey } from "../organization/workflow-keys.js";
 import { isoCalendarDate } from "./iso-date.js";
+import { loadAnnualLedgerUsage } from "./balance-ledger-store.js";
 import {
   LEGACY_UNIT_APPROVER_SUPERSEDED_CODE,
   LEGACY_UNIT_APPROVER_SUPERSEDED_MESSAGE,
@@ -468,10 +469,13 @@ export async function registerLeaveAdminRoutes(
     }
 
     const referenceDate = query.data.date ?? jakartaToday();
+    // LEAVE-011: the preview reads usage from the balance ledger, like the employee's own screen.
+    // Before the ledger it was called without usage and always showed a full period.
     const annualLeave = employee.startedOn
       ? calculateAnnualLeaveYearView({
           employmentStartedOn: employee.startedOn,
           referenceDate,
+          usedDaysByQuarter: await loadAnnualLedgerUsage(pool, employee.id, Number(referenceDate.slice(0, 4))),
           semesterEffectiveFrom,
         })
       : null;

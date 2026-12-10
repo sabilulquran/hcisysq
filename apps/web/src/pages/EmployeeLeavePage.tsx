@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { AnnualLeaveLedger } from "@/components/leave/AnnualLeaveLedger";
 import { CancelLeaveRequest } from "@/components/leave/CancelLeaveRequest";
 import { PostponementResponse } from "@/components/leave/PostponementResponse";
 import { postponementStatusNote } from "@/lib/leavePostponementView";
@@ -257,6 +258,13 @@ export function EmployeeLeavePage() {
             </div>
           ) : null}
         </article>
+
+        {/* LEAVE-011: the balance is the sum of the ledger's entries; this shows them. */}
+        {!loading && annual ? (
+          <article className="mt-5 rounded-3xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
+            <AnnualLeaveLedger />
+          </article>
+        ) : null}
 
       </section>
 

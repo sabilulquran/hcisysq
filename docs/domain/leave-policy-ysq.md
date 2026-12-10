@@ -475,7 +475,7 @@ ORG-004 structural resolution and oversight notification are implemented and hav
 - LEAVE-003-A: Annual Leave always exposes the policy right as 12 days/year while separately showing current-period availability.
 - LEAVE-003-B: annual usage is limited to 3 working days per Jan-Mar, Apr-Jun, Jul-Sep, and Oct-Dec period for leave dates before the LEAVE-003 R2 effective date.
 - LEAVE-003-C: an employee reaching 12 months during a year only becomes usable from the period containing the eligibility date; earlier periods are not retroactively available.
-- LEAVE-003-D: unused period quota does not automatically carry forward in the initial implementation.
+- LEAVE-003-D: unused period quota does not automatically carry forward in the initial implementation. Since LEAVE-011 (`leave-balance-ledger.md`) the unused remainder is booked as an `EXPIRY` entry in the balance ledger when the period closes, and the period limit reads usage from that ledger (including HC corrections).
 - LEAVE-003-E: Annual Leave uses system validation plus line approval; HC is notified, not a routine approver/validator.
 - LEAVE-003-F: HC validator and HC approver are distinct workflow responsibilities.
 - LEAVE-003-G: Unpaid Leave requires actual HC approval.

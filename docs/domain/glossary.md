@@ -54,7 +54,7 @@ Ditetapkan di [SQ-Hub ADR-0014](https://github.com/sabilulquran/SQ-Hub/blob/main
 | Requester | Actor yang mengajukan permintaan. |
 | Audit Event | Catatan append-oriented mengenai aksi, actor, waktu, target, dan metadata aman. |
 | Working Day | Hari yang dihitung sebagai hari kerja berdasarkan kalender, jadwal, unit, dan aturan yang berlaku. |
-| Leave Balance | Hak cuti yang tersedia setelah memperhitungkan entitlement, penggunaan, koreksi, dan periode. |
+| Leave Balance | Hak cuti yang tersedia setelah memperhitungkan entitlement, penggunaan, koreksi, dan periode. Untuk Cuti Tahunan: jumlah entri ledger (`leave-balance-ledger.md`, LEAVE-011). |
 | Shift | Definisi jam/pola kerja seperti jam mulai, jam selesai, grace/tolerance, dan konteks lokasi yang menjadi expectation schedule; bukan bukti bahwa pegawai benar-benar hadir pada jam tersebut. |
 | Work Schedule / Jadwal Kerja | Penetapan shift/OFF kepada pegawai pada tanggal atau pola periode tertentu. Backend dapat versioned/effective-dated walau operator memakai bahasa Jadwal. |
 | Attendance Event | Bukti kehadiran atau aktivitas terkait kehadiran pada waktu tertentu. |

@@ -589,6 +589,11 @@
       "list": "paged"
     },
     {
+      "url": "/admin/leave/employees/:employeeId/annual-ledger",
+      "list": "bounded",
+      "reason": "LEAVE-011: entri ledger Cuti Tahunan satu pegawai untuk satu tahun; paling banyak beberapa puluh baris (hak, pemakaian, penyesuaian, kedaluwarsa per periode)."
+    },
+    {
       "url": "/admin/leave/employees/:employeeId/preview",
       "list": "single"
     },
@@ -1167,6 +1172,11 @@
       "list": "debt",
       "reason": "Antrean HC tanpa batas pengaman.",
       "package": "PAG-5"
+    },
+    {
+      "url": "/leave/me/annual/ledger",
+      "list": "bounded",
+      "reason": "LEAVE-011: entri ledger Cuti Tahunan sendiri untuk satu tahun; paling banyak beberapa puluh baris."
     },
     {
       "url": "/leave/me/requests",

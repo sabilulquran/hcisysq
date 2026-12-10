@@ -50,6 +50,7 @@ import { registerEmploymentAdminRoutes } from "./modules/employment/admin-routes
 import { registerOrgAccessAdminRoutes } from "./modules/employees/admin-org-access-routes.js";
 import { registerManagerAssignmentAdminRoutes } from "./modules/employees/admin-manager-assignment-routes.js";
 import { registerLeaveAdminRoutes } from "./modules/leave/admin-routes.js";
+import { registerLeaveBalanceLedgerAdminRoutes } from "./modules/leave/balance-ledger-admin-routes.js";
 import { registerAttendanceResolutionRoutes } from "./modules/leave/attendance-resolution-routes.js";
 import { registerLeaveCalendarAdminRoutes } from "./modules/leave/calendar-admin-routes.js";
 import { registerLeaveCriticalPeriodRoutes } from "./modules/leave/critical-period-routes.js";
@@ -231,6 +232,7 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   await registerAdmsPhysicalParityRegistryUserRoutes(app, pool, config);
   await registerAdmsPhysicalParityObservabilityRoutes(app, pool, config);
   await registerLeaveAdminRoutes(app, pool, config);
+  await registerLeaveBalanceLedgerAdminRoutes(app, pool, config);
   await registerLeaveCalendarAdminRoutes(app, pool, config);
   await registerLeaveCriticalPeriodRoutes(app, pool, config);
   await registerEmployeeLeaveRoutes(app, pool, config);

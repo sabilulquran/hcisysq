@@ -53,7 +53,18 @@ export const HC_ADMIN_PERMISSIONS = [
   // bundle here says the same. Legacy Super Admin compatibility reads
   // ADMIN_PERMISSIONS, which deliberately leaves it out.
   "access.accounts.temporary_reactivate",
+  // LEAVE-011: migration 0192 grants leave.balance.adjust to human_capital_admin only. It is not
+  // in ADMIN_PERMISSIONS, so legacy Super Admin compatibility never reaches it.
+  "leave.balance.adjust",
 ] as const;
+
+/** LEAVE-011: posting a correction to an employee's Cuti Tahunan ledger. */
+export const LEAVE_BALANCE_ADJUST_PERMISSION = "leave.balance.adjust";
+/** LEAVE-011: reading an employee's Cuti Tahunan ledger (any one of these). */
+export const LEAVE_BALANCE_READ_PERMISSIONS: readonly string[] = [
+  "leave.configuration.manage",
+  LEAVE_BALANCE_ADJUST_PERMISSION,
+];
 
 /** DOC-001/DOC-002: HC-only; never granted through legacy Super Admin compatibility.
  * documents.discipline.manage joins human_capital_admin in migration 0102: at YSQ the HC

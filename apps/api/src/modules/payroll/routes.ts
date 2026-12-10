@@ -1247,7 +1247,7 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
       const drift = body.data.action === "submit" ? await populationDrift(pool, period.id, report) : null;
       // R10: and whether an employment that stayed in the period changed under the last
       // calculation (an end date in the period, another term, a profile changed); counts only.
-      const masterDrift = body.data.action === "submit" ? await masterDataDrift(pool, period.id, period.payDate) : null;
+      const masterDrift = body.data.action === "submit" ? await masterDataDrift(pool, period.id, period.payDate, period.periodEnd) : null;
       const client = await pool.connect();
       try {
         await writeAudit(client, {

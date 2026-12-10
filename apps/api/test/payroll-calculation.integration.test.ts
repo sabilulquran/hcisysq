@@ -574,7 +574,7 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
   // the last calculation. Nothing stored blocks it and the population is the same, so only the
   // master-data digests the calculation kept show it.
   describe("PAY-005 R10: master data changed under the last calculation", () => {
-    const drift = () => masterDataDrift(pool, periodId, PAY_DATE);
+    const drift = () => masterDataDrift(pool, periodId, PAY_DATE, "2026-09-30");
     const NONE = { changed: 0, employment: 0, term: 0, profile: 0, unrecorded: 0 };
 
     it("sees an end date in the period, another category and a changed profile, until recalculated", async () => {
@@ -623,6 +623,82 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
 
       await calculatePeriod(pool, period(), actorAccountId, 0);
       expect(await drift()).toEqual(NONE);
+    });
+
+    it("sees a successor profile and a replaced term opened the way the admin screens open them", async () => {
+      const reprofiled = await newEmployment({ category: "TETAP" });
+      const recategorised = await newEmployment({ category: "KONTRAK" });
+      await calculatePeriod(pool, period(), actorAccountId, 0);
+      expect(await drift()).toEqual(NONE);
+
+      // PAY-003 admin-store openCompensationProfile: close the row in force, open its successor.
+      await pool.query(
+        "UPDATE payroll_compensation_profiles SET effective_to = DATE '2026-08-31' WHERE employment_id = $1",
+        [reprofiled.employmentId],
+      );
+      await pool.query(
+        `INSERT INTO payroll_compensation_profiles(
+           id, employment_id, effective_from, education, bank_account_number, bank_account_name, ptkp_status)
+         SELECT $1, employment_id, DATE '2026-09-01', education, bank_account_number, bank_account_name, 'K/0'
+         FROM payroll_compensation_profiles WHERE employment_id = $2`,
+        [randomUUID(), reprofiled.employmentId],
+      );
+      // EMP-005: close the term in force and open the next one under a new action.
+      const action = randomUUID();
+      await pool.query(
+        `INSERT INTO employment_actions(id, employee_id, employment_id, action_type, effective_on)
+         VALUES ($1, $2, $3, 'BASELINE', DATE '2026-09-01')`,
+        [action, recategorised.employeeId, recategorised.employmentId],
+      );
+      await pool.query(
+        "UPDATE employment_terms SET effective_to = DATE '2026-08-31' WHERE employment_id = $1",
+        [recategorised.employmentId],
+      );
+      await pool.query(
+        `INSERT INTO employment_terms(id, employment_id, sequence, category, effective_from, opened_by_action_id)
+         VALUES ($1, $2, 2, 'TETAP', DATE '2026-09-01', $3)`,
+        [randomUUID(), recategorised.employmentId, action],
+      );
+
+      expect(await drift()).toEqual({ ...NONE, changed: 2, term: 1, profile: 1 });
+      await calculatePeriod(pool, period(), actorAccountId, 0);
+      expect(await drift()).toEqual(NONE);
+    });
+
+    it("sees a rehire recorded after the calculation for someone whose employment ends in the period", async () => {
+      const leaving = await newEmployment({
+        category: "TETAP", endedOn: "2026-09-15", endBasis: "RECORDED",
+      });
+      await calculatePeriod(pool, period(), actorAccountId, 0);
+      expect(await drift()).toEqual(NONE);
+
+      // A second employment with the same employer past the period end: the person's tax year
+      // is no longer final (section 7.2), whatever the first employment's own record says.
+      const employmentId = randomUUID();
+      const actionId = randomUUID();
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(
+          `INSERT INTO employments(
+             id, employee_id, legal_entity_key, started_on, start_basis, source, opened_by_action_id)
+           VALUES ($1, $2, $3, DATE '2026-10-01', 'RECORDED', 'ACTION', $4)`,
+          [employmentId, leaving.employeeId, legalEntityKey, actionId],
+        );
+        await client.query(
+          `INSERT INTO employment_actions(id, employee_id, employment_id, action_type, effective_on)
+           VALUES ($1, $2, $3, 'BASELINE', DATE '2026-10-01')`,
+          [actionId, leaving.employeeId, employmentId],
+        );
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+
+      expect(await drift()).toEqual({ ...NONE, changed: 1, employment: 1 });
     });
 
     it("treats a result without a snapshot as unknown, and stores none for nobody it skipped", async () => {
@@ -1796,6 +1872,12 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
       );
       const byEmployment = new Map(rows.map((row) => [row.employmentId, row]));
       expect([...byEmployment.keys()].sort()).toEqual([permanent.employmentId, probationLeft.employmentId].sort());
+      // PAY-005 R10 is not checked for THR (R2), so a THR result stores no snapshot.
+      const { rows: snapshots } = await pool.query<{ snapshot: unknown }>(
+        "SELECT master_snapshot AS snapshot FROM payroll_results WHERE period_id = $1",
+        [thrPeriodId],
+      );
+      expect(snapshots.map((row) => row.snapshot)).toEqual(snapshots.map(() => null));
       // Ten years of service: one month of wages, the 3 000 000 basic salary of MKG 10.
       expect(byEmployment.get(permanent.employmentId)!.payable).toBe("3000000");
       // Eight whole months: (2 000 000 basic + 40 000 unrated monthly PERF) x 8 / 12.

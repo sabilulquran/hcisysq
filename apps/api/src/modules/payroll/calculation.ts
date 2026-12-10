@@ -558,7 +558,11 @@ export async function calculatePeriod(
     // A THR period is not checked on submission (payroll-readiness.md R2), so it stores none.
     const masterSnapshots = isThr
       ? null
-      : await loadMasterSnapshots(client, { legalEntityKey: period.legalEntityKey, payDate: period.payDate });
+      : await loadMasterSnapshots(client, {
+          legalEntityKey: period.legalEntityKey,
+          payDate: period.payDate,
+          periodEnd: period.periodEnd,
+        });
 
     const employments = isThr && thrPolicy && period.holidayDate
       ? await loadThrEmployments(client, { legalEntityKey: period.legalEntityKey, holidayDate: period.holidayDate }, thrPolicy)

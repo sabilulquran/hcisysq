@@ -51,6 +51,7 @@ import {
 } from "./reports.js";
 import { buildPph21Report } from "./pph21.js";
 import { calculatePeriod } from "./calculation.js";
+import { masterDataDrift, masterDataDriftMessage } from "./master-snapshot.js";
 import { draftPayslipsFromPeriod, publishPayslipsOfPeriod } from "./publication.js";
 import { readinessAuditPayload } from "./readiness.js";
 import {
@@ -1244,6 +1245,9 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
       // R8: on submission, also whether anyone joined or left the population since the last
       // calculation; counts only, like the rest of the payload.
       const drift = body.data.action === "submit" ? await populationDrift(pool, period.id, report) : null;
+      // R10: and whether an employment that stayed in the period changed under the last
+      // calculation (an end date in the period, another term, a profile changed); counts only.
+      const masterDrift = body.data.action === "submit" ? await masterDataDrift(pool, period.id, period.payDate, period.periodEnd) : null;
       const client = await pool.connect();
       try {
         await writeAudit(client, {
@@ -1254,6 +1258,7 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
             ...readinessAuditPayload(report),
             transition: body.data.action,
             ...(drift ? { population_added: drift.added, population_removed: drift.removed } : {}),
+            ...(masterDrift ? { master_data_changed: masterDrift.changed } : {}),
           },
         });
       } finally {
@@ -1287,6 +1292,13 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
           code: "PAYROLL_CALCULATION_STALE",
           message: `Data kepegawaian berubah sesudah perhitungan terakhir: ${parts.join(", ")}. Hitung ulang periode lebih dulu.`,
           population: drift,
+        });
+      }
+      if (masterDrift && masterDrift.changed > 0) {
+        return send(reply, 409, {
+          code: "PAYROLL_CALCULATION_STALE",
+          message: masterDataDriftMessage(masterDrift),
+          masterData: masterDrift,
         });
       }
     }

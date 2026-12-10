@@ -72,8 +72,9 @@ Two consequences drive the design:
 - **One release operator per window.** No other operator is changing Mi8 (any SQ Suite application, the
   launcher, the worker, or `start-services.sh`). Before `--apply`, announce the release (app,
   SHA, window, session) in the shared operator notes. The script enforces this with the
-  device-wide release lock (§4.10); the announcement covers releases of other apps whose
-  tooling does not take the lock yet.
+  device-wide release lock (§4.10), which the SQ Hub, Aset SQ, Karir SQ, SPMB SQ and Keluarga SQ
+  release scripts take as well; the announcement still covers the tools that do not take it yet
+  (`keycloak-release.sh`, `jalurpesan-release.sh`, the `*-install.sh` scripts).
 - Pending migrations are additive/backward compatible with the running release (the old release
   runs on the new schema between `migrate` and `cutover`, and again after a rollback). A
   non-additive migration needs its own reviewed recovery plan before this flow is used.
@@ -382,9 +383,25 @@ caused data loss, but two operators editing the same launcher/worker files is un
 | Stale lock | A lock older than 6 h (`MI8_LOCK_STALE_SECONDS`) is reported as stale but still stops the run. Remove it by hand only after confirming that nobody is releasing: `rm -f /data/local/mi8vps/sq-core-release.lock/owner && rmdir /data/local/mi8vps/sq-core-release.lock`. |
 | Test | `sh scripts/mi8/test-release-lock.sh` (offline; never contacts the device). |
 
-Follow-up (`TBD`, outside this repository): the Hub/Aset release tooling (`sq-core-ops`) must take
-and honour the same lock. Until it does, the announcement rule in §3 is the only guard for
-cross-app releases.
+**Other tools on the same lock** (since 2026-12-10, `sabilulquran/sq-core-ops` PR #118, runbook
+`runbooks/mi8-hub-release-gate.md` §2). `hub-release.sh` and `app-release.sh` (Aset SQ, Karir SQ,
+SPMB SQ, Keluarga SQ; also reached through `karir-release.sh`, `sqapp-release.sh` and
+`api-release.sh aset`) take this lock for every release and every `--check`, write the same `owner`
+fields (plus `mode` and `pid`), and stop when anyone else holds it, so an HCIS release and a release
+of those apps can no longer overlap. Like this script, they keep the lock after a failure past their
+live migration (with a `kept=` line); `preflight` then reports it like any other holder.
+
+Inside an HCIS window, the operator holding the lock can run a Hub or app release (or `--check`)
+without giving the lock up, by passing this checkout's token:
+
+```sh
+ssh mi8vps-root "MI8_RELEASE_LOCK_TOKEN=$(tr -cd 0-9a-f <"$(git rev-parse --git-dir)/mi8-release-operator") /data/local/mi8vps/hub-release.sh hub-<sha8>-<yyyymmdd>"
+```
+
+That run neither takes nor releases the lock. If it fails after its live migration, it appends
+`kept=<UTC> <release> exit <n> after live changes began` to this lock's `owner` file: check that app
+before `unlock`. `keycloak-release.sh`, `jalurpesan-release.sh` and the `*-install.sh` scripts do not
+take the lock yet; for them the announcement rule in §3 is still the only guard.
 
 ### 4.11 one-off data CLIs from a release
 

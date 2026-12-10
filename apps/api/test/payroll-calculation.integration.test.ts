@@ -17,6 +17,7 @@ import { listResults } from "../src/modules/payroll/inputs-store.js";
 import { draftPayslipsFromPeriod } from "../src/modules/payroll/publication.js";
 import { parsePph21TerPolicy } from "../src/modules/payroll/policy.js";
 import { checkPayrollReadiness, populationDrift } from "../src/modules/payroll/readiness-store.js";
+import { masterDataDrift } from "../src/modules/payroll/master-snapshot.js";
 import { buildPph21Report } from "../src/modules/payroll/pph21.js";
 import {
   buildTransferList,
@@ -566,6 +567,81 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
         [periodId],
       );
       expect(rows[0]!.payload).toMatchObject({ blocker_count: 1, readiness_blocker_count: 1 });
+    });
+  });
+
+  // PAY-005 R10 (payroll-readiness.md): an employment that stays in the period but changes after
+  // the last calculation. Nothing stored blocks it and the population is the same, so only the
+  // master-data digests the calculation kept show it.
+  describe("PAY-005 R10: master data changed under the last calculation", () => {
+    const drift = () => masterDataDrift(pool, periodId, PAY_DATE);
+    const NONE = { changed: 0, employment: 0, term: 0, profile: 0, unrecorded: 0 };
+
+    it("sees an end date in the period, another category and a changed profile, until recalculated", async () => {
+      const ending = await newEmployment({ category: "TETAP" });
+      const recategorised = await newEmployment({ category: "KONTRAK" });
+      const reprofiled = await newEmployment({ category: "TETAP" });
+      const later = await newEmployment({ category: "TETAP" });
+      const untouched = await newEmployment({ category: "TETAP" });
+      await calculatePeriod(pool, period(), actorAccountId, 0);
+      expect(await drift()).toEqual(NONE);
+      const { rows: stored } = await pool.query<{ snapshot: Record<string, string | null> }>(
+        "SELECT master_snapshot AS snapshot FROM payroll_results WHERE period_id = $1 AND employment_id = $2",
+        [periodId, untouched.employmentId],
+      );
+      expect(Object.keys(stored[0]!.snapshot).sort()).toEqual(["employment", "profile", "term"]);
+      expect(stored[0]!.snapshot.profile).toMatch(/^[0-9a-f]{32}$/);
+
+      // An end recorded in the middle of the period: still in the population, still paid.
+      await pool.query(
+        `UPDATE employments SET ended_on = DATE '2026-09-15', end_basis = 'RECORDED', end_precision = 'DAY', end_reason = 'RESIGN'
+         WHERE id = $1`,
+        [ending.employmentId],
+      );
+      // Another category on the pay date.
+      await pool.query("UPDATE employment_terms SET category = 'TETAP' WHERE employment_id = $1", [recategorised.employmentId]);
+      // A profile corrected in place.
+      await pool.query("UPDATE payroll_compensation_profiles SET spouse_count = 1 WHERE employment_id = $1", [reprofiled.employmentId]);
+      // A successor profile that starts after the pay date closes the current one: nothing the
+      // calculation read has changed.
+      await pool.query(
+        "UPDATE payroll_compensation_profiles SET effective_to = DATE '2026-12-31' WHERE employment_id = $1",
+        [later.employmentId],
+      );
+      await pool.query(
+        `INSERT INTO payroll_compensation_profiles(id, employment_id, effective_from, education, ptkp_status)
+         VALUES ($1, $2, DATE '2027-01-01', 'S2_S3', 'TK/0')`,
+        [randomUUID(), later.employmentId],
+      );
+
+      // Neither R8 check sees any of it.
+      expect((await getPeriod(pool, periodId))!.blockerCount).toBe(0);
+      expect(await populationDrift(pool, periodId, await checkPayrollReadiness(pool, {
+        legalEntityKey, periodStart: "2026-09-01", periodEnd: "2026-09-30", payDate: PAY_DATE,
+      }))).toEqual({ added: 0, removed: 0 });
+      expect(await drift()).toEqual({ changed: 3, employment: 1, term: 1, profile: 1, unrecorded: 0 });
+
+      await calculatePeriod(pool, period(), actorAccountId, 0);
+      expect(await drift()).toEqual(NONE);
+    });
+
+    it("treats a result without a snapshot as unknown, and stores none for nobody it skipped", async () => {
+      await newEmployment({ category: "TETAP" });
+      const unprofiled = await newEmployment({ category: "TETAP", withProfile: false });
+      await calculatePeriod(pool, period(), actorAccountId, 0);
+      // The blocked row of someone without a profile carries a snapshot too, with no profile.
+      const { rows } = await pool.query<{ snapshot: { profile: string | null } | null }>(
+        "SELECT master_snapshot AS snapshot FROM payroll_results WHERE period_id = $1 AND employment_id = $2",
+        [periodId, unprofiled.employmentId],
+      );
+      expect(rows[0]!.snapshot).toMatchObject({ profile: null });
+      expect(await drift()).toEqual(NONE);
+
+      // As a result written before migration 0191 would read.
+      await pool.query("UPDATE payroll_results SET master_snapshot = NULL WHERE period_id = $1", [periodId]);
+      expect(await drift()).toEqual({ ...NONE, changed: 2, unrecorded: 2 });
+      await calculatePeriod(pool, period(), actorAccountId, 0);
+      expect(await drift()).toEqual(NONE);
     });
   });
 

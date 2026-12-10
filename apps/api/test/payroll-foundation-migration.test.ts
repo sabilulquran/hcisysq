@@ -489,6 +489,15 @@ describe.skipIf(!allowed)("0069 payroll foundation migration", () => {
   }
 
   describe("results", () => {
+    it("keeps a nullable master-data snapshot per result (migration 0191, PAY-005 R10)", async () => {
+      const { rows } = await client.query<{ dataType: string; nullable: string; defaultValue: string | null }>(
+        `SELECT data_type AS "dataType", is_nullable AS nullable, column_default AS "defaultValue"
+         FROM information_schema.columns
+         WHERE table_schema = current_schema() AND table_name = 'payroll_results' AND column_name = 'master_snapshot'`,
+      );
+      expect(rows).toEqual([{ dataType: "jsonb", nullable: "YES", defaultValue: null }]);
+    });
+
     it("stores one revision per employment and keeps lineage to the previous one", async () => {
       const periodId = await insertPeriod("2026-09-01");
       const first = await insertResult(periodId);

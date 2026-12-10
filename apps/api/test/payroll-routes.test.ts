@@ -171,6 +171,8 @@ function createPool(
     readinessBlocked?: boolean;
     /** PAY-005 R8: the employments the period's last calculation run holds; none by default. */
     calculatedEmployments?: string[];
+    /** PAY-005 R10: stored and current master-data digests of the last run; none by default. */
+    masterRows?: Array<{ stored: unknown; employment: string | null; term: string | null; profile: string | null }>;
   } = {},
 ) {
   const audits: string[] = [];
@@ -203,6 +205,11 @@ function createPool(
       return { rows: keys.map((permissionKey) => ({ permissionKey })), rowCount: keys.length };
     }
     if (/^\s*(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return { rows: [], rowCount: 0 };
+    // PAY-005 R10 (master-snapshot.ts masterDataDrift): the last run against master data now.
+    if (sql.includes('latest.master_snapshot AS "stored"')) {
+      const rows = options.masterRows ?? [];
+      return { rows, rowCount: rows.length };
+    }
     // PAY-005 R8 (readiness-store.ts populationDrift): who the last calculation run holds.
     if (sql.includes('AS "calculatedEmploymentId"')) {
       const ids = options.calculatedEmployments ?? [];
@@ -534,6 +541,7 @@ async function call(
     draftedSlips?: { slipCount: number; gross: string; deductions: string; employerBlock: boolean };
     readinessBlocked?: boolean;
     calculatedEmployments?: string[];
+    masterRows?: Array<{ stored: unknown; employment: string | null; term: string | null; profile: string | null }>;
   } = {},
 ) {
   const { pool, audits, auditPayloads, updates, transitions, inputWrites, deletes } = createPool(persona, options.period ?? {}, {
@@ -544,6 +552,7 @@ async function call(
     ...(options.draftedSlips === undefined ? {} : { draftedSlips: options.draftedSlips }),
     ...(options.readinessBlocked === undefined ? {} : { readinessBlocked: options.readinessBlocked }),
     ...(options.calculatedEmployments === undefined ? {} : { calculatedEmployments: options.calculatedEmployments }),
+    ...(options.masterRows === undefined ? {} : { masterRows: options.masterRows }),
   });
   const app = Fastify({ logger: false });
   await registerPayrollRoutes(app, pool, config);
@@ -988,7 +997,38 @@ describe("PAY-003 transitions", () => {
       transition: "submit",
       population_added: 0,
       population_removed: 0,
+      master_data_changed: 0,
     });
+  });
+
+  it("refuses submission when an employment that stayed in the period changed after the calculation (PAY-005 R10)", async () => {
+    const stored = { employment: "e1", term: "t1", profile: "p1" };
+    const { response, audits, auditPayloads, transitions } = await call(
+      "hc",
+      "POST",
+      `/payroll/periods/${PERIOD_ID}/transitions`,
+      {
+        ...transition("submit"),
+        period: calculated,
+        masterRows: [
+          // An end date set inside the period, and a profile changed: one person, two parts.
+          { stored, employment: "e2", term: "t1", profile: "p2" },
+          // Unchanged.
+          { stored, employment: "e1", term: "t1", profile: "p1" },
+          // Calculated before R10: unknown, so stale.
+          { stored: null, employment: "e1", term: "t1", profile: "p1" },
+        ],
+      },
+    );
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      code: "PAYROLL_CALCULATION_STALE",
+      masterData: { changed: 2, employment: 1, term: 0, profile: 1, unrecorded: 1 },
+    });
+    expect(response.json().message).toContain("Hitung ulang");
+    expect(transitions).toEqual([]);
+    expect(audits).toEqual(["payroll.period.readiness_checked"]);
+    expect(auditPayloads[0]?.payload).toMatchObject({ master_data_changed: 2 });
   });
 
   it("refuses submission when someone left the population after the last calculation (PAY-005 R8)", async () => {

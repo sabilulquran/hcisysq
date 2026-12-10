@@ -969,7 +969,14 @@ paths:
         refused with PAYROLL_READINESS_BLOCKED while any blocking finding stands;
         the body then carries counts only (readiness.blockingEmployees,
         blockingFindings, periodBlockingFindings, warningFindings). THR periods,
-        return and approve_reopen are not checked.
+        return and approve_reopen are not checked. PAY-005 R8/R10: submit on a
+        REGULAR period runs the same check, then compares the last calculation run
+        with data now and is refused with PAYROLL_CALCULATION_STALE when the
+        population moved (`population: { added, removed }`) or when an employment
+        that stayed in the period changed its employment record, its term or its
+        compensation profile in force on the pay date (`masterData: { changed,
+        employment, term, profile, unrecorded }`; unrecorded counts results
+        calculated before migration 0191). Counts only.
       parameters:
         - name: periodId
           in: path

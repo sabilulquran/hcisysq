@@ -40,6 +40,7 @@ import {
 import { needsAnnualCalculation, type Pph21SourceRow } from "./pph21.js";
 import { findPph21AnnualPolicy, loadAnnualMonths } from "./pph21-annual-store.js";
 import { employerPph21Lines } from "./pph21-employer.js";
+import { loadMasterSnapshots } from "./master-snapshot.js";
 import { loadPph21SourceRows } from "./reports.js";
 import { assessPayrollReadiness, readinessCalculationBlockers } from "./readiness.js";
 // readiness-store.ts imports profileOf from this module in turn. Neither module uses the
@@ -552,6 +553,13 @@ export async function calculatePeriod(
       wageComponents = wage.rows.map((row) => row.code);
     }
 
+    // PAY-005 R10: what this run reads from master data, fingerprinted before it is read
+    // (master-snapshot.ts), so the submission can see a change made after this calculation.
+    // A THR period is not checked on submission (payroll-readiness.md R2), so it stores none.
+    const masterSnapshots = isThr
+      ? null
+      : await loadMasterSnapshots(client, { legalEntityKey: period.legalEntityKey, payDate: period.payDate });
+
     const employments = isThr && thrPolicy && period.holidayDate
       ? await loadThrEmployments(client, { legalEntityKey: period.legalEntityKey, holidayDate: period.holidayDate }, thrPolicy)
       : await loadEmployments(client, period);
@@ -933,6 +941,7 @@ export async function calculatePeriod(
         bpjs_base: result.bpjsBase,
         extra_family_members: result.extraFamilyMembers,
         blockers: result.blockers,
+        master_snapshot: masterSnapshots?.get(employment.employmentId) ?? null,
         // Which review, cycle and predicate the performance rates came from, so
         // the figure can be audited again later (performance-review.md
         // section 11 item 5). Absent while the link is switched off, so a
@@ -1128,6 +1137,7 @@ export async function calculatePeriod(
         bpjs_base: result.bpjsBase,
         extra_family_members: result.extraFamilyMembers,
         blockers: result.blockers,
+        master_snapshot: masterSnapshots?.get(employmentId) ?? null,
         input_snapshot: {
           period_fingerprint: periodFingerprint,
           inputs: inputsOf(inputsByEmployment.get(employmentId) ?? []),
@@ -1144,16 +1154,16 @@ export async function calculatePeriod(
            id, period_id, employment_id, revision, previous_result_id,
            gross, deductions, net, payable, employer_cost,
            pay_factor, pay_factor_reason, bpjs_base, extra_family_members,
-           blockers, input_snapshot, policy_version_ids, compensation_profile_id)
+           blockers, input_snapshot, policy_version_ids, compensation_profile_id, master_snapshot)
          SELECT r.id, $1, r.employment_id, r.revision, r.previous_result_id,
                 r.gross, r.deductions, r.net, r.payable, r.employer_cost,
                 r.pay_factor, r.pay_factor_reason, r.bpjs_base, r.extra_family_members,
-                r.blockers, r.input_snapshot, $3::jsonb, r.compensation_profile_id
+                r.blockers, r.input_snapshot, $3::jsonb, r.compensation_profile_id, r.master_snapshot
          FROM jsonb_to_recordset($2::jsonb) AS r(
            id uuid, employment_id uuid, revision integer, previous_result_id uuid,
            gross bigint, deductions bigint, net bigint, payable bigint, employer_cost bigint,
            pay_factor numeric, pay_factor_reason text, bpjs_base bigint, extra_family_members integer,
-           blockers jsonb, input_snapshot jsonb, compensation_profile_id uuid)`,
+           blockers jsonb, input_snapshot jsonb, compensation_profile_id uuid, master_snapshot jsonb)`,
         [period.id, JSON.stringify(resultRows), JSON.stringify([...resolved.versionIds, ...pph21VersionIds])],
       );
     }

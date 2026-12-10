@@ -55,7 +55,17 @@ import { masterDataDrift, masterDataDriftMessage } from "./master-snapshot.js";
 import { draftPayslipsFromPeriod, publishPayslipsOfPeriod } from "./publication.js";
 import { readinessAuditPayload } from "./readiness.js";
 import {
+  SIMULATION_EDUCATION_LEVELS,
+  SIMULATION_PERCENT_RANGE,
+  simulateSalaryChange,
+  simulationAuditPayload,
+  simulationEmployeesCsvRows,
+  simulationToCsv,
+  simulationUnitsCsvRows,
+} from "./salary-simulation.js";
+import {
   checkPayrollReadiness,
+  loadReadinessInput,
   populationDrift,
   defaultScope,
   findRegularPeriod,
@@ -114,6 +124,39 @@ const readinessQuery = z
   .refine((query) => (query.periodId === undefined) !== (query.month === undefined), {
     message: "Sebutkan periodId atau month, salah satu saja.",
   });
+
+/** PAY-007: one scenario for one month. Nothing in it is stored. */
+const simulationEducation = z.enum(SIMULATION_EDUCATION_LEVELS);
+const salarySimulationBody = z.object({
+  // 20xx only: a year PostgreSQL cannot hold as a date would otherwise end in a 500.
+  month: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, "Bulan harus berformat YYYY-MM"),
+  scenario: z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("PERCENT"),
+      percent: z.number().finite()
+        .min(SIMULATION_PERCENT_RANGE.min, `Persentase paling kecil ${SIMULATION_PERCENT_RANGE.min}.`)
+        .max(SIMULATION_PERCENT_RANGE.max, `Persentase paling besar ${SIMULATION_PERCENT_RANGE.max}.`)
+        .refine((value) => value !== 0, "Persentase 0 tidak mengubah apa pun."),
+      educations: z.array(simulationEducation).max(SIMULATION_EDUCATION_LEVELS.length)
+        .refine((items) => new Set(items).size === items.length, "Pendidikan tidak boleh berulang.")
+        .optional(),
+    }),
+    z.object({
+      kind: z.literal("SCALE"),
+      // The SALARY_SCALE policy payload's own shape (policy.ts): one row per education, by MKG.
+      scale: z.record(simulationEducation, z.array(z.number().finite().nonnegative().max(1_000_000_000)).min(1).max(60))
+        .refine((scale) => Object.keys(scale).length > 0, "Isi skala untuk paling sedikit satu pendidikan."),
+    }),
+  ]),
+  format: z.enum(["json", "csv"]).default("json"),
+  /** CSV only: one row per employee, or one per unit with a total. */
+  view: z.enum(["employees", "units"]).default("employees"),
+  /** JSON only (ENG-LIST-001): the employee table is paged; units and totals are always whole. */
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(25),
+  /** JSON only: narrows the employee table to one unit ("none": rows without a unit), before paging. */
+  unitId: z.union([z.string().uuid(), z.literal("none")]).optional(),
+});
 
 /**
  * Who may run the PAY-005 readiness check: whoever opens a period or fixes the data it
@@ -1200,6 +1243,93 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
         ...scope,
       },
       report,
+    });
+  });
+
+  // PAY-007: what a scale change or a raise would cost, per employee and per unit. Read-only: it
+  // runs the engine on today's data twice and stores nothing but the audit of who looked.
+  app.post("/payroll/salary-simulation", async (request, reply) => {
+    const actor = await requireAnyPermission(request, reply, PER_PERSON_READER_PERMISSIONS);
+    if (!actor) return;
+
+    const body = salarySimulationBody.safeParse(request.body ?? {});
+    if (!body.success) {
+      return send(reply, 400, {
+        code: "PAYROLL_INVALID_SIMULATION",
+        message: body.error.issues[0]?.message ?? "Skenario simulasi tidak valid.",
+      });
+    }
+
+    const periodMonth = `${body.data.month}-01`;
+    const existing = await findRegularPeriod(pool, periodMonth);
+    const scope: ReadinessScope = existing
+      ? {
+          legalEntityKey: existing.legalEntityKey,
+          periodStart: existing.periodStart,
+          periodEnd: existing.periodEnd,
+          payDate: existing.payDate,
+        }
+      : defaultScope(periodMonth);
+    const input = await loadReadinessInput(pool, scope);
+    if (!input.policy.ok) {
+      return send(reply, 409, {
+        code: "PAYROLL_POLICY_UNAVAILABLE",
+        message: "Kebijakan payroll untuk tanggal bayar ini belum lengkap, jadi simulasi tidak bisa dihitung.",
+        problems: input.policy.problems,
+      });
+    }
+    // The period report groups pay by the profile's unit_ref; name those units for the same grouping.
+    const payrollUnitIds = [...new Set(input.employments
+      .map((facts) => facts.engineProfile?.unitRef ?? null)
+      .filter((id): id is string => id !== null && /^[0-9a-f-]{36}$/i.test(id)))];
+    const payrollUnits = payrollUnitIds.length === 0
+      ? []
+      : (await pool.query<{ id: string; name: string }>(
+        "SELECT id, name FROM organizational_units WHERE id = ANY($1::uuid[])",
+        [payrollUnitIds],
+      )).rows;
+    const report = simulateSalaryChange(
+      input,
+      input.policy.policy,
+      body.data.scenario,
+      new Map(payrollUnits.map((unit) => [unit.id, unit.name])),
+    );
+
+    // Per-person pay is read here, so every look is recorded, like the period reports (section 7.3).
+    const client = await pool.connect();
+    try {
+      await writeAudit(client, {
+        actorAccountId: actor.accountId,
+        action: body.data.format === "csv" ? "payroll.salary_simulation.exported" : "payroll.salary_simulation.read",
+        periodId: existing?.periodId ?? null,
+        payload: {
+          ...simulationAuditPayload(report),
+          ...(body.data.format === "csv" ? { view: body.data.view } : {}),
+        },
+      });
+    } finally {
+      client.release();
+    }
+
+    if (body.data.format === "csv") {
+      const units = body.data.view === "units";
+      reply.header("Content-Type", "text/csv; charset=utf-8");
+      reply.header(
+        "Content-Disposition",
+        `attachment; filename="simulasi-gaji-${units ? "unit" : "pegawai"}-${body.data.month}.csv"`,
+      );
+      return send(reply, 200, units
+        ? simulationToCsv(simulationUnitsCsvRows(report), null)
+        : simulationToCsv(simulationEmployeesCsvRows(report), 0));
+    }
+    const { page, pageSize, unitId } = body.data;
+    const rows = unitId === undefined
+      ? report.rows
+      : report.rows.filter((row) => row.unitId === (unitId === "none" ? null : unitId));
+    return send(reply, 200, {
+      scope: { periodId: existing?.periodId ?? null, periodMonth, ...scope },
+      report: { ...report, rows: rows.slice((page - 1) * pageSize, page * pageSize) },
+      rowsPage: { page, pageSize, total: rows.length },
     });
   });
 

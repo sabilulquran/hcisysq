@@ -123,7 +123,7 @@ Daftar final yang diimplementasikan migration `0069_payroll_foundation.sql`, dit
 | `payroll.loans.manage` | Keuangan | terpisah dari konfirmasi bayar; kasbon terkunci di `CALCULATED` |
 | `payroll.payments.confirm` | Kepala Keuangan | |
 | `payroll.reports.read.organization` | Kepala Keuangan, Direktur | laporan rekap per unit dan per komponen, tanpa nomor rekening; tidak membuka angka per orang |
-| `payroll.results.read.organization` | Kepala Keuangan, Direktur (migration `0151`, `DRAFT`) | angka per orang: hasil, input periode, perbandingan, laporan PPh21; baru terbuka setelah periode disahkan (`payroll-calculation-v1.md` §7.3) |
+| `payroll.results.read.organization` | Kepala Keuangan, Direktur (migration `0151`, `DRAFT`) | angka per orang: hasil, input periode, perbandingan, laporan PPh21; baru terbuka setelah periode disahkan (`payroll-calculation-v1.md` §7.3). Bersama `payroll.calculate` dan `payroll.inputs.manage` juga membuka Simulasi Kenaikan Gaji (PAY-007, `payroll-salary-simulation.md` S-6) |
 | `payroll.transfers.read.organization` | Kepala Keuangan | daftar transfer berisi rekening; setiap baca dan ekspor dicatat |
 
 Role baru: `finance_officer` (Keuangan), `finance_lead` (Kepala Keuangan), `director` (Direktur).

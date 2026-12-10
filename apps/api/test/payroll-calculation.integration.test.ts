@@ -16,7 +16,7 @@ import { settleEmployeeLoanDeductions } from "../src/modules/payroll/employee-lo
 import { listResults } from "../src/modules/payroll/inputs-store.js";
 import { draftPayslipsFromPeriod } from "../src/modules/payroll/publication.js";
 import { parsePph21TerPolicy } from "../src/modules/payroll/policy.js";
-import { checkPayrollReadiness } from "../src/modules/payroll/readiness-store.js";
+import { checkPayrollReadiness, populationDrift } from "../src/modules/payroll/readiness-store.js";
 import { buildPph21Report } from "../src/modules/payroll/pph21.js";
 import {
   buildTransferList,
@@ -403,12 +403,35 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
     }
 
     async function latestOf(employmentId: string) {
-      const { rows } = await pool.query<{ gross: string; payable: string; blockers: Array<{ code: string }> }>(
-        `SELECT gross::text, payable::text, blockers FROM payroll_results
+      const { rows } = await pool.query<{
+        id: string;
+        revision: number;
+        previousResultId: string | null;
+        gross: string;
+        payable: string;
+        blockers: Array<{ code: string; readiness?: boolean }>;
+      }>(
+        `SELECT id, revision, previous_result_id AS "previousResultId", gross::text, payable::text, blockers
+         FROM payroll_results
          WHERE period_id = $1 AND employment_id = $2 ORDER BY revision DESC LIMIT 1`,
         [periodId, employmentId],
       );
       return { ...rows[0]!, codes: rows[0]!.blockers.map((blocker) => blocker.code) };
+    }
+
+    /** Every figure the latest result stores, lines included: what R8 must never move. */
+    async function figuresOf(employmentId: string) {
+      const { rows } = await pool.query(
+        `SELECT r.gross::text, r.deductions::text, r.net::text, r.payable::text, r.employer_cost::text AS "employerCost",
+                r.pay_factor::text AS "payFactor", r.bpjs_base::text AS "bpjsBase",
+                coalesce((SELECT jsonb_agg(jsonb_build_array(l.component_code, l.category, l.amount::text)
+                                           ORDER BY l.display_order, l.component_code)
+                          FROM payroll_result_lines l WHERE l.result_id = r.id), '[]'::jsonb) AS lines
+         FROM payroll_results r
+         WHERE r.period_id = $1 AND r.employment_id = $2 ORDER BY r.revision DESC LIMIT 1`,
+        [periodId, employmentId],
+      );
+      return rows[0];
     }
 
     /** What the submission is judged on: the stored blockers, then the check run again. */
@@ -425,6 +448,7 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
       const { employmentId } = await opened();
       await calculatePeriod(pool, period(), actorAccountId, 0);
       const before = await latestOf(employmentId);
+      const figuresBefore = await figuresOf(employmentId);
       expect(before.codes).toEqual([]);
 
       await pool.query(
@@ -439,7 +463,9 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
       const after = await latestOf(employmentId);
       // The engine raises BANK_ACCOUNT_MISSING itself for a positive pay; it is stored once.
       expect(after.codes).toEqual(["BANK_ACCOUNT_MISSING"]);
-      expect({ gross: after.gross, payable: after.payable }).toEqual({ gross: before.gross, payable: before.payable });
+      // The engine's own blocker, so it is not tagged as the readiness check's.
+      expect(after.blockers[0]!.readiness).toBeUndefined();
+      expect(await figuresOf(employmentId)).toEqual(figuresBefore);
       expect(outcome.blockerCount).toBe(1);
       expect((await submission()).blockerCount).toBe(1);
     });
@@ -447,7 +473,7 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
     it("blocks a PTKP status changed to one the tax table does not know, and not a valid change", async () => {
       const { employmentId } = await opened();
       await calculatePeriod(pool, period(), actorAccountId, 0);
-      const before = await latestOf(employmentId);
+      const figuresBefore = await figuresOf(employmentId);
 
       await pool.query("UPDATE payroll_compensation_profiles SET ptkp_status = 'K/1' WHERE employment_id = $1", [employmentId]);
       expect((await submission()).readinessPasses).toBe(true);
@@ -459,7 +485,8 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
       const outcome = await calculatePeriod(pool, period(), actorAccountId, 0);
       const after = await latestOf(employmentId);
       expect(after.codes).toEqual(["PTKP_UNKNOWN"]);
-      expect({ gross: after.gross, payable: after.payable }).toEqual({ gross: before.gross, payable: before.payable });
+      expect(after.blockers[0]!.readiness).toBe(true);
+      expect(await figuresOf(employmentId)).toEqual(figuresBefore);
       expect(outcome.readinessBlockerCount).toBe(1);
 
       await pool.query("UPDATE payroll_compensation_profiles SET ptkp_status = NULL WHERE employment_id = $1", [employmentId]);
@@ -473,7 +500,8 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
       await newEmployment({ category: "TETAP" });
       const { employmentId } = await opened();
       await calculatePeriod(pool, period(), actorAccountId, 0);
-      expect((await latestOf(employmentId)).payable).not.toBe("0");
+      const paid = await latestOf(employmentId);
+      expect(paid.payable).not.toBe("0");
 
       // The contract ends before the pay date; the employment stays open.
       await pool.query("UPDATE employment_terms SET effective_to = DATE '2026-08-31' WHERE employment_id = $1", [employmentId]);
@@ -486,6 +514,12 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
       expect(outcome.skipped.map((entry) => entry.blocker.code)).toEqual(["TERM_LAPSED"]);
       const lapsed = await latestOf(employmentId);
       expect(lapsed).toMatchObject({ gross: "0", payable: "0", codes: ["TERM_LAPSED"] });
+      // A revision of the paid row, with its lineage; untagged, since it carries no figure.
+      expect({ revision: lapsed.revision, previousResultId: lapsed.previousResultId }).toEqual({
+        revision: paid.revision + 1,
+        previousResultId: paid.id,
+      });
+      expect(lapsed.blockers[0]!.readiness).toBeUndefined();
       expect((await submission()).blockerCount).toBe(1);
 
       // Recording the end of the employment resolves it: only the last run counts, so the
@@ -498,6 +532,29 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
       const resolved = await calculatePeriod(pool, period(), actorAccountId, 0);
       expect(resolved.employeeCount).toBe(1);
       expect(await submission()).toEqual({ blockerCount: 0, current: true, readinessPasses: true });
+    });
+
+    it("sees who joined or left the population after the last calculation", async () => {
+      const staying = await newEmployment({ category: "TETAP" });
+      const leaving = await newEmployment({ category: "TETAP" });
+      await calculatePeriod(pool, period(), actorAccountId, 0);
+      const drift = async () => populationDrift(pool, periodId, await checkPayrollReadiness(pool, scope()));
+      expect(await drift()).toEqual({ added: 0, removed: 0 });
+
+      // A hire recorded late, and an end recorded late: the stored results show neither.
+      const joined = await newEmployment({ category: "TETAP", startedOn: "2026-09-01" });
+      await pool.query(
+        `UPDATE employments SET ended_on = DATE '2026-08-31', end_basis = 'RECORDED', end_precision = 'DAY', end_reason = 'RESIGN'
+         WHERE id = $1`,
+        [leaving.employmentId],
+      );
+      expect(await submission()).toMatchObject({ blockerCount: 0, current: true, readinessPasses: true });
+      expect(await drift()).toEqual({ added: 1, removed: 1 });
+
+      await calculatePeriod(pool, period(), actorAccountId, 0);
+      expect(await drift()).toEqual({ added: 0, removed: 0 });
+      expect((await latestOf(joined.employmentId)).codes).toEqual([]);
+      expect((await latestOf(staying.employmentId)).codes).toEqual([]);
     });
 
     it("counts the readiness blockers in the calculation audit, as a number only", async () => {
@@ -1550,7 +1607,12 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
       expect(audit.rows[0]!.payload).toMatchObject({ period_kind: "THR", not_eligible_count: 1, employee_count: 2 });
     });
 
-    it("bears the THR's PPh21 as the increment over the salary of the same month (T10, PPH21_SETTINGS on)", async () => {
+    // The second case gives the salary row a PAY-005 R8 blocker that changes no figure (an
+    // account that is not a number): the THR increment must read the salary exactly as before.
+    it.each([
+      ["bears the THR's PPh21 as the increment over the salary of the same month (T10, PPH21_SETTINGS on)", false],
+      ["reads the salary for that increment as before when it carries a readiness blocker (PAY-005 R8)", true],
+    ] as const)("%s", async (_name, flagged) => {
       // A month of its own, with TER and the switch effective only in it, so no other suite's
       // PPH21_TER or PPH21_SETTINGS rows overlap.
       const month = "2035-05";
@@ -1580,6 +1642,11 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
         await pool.query("UPDATE payroll_compensation_profiles SET ptkp_status = 'TK/0' WHERE employment_id = $1", [
           employmentId,
         ]);
+        if (flagged) {
+          await pool.query("UPDATE payroll_compensation_profiles SET bank_account_number = 'REK-UJI' WHERE employment_id = $1", [
+            employmentId,
+          ]);
+        }
         const salaryId = randomUUID();
         const thrId = randomUUID();
         ownedPeriodIds.push(salaryId, thrId);
@@ -1611,6 +1678,13 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
         // 7 600 000 at 10% (760 000); the THR period bears the difference.
         expect(await line(salaryId)).toBe("38000");
         expect(await line(thrId)).toBe("722000");
+        const salaryBlockers = await pool.query<{ blockers: Array<{ code: string; readiness?: boolean }> }>(
+          "SELECT blockers FROM payroll_results WHERE period_id = $1",
+          [salaryId],
+        );
+        expect(salaryBlockers.rows[0]!.blockers).toEqual(
+          flagged ? [expect.objectContaining({ code: "BANK_ACCOUNT_INVALID", readiness: true })] : [],
+        );
       } finally {
         await pool.query("DELETE FROM payroll_policy_versions WHERE id = ANY($1::uuid[])", [policyIds]);
       }

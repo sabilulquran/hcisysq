@@ -26,6 +26,7 @@ import {
   type ReadinessReport,
 } from "./readiness.js";
 import { asText, UTF8_BOM } from "./reports.js";
+import { LATEST_RESULTS_OF_PERIOD } from "./store.js";
 
 export type ReadinessScope = {
   legalEntityKey: string | null;
@@ -86,8 +87,8 @@ async function loadPolicyFacts(pool: Pool | PoolClient, payDate: string): Promis
 }
 
 /**
- * Takes a client as well as the pool, so the calculation can read the facts inside its own
- * transaction and judge the same snapshot it calculates (payroll-readiness.md R8).
+ * Takes a client as well as the pool, so the calculation can read the facts on its own
+ * connection, inside its transaction (payroll-readiness.md R8).
  */
 export async function loadReadinessInput(pool: Pool | PoolClient, scope: ReadinessScope): Promise<ReadinessInput> {
   const { legalEntityKey, periodStart, periodEnd, payDate } = scope;
@@ -286,6 +287,31 @@ export async function loadReadinessInput(pool: Pool | PoolClient, scope: Readine
 
 export async function checkPayrollReadiness(pool: Pool, scope: ReadinessScope): Promise<ReadinessReport> {
   return assessPayrollReadiness(await loadReadinessInput(pool, scope));
+}
+
+/**
+ * PAY-005 R8: the employments the period pays by today's data against those its last
+ * calculation run holds. A difference means someone joined or left after the calculation (a
+ * contract extended, a hire or an end recorded late), which neither a stored blocker nor the
+ * input fingerprint shows: submitting would leave a person unpaid or pay one who has gone.
+ */
+export async function populationDrift(
+  pool: Pool | PoolClient,
+  periodId: string,
+  report: ReadinessReport,
+): Promise<{ added: number; removed: number }> {
+  const { rows } = await pool.query<{ calculatedEmploymentId: string }>(
+    `SELECT latest.employment_id AS "calculatedEmploymentId" FROM (${LATEST_RESULTS_OF_PERIOD}) latest`,
+    [periodId],
+  );
+  const calculated = new Set(rows.map((row) => row.calculatedEmploymentId));
+  const expected = new Set(
+    report.rows.filter((row) => row.inPayroll && row.employmentId !== null).map((row) => row.employmentId!),
+  );
+  return {
+    added: [...expected].filter((id) => !calculated.has(id)).length,
+    removed: [...calculated].filter((id) => !expected.has(id)).length,
+  };
 }
 
 export type ReadinessPeriodRef = {

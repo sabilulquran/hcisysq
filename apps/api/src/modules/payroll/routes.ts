@@ -55,6 +55,7 @@ import { draftPayslipsFromPeriod, publishPayslipsOfPeriod } from "./publication.
 import { readinessAuditPayload } from "./readiness.js";
 import {
   checkPayrollReadiness,
+  populationDrift,
   defaultScope,
   findRegularPeriod,
   readinessToCsv,
@@ -1238,13 +1239,20 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
         periodEnd: period.periodEnd,
         payDate: period.payDate,
       });
+      // R8: on submission, also whether anyone joined or left the population since the last
+      // calculation; counts only, like the rest of the payload.
+      const drift = body.data.action === "submit" ? await populationDrift(pool, period.id, report) : null;
       const client = await pool.connect();
       try {
         await writeAudit(client, {
           actorAccountId: actor.accountId,
           action: "payroll.period.readiness_checked",
           periodId: period.id,
-          payload: { ...readinessAuditPayload(report), transition: body.data.action },
+          payload: {
+            ...readinessAuditPayload(report),
+            transition: body.data.action,
+            ...(drift ? { population_added: drift.added, population_removed: drift.removed } : {}),
+          },
         });
       } finally {
         client.release();
@@ -1266,6 +1274,17 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
             periodBlockingFindings: periodLevel,
             warningFindings: report.summary.warningFindings,
           },
+        });
+      }
+      if (drift && drift.added + drift.removed > 0) {
+        const parts = [
+          drift.added > 0 ? `${drift.added} pegawai belum dihitung` : null,
+          drift.removed > 0 ? `${drift.removed} pegawai tidak lagi ikut periode ini` : null,
+        ].filter((part): part is string => part !== null);
+        return send(reply, 409, {
+          code: "PAYROLL_CALCULATION_STALE",
+          message: `Data kepegawaian berubah sesudah perhitungan terakhir: ${parts.join(", ")}. Hitung ulang periode lebih dulu.`,
+          population: drift,
         });
       }
     }

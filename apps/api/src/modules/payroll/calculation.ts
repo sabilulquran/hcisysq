@@ -790,8 +790,10 @@ export async function calculatePeriod(
 
     // PAY-005 R8 (payroll-readiness.md): the data rules only the readiness check owns (PTKP,
     // bank account, BPJS active date, a lapsed contract) are judged again on every monthly
-    // run, inside this transaction, so data changed after the period opened is caught here
-    // and not only on the readiness screen. THR is not judged (R2).
+    // run, on this run's connection, so data changed after the period opened is caught here
+    // and not only on the readiness screen. Each statement reads the data committed when it
+    // runs (READ COMMITTED), so a change landing mid-run can only add a blocker, never move a
+    // figure. THR is not judged (R2).
     const readinessBlockers = isThr
       ? new Map<string, PayrollBlocker[]>()
       : readinessCalculationBlockers(
@@ -1085,12 +1087,14 @@ export async function calculatePeriod(
       if (target) {
         for (const blocker of blockers) {
           if (target.result.blockers.some((existing) => existing.code === blocker.code)) continue;
-          // The stored row holds this same array, so the blocker is written with it.
-          target.result.blockers.push(blocker);
+          // The stored row holds this same array, so the blocker is written with it. Tagged,
+          // so the PPh21 readings of this row (the report, a THR's increment) stay as they were.
+          target.result.blockers.push({ ...blocker, readiness: true });
           readinessBlockerCount += 1;
         }
         continue;
       }
+      // Not tagged: this row has no figure at all, and a PPh21 reading must skip it as blocked.
       const result = blockedOnlyResult(employmentId, [...blockers]);
       results.push(result);
       skipped.push({ employmentId, blocker: blockers[0]! });

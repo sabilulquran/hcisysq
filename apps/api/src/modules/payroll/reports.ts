@@ -562,7 +562,11 @@ export async function loadPph21SourceRows(pool: Pick<Pool, "query">, periodId: s
             coalesce(profile.pph21_report_excluded, false) AS excluded,
             profile.pph21_report_exclusion_reason AS "exclusionReason",
             latest.pay_factor::text AS "payFactor",
-            jsonb_array_length(latest.blockers)::int AS "blockerCount",
+            -- PAY-005 R8: a blocker the readiness check added to a fully calculated result
+            -- (readiness = true) holds the period, but not this reading: the row's PPh21 stays
+            -- exactly what it was before such blockers existed.
+            (SELECT count(*)::int FROM jsonb_array_elements(latest.blockers) blocker
+              WHERE NOT coalesce((blocker ->> 'readiness')::boolean, false)) AS "blockerCount",
             to_char(e.ended_on, 'YYYY-MM-DD') AS "serviceEndDate",
             EXISTS (
               SELECT 1 FROM employments other

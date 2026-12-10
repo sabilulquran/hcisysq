@@ -279,9 +279,10 @@ export function AdminPayrollPeriodPage() {
         ) : null}
         {period.kind !== "THR" && (period.state === "COLLECTING" || period.state === "CALCULATED") && canOpenReadiness ? (
           <p className="text-sm text-muted-foreground">
-            Data pegawai diperiksa saat periode dibuka. Bila profil atau kepegawaian diubah sesudahnya,{" "}
+            Data pegawai diperiksa lagi setiap kali gaji dihitung dan saat periode diajukan; pengajuan ditolak
+            selama ada data yang menghalangi. Setelah mengubah profil atau kepegawaian,{" "}
             <a href={readinessHref} className="font-medium text-primary underline">periksa ulang kesiapan data</a>{" "}
-            sebelum mengajukan.
+            lalu hitung ulang.
           </p>
         ) : null}
         {notice ? (

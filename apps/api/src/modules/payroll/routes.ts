@@ -1225,9 +1225,13 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
     }
 
     // PAY-005 R1: a monthly period opens only when no employee it will pay has a blocking
-    // data finding. Checked after the lifecycle decision, so only an actor who may open the
-    // period triggers it, and recorded either way with counts only (specification section 8).
-    if (body.data.action === "start_collecting" && period.kind !== "THR") {
+    // data finding. R8: the same check runs again on submission, because a profile or an
+    // employment changed after the last calculation leaves no blocker on the stored results
+    // (only an input change makes a calculation stale). Checked after the lifecycle decision,
+    // so only an actor who may take the action triggers it, and recorded either way with
+    // counts only (specification section 8).
+    const gated = body.data.action === "start_collecting" || body.data.action === "submit";
+    if (gated && period.kind !== "THR") {
       const report = await checkPayrollReadiness(pool, {
         legalEntityKey: period.legalEntityKey,
         periodStart: period.periodStart,
@@ -1240,7 +1244,7 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
           actorAccountId: actor.accountId,
           action: "payroll.period.readiness_checked",
           periodId: period.id,
-          payload: readinessAuditPayload(report),
+          payload: { ...readinessAuditPayload(report), transition: body.data.action },
         });
       } finally {
         client.release();
@@ -1248,12 +1252,14 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
       if (!report.canOpen) {
         const people = report.summary.blocking;
         const periodLevel = report.periodFindings.filter((finding) => finding.severity === "BLOCKING").length;
+        const opening = body.data.action === "start_collecting";
+        const refused = opening ? "Periode belum dapat dibuka" : "Periode belum dapat diajukan";
         return send(reply, 409, {
           code: "PAYROLL_READINESS_BLOCKED",
           message:
             people > 0
-              ? `Periode belum dapat dibuka: ${people} pegawai masih memiliki data penghalang. Perbaiki lewat layar Kesiapan Data Payroll.`
-              : "Periode belum dapat dibuka: kebijakan payroll untuk tanggal gajian belum lengkap.",
+              ? `${refused}: ${people} pegawai masih memiliki data penghalang. Perbaiki lewat layar Kesiapan Data Payroll${opening ? "" : ", lalu hitung ulang"}.`
+              : `${refused}: kebijakan payroll untuk tanggal gajian belum lengkap.`,
           readiness: {
             blockingEmployees: people,
             blockingFindings: report.summary.blockingFindings,

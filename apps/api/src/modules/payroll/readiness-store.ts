@@ -11,7 +11,7 @@
  * Specification: docs/domain/payroll-readiness.md (PAY-005)
  */
 
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 import { quoteCsvCell } from "../../lib/csv.js";
 import { profileOf, type EmploymentRow, type ProfileRow } from "./calculation.js";
@@ -59,7 +59,7 @@ type PlacementRow = {
 const ZERO_UUID = "00000000-0000-0000-0000-000000000000";
 
 /** Policy rows in force on the pay date, read like calculation.ts reads them. */
-async function loadPolicyFacts(pool: Pool, payDate: string): Promise<Pick<ReadinessInput, "policy" | "pph21">> {
+async function loadPolicyFacts(pool: Pool | PoolClient, payDate: string): Promise<Pick<ReadinessInput, "policy" | "pph21">> {
   const { rows } = await pool.query<{ id: string; policyKey: string; payload: unknown }>(
     `SELECT id, policy_key AS "policyKey", payload
      FROM payroll_policy_versions
@@ -85,7 +85,11 @@ async function loadPolicyFacts(pool: Pool, payDate: string): Promise<Pick<Readin
   };
 }
 
-export async function loadReadinessInput(pool: Pool, scope: ReadinessScope): Promise<ReadinessInput> {
+/**
+ * Takes a client as well as the pool, so the calculation can read the facts inside its own
+ * transaction and judge the same snapshot it calculates (payroll-readiness.md R8).
+ */
+export async function loadReadinessInput(pool: Pool | PoolClient, scope: ReadinessScope): Promise<ReadinessInput> {
   const { legalEntityKey, periodStart, periodEnd, payDate } = scope;
   const policyFacts = await loadPolicyFacts(pool, payDate);
 

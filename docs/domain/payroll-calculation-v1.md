@@ -330,6 +330,8 @@ Peringatan (tidak memblokir, wajib ditinjau): selisih per komponen dibanding per
 
 Blocker yang berasal dari data induk (profil, kepegawaian, kebijakan) juga diperiksa **sebelum** periode bulanan dibuka oleh PAY-005 (`payroll-readiness.md`), bersama data yang tidak memblokir mesin tetapi membuat angka salah (PTKP kosong, BPJS PPU tanpa tanggal aktif, rekening ganda). PAY-005 tidak mengubah rumus atau blocker di atas.
 
+Sejak PAY-005 R8, aturan yang hanya dimiliki PAY-005 (kontrak habis, rekening kosong/tidak sah/ganda, PTKP kosong/tidak dikenal/bertentangan, BPJS PPU tanpa tanggal aktif) juga menjadi **blocker per pegawai pada setiap perhitungan periode bulanan**, ditambahkan sesudah semua angka final sehingga angka tidak berubah. Dengan begitu "satu rekening dipakai lebih dari satu pegawai" di atas kini diterapkan perhitungan lewat `BANK_ACCOUNT_SHARED`. Pengajuan periode bulanan juga menjalankan ulang pemeriksaan PAY-005 dan ditolak `409 PAYROLL_READINESS_BLOCKED` bila ada temuan menghalangi.
+
 ### 5.5 Sambungan penilaian kinerja PERF-001 (dibangun 2026-11-17, sakelar default MATI)
 
 Kontrak: `docs/domain/performance-review.md` §11. Implementasi: `apps/api/src/modules/payroll/performance-link.ts` (fungsi murni pemetaan) dan `calculation.ts` (pemilihan penilaian). PAY-001/PAY-002 tetap jalur slip resmi; sambungan ini hanya mengubah hasil PAY-003.
@@ -379,8 +381,8 @@ DRAFT → COLLECTING → CALCULATED → SUBMITTED → APPROVED → PAYMENT_CONFI
 |---|---|---|---|
 | buat periode | HC | belum ada periode untuk bulan itu | `payroll.period.created` |
 | mulai kumpulkan input | HC | DRAFT; periode bulanan lolos pemeriksaan kesiapan data PAY-005 (`payroll-readiness.md`) | `payroll.period.readiness_checked`, `payroll.period.collecting` |
-| hitung / hitung ulang | HC | COLLECTING atau CALCULATED | `payroll.period.calculated` (jumlah pegawai, total, blocker) |
-| ajukan | HC (`payroll.submit`) | CALCULATED, tanpa blocker, hasil terbaru | `payroll.period.submitted` |
+| hitung / hitung ulang | HC | COLLECTING atau CALCULATED; periode bulanan menandai pegawai dengan blocker PAY-005 R8 | `payroll.period.calculated` (jumlah pegawai, total, blocker, `readiness_blocker_count`) |
+| ajukan | HC (`payroll.submit`) | CALCULATED, tanpa blocker, hasil terbaru; periode bulanan lolos pemeriksaan ulang PAY-005 (R8) | `payroll.period.readiness_checked`, `payroll.period.submitted` |
 | kembalikan | Direktur | SUBMITTED, alasan wajib, tujuan COLLECTING | `payroll.period.returned` |
 | sahkan | Direktur (`payroll.approve`), bukan pengaju | SUBMITTED; potongan pinjaman LOAN-001 masih muat dalam sisanya (§3.5); penggantian biaya di slip sama dengan penyerahannya (§3.6) | `payroll.period.approved` (+ `loan_payments_settled`) |
 | konfirmasi bayar | Keuangan (`payroll.payments.confirm`) | APPROVED | `payroll.payment.confirmed` |

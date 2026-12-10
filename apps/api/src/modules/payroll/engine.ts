@@ -98,6 +98,16 @@ export type PayrollBlockerCode =
   | "NEGATIVE_PAYABLE"
   | "LOAN_EXCEEDS_BALANCE"
   | "BANK_ACCOUNT_MISSING"
+  // Raised by the calculation layer from the PAY-005 readiness check (payroll-readiness.md R8):
+  // master data that does not stop the engine but would pay the wrong person, the wrong tax, or
+  // nobody at all. Never raised by this module.
+  | "TERM_LAPSED"
+  | "BANK_ACCOUNT_INVALID"
+  | "BANK_ACCOUNT_SHARED"
+  | "PTKP_MISSING"
+  | "PTKP_UNKNOWN"
+  | "PTKP_CONFLICT"
+  | "BPJS_ACTIVE_DATE_MISSING"
   // Raised by the PERF-001 link (performance-link.ts): a finalized review
   // carries a predicate the PERFORMANCE_PERCENT policy does not map.
   | "PERFORMANCE_PREDICATE_UNMAPPED"

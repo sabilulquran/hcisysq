@@ -224,8 +224,12 @@ function definitionForMonth(
   return period;
 }
 
+/**
+ * LEAVE-011: usage is read from the balance ledger, net of what HC credited, so a quarter may hold
+ * a negative figure (more credited than used). Only a value that is not a number is refused.
+ */
 function validateUsedDays(value: number, key: AnnualLeaveQuarterKey): number {
-  if (!Number.isFinite(value) || value < 0) {
+  if (!Number.isFinite(value)) {
     throw new AnnualLeavePolicyError(
       "INVALID_USAGE",
       `Pemakaian cuti periode ${key} tidak valid.`,

@@ -22,10 +22,11 @@ import {
 } from "../auth/service.js";
 import {
   ANNUAL_LEAVE_ENTITLEMENT_DAYS,
-  annualLeavePeriodMonthRange,
+  annualLeaveQuartersInPeriod,
   type AnnualLeavePeriodKey,
   type LeaveEntitlementGroup,
 } from "./domain/annual-leave-policy.js";
+import { loadAnnualLedgerUsageInPeriod } from "./balance-ledger-store.js";
 import {
   AttendanceResolutionPolicyError,
   annualPeriodKeyForDate,
@@ -269,9 +270,10 @@ async function enqueueNotification(
 }
 
 /**
- * LEAVE-003 R2: days already used inside a quota period, matched by the **start date** rather than
- * by the stored `annual_period_key`. A semester window covers the two quarters the previous rule
- * recorded, so requests decided under either rule are counted once and only once.
+ * LEAVE-003 R2 / LEAVE-011: days already used inside a quota period, read from the balance ledger.
+ * The ledger books each counted request under the quarter of its **start date**, so a semester
+ * window covers the two quarters the previous rule recorded and every request is counted once;
+ * HC adjustments count too.
  */
 async function annualUsageInPeriod(
   db: Pool | PoolClient,
@@ -279,19 +281,7 @@ async function annualUsageInPeriod(
   periodKey: AnnualLeavePeriodKey,
   year: number,
 ) {
-  const { startMonth, endMonth } = annualLeavePeriodMonthRange(periodKey);
-  const result = await db.query<{ days: number }>(
-    `SELECT coalesce(sum(working_days), 0)::int AS days
-     FROM leave_requests
-     WHERE employee_id = $1
-       AND policy_key = 'annual'
-       AND status IN ('in_review', 'approved')
-       AND annual_period_key IS NOT NULL
-       AND start_on >= make_date($2, $3, 1)
-       AND start_on < (make_date($2, $4, 1) + interval '1 month')`,
-    [employeeId, year, startMonth, endMonth],
-  );
-  return result.rows[0]?.days ?? 0;
+  return loadAnnualLedgerUsageInPeriod(db, employeeId, year, annualLeaveQuartersInPeriod(periodKey));
 }
 
 async function annualOfferForCase(

@@ -67,6 +67,11 @@ import {
 } from "./organization-authority.js";
 import { leaveWorkflowKey } from "../organization/workflow-keys.js";
 import { isoCalendarDate } from "./iso-date.js";
+import {
+  loadAnnualLedgerEntries,
+  loadAnnualLedgerUsage,
+  readAnnualLedgerBalance,
+} from "./balance-ledger-store.js";
 
 const annualRequestSchema = z.object({
   startOn: isoCalendarDate,
@@ -75,6 +80,9 @@ const annualRequestSchema = z.object({
 });
 const annualSubmitSchema = annualRequestSchema.extend({
   idempotencyKey: z.string().uuid(),
+});
+const ledgerQuerySchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2200).optional(),
 });
 const stepParamSchema = z.object({ stepId: z.string().uuid() });
 const requestParamSchema = z.object({ id: z.string().uuid() });
@@ -245,44 +253,22 @@ export async function refuseOutsideHcisToApprover(db: Pool | PoolClient, employe
   }
 }
 
+/**
+ * LEAVE-011: days used per quarter, read from the balance ledger (balance-ledger-store.ts).
+ *
+ * The ledger books every annual request that counts (in review or approved) under the quarter of
+ * its **start date**, as LEAVE-003 R2 reads usage, so a semester's usage is still the sum of its
+ * two quarters. It also carries HC adjustments, which the period limit now honours. Requests
+ * recorded before the ledger came in as OPENING entries (migration 0192), so the figures are the
+ * ones the old `leave_requests` sum gave.
+ */
 async function loadAnnualUsage(
   db: Pool | PoolClient,
   employeeId: string,
   year: number,
   excludeRequestId: string | null = null,
 ): Promise<Partial<Record<AnnualLeaveQuarterKey, number>>> {
-  /**
-   * LEAVE-003 R2: usage is bucketed by the **start date**, not by the stored `annual_period_key`.
-   * Rows recorded under the old rule carry a quarter key and land in that same quarter, so nothing
-   * about them changes; rows recorded under the semester rule carry `JAN_JUN`/`JUL_DEC` and still
-   * land in exactly one quarter. A semester's usage is then the sum of its two quarters, which is
-   * how a request decided under one rule is reconciled against the other without being rewritten,
-   * and why no working day is ever counted twice.
-   */
-  const result = await db.query<{ key: AnnualLeaveQuarterKey; days: number }>(
-    `SELECT
-      CASE
-        WHEN extract(month FROM start_on) <= 3 THEN 'JAN_MAR'
-        WHEN extract(month FROM start_on) <= 6 THEN 'APR_JUN'
-        WHEN extract(month FROM start_on) <= 9 THEN 'JUL_SEP'
-        ELSE 'OCT_DEC'
-      END AS key,
-      coalesce(sum(working_days), 0)::int AS days
-    FROM leave_requests
-    WHERE employee_id = $1
-      AND policy_key = 'annual'
-      AND status IN ('in_review', 'approved')
-      AND start_on >= make_date($2, 1, 1)
-      AND start_on < make_date($2 + 1, 1, 1)
-      AND annual_period_key IS NOT NULL
-      AND ($3::uuid IS NULL OR id <> $3::uuid)
-    GROUP BY 1`,
-    [employeeId, year, excludeRequestId],
-  );
-
-  return Object.fromEntries(result.rows.map((row) => [row.key, row.days])) as Partial<
-    Record<AnnualLeaveQuarterKey, number>
-  >;
+  return loadAnnualLedgerUsage(db, employeeId, year, excludeRequestId);
 }
 
 async function loadWorkingCalendar(
@@ -819,6 +805,18 @@ export async function registerEmployeeLeaveRoutes(
         ),
       ]);
 
+      // LEAVE-011: the balance is the sum of the ledger's entries; reading it posts the period
+      // rights and expiries it is still missing.
+      const annualLedger = annualLeave && employee.startedOn
+        ? await readAnnualLedgerBalance(pool, {
+            employeeId: employee.id,
+            employmentStartedOn: employee.startedOn,
+            year: yearOf(referenceDate),
+            today: referenceDate,
+            semesterEffectiveFrom,
+          })
+        : null;
+
       reply.header("Cache-Control", "no-store");
       return reply.send({
         referenceDate,
@@ -833,6 +831,7 @@ export async function registerEmployeeLeaveRoutes(
         },
         annualPolicy: getLeavePolicy("annual"),
         annualLeave,
+        annualLedger,
         pendingApprovalCount: approvals.rows[0]?.count ?? 0,
         requests: requests.rows.map((item) => ({
           ...item,
@@ -840,6 +839,44 @@ export async function registerEmployeeLeaveRoutes(
           finalDecidedAt: item.finalDecidedAt?.toISOString() ?? null,
         })),
       });
+    } catch (error) {
+      return sendKnownError(reply, error);
+    }
+  });
+
+  /**
+   * LEAVE-011: the employee's own Cuti Tahunan ledger for one year: every entry and the balance
+   * they add up to. Only for someone Cuti Tahunan applies to (non_education with a start date).
+   */
+  app.get("/leave/me/annual/ledger", async (request, reply) => {
+    const principal = await authenticateEmployee(request, reply);
+    if (!principal) return;
+    const query = ledgerQuerySchema.safeParse(request.query);
+    if (!query.success) {
+      return reply.status(400).send({ code: "INVALID_LEAVE_LEDGER_QUERY", message: "Tahun tidak valid." });
+    }
+
+    try {
+      const employee = await loadEmployeeContext(pool, principal.id);
+      if (!employee.startedOn || employee.leaveEntitlementGroup !== "non_education") {
+        reply.header("Cache-Control", "no-store");
+        return reply.status(409).send({
+          code: "ANNUAL_LEAVE_NOT_APPLICABLE",
+          message: "Cuti Tahunan individual tidak berlaku untuk akun ini.",
+        });
+      }
+      const today = jakartaToday();
+      const year = query.data.year ?? yearOf(today);
+      const balance = await readAnnualLedgerBalance(pool, {
+        employeeId: employee.id,
+        employmentStartedOn: employee.startedOn,
+        year,
+        today,
+        semesterEffectiveFrom,
+      });
+      const entries = await loadAnnualLedgerEntries(pool, employee.id, year);
+      reply.header("Cache-Control", "no-store");
+      return reply.send({ referenceDate: today, ...balance, entries });
     } catch (error) {
       return sendKnownError(reply, error);
     }

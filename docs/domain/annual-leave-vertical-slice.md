@@ -40,6 +40,8 @@ Current availability:  depends on eligibility, period and previous usage
 
 Eligibility begins after 12 continuous months of employment. Periods before the eligibility date are not made retroactively available. No automatic carry-forward is enabled in this baseline.
 
+Since LEAVE-011 (`leave-balance-ledger.md`) the usage these figures subtract is read from the Cuti Tahunan balance ledger rather than summed from `leave_requests` at each read. The figures are the same for every request recorded before the ledger (they came in as OPENING entries); HC corrections now count too, and the balance shown to the employee is the sum of the ledger's entries.
+
 Example: employment starts 15 October 2025.
 
 ```text

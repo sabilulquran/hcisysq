@@ -141,6 +141,16 @@ Tidak ada permission baru (`docs/domain/leave-critical-periods.md` §6, D-07 DRA
 | Kelola masa kritis (`/admin/leave/critical-periods`) | `leave.configuration.manage` | HC Admin (`human_capital_admin`) |
 | ~~Putus tinjauan masa kritis (`/leave/hc/critical-reviews`)~~ | — | Dihapus 2026-11-18 (LEAVE-009 D-12): masa kritis tidak menambah tahap HC. `leave.hc.approve` tetap dipakai Cuti Tanpa Gaji (LEAVE-007). |
 
+### Saldo Cuti Tahunan (LEAVE-011)
+
+Satu permission baru, `leave.balance.adjust` (migration 0192), hanya untuk `human_capital_admin`; tidak termasuk kompatibilitas Super Admin lama (`docs/domain/leave-balance-ledger.md` §4).
+
+| Tindakan | Permission | Pemegang hari ini |
+|---|---|---|
+| Baca ledger Cuti Tahunan pegawai (`GET /admin/leave/employees/:id/annual-ledger`) | `leave.configuration.manage` atau `leave.balance.adjust` | HC Admin, Admin Modul |
+| Catat penyesuaian saldo (`POST …/annual-ledger/adjustments`) | `leave.balance.adjust`; tidak untuk saldo sendiri | HC Admin (`human_capital_admin`) |
+| Baca ledger sendiri (`GET /leave/me/annual/ledger`) | pegawai yang masuk (self-service) | setiap pegawai non-pendidikan |
+
 ### Pinjaman pegawai (LOAN-001)
 
 Migration `0123_employee_loan_permissions.sql`, berscope organisasi (`docs/domain/employee-loans.md` §6, D-13 DRAFT).

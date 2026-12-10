@@ -10,6 +10,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 
 import { DetailDialog, useDialogParam } from "@/components/DetailDialog";
+import { AnnualLeaveLedger } from "@/components/leave/AnnualLeaveLedger";
 import { AdminShell } from "@/layouts/AdminShell";
 import { AdminApiError } from "@/lib/adminEmployees";
 import {
@@ -492,6 +493,13 @@ export function AdminLeaveConfigurationPage() {
                   )}
                 </div>
               </div>
+
+              {/* LEAVE-011: the ledger behind the balance, and HC's correction when allowed. */}
+              {preview.annualLeave && preview.employee.leaveEntitlementGroup === "non_education" ? (
+                <div className="mt-4 rounded-xl bg-surface p-4">
+                  <AnnualLeaveLedger employeeId={preview.employee.id} />
+                </div>
+              ) : null}
 
               {preview.warnings.length ? (
                 <div className="mt-4 space-y-2">

@@ -200,6 +200,17 @@ describe.skipIf(!allowed)("EMP-014 employment checklists (PostgreSQL)", () => {
 
   beforeEach(async () => {
     client = await pool.connect();
+    /**
+     * Sesi sengaja dijalankan di UTC, bukan di zona mesin yang menjalankan uji ini.
+     *
+     * Berkas ini menyemai struktur organisasi yang mulai berlaku pada tanggal kerja Jakarta
+     * hari ini. Kode yang memakai `current_date` membaca tanggal menurut zona sesi database,
+     * sehingga di UTC struktur itu belum dianggap berlaku antara 00:00 dan 07:00 WIB: atasan
+     * tidak ketemu dan setiap tugas SUBJECT_MANAGER jatuh ke pemilik checklist. Tanpa baris
+     * ini, uji-uji di bawah hanya menangkapnya tujuh jam sehari — dan memang begitulah
+     * caranya lolos sampai sekarang, lalu memerahkan CI setiap lewat tengah malam WIB.
+     */
+    await client.query("SET TIME ZONE 'UTC'");
     await client.query("BEGIN");
     await seed();
     db = savepointPool(client);

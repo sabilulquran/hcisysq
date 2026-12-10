@@ -18,14 +18,27 @@ export function employeeIdOf(ref: string | null | undefined): string | null {
   return ref?.startsWith(EMPLOYEE_REF) ? ref.slice(EMPLOYEE_REF.length) : null;
 }
 
+/**
+ * Tanggal kerja hari ini menurut Asia/Jakarta, bukan `current_date`.
+ *
+ * `current_date` adalah tanggal menurut zona waktu sesi database. Di Mi8VPS zona itu kebetulan
+ * Asia/Jakarta sehingga keduanya sama, tapi di CI (UTC) keduanya berbeda setiap hari antara
+ * 17:00 dan 24:00 UTC, yaitu 00:00–07:00 WIB. Pada jam-jam itu struktur organisasi yang mulai
+ * berlaku hari ini belum dianggap berlaku, sehingga `resolveAssignee` tidak menemukan atasan
+ * dan setiap tugas SUBJECT_MANAGER jatuh ke pemilik checklist. Ketergantungan pada konfigurasi
+ * server itu sendiri yang jadi bug-nya; repo ini memang sudah memakai idiom di bawah
+ * (`checklists/service.ts` baris 96).
+ */
+const HARI_INI = "(now() AT TIME ZONE 'Asia/Jakarta')::date";
+
 const LATEST_PUBLISHED = `
   SELECT id FROM organization_change_sets
-   WHERE status = 'PUBLISHED' AND effective_on <= current_date
+   WHERE status = 'PUBLISHED' AND effective_on <= ${HARI_INI}
    ORDER BY effective_on DESC, published_at DESC NULLS LAST, created_at DESC, id DESC
    LIMIT 1`;
 
 const CURRENT = (alias: string) =>
-  `${alias}.effective_from <= current_date AND (${alias}.effective_to IS NULL OR ${alias}.effective_to >= current_date)`;
+  `${alias}.effective_from <= ${HARI_INI} AND (${alias}.effective_to IS NULL OR ${alias}.effective_to >= ${HARI_INI})`;
 
 /**
  * `subjectEmployeeId` is eligible even when no longer active: an exit checklist may start after

@@ -13,7 +13,9 @@ import { Trash2 } from "lucide-react";
 import type { OrganizationAuthorityBinding, OrganizationPosition } from "@/lib/organizationDesigner";
 import { organizationSeatEditability } from "@/lib/organizationLanguage";
 
-export type OrganizationAdvancedBindingType = "GOVERNANCE_APPROVER" | "OVERSIGHT_PARENT";
+export type OrganizationAdvancedBindingType = "GOVERNANCE_APPROVER" | "OVERSIGHT_PARENT" | "ACADEMIC_SUPERVISOR";
+
+const ADVANCED_TYPES: readonly string[] = ["GOVERNANCE_APPROVER", "OVERSIGHT_PARENT", "ACADEMIC_SUPERVISOR"];
 
 export function organizationAdvancedSentence(input: {
   bindingType: string;
@@ -26,6 +28,9 @@ export function organizationAdvancedSentence(input: {
   }
   if (input.bindingType === "OVERSIGHT_PARENT") {
     return `Setelah pengajuan pejabat ${input.subjectTitle} disetujui, ${target} diberi tahu.`;
+  }
+  if (input.bindingType === "ACADEMIC_SUPERVISOR") {
+    return `Atasan akademik pejabat ${input.subjectTitle} adalah ${target}; ia ikut menyetujui cutinya setelah atasan langsung.`;
   }
   return `Aturan lain untuk ${input.subjectTitle}.`;
 }
@@ -51,7 +56,7 @@ export function OrganizationAdvancedAuthority({
   const own = bindings.filter(
     (binding) =>
       binding.sourceKey === position.stableKey
-      && (binding.authorityType === "GOVERNANCE_APPROVER" || binding.authorityType === "OVERSIGHT_PARENT")
+      && ADVANCED_TYPES.includes(binding.authorityType)
       && binding.effectiveTo === null,
   );
   const titleOf = (positionKey: string) =>
@@ -119,6 +124,7 @@ export function OrganizationAdvancedAuthority({
             <select name="bindingType" className="mt-1.5 h-11 w-full rounded-xl border border-border bg-surface-raised px-3 text-sm">
               <option value="GOVERNANCE_APPROVER">Bila pejabat ini mengajukan cuti, yang menyetujui adalah...</option>
               <option value="OVERSIGHT_PARENT">Setelah disetujui, yang diberi tahu adalah...</option>
+              <option value="ACADEMIC_SUPERVISOR">Atasan akademik pejabat ini adalah...</option>
             </select>
           </label>
           <label className="block">

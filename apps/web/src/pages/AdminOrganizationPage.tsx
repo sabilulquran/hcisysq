@@ -150,7 +150,7 @@ type EditorAction =
   | { type: "placeEmployees"; node: OrganizationNode; move: boolean; conflictMessage?: string }
   | { type: "appointActing"; position: OrganizationPosition }
   | { type: "reportsTo"; position: OrganizationPosition }
-  | { type: "unitAuthority"; node: OrganizationNode; bindingType: "LEADER" | "UNIT_APPROVER" }
+  | { type: "unitAuthority"; node: OrganizationNode; bindingType: "LEADER" | "UNIT_APPROVER" | "ACADEMIC_SUPERVISOR" }
   | { type: "override" }
   // ORG-008-6b: which imported unit this one stands for, and who is told about its overtime.
   | { type: "unitLink"; node: OrganizationNode }
@@ -1233,6 +1233,7 @@ export function OrganizationDesignerWorkspace({
               {canAssignIncumbents ? <>
                 <ActionButton onClick={() => setAction({ type: "unitAuthority", node: selectedNode, bindingType: "LEADER" })} icon={<Network />}>Pemimpin unit</ActionButton>
                 <ActionButton onClick={() => setAction({ type: "unitAuthority", node: selectedNode, bindingType: "UNIT_APPROVER" })} icon={<Network />}>Penyetuju cuti unit</ActionButton>
+                <ActionButton onClick={() => setAction({ type: "unitAuthority", node: selectedNode, bindingType: "ACADEMIC_SUPERVISOR" })} icon={<Network />}>Atasan akademik</ActionButton>
                 <ActionButton onClick={() => setAction({ type: "override" })} icon={<UserCog />}>Atasan khusus</ActionButton>
               </> : null}
               <ActionButton onClick={() => openUnitLink(selectedNode)} icon={<Link2 />}>Unit lama &amp; staf HC</ActionButton>
@@ -1599,14 +1600,28 @@ export function OrganizationDesignerWorkspace({
       </Modal> : null}
 
       {action?.type === "unitAuthority" ? <Modal
-        title={action.bindingType === "LEADER" ? `Pemimpin unit ${action.node.name}` : `Penyetuju cuti unit ${action.node.name}`}
-        description="Pengaturan sebelumnya diakhiri, bukan ditambahi, supaya tidak pernah ada dua pemimpin untuk periode yang sama."
+        title={action.bindingType === "LEADER"
+          ? `Pemimpin unit ${action.node.name}`
+          : action.bindingType === "UNIT_APPROVER"
+            ? `Penyetuju cuti unit ${action.node.name}`
+            : `Atasan akademik unit ${action.node.name}`}
+        description={action.bindingType === "ACADEMIC_SUPERVISOR"
+          // ORG-016: the academic line, in the operator's words — who it covers and what it does.
+          ? "Berlaku untuk anggota unit ini dan unit di bawahnya yang tidak memegang jabatan. Atasan akademik menjadi tahap persetujuan cuti setelah atasan langsung, saat alur cuti unit memakai bagan. Pengaturan sebelumnya diakhiri, bukan ditambahi."
+          : "Pengaturan sebelumnya diakhiri, bukan ditambahi, supaya tidak pernah ada dua pemimpin untuk periode yang sama."}
         onClose={() => setAction(null)}
       >
         <form
           onSubmit={(event) => {
             event.preventDefault();
             const positionKey = String(new FormData(event.currentTarget).get("positionKey") ?? "");
+            if (action.bindingType === "ACADEMIC_SUPERVISOR") {
+              void runCommand(
+                { type: "SET_UNIT_ACADEMIC_SUPERVISOR", nodeKey: action.node.stableKey, positionKey: positionKey || null },
+                positionKey ? "Atasan akademik unit diperbarui." : "Atasan akademik unit diakhiri.",
+              );
+              return;
+            }
             if (!positionKey) return;
             void runCommand(
               action.bindingType === "LEADER"
@@ -1618,8 +1633,8 @@ export function OrganizationDesignerWorkspace({
           className="space-y-4"
         >
           <Field label="Dipegang jabatan">
-            <select name="positionKey" required className={inputClass}>
-              <option value="">Pilih jabatan...</option>
+            <select name="positionKey" required={action.bindingType !== "ACADEMIC_SUPERVISOR"} className={inputClass}>
+              <option value="">{action.bindingType === "ACADEMIC_SUPERVISOR" ? "Tidak ada atasan akademik" : "Pilih jabatan..."}</option>
               {(data?.positions ?? []).map((item) => <option key={item.stableKey} value={item.stableKey}>{item.title}</option>)}
             </select>
           </Field>

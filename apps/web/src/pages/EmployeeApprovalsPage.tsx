@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { approvalSourcesLabel } from "@/lib/approvalSources";
 import { ArrangementApprovalsSection } from "@/components/arrangements/ArrangementApprovalsSection";
 import { ProposeAlternativeDates } from "@/components/leave/ProposeAlternativeDates";
 import { RejectLeaveApproval } from "@/components/leave/RejectLeaveApproval";
@@ -252,9 +253,7 @@ export function EmployeeApprovalsPage() {
                       <p className="mt-2 max-w-2xl text-xs leading-5 text-muted-foreground">{item.reason}</p>
                     ) : null}
                     <p className="sq-eyebrow mt-2 text-muted-foreground">
-                      {item.sources.includes("DIRECT_MANAGER") ? "Atasan langsung" : ""}
-                      {item.sources.includes("DIRECT_MANAGER") && item.sources.includes("UNIT_APPROVER") ? " + " : ""}
-                      {item.sources.includes("UNIT_APPROVER") ? "Approver unit" : ""}
+                      {approvalSourcesLabel(item.sources)}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2 lg:justify-end">

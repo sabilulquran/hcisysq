@@ -147,7 +147,12 @@ function compareAuthorities(
 ): string[] {
   const reasons: string[] = [];
   const legacyIds = legacy.map((item) => item.employeeId);
-  const structuralIds = structural.map((item) => item.employeeId);
+  // ORG-016 (DRAFT A-5): the academic rung has no legacy column to agree with — it exists only on
+  // the chart. SHADOW compares the administrative line, so a teacher whose chart adds the academic
+  // supervisor still reads as matching; the rung is visible in `structural`.
+  const structuralIds = structural
+    .filter((item) => (item.sources ?? [item.source]).some((source) => source !== "ACADEMIC_SUPERVISOR"))
+    .map((item) => item.employeeId);
   if (legacyIds.length !== structuralIds.length) reasons.push("APPROVER_COUNT_MISMATCH");
   const length = Math.max(legacyIds.length, structuralIds.length);
   for (let index = 0; index < length; index += 1) {

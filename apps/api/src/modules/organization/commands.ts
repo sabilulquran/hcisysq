@@ -65,6 +65,7 @@ export interface OrganizationCommandResult {
 export const REPLAYABLE_COMMAND_TYPES: ReadonlySet<string> = new Set([
   "ADD_UNIT", "PLACE_EMPLOYEES", "APPOINT_ACTING", "SET_REPORTS_TO",
   "SET_UNIT_LEADER", "SET_UNIT_APPROVER", "SET_OVERRIDE", "SET_PRIMARY_STRUCTURAL_POSITION",
+  "SET_UNIT_ACADEMIC_SUPERVISOR",
 ]);
 
 export type OrganizationCommand =
@@ -93,6 +94,8 @@ export type OrganizationCommand =
   | { type: "SET_REPORTS_TO"; positionKey: string; parentPositionKey: string | null }
   | { type: "SET_UNIT_LEADER"; nodeKey: string; positionKey: string }
   | { type: "SET_UNIT_APPROVER"; nodeKey: string; positionKey: string }
+  // ORG-016: the academic supervisor of a unit's members. `null` ends it: the line is optional.
+  | { type: "SET_UNIT_ACADEMIC_SUPERVISOR"; nodeKey: string; positionKey: string | null }
   | {
       type: "SET_OVERRIDE";
       employeeId: string;
@@ -560,6 +563,32 @@ function applySetUnitAuthority(
   return { nodeKey: command.nodeKey, bindingType, positionKey: command.positionKey };
 }
 
+/**
+ * ORG-016: one academic supervisor per unit and period, exactly like the leader and the unit
+ * approver — the previous one is ended, not stacked. Unlike them the line is optional, so `null`
+ * only ends it.
+ */
+function applySetUnitAcademicSupervisor(
+  snapshot: OrganizationSnapshot,
+  command: Extract<OrganizationCommand, { type: "SET_UNIT_ACADEMIC_SUPERVISOR" }>,
+  effectiveOn: string,
+  events: OrganizationCommandAudit[],
+): Record<string, unknown> {
+  requireNode(snapshot, command.nodeKey);
+  const position = command.positionKey ? requirePosition(snapshot, command.positionKey) : null;
+  endBindings(snapshot, command.nodeKey, "ACADEMIC_SUPERVISOR", effectiveOn, events);
+  if (position) {
+    addBinding(snapshot, {
+      subjectKey: command.nodeKey,
+      bindingType: "ACADEMIC_SUPERVISOR",
+      targetPositionKey: position.stableKey,
+      vacancyPolicy: position.vacancyPolicy,
+      effectiveFrom: effectiveOn,
+    }, events);
+  }
+  return { nodeKey: command.nodeKey, bindingType: "ACADEMIC_SUPERVISOR", positionKey: command.positionKey };
+}
+
 function applySetOverride(
   snapshot: OrganizationSnapshot,
   command: Extract<OrganizationCommand, { type: "SET_OVERRIDE" }>,
@@ -651,6 +680,9 @@ export function applyOrganizationCommand(
       break;
     case "SET_OVERRIDE":
       summary = applySetOverride(snapshot, command, effectiveOn, events);
+      break;
+    case "SET_UNIT_ACADEMIC_SUPERVISOR":
+      summary = applySetUnitAcademicSupervisor(snapshot, command, effectiveOn, events);
       break;
     case "SET_PRIMARY_STRUCTURAL_POSITION":
       summary = applySetPrimaryStructural(snapshot, command, effectiveOn, events);

@@ -123,3 +123,36 @@ export function authorityRequirementOf(
 ): AuthorityRequirement {
   return ORGANIZATION_WORKFLOW_AUTHORITY_REQUIREMENTS[workflowKey];
 }
+
+/**
+ * ORG-016 (DRAFT A-1, 2026-12-10): alur yang rantainya ikut memuat **atasan akademik** bila bagan
+ * menunjuk satu untuk pemohon.
+ *
+ * Default yang diambil: semua alur cuti, karena ketidakhadiran pendidik perlu diatur bersama
+ * pembagian mengajar, dan itulah alasan garis akademik ada. Alur lain (lembur, kinerja, pelatihan,
+ * reimbursement, perjalanan dinas, pengaturan kerja, kasbon) tetap pada garis administratif sampai
+ * YSQ memutuskan lain. Rung akademik hanya ada pada mode `STRUCTURE`/`SHADOW`, karena garis itu
+ * hanya ada di bagan; `LEGACY` tidak berubah sama sekali.
+ *
+ * `Record` yang lengkap: menambah kunci workflow tanpa memutuskan barisnya gagal pada typecheck.
+ */
+export const ORGANIZATION_WORKFLOW_ACADEMIC_LINE: Record<OrganizationWorkflowKey, boolean> = {
+  "leave.annual": true,
+  "leave.employee_marriage": true,
+  "leave.child_marriage": true,
+  "leave.child_circumcision": true,
+  "leave.hajj": true,
+  "leave.unpaid": true,
+  LOAN: false,
+  OVERTIME: false,
+  PERF: false,
+  REIMBURSEMENT: false,
+  TRAINING: false,
+  TRIP: false,
+  WORK_ARRANGEMENT: false,
+};
+
+/** ORG-016: whether the chain of this workflow carries the academic supervisor rung. */
+export function usesAcademicLine(workflowKey: string | undefined): boolean {
+  return isOrganizationWorkflowKey(workflowKey) && ORGANIZATION_WORKFLOW_ACADEMIC_LINE[workflowKey];
+}

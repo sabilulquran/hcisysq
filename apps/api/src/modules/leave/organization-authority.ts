@@ -316,7 +316,9 @@ export function snapshotLeaveRolloutAuthorities(
         // LOAN-002: every rung of the fixed chain is a policy step, seats included.
         input.policyChain === "UNIT_AND_APPROVAL_SEATS" ||
         hasGovernanceAuthority ||
-        sourcesOf(authority).includes("UNIT_APPROVER")),
+        sourcesOf(authority).includes("UNIT_APPROVER") ||
+        // ORG-016: the academic rung joins a `UNIT_ONLY` chain too (Cuti Tanpa Gaji).
+        sourcesOf(authority).includes("ACADEMIC_SUPERVISOR")),
   );
   const policySources = new Set(policyAuthorities.flatMap(sourcesOf));
   /**

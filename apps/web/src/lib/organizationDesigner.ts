@@ -96,7 +96,8 @@ export interface OrganizationAuthorityBinding {
     | "LEADER"
     | "UNIT_APPROVER"
     | "GOVERNANCE_APPROVER"
-    | "OVERSIGHT_PARENT";
+    | "OVERSIGHT_PARENT"
+    | "ACADEMIC_SUPERVISOR";
   targetPositionKey: string;
   vacancyPolicy: OrganizationVacancyPolicy;
   effectiveFrom: string;

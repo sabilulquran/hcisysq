@@ -82,6 +82,7 @@ const SEAT_LABELS: Record<string, string> = {
 export function rungLabel(rung: string): string {
   if (rung === "DIRECT_MANAGER") return "Atasan langsung";
   if (rung === "UNIT_APPROVER") return "Penyetuju unit";
+  if (rung === "ACADEMIC_SUPERVISOR") return "Atasan akademik";
   if (rung === "GOVERNANCE_APPROVER") return "Penyetuju tata kelola";
   return SEAT_LABELS[rung] ?? rung;
 }

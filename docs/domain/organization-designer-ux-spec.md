@@ -88,6 +88,7 @@ Struktur Organisasi
 | `parentPositionKey` / `SUPERVISORY_PARENT` | Melapor ke |
 | `GOVERNANCE_APPROVER` | Penyetuju khusus untuk jabatan ini |
 | `OVERSIGHT_PARENT` | Diberi tahu setelah disetujui |
+| `ACADEMIC_SUPERVISOR` | Atasan akademik (ORG-016) |
 | reporting override | Atasan khusus (pengecualian) |
 | `CLIMB_TO_PARENT` | Bila kosong: naik ke atasan berikutnya |
 | `REQUIRE_ACTING_OR_BLOCK` | Bila kosong: wajib ada Plt, kalau tidak pengajuan ditahan |
@@ -256,7 +257,8 @@ Aksi di panel samping:
 | Jabatan | **Tambah jabatan** (judul, melapor ke — default pemimpin unit, pejabat, bila kosong) | position + incumbency |
 | Jabatan | **Tetapkan pejabat**, **Tunjuk Plt**, **Kosongkan** (dengan konfirmasi dampak) | incumbency |
 | Jabatan | **Melapor ke** (satu isian) | `parentPositionKey`; binding `SUPERVISORY_PARENT` lama yang bertentangan diakhiri dengan konfirmasi |
-| Jabatan | **Penyetuju khusus / Diberi tahu** (kalimat, di bawah "Pengaturan lanjutan") | `GOVERNANCE_APPROVER` / `OVERSIGHT_PARENT` |
+| Unit | **Atasan akademik** (satu jabatan atau "Tidak ada"; ORG-016) | `SET_UNIT_ACADEMIC_SUPERVISOR` → binding `ACADEMIC_SUPERVISOR` subjek NODE |
+| Jabatan | **Penyetuju khusus / Diberi tahu / Atasan akademik** (kalimat, di bawah "Pengaturan lanjutan") | `GOVERNANCE_APPROVER` / `OVERSIGHT_PARENT` / `ACADEMIC_SUPERVISOR` |
 | Jabatan | **Nonaktifkan** (ditolak bila ada pejabat/Plt aktif atau dipakai aturan lain tanpa konfirmasi) | position patch |
 | Pegawai | **Atur atasan khusus** (atasan = jabatan, mulai, sampai opsional, alasan wajib) | reporting override |
 | Unit/Jabatan | **Tampilan** (turunkan 1/2 tingkat) | visual rank offset |
@@ -329,7 +331,7 @@ Read model menghitung per pegawai secara batch (satu snapshot dimuat sekali). Ba
 
 ### 5.3 Perintah gabungan dan koreksi
 
-- `POST /drafts/:id/commands` dengan `type`: `ADD_UNIT`, `PLACE_EMPLOYEES` (tambah/pindah, bukan ganti seluruh daftar), `APPOINT_ACTING` (alasan wajib, disimpan ke `reason` incumbency — memperbaiki alasan tetap "Explicit acting mandate"), `SET_REPORTS_TO`, `SET_UNIT_LEADER`, `SET_UNIT_APPROVER`, `SET_OVERRIDE`. Satu transaksi; audit per primitif + `organization.command.applied` (tipe, jumlah item; tanpa data pribadi berlebih).
+- `POST /drafts/:id/commands` dengan `type`: `ADD_UNIT`, `PLACE_EMPLOYEES` (tambah/pindah, bukan ganti seluruh daftar), `APPOINT_ACTING` (alasan wajib, disimpan ke `reason` incumbency — memperbaiki alasan tetap "Explicit acting mandate"), `SET_REPORTS_TO`, `SET_UNIT_LEADER`, `SET_UNIT_APPROVER`, `SET_UNIT_ACADEMIC_SUPERVISOR` (ORG-016; `positionKey: null` mengakhiri), `SET_OVERRIDE`. Satu transaksi; audit per primitif + `organization.command.applied` (tipe, jumlah item; tanpa data pribadi berlebih).
 - Jurnal perubahan draft: tabel `organization_change_set_journal` (id, change_set_id, seq, command_type, payload, summary, actor, created_at) — sumber daftar "Yang berubah" (**dibangun di ORG-008-4a**; sejak PAG-10, 27 Oktober 2026, dibaca per halaman 50 langkah dengan langkah terbaru di atas, ENG-LIST-001), serta **batalkan per baris** dan rebase (**ORG-008-4c**, karena keduanya memerlukan penerapan ulang perintah). DRAFT: bila jurnal terlalu mahal untuk v1, "Yang berubah" dihitung dari diff draft vs dasar (tanpa batalkan per baris).
 - Suntingan lewat endpoint satu-catatan (ubah/hapus unit dan jabatan, tautan unit lama, anggota, pejabat, tambah/hapus/akhiri binding, atasan khusus) juga dicatat di jurnal sebagai baris `MANUAL_EDIT` (summary `action` + kunci; alasan atasan khusus tidak ikut). Baris itu, dan baris `SEED_FROM_LEGACY`, tidak dapat diterapkan ulang: pratinjau rebase/batalkan menyebutnya di `blocked`, dan `apply` ditolak `409 ORGANIZATION_DRAFT_NOT_REPLAYABLE` selama baris itu masih ada — membangun ulang tidak pernah membuang suntingan diam-diam. Membatalkan baris `MANUAL_EDIT` itu sendiri tetap boleh (temuan review independen ORG-008, 2026-10-26).
 - Mutasi yang ditolak (item dipakai, perintah tidak cocok, item tidak ada) di-*rollback* seluruhnya, termasuk revisi yang sudah diklaim, sehingga simpan berikutnya tidak ditolak sebagai suntingan bersamaan. Cek "satu perubahan terbuka" (O-7) berjalan di bawah advisory lock di dalam transaksi pembuatan.

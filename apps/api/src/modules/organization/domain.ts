@@ -9,7 +9,9 @@ export type AuthorityBindingType =
   | "LEADER"
   | "UNIT_APPROVER"
   | "GOVERNANCE_APPROVER"
-  | "OVERSIGHT_PARENT";
+  | "OVERSIGHT_PARENT"
+  /** ORG-016: the academic line beside the administrative one (NODE or POSITION subject). */
+  | "ACADEMIC_SUPERVISOR";
 export type OrganizationRolloutMode = "LEGACY" | "SHADOW" | "STRUCTURE";
 /**
  * LOAN-002: one source per approval seat (migration 0177). A seat is a position stable key HC
@@ -28,6 +30,8 @@ export type ResolvedAuthoritySource =
   | "UNIT_APPROVER"
   | "GOVERNANCE_APPROVER"
   | "OVERSIGHT_PARENT"
+  /** ORG-016: joins the chains of the workflows `usesAcademicLine` names, under STRUCTURE only. */
+  | "ACADEMIC_SUPERVISOR"
   | ApprovalSeatAuthoritySource;
 
 /**
@@ -261,6 +265,11 @@ export interface ResolvedLineAuthorities {
    * berbeda: yang pertama sah dan diteruskan ke atasan langsung, yang kedua salah konfigurasi.
    */
   unitApproverIsRequester?: boolean | undefined;
+  /**
+   * ORG-016: an academic supervisor is bound for the requester, but the seat resolves to the
+   * requester, so the rung is dropped exactly as a self unit approver is (APR-001).
+   */
+  academicSupervisorIsRequester?: boolean | undefined;
 }
 
 export interface LegacyAuthorityInput {

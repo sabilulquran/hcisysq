@@ -842,9 +842,10 @@ Initial ORG-004 supports only what current YSQ workflows require:
 
 1. supervisory/operational structure;
 2. governance approval/oversight relationships;
-3. documented employee reporting override.
+3. documented employee reporting override;
+4. academic supervisor line — ORG-016 (`docs/domain/academic-supervisor-line.md`): an `ACADEMIC_SUPERVISOR` binding on a unit or a seat adds one leave approval step after the direct manager, with the same effective dating, vacancy policy, publish, and audit as every other binding.
 
-A generic matrix/dotted-line engine is deferred until a concrete YSQ requirement exists.
+A generic matrix/dotted-line engine is still deferred: ORG-016 is one named second line for leave, not a general mechanism.
 
 ## Access and security boundary
 

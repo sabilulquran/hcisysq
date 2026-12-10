@@ -69,6 +69,7 @@ export type AdminNavKey =
   | "payroll-reference"
   | "payroll-pph21-annual"
   | "payroll-readiness"
+  | "payroll-salary-simulation"
   | "reports"
   | "access"
   | "services";
@@ -160,6 +161,8 @@ const navGroups: AdminNavGroup[] = [
       { key: "payroll-pph21-annual", label: "PPh21 Tahunan & 1721-A1", href: "/admin/payroll/pph21-annual", icon: Calculator },
       // PAY-005: employee data the calculation reads, checked before a monthly period is opened.
       { key: "payroll-readiness", label: "Kesiapan Data Payroll", href: "/admin/payroll/readiness", icon: ClipboardCheck },
+      // PAY-007: what a scale change or a percentage raise would cost, per unit and per employee.
+      { key: "payroll-salary-simulation", label: "Simulasi Kenaikan Gaji", href: "/admin/payroll/salary-simulation", icon: Calculator },
     ],
   },
   {

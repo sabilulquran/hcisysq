@@ -3187,6 +3187,16 @@
   },
   {
     "file": "apps/api/src/modules/payroll/routes.ts",
+    "method": "POST",
+    "url": "/payroll/salary-simulation",
+    "permissions": [
+      "payroll.results.read.organization",
+      "payroll.calculate",
+      "payroll.inputs.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/payroll/routes.ts",
     "method": "GET",
     "url": "/payroll/periods/:periodId",
     "permissions": [

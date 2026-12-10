@@ -115,6 +115,15 @@ export function canAccessAdminPath(session: AuthSession | null, path: string): b
       "payroll.inputs.manage",
     ].some((permission) => hasPermission(session, permission));
   }
+  // PAY-007: the salary-increase simulation shows per-person figures, so it opens exactly to
+  // the API's per-person readers (§7.3), like the annual PPh21 screen. Before the period rule.
+  if (path === "/admin/payroll/salary-simulation") {
+    return [
+      "payroll.results.read.organization",
+      "payroll.calculate",
+      "payroll.inputs.manage",
+    ].some((permission) => hasPermission(session, permission));
+  }
   // PAY-005: the readiness check opens to the API's readers (READINESS_READER_PERMISSIONS),
   // the people who open a period or fix what it reads. Before the period rule below.
   if (path === "/admin/payroll/readiness") {

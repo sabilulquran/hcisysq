@@ -1928,3 +1928,78 @@ describe("PAY-005 readiness route", () => {
     expect(auditPayloads[0]?.payload).toEqual({ pay_date: "2026-09-25", row_count: 1 });
   });
 });
+
+describe("PAY-007 salary simulation route", () => {
+  const raise = { month: "2027-01", scenario: { kind: "PERCENT", percent: 5 } };
+
+  it.each(["hc", "director", "finance"] as const)("lets %s, a per-person reader, run a scenario", async (persona) => {
+    const { response, audits, auditPayloads, updates, transitions, inputWrites, deletes } = await call(
+      persona, "POST", "/payroll/salary-simulation", { payload: raise, readinessBlocked: true },
+    );
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    const body = response.json();
+    expect(body.scope).toMatchObject({ periodId: null, periodMonth: "2027-01-01", payDate: "2027-01-25" });
+    expect(body.report.scenario).toEqual({ kind: "PERCENT", percent: 5 });
+    expect(body.report.rows.length + body.report.excluded.length).toBe(1);
+    // Read-only: nothing but the audit of who looked.
+    expect([updates, transitions, inputWrites, deletes]).toEqual([[], [], [], []]);
+    expect(audits).toEqual(["payroll.salary_simulation.read"]);
+    expect(auditPayloads[0]?.payload).toMatchObject({ pay_date: "2027-01-25", scenario_kind: "PERCENT", percent: 5 });
+  });
+
+  it.each(["module_admin", "report_only", "approver_only", "employee", "super_admin", "board"] as const)(
+    "refuses %s, who may not read anyone's pay",
+    async (persona) => {
+      const { response, audits } = await call(persona, "POST", "/payroll/salary-simulation", { payload: raise });
+      expect(response.statusCode).toBe(403);
+      expect(audits).toEqual([]);
+    },
+  );
+
+  it("refuses an anonymous caller", async () => {
+    expect((await call("anonymous", "POST", "/payroll/salary-simulation", { payload: raise })).response.statusCode).toBe(401);
+  });
+
+  it.each([
+    {},
+    { month: "2027-13", scenario: { kind: "PERCENT", percent: 5 } },
+    { month: "2027-01", scenario: { kind: "PERCENT", percent: 0 } },
+    { month: "2027-01", scenario: { kind: "PERCENT", percent: 150 } },
+    { month: "2027-01", scenario: { kind: "PERCENT", percent: 5, educations: ["S1", "S1"] } },
+    { month: "2027-01", scenario: { kind: "SCALE", scale: {} } },
+    { month: "2027-01", scenario: { kind: "SCALE", scale: { S9: [1] } } },
+    { month: "2027-01", scenario: { kind: "SCALE", scale: { S1: [-1] } } },
+  ])("refuses the scenario %j", async (payload) => {
+    const { response, audits } = await call("hc", "POST", "/payroll/salary-simulation", { payload });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().code).toBe("PAYROLL_INVALID_SIMULATION");
+    expect(audits).toEqual([]);
+  });
+
+  it("refuses when the policy for the pay date is incomplete", async () => {
+    const { response } = await call("hc", "POST", "/payroll/salary-simulation", { payload: raise, policyComplete: false });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().code).toBe("PAYROLL_POLICY_UNAVAILABLE");
+  });
+
+  it("exports per employee and per unit as CSV and records each export", async () => {
+    const employees = await call("hc", "POST", "/payroll/salary-simulation", {
+      payload: { ...raise, format: "csv" }, readinessBlocked: true,
+    });
+    expect(employees.response.statusCode).toBe(200);
+    expect(employees.response.headers["content-type"]).toContain("text/csv");
+    expect(employees.response.headers["content-disposition"]).toContain("simulasi-gaji-pegawai-2027-01.csv");
+    expect(employees.response.body.startsWith("﻿")).toBe(true);
+    expect(employees.response.body).toContain("Selisih biaya yayasan");
+    expect(employees.audits).toEqual(["payroll.salary_simulation.exported"]);
+    expect(employees.auditPayloads[0]?.payload).toMatchObject({ view: "employees" });
+
+    const units = await call("hc", "POST", "/payroll/salary-simulation", {
+      payload: { ...raise, format: "csv", view: "units" }, readinessBlocked: true,
+    });
+    expect(units.response.headers["content-disposition"]).toContain("simulasi-gaji-unit-2027-01.csv");
+    expect(units.response.body).toContain("\"Total\"");
+    expect(units.auditPayloads[0]?.payload).toMatchObject({ view: "units" });
+  });
+});

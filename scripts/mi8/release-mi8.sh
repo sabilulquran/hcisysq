@@ -5,7 +5,7 @@
 #   scripts/mi8/release-mi8.sh <phase> --bundle <hcis-SHA8-DATE.tar.gz> --sha <40-hex>
 #                              [--apply --confirm RELEASE_<sha8>]
 #
-# Phases: preflight upload backup migrate candidate cutover verify rollback all unlock
+# Phases: preflight upload backup migrate-dryrun migrate candidate cutover verify rollback all unlock
 #
 # One release operator at a time: --apply takes the device-wide lock
 # /data/local/mi8vps/sq-core-release.lock (atomic mkdir) with a token unique to this
@@ -49,6 +49,9 @@ die() { echo "STOP: $*" >&2; exit 1; }
 say() { echo "[$(date '+%H:%M:%S')] $*"; }
 
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || die "--sha must be a full 40-character lowercase SHA"
+# The database name travels into su -c strings on the device and names the scratch copy that
+# migrate-dryrun drops, so it must be one plain identifier.
+[[ "$HCIS_DB" =~ ^[a-z0-9_]+$ ]] || die "MI8_HCIS_DB must be a plain database name"
 [[ -n "$BUNDLE" && -f "$BUNDLE" ]] || die "--bundle must point at an existing hcis-<sha8>-<date>.tar.gz"
 SHA8=${SHA:0:8}
 NAME=$(basename "$BUNDLE" .tar.gz)
@@ -633,6 +636,83 @@ ls -la "$D/$F"
 EOF
 }
 
+# Rehearse the pending migrations on a copy of the live database before migrate touches it
+# (§4.5a). The copy is the pre-release backup itself, restored into a scratch database owned by
+# the database owner, so this also proves that backup restores. Only the copy is migrated; it is
+# dropped afterwards whatever the outcome. A pass leaves a marker naming the backup it ran on, and
+# migrate refuses to run without it.
+phase_migrate_dryrun() {
+  bundle_checks
+  pending_migrations
+  if [[ -z "$PENDING" ]]; then
+    say "no pending migrations; migrate-dryrun is a no-op"
+    return 0
+  fi
+  local count
+  count=$(grep -c . <<<"$PENDING")
+  { printf 'PENDING_COUNT=%s\n' "$count"; cat <<'EOF'; } | remote_rw "restore the $NAME pre-release backup into a scratch copy of $HCIS_DB and run the $count pending migration(s) there as sqhcis (the live database is not touched)"
+D="$R/srv/hcis/backups/pre-release"
+M="$D/$NAME.marker"
+[ -f "$M" ] || fail "no pre-release backup marker for $NAME; run the backup phase first"
+age=$(( $(date +%s) - $(cut -d' ' -f1 "$M") ))
+[ "$age" -lt 21600 ] || fail "pre-release backup is older than 6 hours; take a new one"
+F=$(cut -d' ' -f2 "$M")
+[ -n "$F" ] && [ -f "$D/$F" ] || fail "backup named by $NAME.marker is missing"
+# The pass is recorded against the marker this rehearsal starts from; an earlier pass stops
+# counting the moment a new rehearsal begins.
+MK=$(cat "$M")
+rm -f "$D/$NAME.dryrun"
+(cd "$D" && sha256sum -c "$F.sha256" >/dev/null) || fail "backup $F does not match its sha256"
+[ -d "$R$REL/$NAME" ] || fail "$NAME is not uploaded"
+WANT=$(ls "$R$REL/$NAME/apps/api/migrations" | grep -c '[.]sql$' || true)
+OWNER=$(as_termux "psql -X -U postgres -d postgres -Atc \"select pg_get_userbyid(datdba) from pg_database where datname = '$DB'\"")
+case "$OWNER" in ''|*[!a-z0-9_]*) fail "owner of $DB not found or not a plain role name" ;; esac
+COPY=${DB}_dryrun_$(date -u +%Y%m%d%H%M%S)
+copy_ok() { case "$1" in "${DB}"_dryrun_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) return 0 ;; esac; return 1; }
+copy_ok "$COPY" || fail "scratch database name $COPY is malformed"
+TMP=/data/data/com.termux/files/home/hcis-dryrun-$NAME.dump
+cleanup_copy() {
+  # A dropped SSH session surfaces as SIGPIPE on the next write; cleanup must not die of it.
+  trap '' PIPE
+  if copy_ok "$COPY"; then as_termux "dropdb -U postgres --if-exists --force $COPY" || true; fi
+  rm -f "$TMP"
+}
+trap cleanup_copy EXIT
+trap 'exit 1' INT TERM HUP PIPE
+LEFT=$(as_termux "psql -X -U postgres -d postgres -Atc \"select datname from pg_database where datname ~ '^${DB}_dryrun_[0-9]{14}\\$'\"" || true)
+[ -z "$LEFT" ] || echo "WARN scratch databases left by an interrupted run (drop by hand once nothing uses them): $(echo $LEFT)"
+cp "$D/$F" "$TMP"; chown "$TUID:$TGID" "$TMP"; chmod 0600 "$TMP"
+as_termux "createdb -U postgres -O $OWNER $COPY"
+# pg_restore reports harmless warnings (e.g. on extensions) as failures; the migration count
+# below is the real check that the copy is complete.
+as_termux "pg_restore -U postgres -d $COPY --no-privileges $TMP" || true
+count() { as_termux "psql -X -U postgres -d $1 -Atc 'select count(*) from schema_migrations'" 2>/dev/null || echo 0; }
+LIVE=$(count "$DB"); BEFORE=$(count "$COPY")
+[ "$BEFORE" != 0 ] && [ "$BEFORE" = "$LIVE" ] || fail "restore incomplete (live=$LIVE copy=$BEFORE migrations)"
+echo "dryrun_copy=$COPY from=$F migrations=$BEFORE owner=$OWNER"
+# BEGIN dryrun-env
+# The release's own final.env with DATABASE_URL pointed at the copy. The rewrite happens inside
+# the sqhcis shell, so the URL (it carries the password) never reaches a command line, and that
+# shell stops before migrate.js when the URL does not end in the copy's name: migrate.js can
+# never reach the live database from here.
+dryrun_env() { # $1 = live database, $2 = copy, $3 = env file (chroot path)
+  printf '%s' "PATH=/usr/bin:/bin; export PATH; set -a; . $3; set +a; DATABASE_URL=\$(printf %s \"\$DATABASE_URL\" | sed 's#/$1\([?]\|\$\)#/$2\1#'); export DATABASE_URL; case \"\$DATABASE_URL\" in */$2|*/$2[?]*) ;; *) echo 'DATABASE_URL rewrite failed' >&2; exit 1 ;; esac"
+}
+# END dryrun-env
+as_sqhcis "$(dryrun_env "$DB" "$COPY" /srv/hcis/shared/final.env); cd $REL/$NAME/apps/api; exec /usr/bin/node dist/db/migrate.js" \
+  || fail "migration dry-run failed on $COPY; the live database was not touched"
+AFTER=$(count "$COPY")
+echo "dryrun_migrations=$BEFORE->$AFTER bundle=$WANT pending=$PENDING_COUNT"
+[ "$AFTER" -eq $((BEFORE + PENDING_COUNT)) ] || fail "copy went from $BEFORE to $AFTER migrations, expected $PENDING_COUNT more"
+[ "$AFTER" = "$WANT" ] || fail "copy has $AFTER migrations after migrate, bundle has $WANT"
+cleanup_copy
+trap - EXIT INT TERM HUP PIPE
+[ "$(cat "$M")" = "$MK" ] || fail "the pre-release backup of $NAME changed during the rehearsal; run migrate-dryrun again"
+printf '%s\n' "$MK" >"$D/$NAME.dryrun"; chmod 0600 "$D/$NAME.dryrun"
+echo "migrate_dryrun=PASS (copy dropped)"
+EOF
+}
+
 phase_migrate() {
   bundle_checks
   pending_migrations
@@ -641,11 +721,12 @@ phase_migrate() {
     return 0
   fi
   say "pending: $(tr '\n' ' ' <<<"$PENDING")"
-  remote_rw "apply pending migrations from $NAME as sqhcis (requires a fresh pre-release backup)" <<'EOF'
+  remote_rw "apply pending migrations from $NAME as sqhcis (requires a fresh pre-release backup and a migrate-dryrun pass on it)" <<'EOF'
 M="$R/srv/hcis/backups/pre-release/$NAME.marker"
 [ -f "$M" ] || fail "no pre-release backup marker for $NAME; run the backup phase first"
 age=$(( $(date +%s) - $(cut -d' ' -f1 "$M") ))
 [ "$age" -lt 21600 ] || fail "pre-release backup is older than 6 hours; take a new one"
+cmp -s "$M" "$R/srv/hcis/backups/pre-release/$NAME.dryrun" || fail "no migrate-dryrun pass on the current pre-release backup of $NAME; run the migrate-dryrun phase first"
 [ -d "$R$REL/$NAME" ] || fail "$NAME is not uploaded"
 as_sqhcis "set -a; . /srv/hcis/shared/final.env; set +a; cd $REL/$NAME/apps/api; exec /usr/bin/node dist/db/migrate.js"
 echo "migrate=done"
@@ -800,6 +881,7 @@ case "$PHASE" in
   preflight) phase_preflight ;;
   upload) lock_acquire; phase_upload ;;
   backup) lock_acquire; phase_backup ;;
+  migrate-dryrun) lock_acquire; phase_migrate_dryrun ;;
   migrate) lock_acquire; phase_migrate ;;
   candidate) lock_acquire; phase_candidate ;;
   cutover) lock_acquire; phase_cutover ;;
@@ -811,6 +893,7 @@ case "$PHASE" in
     lock_acquire
     phase_upload
     phase_backup
+    phase_migrate_dryrun
     phase_migrate
     phase_candidate
     phase_cutover

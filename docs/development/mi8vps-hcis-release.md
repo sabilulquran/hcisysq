@@ -7,6 +7,9 @@ runs **without asking the owner first**; the technical gates stay mandatory (dry
 backup before migrations, candidate gate, immediate rollback when verification fails, never during
 the 19 UTC hour) and every run is reported afterwards in a dated verification note.
 **Prepared:** 2026-10-15
+**Updated:** 2026-12-10 — `migrate-dryrun` (§4.5a): pending migrations are rehearsed on a restored
+copy of the pre-release backup before `migrate` touches the live database. Until then this was a
+one-off script run by hand (`hcis-e747957c-20261210`).
 **Supersedes for production:** `vps-deployment.md`, `github-vps-production-deployment.md`,
 the old `deploy-production.yml` workflow (all old-VPS Docker/GHCR; retired, and removed from the
 repository on 2026-11-04).
@@ -78,8 +81,8 @@ Two consequences drive the design:
 ## 4. Flow
 
 ```text
-build (CI, linux/arm64) → preflight → upload → backup → migrate → candidate → cutover → verify
-                                                                      └─ on failure: rollback
+build (CI, linux/arm64) → preflight → upload → backup → migrate-dryrun → migrate → candidate → cutover → verify
+                                                                                         └─ on failure: rollback
 ```
 
 `scripts/mi8/release-mi8.sh <phase> --bundle <tar.gz> --sha <40-hex> [--apply --confirm RELEASE_<sha8>]`.
@@ -252,13 +255,17 @@ running services.
 `migrate` refuses to run without a marker younger than 6 hours. The daily production set from
 OPS-MI8-BAK-001 (19 UTC, 14 sets plus an encrypted off-host copy) is not relied on for a release:
 the release backup must be taken right before migrations and kept outside the daily rotation.
+`migrate-dryrun` (§4.5a) restores this same dump, so a release with pending migrations also proves
+that its backup restores.
 
 ### 4.5 migrate
 
 If `preflight` found pending migrations, runs `node dist/db/migrate.js` from the **new** release
 as `sqhcis` with `final.env`, then re-lists `schema_migrations`. Each migration file runs in its own
 transaction (`apps/api/src/db/migrate.ts`); a failure stops the flow with the earlier files
-committed. With nothing pending the phase is a no-op.
+committed. With nothing pending the phase is a no-op. It refuses to run unless `migrate-dryrun`
+passed on the **current** pre-release backup (its marker `<name>.dryrun` must equal
+`<name>.marker`), so a new backup taken after the rehearsal needs a new rehearsal.
 
 **Permission migrations open a window.** `migrate` runs before `cutover`, so between the two the
 *old* build is still serving while the database already carries the new rows. A migration that adds
@@ -270,6 +277,37 @@ that role until cutover finishes. Observed on the `hcis-fcec4e6a-20261027` relea
 Nothing is lost and no authorization widens, but a permission migration should either be released on
 its own, or split so that the build which knows the key ships one release before the grant. Adding a
 *new* permission key without attaching it to a role does not open this window.
+
+### 4.5a migrate-dryrun (rehearse the migrations on a copy)
+
+Runs only when `preflight` found pending migrations; otherwise it is a no-op, like `migrate`. As
+root on the device, touching nothing live:
+
+1. Requires the pre-release backup of this release (§4.4): marker younger than 6 hours, dump present
+   and matching its `.sha256`, release uploaded. Deletes any earlier `<name>.dryrun`, so only this
+   rehearsal can produce a pass, and warns about scratch copies an interrupted run left behind.
+2. Copies that dump to the Termux home (`root:root 0600` files in the chroot are not readable by
+   the Termux user), creates `sqcore_hcis_dryrun_<UTC stamp>` **owned by the owner of the live
+   database** (`pg_database.datdba`, today `sqcore_hcis_owner`) and restores into it with
+   `pg_restore --no-privileges` (its harmless warnings are tolerated; the next check is the real
+   one). The copy must hold as many `schema_migrations` rows as the live database.
+3. Runs `migrate.js` of the **new** release as `sqhcis` with `final.env`, `DATABASE_URL` rewritten
+   to the copy inside the `sqhcis` shell (so the URL and its password never reach a command line).
+   That shell stops before `migrate.js` unless the URL now ends in the copy's name (block
+   `BEGIN dryrun-env`, tested offline by `sh scripts/mi8/test-migrate-dryrun.sh`).
+4. Passes when the copy gained exactly the pending count and now holds exactly the bundle's
+   migrations; prints `dryrun_migrations=<before>-><after>`.
+5. Drops the copy (`dropdb --force`) and the temporary dump on every exit, pass or fail (a dropped
+   SSH session's SIGPIPE does not stop the cleanup). Only a name of the form
+   `<db>_dryrun_<14 digits>` is ever dropped, and `MI8_HCIS_DB` and the owner must be plain
+   identifiers. On a pass, and only if `<name>.marker` did not change during the rehearsal, writes
+   `/srv/hcis/backups/pre-release/<name>.dryrun` (the marker the rehearsal started from).
+   `migrate` requires it.
+
+Without `--apply` the phase prints the device script, like every other mutating phase. The copy
+needs about the size of the live database on `/data` for a few minutes (`sqcore_hcis` was 604 MB on
+2026-12-10); `preflight`'s 1 GiB floor covers it. A failure here leaves production untouched: fix
+the migration in a new release.
 
 ### 4.6 candidate gate
 
@@ -338,7 +376,7 @@ caused data loss, but two operators editing the same launcher/worker files is un
 |---|---|
 | Lock | Directory `/data/local/mi8vps/sq-core-release.lock` with an `owner` file (`app`, `release`, `token`, `operator`, `started`). `mkdir` is atomic, so when two operators race, exactly one gets it. |
 | Token | Random, stored per checkout in `$(git rev-parse --git-dir)/mi8-release-operator`. Two sessions on one workstation use different worktrees and therefore different tokens. |
-| Acquire | Every `--apply` phase that changes the device (`upload`, `backup`, `migrate`, `candidate`, `cutover`, `rollback`, and `all` right after preflight) takes the lock, or continues if it already holds it. |
+| Acquire | Every `--apply` phase that changes the device (`upload`, `backup`, `migrate-dryrun`, `migrate`, `candidate`, `cutover`, `rollback`, and `all` right after preflight) takes the lock, or continues if it already holds it. |
 | Check | `preflight` (also in dry run) stops with the holder's app, release, operator and age when someone else holds the lock. |
 | Release | After `verify` passes, and after a successful `rollback`. `unlock` releases a lock this checkout holds (for example after a release abandoned before verify). |
 | Stale lock | A lock older than 6 h (`MI8_LOCK_STALE_SECONDS`) is reported as stale but still stops the run. Remove it by hand only after confirming that nobody is releasing: `rm -f /data/local/mi8vps/sq-core-release.lock/owner && rmdir /data/local/mi8vps/sq-core-release.lock`. |
@@ -477,7 +515,8 @@ proof of the switch obtainable without logging in.
 
 ## 6. Retention
 
-Keep the current release and at least the previous one. Older release directories (~135 MB each)
+Keep the current release and at least the previous one. The `<name>.dryrun` markers next to the
+pre-release dumps are a few bytes each and go with their dump. Older release directories (~135 MB each)
 may be deleted by hand once the new release has run for 7 days without rollback. Keep
 `pre-release` dumps for 30 days. The `.pre-<name>` launcher/worker copies stay as audit evidence.
 
@@ -488,6 +527,7 @@ may be deleted by hand once the new release has run for 7 days without rollback.
 | preflight | stop (including "another operator holds the release lock") | none |
 | upload | remove `<name>.partial`; stop | none |
 | backup | stop; no migration | none |
+| migrate-dryrun | drop the copy and the temporary dump; stop before `migrate` | none |
 | migrate | stop; old release keeps running on the partly migrated schema; decide restore vs fix-forward | depends on migration |
 | candidate | stop candidates; stop | none |
 | cutover | `rollback` | HCIS down until rollback (≤ 2 min) |
@@ -498,7 +538,8 @@ may be deleted by hand once the new release has run for 7 days without rollback.
 Each `--apply` run writes a local log `mi8-release-<name>-<stamp>.log` (in the current directory,
 not committed). Record in a dated note under `docs/development/` (as with
 `production-release-verification-*.md`): SHA, release name, bundle sha256, workflow run id,
-migration names applied, backup path and sha256, launcher/worker before/after sha256, timestamps,
+migration names applied, the `migrate-dryrun` line (`dryrun_migrations=<before>-><after>`, copy
+name), backup path and sha256, launcher/worker before/after sha256, timestamps,
 health results. Never record `final.env` values, tokens, cookies or employee data.
 
 ## 9. Known limits and follow-ups

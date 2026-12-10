@@ -196,7 +196,7 @@ DIBAYAR = NETTO                                                         (faktor_
 | Jam lembur | Lembur disetujui ATT-010 (`approved_minutes`) dalam jendela cutoff periode, hanya untuk pegawai tetap, masa percobaan, dan kontrak bergaji (`KONTRAK`) | Menggantikan input manual. Jendela cutoff §10 butir 1 (23–22). Menjalankan resolver mengganti **seluruh** isi kedua kunci berasal-kehadiran: baris yang tidak lagi didukung kehadiran dihapus, sehingga lembur yang dibatalkan berhenti dibayar. |
 | Kehadiran PKWT (transport) | Hasil kehadiran ATT dalam jendela cutoff, hanya untuk `KONTRAK_HONORER` dan `LEPAS` | Definisi "hadir": §10 butir 4. Kontrak bergaji tidak mendapat transport (legacy tidak membayarnya). |
 | Jam mengajar PKWT | Input HC per periode | |
-| Potongan pendidikan anak | Impor/entri HC per periode (rincian SPP, katering/laundry, PPDB, buku, kegiatan) | Integrasi langsung sistem SPP di luar v1. |
+| Potongan pendidikan anak | Impor/entri HC per periode (rincian SPP, katering/laundry, PPDB, buku, kegiatan) | Integrasi langsung sistem SPP di luar v1. Sambungan ke aplikasi Keuangan (R5): amandemen ADR-0003 2026-12-10 A4 (`DRAFT`). |
 | Insentif Pj. Media | Rekap periode: jumlah konten disetujui × tarif penugasan | Modul laporan konten di luar v1. |
 | Rapel | Input HC dengan alasan | |
 | Penyesuaian gaji | Input HC dengan alasan dan referensi keputusan | Wajib untuk kasus yang dulu memakai kualifikasi khusus negatif (D1). |
@@ -394,6 +394,7 @@ DRAFT → COLLECTING → CALCULATED → SUBMITTED → APPROVED → PAYMENT_CONFI
 
 Aturan:
 
+- **Konfirmasi bayar dari aplikasi Keuangan** (`DRAFT`, amandemen ADR-0003 2026-12-10 A2). Saat Keuangan R3 menyala, transisi "konfirmasi bayar" datang dari Keuangan atas nama orang yang membayar, dan aksi manualnya dimatikan sakelar. Sampai itu tabel di atas berlaku tanpa perubahan.
 - Satu periode per bulan per legal entity; operasi bersifat idempoten (mengulang aksi tidak menggandakan hasil).
 - APPROVED mengunci snapshot input, versi kebijakan, dan baris hasil. Hasil revisi menyimpan lineage ke versi sebelumnya.
 - Slip yang sudah dipublikasikan tidak diubah (PAYSLIP-001). Koreksi setelah publikasi memakai slip revisi yang membawa baris penanda `Status: Revisi` pada slip itu sendiri; slip lama ditandai `superseded_by_id` dan tidak lagi muncul di daftar slip pegawai, tetapi tetap tersimpan. Mekanismenya §10 butir 8.

@@ -1285,9 +1285,10 @@ components:
               amount: { type: string }
         employerCostSummary:
           type: object
-          description: "BPJS Kesehatan (BPJS_KES_ALLOW) and PPh21 (PPH21_EMPLOYER, only when PPH21_SETTINGS.employerBorne) the yayasan bears; period aggregates (§7.5)."
+          description: "BPJS Kesehatan (BPJS_KES_ALLOW), the employer share of BPJS Ketenagakerjaan (BPJS_TK_JHT_ER, BPJS_TK_JKK, BPJS_TK_JKM, BPJS_TK_JP_ER; PAY-006) and PPh21 (PPH21_EMPLOYER, only when PPH21_SETTINGS.employerBorne) the yayasan bears; period aggregates (§7.5)."
           properties:
             bpjsKesehatan: { type: string }
+            bpjsKetenagakerjaan: { type: string, description: "Employer share of BPJS Ketenagakerjaan; \"0\" while no BPJS_KETENAGAKERJAAN version is enabled." }
             pph21: { type: string }
             total: { type: string }
         payslipTotals:
@@ -1466,6 +1467,7 @@ components:
             employeeCount: { type: integer, description: 'Rows reported, that is every row not excluded.' }
             gross: { type: string }
             employerHealthPremium: { type: string, description: "Employer-paid BPJS Kesehatan premium inside `gross`; \"0\" while the setting is off." }
+            employerRiskPremium: { type: string, description: "JKK and JKM the yayasan pays, inside `gross` (PAY-006 B6)." }
             tax: { type: string, description: Sum of the rows whose tax could be determined. }
             excludedCount: { type: integer }
             ptkpMissingCount: { type: integer }
@@ -1499,6 +1501,7 @@ components:
         objectCode: { type: string, description: "21-100-01, or 21-100-03 when taxed with daily TER (PAY-003 §7.5, PPH21_SETTINGS.nonPermanentDailyTer)." }
         attendanceDays: { type: [number, 'null'], description: "Attendance days daily TER averaged over; null on monthly TER." }
         employerHealthPremium: { type: string, description: "Employer-paid BPJS Kesehatan premium inside `gross` (section 7.6); \"0\" while PPH21_SETTINGS.employerHealthPremiumTaxable is off." }
+        employerRiskPremium: { type: string, description: "JKK and JKM the yayasan pays, inside `gross` (PAY-006 B6); \"0\" for employees without BPJS Ketenagakerjaan." }
         exclusionReason: { type: [string, 'null'] }
         note: { type: string, description: 'The flags in words, identical to the CSV note column.' }
 

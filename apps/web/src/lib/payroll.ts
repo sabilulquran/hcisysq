@@ -180,7 +180,7 @@ export interface PayrollReport {
     amount: string;
   }>;
   /** BPJS Kesehatan and PPh21 the yayasan bears (§7, §7.5); optional for older servers. */
-  employerCostSummary?: { bpjsKesehatan: string; pph21: string; total: string };
+  employerCostSummary?: { bpjsKesehatan: string; bpjsKetenagakerjaan?: string; pph21: string; total: string };
   /**
    * Total pendapatan and total potongan as this period's payslips state them (§7.6).
    * With `employerBlock` the slips leave the employer-borne BPJS Kesehatan pair out,

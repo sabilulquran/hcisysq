@@ -71,7 +71,8 @@ describe("PAY-003 PPh21 report purity", () => {
 
 /** The annual settlement (§7.4) and the employer line (§7.5) are held to the same rule. */
 describe.each([
-  ["pph21-annual.ts", ["./policy.js", "./policy.js", "./pph21.js"]],
+  // PAY-006: the statutory BPJS Ketenagakerjaan codes come from the engine, which imports nothing.
+  ["pph21-annual.ts", ["./engine.js", "./policy.js", "./policy.js", "./pph21.js"]],
   ["pph21-employer.ts", ["./policy.js", "./pph21-annual.js", "./pph21.js"]],
 ])("PAY-003 %s purity", (file, expected) => {
   const source = readFileSync(fileURLToPath(new URL(`../src/modules/payroll/${file}`, import.meta.url)), "utf8");

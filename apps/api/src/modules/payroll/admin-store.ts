@@ -227,6 +227,8 @@ export type CompensationProfileRow = {
   bpjsExtraFamilyOverride: number | null;
   bpjsExtraFamilyOverrideReason: string | null;
   bpjsDecisionReference: string | null;
+  bpjsTkActiveFrom: string | null;
+  bpjsTkPensionActive: boolean;
   ptkpStatus: string | null;
   pph21ReportExcluded: boolean;
   pph21ReportExclusionReason: string | null;
@@ -255,6 +257,8 @@ export const PROFILE_COLUMNS = `
   bpjs_extra_family_override AS "bpjsExtraFamilyOverride",
   bpjs_extra_family_override_reason AS "bpjsExtraFamilyOverrideReason",
   bpjs_decision_reference AS "bpjsDecisionReference",
+  to_char(bpjs_tk_active_from, 'YYYY-MM-DD') AS "bpjsTkActiveFrom",
+  bpjs_tk_pension_active AS "bpjsTkPensionActive",
   ptkp_status AS "ptkpStatus",
   pph21_report_excluded AS "pph21ReportExcluded",
   pph21_report_exclusion_reason AS "pph21ReportExclusionReason",
@@ -296,6 +300,8 @@ export type NewCompensationProfile = {
   bpjsExtraFamilyOverride?: number | null | undefined;
   bpjsExtraFamilyOverrideReason?: string | null | undefined;
   bpjsDecisionReference?: string | null | undefined;
+  bpjsTkActiveFrom?: string | null | undefined;
+  bpjsTkPensionActive?: boolean | undefined;
   ptkpStatus?: string | null | undefined;
   pph21ReportExcluded?: boolean | undefined;
   pph21ReportExclusionReason?: string | null | undefined;
@@ -363,9 +369,11 @@ export async function openCompensationProfile(
          annual_performance_rate, monthly_performance_rate, bpjs_segment, bpjs_active_from,
          bpjs_extra_family_override, bpjs_extra_family_override_reason, bpjs_decision_reference,
          ptkp_status, pj_media_rate_per_content, bank_name, bank_account_number, bank_account_name,
-         recorded_by_account_id, pph21_report_excluded, pph21_report_exclusion_reason)
+         recorded_by_account_id, pph21_report_excluded, pph21_report_exclusion_reason,
+         bpjs_tk_active_from, bpjs_tk_pension_active)
        VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-               $16, $17::date, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
+               $16, $17::date, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28,
+               $29::date, $30)
        RETURNING ${PROFILE_COLUMNS}`,
       [
         randomUUID(),
@@ -396,6 +404,10 @@ export async function openCompensationProfile(
         actorAccountId,
         pph21Excluded,
         pph21Excluded ? carried(profile.pph21ReportExclusionReason, "pph21ReportExclusionReason") : null,
+        // PAY-006: carried like every other field; a profile opened before the column existed
+        // reads as no participation and JP on.
+        carried(profile.bpjsTkActiveFrom, "bpjsTkActiveFrom"),
+        carried(profile.bpjsTkPensionActive, "bpjsTkPensionActive") ?? true,
       ],
     );
 

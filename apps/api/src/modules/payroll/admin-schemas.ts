@@ -16,7 +16,7 @@ export const MIGRATION_MARKER = "[PAY-003-MIG]";
 export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus berformat YYYY-MM-DD");
 
 export const policyBody = z.object({
-  policyKey: z.enum([...POLICY_KEYS, "VARIANCE_THRESHOLD", "PPH21_TER", "PERFORMANCE_PERCENT", "PPH21_ANNUAL", "PPH21_SETTINGS", "THR", "PAYSLIP_LAYOUT"] as [string, ...string[]]),
+  policyKey: z.enum([...POLICY_KEYS, "VARIANCE_THRESHOLD", "PPH21_TER", "PERFORMANCE_PERCENT", "PPH21_ANNUAL", "PPH21_SETTINGS", "THR", "PAYSLIP_LAYOUT", "BPJS_KETENAGAKERJAAN"] as [string, ...string[]]),
   effectiveFrom: isoDate,
   payload: z.record(z.string(), z.unknown()),
   source: z.string().trim().min(3).max(500),
@@ -46,6 +46,10 @@ export const profileBody = z.object({
   bpjsExtraFamilyOverride: z.number().int().min(0).max(20).nullable().optional(),
   bpjsExtraFamilyOverrideReason: z.string().trim().max(500).nullable().optional(),
   bpjsDecisionReference: z.string().trim().max(200).nullable().optional(),
+  // PAY-006: BPJS Ketenagakerjaan participation. A date makes the person a participant from it;
+  // pension off keeps JHT, JKK and JKM and leaves JP out (past pension age, or not enrolled).
+  bpjsTkActiveFrom: isoDate.nullable().optional(),
+  bpjsTkPensionActive: z.boolean().optional(),
   ptkpStatus: z.string().trim().max(16).nullable().optional(),
   // Section 5.3: keeping someone out of the PPh21 report is an explicit
   // attribute with a reason, never an employee number written into code. The

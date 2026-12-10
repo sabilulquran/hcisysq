@@ -39,6 +39,15 @@ import {
 export const EMPLOYER_HEALTH_PREMIUM_COMPONENT = "BPJS_KES_ALLOW";
 
 /**
+ * PAY-006 (payroll-bpjs-ketenagakerjaan.md B6): the BPJS Ketenagakerjaan premiums the yayasan pays
+ * that are the employee's taxable income — Jaminan Kecelakaan Kerja and Jaminan Kematian (PMK
+ * 168/2023). The yayasan's JHT and JP are not income and stay out. Unlike the BPJS Kesehatan
+ * premium this has no switch: the lines only exist while a BPJS_KETENAGAKERJAAN version is in
+ * force, so a masa pajak calculated before it reads exactly as it did.
+ */
+export const EMPLOYER_RISK_PREMIUM_COMPONENTS: readonly string[] = ["BPJS_TK_JKK", "BPJS_TK_JKM"];
+
+/**
  * Earnings that are not pay scaled by the pay factor (section 3.1). The premium
  * is counted separately, by employerHealthPremium, when the setting says so.
  */
@@ -91,6 +100,8 @@ export type Pph21SourceRow = {
   earnings: ReadonlyArray<{ code: string; amount: number }>;
   /** DEDUCTION lines; the annual calculation reads the pension contribution from them. */
   deductions?: ReadonlyArray<{ code: string; amount: number }>;
+  /** EMPLOYER_COST lines; JKK and JKM among them are taxable premiums (PAY-006). */
+  employerCosts?: ReadonlyArray<{ code: string; amount: number }>;
   /** CONTRACT_ATTENDANCE_DAYS of the period, the divisor of daily TER (section 7.5). */
   attendanceDays?: number | null;
   /** PAY-003-THR T10: which period of the masa pajak the row comes from. Absent means REGULAR. */
@@ -119,6 +130,8 @@ export type Pph21Row = {
    * PPH21_SETTINGS.employerHealthPremiumTaxable is not in force (section 7.6).
    */
   employerHealthPremium: number;
+  /** PAY-006: JKK and JKM the yayasan paid, inside `gross`; 0 without BPJS Ketenagakerjaan. */
+  employerRiskPremium: number;
 };
 
 export type Pph21Report = {
@@ -142,6 +155,8 @@ export type Pph21Report = {
     dailyCount: number;
     /** Employer-paid BPJS Kesehatan premium inside `gross`, 0 while the setting is off. */
     employerHealthPremium: number;
+    /** PAY-006: JKK and JKM inside `gross`. */
+    employerRiskPremium: number;
     /** Employment results that still carry a blocker: not paid, so not reported. */
     skippedBlockedCount: number;
   };
@@ -181,12 +196,25 @@ export function employerHealthPremium(
     .reduce((total, line) => total + line.amount, 0);
 }
 
-/** The reportable gross of one employment (section 5.3): pay actually paid, plus the taxable premium. */
+/**
+ * PAY-006 B6: JKK and JKM the yayasan paid for one employment, whole. Like the BPJS Kesehatan
+ * premium it is not scaled by the pay factor: the yayasan remits the full month.
+ */
+export function employerRiskPremium(row: Pick<Pph21SourceRow, "employerCosts">): number {
+  return (row.employerCosts ?? [])
+    .filter((line) => EMPLOYER_RISK_PREMIUM_COMPONENTS.includes(line.code))
+    .reduce((total, line) => total + line.amount, 0);
+}
+
+/**
+ * The reportable gross of one employment (section 5.3): pay actually paid, plus the taxable
+ * premiums — BPJS Kesehatan when the setting says so, JKK and JKM whenever they were paid.
+ */
 export function reportableGross(
-  row: Pick<Pph21SourceRow, "earnings" | "payFactor">,
+  row: Pick<Pph21SourceRow, "earnings" | "payFactor" | "employerCosts">,
   options: Pph21BaseOptions = DEFAULT_PPH21_SETTINGS,
 ): number {
-  return paidEarnings(row) + employerHealthPremium(row, options);
+  return paidEarnings(row) + employerHealthPremium(row, options) + employerRiskPremium(row);
 }
 
 /** First bracket whose upper bound reaches the gross; null upper bound has none. */
@@ -258,6 +286,7 @@ export function buildPph21Report(input: {
     const first = paid[0]!;
     const gross = paid.reduce((total, source) => total + reportableGross(source, settings), 0);
     const premium = paid.reduce((total, source) => total + employerHealthPremium(source, settings), 0);
+    const riskPremium = paid.reduce((total, source) => total + employerRiskPremium(source), 0);
     const flags: Pph21Flag[] = [];
 
     // The exclusion is about the person, so any of their profiles saying so is
@@ -346,6 +375,7 @@ export function buildPph21Report(input: {
       objectCode: daily ? daily.objectCode : policy.objectCode,
       attendanceDays,
       employerHealthPremium: premium,
+      employerRiskPremium: riskPremium,
     });
   }
 
@@ -367,6 +397,7 @@ export function buildPph21Report(input: {
       nonPermanentCount: reported.filter((row) => row.flags.includes("NON_PERMANENT_TERMS")).length,
       dailyCount: reported.filter((row) => row.objectCode === PPH21_NON_PERMANENT_OBJECT_CODE).length,
       employerHealthPremium: reported.reduce((total, row) => total + row.employerHealthPremium, 0),
+      employerRiskPremium: reported.reduce((total, row) => total + row.employerRiskPremium, 0),
       skippedBlockedCount,
     },
   };

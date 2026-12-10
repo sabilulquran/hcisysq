@@ -19,8 +19,10 @@
 
 import type { A1LineKey, Pph21AnnualPolicy } from "./policy.js";
 import { A1_LINE_KEYS, normalizePtkpStatus } from "./policy.js";
+import { BPJS_TK_EMPLOYEE_CODES } from "./engine.js";
 import {
   EMPLOYER_HEALTH_PREMIUM_COMPONENT,
+  EMPLOYER_RISK_PREMIUM_COMPONENTS,
   employerHealthPremium,
   needsAnnualCalculation,
   paidEarnings,
@@ -43,6 +45,9 @@ export const DEFAULT_A1_LINE_BY_COMPONENT: Readonly<Record<string, A1LineKey>> =
   // Line 5, "premi asuransi yang dibayar pemberi kerja": only counted in a month
   // whose PPH21_SETTINGS makes the premium taxable (section 7.4 A3).
   [EMPLOYER_HEALTH_PREMIUM_COMPONENT]: "insurancePremium",
+  // PAY-006 B6: JKK and JKM the yayasan pays are premiums paid by the employer, line 5 too.
+  BPJS_TK_JKK: "insurancePremium",
+  BPJS_TK_JKM: "insurancePremium",
 };
 
 export type A1Lines = Record<A1LineKey, number>;
@@ -65,7 +70,7 @@ function clean(value: number): number {
  * its component elsewhere.
  */
 export function a1LinesOf(
-  row: Pick<Pph21SourceRow, "earnings" | "payFactor">,
+  row: Pick<Pph21SourceRow, "earnings" | "payFactor" | "employerCosts">,
   lineByComponent: Readonly<Record<string, A1LineKey>> = {},
   options?: Pph21BaseOptions,
 ): A1Lines {
@@ -83,6 +88,10 @@ export function a1LinesOf(
     lines[largest] += target - sum;
   }
   lines[lineOf(EMPLOYER_HEALTH_PREMIUM_COMPONENT)] += employerHealthPremium(row, options);
+  // PAY-006: JKK and JKM, whole, like the BPJS Kesehatan premium; reportableGross counts the same.
+  for (const cost of row.employerCosts ?? []) {
+    if (EMPLOYER_RISK_PREMIUM_COMPONENTS.includes(cost.code)) lines[lineOf(cost.code)] += cost.amount;
+  }
   return lines;
 }
 
@@ -90,14 +99,21 @@ export function a1LinesOf(
  * The employee's own pension / JHT contribution on one employment. The pay factor
  * scales net pay (engine.finalize), so the deduction actually taken is the stored
  * amount times the factor; it is rounded down, never deducting more than was taken (DRAFT).
+ *
+ * PAY-006 B7: the employee's BPJS Ketenagakerjaan JHT and JP are always counted, whether or not
+ * the policy lists them, and whole: the engine takes them in full, outside the pay factor (B4).
  */
 export function pensionContributionOf(
   deductions: ReadonlyArray<{ code: string; amount: number }>,
   components: readonly string[],
   payFactor = 1,
 ): number {
-  const total = deductions.filter((line) => components.includes(line.code)).reduce((sum, line) => sum + line.amount, 0);
-  return payFactor === 1 ? total : Math.floor(clean(total * payFactor));
+  const statutory: readonly string[] = BPJS_TK_EMPLOYEE_CODES;
+  const scaled = deductions
+    .filter((line) => components.includes(line.code) && !statutory.includes(line.code))
+    .reduce((sum, line) => sum + line.amount, 0);
+  const whole = deductions.filter((line) => statutory.includes(line.code)).reduce((sum, line) => sum + line.amount, 0);
+  return (payFactor === 1 ? scaled : Math.floor(clean(scaled * payFactor))) + whole;
 }
 
 /**

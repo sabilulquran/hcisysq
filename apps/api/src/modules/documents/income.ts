@@ -61,6 +61,8 @@ export const EMPLOYER_PREMIUM_LABELS: readonly string[] = ["iuran bpjs kesehatan
 export const EMPLOYER_OTHER_LABELS: readonly string[] = [
   "pph21 ditanggung yayasan",
   "pengembalian kelebihan pph21 ditanggung yayasan",
+  // PAY-006 B8: the yayasan's BPJS Ketenagakerjaan share never was part of the slip's gross.
+  "iuran bpjs ketenagakerjaan ditanggung yayasan",
 ];
 
 export interface PayslipLine {

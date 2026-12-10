@@ -47,7 +47,12 @@ paths:
         are switches rather than tables (PAY-003 sections 7.5 and 7.6):
         PPH21_SETTINGS `{ source, employerBorne, employerHealthPremiumTaxable,
         nonPermanentDailyTer, daily }` and PAYSLIP_LAYOUT `{ source,
-        employerBlock }`. Without a version of either, calculation, reports and
+        employerBlock }`. BPJS_KETENAGAKERJAAN (PAY-006,
+        `docs/domain/payroll-bpjs-ketenagakerjaan.md`) is the third: `{ source,
+        enabled, jht { employerRate, employeeRate }, jkk { riskClass, rate },
+        jkm { rate }, jp { employerRate, employeeRate, wageCap }, wageFloor }`,
+        every rate between 0 and 0.2 and all four programmes required while
+        enabled. Without a version of any of them, calculation, reports and
         payslips behave as they did before the key existed.
       requestBody:
         required: true
@@ -397,6 +402,19 @@ components:
           description: Normally derived from dependants; an override needs a reason.
         bpjsExtraFamilyOverrideReason: { type: [string, 'null'] }
         bpjsDecisionReference: { type: [string, 'null'] }
+        bpjsTkActiveFrom:
+          type: [string, 'null']
+          format: date
+          description: >-
+            PAY-006: the date BPJS Ketenagakerjaan membership starts. Null means
+            not a member; contributions are computed only from this date and only
+            while a BPJS_KETENAGAKERJAAN policy version is enabled. Left out, it is
+            carried from the profile in force.
+        bpjsTkPensionActive:
+          type: boolean
+          description: >-
+            PAY-006: whether the member also pays Jaminan Pensiun (JP). Left out,
+            it is carried from the profile in force; a first profile defaults to true.
         ptkpStatus: { type: [string, 'null'] }
         pph21ReportExcluded:
           type: boolean
@@ -443,6 +461,8 @@ components:
         bpjsExtraFamilyOverride: { type: [integer, 'null'] }
         bpjsExtraFamilyOverrideReason: { type: [string, 'null'] }
         bpjsDecisionReference: { type: [string, 'null'] }
+        bpjsTkActiveFrom: { type: [string, 'null'], format: date }
+        bpjsTkPensionActive: { type: boolean }
         ptkpStatus: { type: [string, 'null'] }
         pph21ReportExcluded: { type: boolean }
         pph21ReportExclusionReason: { type: [string, 'null'] }

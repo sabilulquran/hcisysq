@@ -42,9 +42,28 @@ export const DEDUCTION_CODES = [
   "CHILD_EDU",
   "TEACH_SHORT",
   "ADJUST_DEDUCT",
+  // PAY-006 (payroll-bpjs-ketenagakerjaan.md): the employee's own BPJS Ketenagakerjaan share.
+  "BPJS_TK_JHT_EE",
+  "BPJS_TK_JP_EE",
 ] as const;
 
-export const EMPLOYER_COST_CODES = ["PPH21_EMPLOYER"] as const;
+export const EMPLOYER_COST_CODES = [
+  "PPH21_EMPLOYER",
+  // PAY-006: what the yayasan pays to BPJS Ketenagakerjaan on top of the salary.
+  "BPJS_TK_JHT_ER",
+  "BPJS_TK_JKK",
+  "BPJS_TK_JKM",
+  "BPJS_TK_JP_ER",
+] as const;
+
+/**
+ * PAY-006: the employee's BPJS Ketenagakerjaan contributions. They are deducted in full, outside
+ * the pay factor, because the yayasan remits them on the whole month's wage (DRAFT B4).
+ */
+export const BPJS_TK_EMPLOYEE_CODES = ["BPJS_TK_JHT_EE", "BPJS_TK_JP_EE"] as const;
+
+/** PAY-006: the yayasan's BPJS Ketenagakerjaan share, EMPLOYER_COST lines. */
+export const BPJS_TK_EMPLOYER_CODES = ["BPJS_TK_JHT_ER", "BPJS_TK_JKK", "BPJS_TK_JKM", "BPJS_TK_JP_ER"] as const;
 
 export type ComponentCode =
   | (typeof EARNING_CODES)[number]
@@ -198,6 +217,23 @@ export type PayrollPolicy = {
   };
   contract: { transportPerAttendance: Rupiah; teachingFeePerHour: Rupiah };
   earlyService: { months: number; netRate: number };
+  /**
+   * PAY-006 BPJS Ketenagakerjaan, or absent/null while no BPJS_KETENAGAKERJAAN version is in force
+   * on the pay date. Absent, not one line or figure changes (payroll-bpjs-ketenagakerjaan.md B1).
+   */
+  bpjsKetenagakerjaan?: BpjsKetenagakerjaanPolicy | null;
+};
+
+/** PAY-006: every rate, the JP wage cap and the JKK risk class are policy, never code. */
+export type BpjsKetenagakerjaanPolicy = {
+  jht: { employerRate: number; employeeRate: number };
+  /** One risk class for the yayasan (PP 44/2015 annex); the rate is the one for that class. */
+  jkk: { riskClass: string; rate: number };
+  jkm: { rate: number };
+  /** JP is levied on the wage up to the cap (PP 45/2015 article 28, raised every year). */
+  jp: { employerRate: number; employeeRate: number; wageCap: Rupiah };
+  /** Lowest wage the contributions are levied on; null levies them on the wage as it is. */
+  wageFloor: Rupiah | null;
 };
 
 export type CompensationProfile = {
@@ -231,6 +267,12 @@ export type CompensationProfile = {
   };
   bankAccountNumber: string | null;
   bankAccountName: string | null;
+  /**
+   * PAY-006 BPJS Ketenagakerjaan participation. Absent or activeFrom null: not a participant, no
+   * line. pensionActive false leaves JP out (past pension age, or not enrolled) and keeps JHT,
+   * JKK and JKM.
+   */
+  bpjsTk?: { activeFrom: string | null; pensionActive: boolean };
 };
 
 export type PeriodInputs = {
@@ -570,6 +612,54 @@ function bpjsIsActive(profile: CompensationProfile, payDate: string): boolean {
 }
 
 /**
+ * PAY-006: the wage BPJS Ketenagakerjaan is levied on — basic salary plus the fixed allowances,
+ * the same "upah" the BPJS Kesehatan base is built from, but without the BPJS Kesehatan floor and
+ * ceiling. The policy's own floor applies when it has one.
+ */
+export function bpjsTkWage(lines: readonly PayrollLine[], policy: PayrollPolicy): Rupiah {
+  const marked = new Set<ComponentCode>([...policy.bpjsKesehatan.fixedAllowanceComponents, "BASIC"]);
+  const raw = lines
+    .filter((line) => line.category === "EARNING" && marked.has(line.code))
+    .reduce((total, line) => total + line.amount, 0);
+  const floor = policy.bpjsKetenagakerjaan?.wageFloor ?? null;
+  return floor !== null && raw < floor ? floor : raw;
+}
+
+function bpjsTkIsActive(profile: CompensationProfile, payDate: string): boolean {
+  const activeFrom = profile.bpjsTk?.activeFrom ?? null;
+  return activeFrom !== null && activeFrom <= payDate;
+}
+
+/**
+ * PAY-006 lines for one participant: the employee's JHT and JP as deductions, the yayasan's JHT,
+ * JKK, JKM and JP as employer costs. Each line rounds half away from zero, like BPJS Kesehatan.
+ */
+export function bpjsTkLines(
+  wage: Rupiah,
+  policy: BpjsKetenagakerjaanPolicy,
+  pensionActive: boolean,
+): PayrollLine[] {
+  const pensionWage = Math.min(wage, policy.jp.wageCap);
+  const lines: PayrollLine[] = [
+    { code: "BPJS_TK_JHT_EE", category: "DEDUCTION", amount: roundRupiah(wage * policy.jht.employeeRate) },
+    {
+      code: "BPJS_TK_JP_EE",
+      category: "DEDUCTION",
+      amount: pensionActive ? roundRupiah(pensionWage * policy.jp.employeeRate) : 0,
+    },
+    { code: "BPJS_TK_JHT_ER", category: "EMPLOYER_COST", amount: roundRupiah(wage * policy.jht.employerRate) },
+    { code: "BPJS_TK_JKK", category: "EMPLOYER_COST", amount: roundRupiah(wage * policy.jkk.rate) },
+    { code: "BPJS_TK_JKM", category: "EMPLOYER_COST", amount: roundRupiah(wage * policy.jkm.rate) },
+    {
+      code: "BPJS_TK_JP_ER",
+      category: "EMPLOYER_COST",
+      amount: pensionActive ? roundRupiah(pensionWage * policy.jp.employerRate) : 0,
+    },
+  ];
+  return lines.filter((line) => line.amount !== 0);
+}
+
+/**
  * A zero line is dropped, because a slip should not list what was not paid. The
  * teaching components are the exception: when the hour rule applies, a zero is a
  * real result and must stay visible, so callers pass renderZero (section 5.1).
@@ -698,6 +788,14 @@ function computePermanent(input: EmployeePayrollInput): EmployeePayrollResult {
     pushLine(lines, { code: "ADJUST_DEDUCT", category: "DEDUCTION", amount: -inputs.adjustment });
   }
 
+  // PAY-006: only while a BPJS_KETENAGAKERJAAN version is in force and the profile is a
+  // participant on the pay date; otherwise not one line is added (B1, B2).
+  const tkPolicy = policy.bpjsKetenagakerjaan ?? null;
+  if (tkPolicy && bpjsTkIsActive(profile, payDate)) {
+    const wage = bpjsTkWage(lines, policy);
+    lines.push(...bpjsTkLines(wage, tkPolicy, profile.bpjsTk?.pensionActive !== false));
+  }
+
   return finalize({ input, lines, blockers, bpjsBase, extraFamilyMembers, payFactorApplies: true });
 }
 
@@ -791,7 +889,16 @@ function finalize(args: {
   const { factor, reason } = resolvePayFactor(input, months, payFactorApplies);
   // A reimbursement repays an expense; the pay factor applies to pay, not to it.
   const reimbursement = inputs.reimbursement ?? 0;
-  const payable = factor === 1 ? net : roundUpRupiah((net - reimbursement) * factor) + reimbursement;
+  // PAY-006 B4: the employee's BPJS Ketenagakerjaan share is remitted on the whole month's wage,
+  // so it is taken in full rather than scaled with the pay. 0 for anyone without it, which leaves
+  // the formula exactly as it was.
+  const statutoryEmployeeShare = lines
+    .filter((line) => line.category === "DEDUCTION" && (BPJS_TK_EMPLOYEE_CODES as readonly string[]).includes(line.code))
+    .reduce((total, line) => total + line.amount, 0);
+  const payable =
+    factor === 1
+      ? net
+      : roundUpRupiah((net - reimbursement + statutoryEmployeeShare) * factor) + reimbursement - statutoryEmployeeShare;
 
   for (const [name, value] of [
     ["jam lembur", inputs.overtimeHours],

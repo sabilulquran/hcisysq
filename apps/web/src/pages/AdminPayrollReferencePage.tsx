@@ -9,6 +9,7 @@ import { hasPermission } from "@/lib/authorization";
 import { formatRupiah, PayrollApiError } from "@/lib/payroll";
 import {
   BPJS_SEGMENTS,
+  bpjsTkProfileFields,
   createPayrollLoan,
   EDUCATION_LEVELS,
   listCompensationProfiles,
@@ -20,6 +21,8 @@ import {
   pph21ProfileFields,
   searchPayrollEmployments,
   WORK_PATTERNS,
+  type BpjsTkChoice,
+  type BpjsTkPensionChoice,
   type PayrollCompensationProfile,
   type Pph21ReportingChoice,
   type PayrollEmployment,
@@ -454,6 +457,9 @@ function ProfilePanel() {
     ptkpStatus: "",
     pph21Reporting: "carry" as Pph21ReportingChoice,
     pph21ExclusionReason: "",
+    bpjsTk: "carry" as BpjsTkChoice,
+    bpjsTkActiveFrom: "",
+    bpjsTkPension: "carry" as BpjsTkPensionChoice,
     backdateReason: "",
   });
 
@@ -515,6 +521,11 @@ function ProfilePanel() {
       setError(pph21.message);
       return;
     }
+    const bpjsTk = bpjsTkProfileFields(form.bpjsTk, form.bpjsTkActiveFrom, form.bpjsTkPension);
+    if (!bpjsTk.ok) {
+      setError(bpjsTk.message);
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -534,6 +545,7 @@ function ProfilePanel() {
         // Left empty, PTKP is carried from the profile in force rather than cleared.
         ...(form.ptkpStatus.trim() ? { ptkpStatus: form.ptkpStatus.trim() } : {}),
         ...pph21.fields,
+        ...bpjsTk.fields,
         ...(form.backdateReason ? { backdateReason: form.backdateReason } : {}),
       });
       setNotice(`Profil ${picked.fullName} berlaku sejak ${form.effectiveFrom} dibuka.`);
@@ -587,6 +599,10 @@ function ProfilePanel() {
                       BPJS {profile.bpjsSegment} · {profile.bankName ?? "bank belum diisi"}
                       {profile.bankAccountNumber ? " · rekening terisi" : " · rekening belum diisi"}
                       {" · PTKP "}{profile.ptkpStatus ?? "belum diisi"}
+                      {" · BPJS TK "}
+                      {profile.bpjsTkActiveFrom
+                        ? `sejak ${profile.bpjsTkActiveFrom}${profile.bpjsTkPensionActive === false ? " tanpa JP" : ""}`
+                        : "bukan peserta"}
                     </p>
                     {profile.pph21ReportExcluded ? (
                       <p className="text-xs text-amber-700 dark:text-amber-400">
@@ -683,6 +699,41 @@ function ProfilePanel() {
                   {BPJS_SEGMENTS.map((segment) => (
                     <option key={segment} value={segment}>{segment}</option>
                   ))}
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className="mb-1 block text-muted-foreground">BPJS Ketenagakerjaan</span>
+                <select
+                  value={form.bpjsTk}
+                  onChange={(event) => setForm({ ...form, bpjsTk: event.target.value as BpjsTkChoice })}
+                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                >
+                  <option value="carry">Tetap seperti profil berlaku</option>
+                  <option value="join">Peserta sejak tanggal…</option>
+                  <option value="stop">Bukan peserta</option>
+                </select>
+              </label>
+              {form.bpjsTk === "join" ? (
+                <label className="text-sm">
+                  <span className="mb-1 block text-muted-foreground">Peserta BPJS Ketenagakerjaan sejak</span>
+                  <input
+                    type="date"
+                    value={form.bpjsTkActiveFrom}
+                    onChange={(event) => setForm({ ...form, bpjsTkActiveFrom: event.target.value })}
+                    className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                  />
+                </label>
+              ) : null}
+              <label className="text-sm">
+                <span className="mb-1 block text-muted-foreground">Jaminan Pensiun (JP)</span>
+                <select
+                  value={form.bpjsTkPension}
+                  onChange={(event) => setForm({ ...form, bpjsTkPension: event.target.value as BpjsTkPensionChoice })}
+                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                >
+                  <option value="carry">Tetap seperti profil berlaku</option>
+                  <option value="on">Dipungut</option>
+                  <option value="off">Tidak dipungut (usia pensiun / tidak terdaftar)</option>
                 </select>
               </label>
               <label className="text-sm">

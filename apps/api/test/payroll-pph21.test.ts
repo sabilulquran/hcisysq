@@ -251,6 +251,7 @@ describe("PAY-003 PPh21 report", () => {
       nonPermanentCount: 0,
       dailyCount: 0,
       employerHealthPremium: 0,
+      employerRiskPremium: 0,
       skippedBlockedCount: 0,
     });
   });

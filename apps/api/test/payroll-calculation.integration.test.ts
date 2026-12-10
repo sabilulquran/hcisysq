@@ -1496,6 +1496,141 @@ describe.skipIf(!allowed)("PAY-003 calculation against PostgreSQL", () => {
     });
   });
 
+  // PAY-006 (docs/domain/payroll-bpjs-ketenagakerjaan.md): the profile columns of migration 0190 reach
+  // the engine, the six component codes satisfy the result-line catalog, and JKK and JKM join the
+  // PPh21 gross through the SQL loader. February 2038 is used by no other suite, so the policy
+  // version this block opens is seen by nobody else.
+  describe("BPJS Ketenagakerjaan (PAY-006)", () => {
+    const MONTH = "2038-02";
+    const TER = (() => {
+      const parsed = parsePph21TerPolicy({
+        source: "Tabel uji sintetis",
+        objectCode: "21-100-01",
+        ptkpCategory: { "TK/0": "A" },
+        categories: {
+          A: [{ upTo: 4_200_000, rate: 0.01 }, { upTo: null, rate: 0.1 }],
+          B: [{ upTo: null, rate: 0.02 }],
+          C: [{ upTo: null, rate: 0.03 }],
+        },
+      });
+      if (!parsed.ok) throw new Error(parsed.message);
+      return parsed.policy;
+    })();
+    const TK_PAYLOAD = {
+      source: "uji sintetis",
+      enabled: true,
+      jht: { employerRate: 0.037, employeeRate: 0.02 },
+      jkk: { riskClass: "SANGAT_RENDAH", rate: 0.0024 },
+      jkm: { rate: 0.003 },
+      // Below the wage, so the cap shows.
+      jp: { employerRate: 0.02, employeeRate: 0.01, wageCap: 4_000_000 },
+      wageFloor: null,
+    };
+
+    async function runMonth(policy: Record<string, unknown> | null) {
+      const versionId = randomUUID();
+      if (policy) {
+        await pool.query(
+          `INSERT INTO payroll_policy_versions(id, policy_key, effective_from, effective_to, payload, source)
+           VALUES ($1, 'BPJS_KETENAGAKERJAAN', DATE '2038-02-01', DATE '2038-02-28', $2::jsonb, 'uji sintetis')`,
+          [versionId, JSON.stringify(policy)],
+        );
+      }
+      try {
+        const member = await newEmployment({ category: "TETAP" });
+        const outsider = await newEmployment({ category: "TETAP" });
+        await pool.query(
+          `UPDATE payroll_compensation_profiles SET bpjs_tk_active_from = DATE '2020-01-01' WHERE employment_id = $1`,
+          [member.employmentId],
+        );
+        const monthPeriodId = randomUUID();
+        ownedPeriodIds.push(monthPeriodId);
+        await pool.query(
+          `INSERT INTO payroll_periods(id, legal_entity_key, period_month, pay_date, period_start, period_end,
+             cutoff_start, cutoff_end, state)
+           VALUES ($1, $2, DATE '2038-02-01', DATE '2038-02-25', DATE '2038-02-01', DATE '2038-02-28',
+                   DATE '2038-01-23', DATE '2038-02-22', 'COLLECTING')`,
+          [monthPeriodId, legalEntityKey],
+        );
+        const reportPeriod = { periodMonth: `${MONTH}-01`, periodStart: `${MONTH}-01`, periodEnd: `${MONTH}-28` };
+        const outcome = await calculatePeriod(
+          pool,
+          { id: monthPeriodId, legalEntityKey, periodStart: reportPeriod.periodStart, periodEnd: reportPeriod.periodEnd, payDate: `${MONTH}-25` },
+          actorAccountId,
+          0,
+        );
+        expect(outcome.policyProblems).toEqual([]);
+        const results = await pool.query<{
+          employmentId: string; gross: string; deductions: string; net: string; payable: string;
+          employerCost: string; policyVersionIds: string[];
+        }>(
+          `SELECT employment_id AS "employmentId", gross::text, deductions::text, net::text, payable::text,
+                  employer_cost::text AS "employerCost", policy_version_ids AS "policyVersionIds"
+           FROM payroll_results WHERE period_id = $1`,
+          [monthPeriodId],
+        );
+        const lines = await pool.query<{ employmentId: string; code: string; category: string; amount: string }>(
+          `SELECT r.employment_id AS "employmentId", l.component_code AS code, l.category, l.amount::text AS amount
+           FROM payroll_result_lines l JOIN payroll_results r ON r.id = l.result_id
+           WHERE r.period_id = $1 ORDER BY l.display_order, l.component_code`,
+          [monthPeriodId],
+        );
+        const report = buildPph21Report({
+          period: reportPeriod,
+          policy: TER,
+          rows: await loadPph21SourceRows(pool, monthPeriodId),
+        });
+        const of = (employmentId: string, employeeId: string) => ({
+          result: results.rows.find((row) => row.employmentId === employmentId)!,
+          lines: lines.rows.filter((row) => row.employmentId === employmentId).map(({ code, category, amount }) => ({ code, category, amount })),
+          row: report.rows.find((entry) => entry.employeeId === employeeId)!,
+        });
+        return { versionId, member: of(member.employmentId, member.employeeId), outsider: of(outsider.employmentId, outsider.employeeId) };
+      } finally {
+        await pool.query("DELETE FROM payroll_policy_versions WHERE id = $1", [versionId]);
+      }
+    }
+
+    // MKG 21 on the synthetic scale: gaji pokok 4.100.000, the BPJS Ketenagakerjaan wage.
+    const UNCHANGED = {
+      lines: [{ code: "BASIC", category: "EARNING", amount: "4100000" }],
+      pay: { gross: "4100000", deductions: "0", net: "4100000", payable: "4100000", employerCost: "0" },
+    };
+
+    it("switched off, a member is paid exactly like everyone else", async () => {
+      const { member, outsider } = await runMonth(null);
+      for (const person of [member, outsider]) {
+        expect(person.lines).toEqual(UNCHANGED.lines);
+        expect(person.result).toMatchObject(UNCHANGED.pay);
+        expect(person.row).toMatchObject({ gross: 4_100_000, tax: 41_000, employerRiskPremium: 0 });
+      }
+    });
+
+    it("switched on, deducts the member's share, records the yayasan's, and taxes JKK and JKM; the outsider does not move", async () => {
+      const { member, outsider, versionId } = await runMonth(TK_PAYLOAD);
+      expect(member.lines).toEqual([
+        { code: "BASIC", category: "EARNING", amount: "4100000" },
+        { code: "BPJS_TK_JHT_EE", category: "DEDUCTION", amount: "82000" },
+        { code: "BPJS_TK_JP_EE", category: "DEDUCTION", amount: "40000" },
+        { code: "BPJS_TK_JHT_ER", category: "EMPLOYER_COST", amount: "151700" },
+        { code: "BPJS_TK_JKK", category: "EMPLOYER_COST", amount: "9840" },
+        { code: "BPJS_TK_JKM", category: "EMPLOYER_COST", amount: "12300" },
+        { code: "BPJS_TK_JP_ER", category: "EMPLOYER_COST", amount: "80000" },
+      ]);
+      expect(member.result).toMatchObject({
+        gross: "4100000", deductions: "122000", net: "3978000", payable: "3978000", employerCost: "253840",
+      });
+      expect(member.result.policyVersionIds).toContain(versionId);
+      // 4.100.000 + JKK 9.840 + JKM 12.300 = 4.122.140, first layer 1%.
+      expect(member.row).toMatchObject({ gross: 4_122_140, tax: 41_221, employerRiskPremium: 22_140 });
+
+      expect(outsider.lines).toEqual(UNCHANGED.lines);
+      expect(outsider.result).toMatchObject(UNCHANGED.pay);
+      expect(outsider.result.policyVersionIds).toContain(versionId);
+      expect(outsider.row).toMatchObject({ gross: 4_100_000, tax: 41_000, employerRiskPremium: 0 });
+    });
+  });
+
   // PAY-003-THR (docs/domain/payroll-thr.md). In this file rather than one of its own because the
   // monthly policy rows it needs are this suite's, and two files writing them would collide.
   describe("PAY-003-THR", () => {

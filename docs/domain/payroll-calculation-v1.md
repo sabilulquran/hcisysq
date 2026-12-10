@@ -31,6 +31,8 @@ Spesifikasi ini mendefinisikan versi pertama perhitungan payroll di HCIS. Nilai 
 
 THR kini dibangun sebagai jenis periode tersendiri: spesifikasi **PAY-003-THR** `docs/domain/payroll-thr.md` (2026-11-17, keputusan T1–T14 `DRAFT`; T5 honorer/pekerja lepas dan T6 dasar upah diputuskan owner 2026-11-17). Lifecycle, izin, laporan, daftar transfer, dan jalur slip bab ini berlaku untuknya tanpa perubahan.
 
+Iuran BPJS Ketenagakerjaan (JHT, JKK, JKM, JP) dibangun sebagai **PAY-006** `docs/domain/payroll-bpjs-ketenagakerjaan.md` (2026-12-10, di balik sakelar mati, keputusan B1–B10 `DRAFT`); bab ini merujuk ke sana.
+
 Penerima non-pegawai/pengabdian/honor lain, modul laporan konten Pj. Media (v1 hanya menerima rekap), reimbursement (kecuali penyerahan REIMB-001 di balik saklar mati, §3.6), integrasi transfer bank, multi legal entity (ORG-007), akuntansi.
 
 ## 2. Aktor dan permission
@@ -100,6 +102,8 @@ Komponen awal v1 (kode final saat implementasi):
 | `REIMBURSE` | Penggantian biaya (REIMB-001, §3.6; di luar dasar PPh21, di luar faktor bayar) | EARNING | tidak |
 | `PRORATA` | Faktor prorata masuk/keluar | — (faktor atas netto, §5.1) | — |
 | `PPH21_EMPLOYER` | PPh21 ditanggung yayasan | EMPLOYER_COST | — |
+| `BPJS_TK_JHT_EE`, `BPJS_TK_JP_EE` | Iuran JHT dan Jaminan Pensiun bagian pegawai (PAY-006) | DEDUCTION | — |
+| `BPJS_TK_JHT_ER`, `BPJS_TK_JKK`, `BPJS_TK_JKM`, `BPJS_TK_JP_ER` | Iuran BPJS Ketenagakerjaan bagian yayasan (PAY-006) | EMPLOYER_COST | — |
 
 ### 3.2 Tabel kebijakan berversi
 
@@ -121,6 +125,7 @@ Komponen awal v1 (kode final saat implementasi):
 | `PPH21_SETTINGS` (opsional, sakelar) | PPh21 ditanggung yayasan (`employerBorne`), iuran BPJS Kesehatan yang dibayar yayasan sebagai penghasilan (`employerHealthPremiumTaxable`), TER harian pegawai tidak tetap (`nonPermanentDailyTer`, tetap mati). Tidak ada versi = semua mati (§7.5, §7.6). |
 | `PAYSLIP_LAYOUT` (opsional, sakelar) | Tata letak slip PAY-003: `employerBlock` memindahkan BPJS Kesehatan yang ditanggung yayasan dan `PPH21_EMPLOYER` ke blok **Ditanggung yayasan**. Tidak ada versi = tata letak lama (§7.6, migration 0165). |
 | `PERFORMANCE_PERCENT` (opsional, sakelar) | Predikat penilaian kinerja PERF-001 → persentase kinerja, sekaligus sakelar sambungan PERF-001 (§5.5). Tidak ada versi = mati. Usulan `DRAFT`: A 100%, B 90%, C 75%, D 50%. |
+| `BPJS_KETENAGAKERJAAN` (opsional, sakelar) | Tarif JHT, JKK (kelas risiko), JKM, JP, batas upah JP, batas bawah upah opsional (PAY-006, migration 0190). Tidak ada versi atau `enabled: false` = tanpa iuran. |
 
 ### 3.3 Profil kompensasi pegawai
 
@@ -243,10 +248,11 @@ OVERTIME     = ROUNDUP(BASIC / 173 × jam_lembur)
 dasar_bpjs   = clamp(BASIC + Σ komponen tunjangan tetap, kebijakan.umk, kebijakan.batas_atas)
 BPJS_KES_ALLOW = BPJS_KES = ROUND(dasar_bpjs × kebijakan.tarif_iuran)   (hanya segmen PPU_YAYASAN yang aktif pada tanggal gajian)
 BPJS_KES_EXTRA = ROUND(dasar_bpjs × kebijakan.tarif_anggota_tambahan × anggota_tambahan)
+BPJS_TK_*    = iuran BPJS Ketenagakerjaan bila sakelar PAY-006 menyala dan profil peserta (payroll-bpjs-ketenagakerjaan.md §4)
 BRUTO        = Σ EARNING
-POTONGAN     = LOAN + BPJS_KES + BPJS_KES_EXTRA + CHILD_EDU + TEACH_SHORT + ADJUST_DEDUCT
+POTONGAN     = LOAN + BPJS_KES + BPJS_KES_EXTRA + CHILD_EDU + TEACH_SHORT + ADJUST_DEDUCT + BPJS_TK_JHT_EE + BPJS_TK_JP_EE
 NETTO        = BRUTO − POTONGAN
-DIBAYAR      = ROUNDUP(NETTO × faktor_bayar)        (dengan penggantian biaya: §3.6)
+DIBAYAR      = ROUNDUP(NETTO × faktor_bayar)        (dengan penggantian biaya: §3.6; iuran BPJS TK pegawai di luar faktor: PAY-006 B4)
 ```
 
 **Faktor bayar: prorata dan masa kerja awal saling meniadakan** (`DRAFT`, perbaikan review 2026-10-27). Legacy memperlakukan prorata sebagai pengganti netto 80%, bukan tambahannya. v1 mengikuti itu:
@@ -298,6 +304,8 @@ kategori    = PPH21_TER.ptkpCategory[status PTKP profil]   (dicocokkan tanpa spa
 tarif       = lapisan pertama kategori itu dengan upTo ≥ bruto_lapor (upTo null = tanpa batas atas)
 PPh21       = FLOOR(bruto_lapor × tarif)   ke rupiah bulat (DRAFT); 0 bila bruto_lapor ≤ 0
 ```
+
+**JKK dan JKM yang dibayar yayasan** (PAY-006 B6) juga masuk `bruto_employment`, utuh, sejak sakelar PAY-006 menyala; laporan menyebutnya per orang sebagai `employerRiskPremium`.
 
 **Iuran BPJS Kesehatan yang dibayar yayasan adalah penghasilan (keputusan owner 2026-11-17, §7.6).** Seluruh iuran 5% yang dibayar yayasan untuk pegawai (`BPJS_KES_ALLOW`) masuk bruto pelaporan. Iuran 1% anggota keluarga tambahan (`BPJS_KES_EXTRA`) benar-benar dipotong dari pegawai, sehingga bukan premi yang dibayar pemberi kerja dan tidak menambah bruto. Premi tidak dikali faktor bayar (`DRAFT`): yayasan membayar iuran sebulan penuh ke BPJS walaupun gaji dibayar 80% atau prorata, dan angka yang sama dipakai `employerCostSummary`. Perubahan ini berlaku-efektif: tanpa `employerHealthPremiumTaxable` pada versi `PPH21_SETTINGS` yang berlaku di tanggal gajian, dasar tetap seperti sebelumnya (tanpa `BPJS_KES_ALLOW`), sehingga masa pajak yang sudah disahkan terbaca sama seperti saat dihitung. **Catatan kehati-hatian:** pembacaan PMK 168/2023 ini berasal dari catatan spesifikasi sendiri (§7.4 A3) dan **belum dikonfirmasi konsultan pajak**.
 
@@ -510,6 +518,7 @@ bruto        = Σ bruto bulanan rentang itu (penghasilan yang benar-benar dibaya
                pada bulan yang tanggal gajiannya berada di bawah PPH21_SETTINGS.employerHealthPremiumTaxable)
 biaya_jabatan = min(FLOOR(bruto × positionCost.rate), positionCost.monthlyCap × jumlah_bulan, positionCost.annualCap)
 iuran_pensiun = Σ baris DEDUCTION yang kodenya ada di pensionContributionComponents (default kosong)
+               + BPJS_TK_JHT_EE + BPJS_TK_JP_EE, utuh, selalu (PAY-006 B7)
 neto         = bruto − biaya_jabatan − iuran_pensiun          (tidak disetahunkan)
 PTKP         = ptkp.taxpayer + (K: ptkp.married) + min(tanggungan, ptkp.maxDependents) × ptkp.perDependent
                status = status PTKP profil pada bulan pertama rentang
@@ -533,7 +542,7 @@ Contoh hitung manual (ada di test `payroll-pph21-annual.test.ts`): TK/0, Rp10.00
 | A2 | Status PTKP | Dari profil kompensasi bulan pertama rentang (keadaan awal tahun pajak/awal masa kerja). Bentuk lain dari `TK/n`/`K/n` (mis. `K/I/n`) tidak ditebak. Belum ada field PTKP baru: `ptkp_status` profil sudah berlaku-efektif. |
 | A3 | Premi BPJS Kesehatan | **Diputuskan owner 2026-11-17: iuran BPJS Kesehatan yang dibayar yayasan ikut dihitung sebagai penghasilan kena pajak.** `BPJS_KES_ALLOW` masuk bruto dan dicetak di baris 5 "premi asuransi yang dibayar pemberi kerja"; dasar §5.3 berubah bersamaan, sehingga laporan bulanan, `PPH21_EMPLOYER`, perhitungan Pasal 17, dan 1721-A1 memakai bruto yang sama. `BPJS_KES_EXTRA` (1% anggota keluarga tambahan, dipotong dari pegawai) bukan premi pemberi kerja. Berlaku-efektif lewat `PPH21_SETTINGS.employerHealthPremiumTaxable` (§7.6): bulan yang tanggal gajiannya sebelum versi itu tetap tanpa premi dan baris 5-nya 0. **Pembacaan PMK 168/2023 ini berasal dari catatan spesifikasi ini sendiri dan belum dikonfirmasi konsultan pajak.** |
 | A4 | Pembulatan | PKP ke bawah kelipatan `pkpRoundingUnit` (Rp1.000); biaya jabatan dan pajak `FLOOR` ke rupiah. |
-| A5 | Iuran pensiun/JHT | Belum ada komponen iuran JHT/JP pegawai di katalog v1, sehingga `pensionContributionComponents` default kosong. |
+| A5 | Iuran pensiun/JHT | Sejak PAY-006 iuran JHT dan JP pegawai (`BPJS_TK_JHT_EE`, `BPJS_TK_JP_EE`) selalu menjadi pengurang, tanpa perlu dicantumkan di `pensionContributionComponents`; daftar itu tetap untuk iuran pensiun lain (default kosong). JKK dan JKM bagian yayasan masuk baris 5. |
 | A6 | Pegawai melihat bukti potong | Lewat endpoint self, hanya rentang yang sudah ditutup dan periode masa terakhirnya `PUBLISHED`. Endpoint self mensyaratkan pegawai dan akun aktif; pegawai yang sudah berhenti menerima cetakan dari HC (batas yang sama dengan paklaring DOC-001). |
 | A7 | Nomor bukti potong | HCIS tidak menerbitkan nomor resmi; dokumen membawa referensi `HCIS-A1-<tahun>-<NIP>-<urut>`, nomor resmi berasal dari e-Bupot. |
 | A8 | Pemotong dan penanda tangan | Nama dan NPWP pemotong dari `withholder` kebijakan (data yayasan, bukan data pribadi). Penanda tangan diselesaikan seperti PAYSLIP-005 (Kepala HCM, cadangan Direktur, tanpa menandatangani milik sendiri). |
@@ -658,6 +667,7 @@ Gaji bersih      = NETTO                                       (tidak berubah)
 Nominal dibayar  = DIBAYAR                                     (tidak berubah)
 Ditanggung yayasan:
   Iuran BPJS Kesehatan      = pasangan                         (bila dikenali)
+  Iuran BPJS Ketenagakerjaan ditanggung yayasan = Σ BPJS_TK_JHT_ER, BPJS_TK_JKK, BPJS_TK_JKM, BPJS_TK_JP_ER  (PAY-006 B8, bila bukan nol)
   PPh21 ditanggung yayasan  = baris PPH21_EMPLOYER             (bila ada dan bukan nol)
 ```
 
@@ -756,6 +766,7 @@ Spesifikasi implementasi pemuatan data awal: **PAY-003-MIG** `docs/domain/payrol
 - Potongan LOAN-001 (§3.5): usulan cicilan eksak (bigint), sakelar mati tanpa cermin dan tanpa potongan, pengesahan mencatat sekali (idempoten), buka ulang membalik, pengesahan ulang mencatat lagi, pembayaran tunai dihitung lebih dulu, potongan `MANUAL` dan penundaan 0 dipertahankan, sisa berubah menolak pengesahan, route LOAN-001 menolak `PAYROLL_DEDUCTION` manual (`test/payroll-employee-loan-link.test.ts`, `test/payroll-calculation.integration.test.ts`, `test/loans.postgres.test.ts`).
 - Sambungan PERF-001 (§5.5): sakelar mati menghasilkan baris dan snapshot identik; pemetaan A–D tepat ke rupiah; urutan override > penilaian > profil; siklus terbuka, `UNRATED`, dan siklus ditutup setelah tanggal gajian tidak dibaca; predikat tanpa pemetaan memblokir (`test/payroll-performance-link.test.ts`, `test/payroll-calculation.integration.test.ts`).
 - Keputusan owner 2026-11-17 (§7.6): dasar pajak dengan dan tanpa `employerHealthPremiumTaxable` (bulanan, `PPH21_EMPLOYER`, Pasal 17, 1721-A1 baris 5 dan jumlah baris = bruto, faktor bayar) di `test/payroll-pph21.test.ts`, `test/payroll-pph21-annual.test.ts`, `test/payroll-pph21-employer.test.ts`, `test/payroll-pph21-routes.test.ts`, dan atas baris hasil sungguhan di `test/payroll-calculation.integration.test.ts`; tata letak slip (total pendapatan, total potongan, gaji bersih tidak berubah, blok, pasangan tidak dikenali, tata letak lama identik), total slip di laporan, dan bruto surat keterangan penghasilan di `test/payroll-payslip-layout.test.ts` dan `test/payroll-routes.test.ts`; slip tersimpan, slip terbit yang tidak direvisi, kebijakan tidak terbaca, dan total slip dari SQL di `test/payroll-publication.integration.test.ts` dan `test/payroll-reports.integration.test.ts`; kunci kebijakan migration 0165 di `test/payroll-foundation-migration.test.ts`; layar slip di `apps/web/src/pages/EmployeePayslipsPage.test.ts`.
+- Iuran BPJS Ketenagakerjaan PAY-006: regresi enam kasus pegawai tanpa BPJS TK (angka dipatok dari `main`), iuran, batas upah JP, faktor bayar, PPh21, 1721-A1, slip (`test/payroll-bpjs-ketenagakerjaan.test.ts`); kolom profil terbaca, baris tersimpan, JKK/JKM di bruto lewat SQL (`test/payroll-calculation.integration.test.ts`); profil terbawa (`test/payroll-admin.integration.test.ts`); migration 0190 (`test/payroll-foundation-migration.test.ts`).
 - Unit test fungsi perhitungan per komponen dengan kasus batas: MKG 0/27/28, jam 0/96/lebih/kurang, BPJS di bawah UMK dan di atas Rp12 juta, segmen PBI, anggota tambahan, masa kerja 1/2/3 bulan, kualifikasi khusus negatif, kasbon melebihi sisa.
 - Golden test dari data sintetis yang meniru struktur spreadsheet (bukan data produksi).
 - Test otorisasi untuk setiap permission di §2, termasuk larangan self-approval dan read-only Pengurus.

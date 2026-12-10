@@ -48,11 +48,21 @@ export async function loadAnnualLeaveQuotaRuleRows(db: Db): Promise<AnnualLeaveQ
  * The versions in force. An empty table (a database migrated before 0194 was seeded, or emptied by
  * hand) falls back to the LEAVE-003 R2 environment date, which is what governed before LEAVE-012;
  * with neither, the LEAVE-003-B three-month rule applies.
+ *
+ * `lockForWrite` (review LEAVE-012 #1): a transaction that writes something checked against the
+ * rules (a submission, an accepted postponement, an ATT-004 conversion, an HC ledger adjustment)
+ * holds the table in SHARE mode until it commits. SHARE does not conflict with itself, so writers
+ * never wait for each other, but it conflicts with the SHARE ROW EXCLUSIVE lock HC's change takes:
+ * the change waits for these writers to commit and then counts them, and a writer that comes later
+ * reads the new rule. Without it a request checked under the old rule could commit inside a range
+ * the change has just re-read, which DRAFT Q-4 says cannot happen.
  */
 export async function loadAnnualLeaveQuotaRules(
   db: Db,
   fallbackSemesterEffectiveFrom: string | null,
+  options: { lockForWrite?: boolean } = {},
 ): Promise<AnnualLeaveQuotaRules> {
+  if (options.lockForWrite) await db.query("LOCK TABLE leave_annual_quota_rules IN SHARE MODE");
   const rows = await loadAnnualLeaveQuotaRuleRows(db);
   if (rows.length === 0) return annualLeaveQuotaRulesFromSemesterDate(fallbackSemesterEffectiveFrom);
   return normalizeAnnualLeaveQuotaRules(rows);

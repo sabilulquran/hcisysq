@@ -62,6 +62,27 @@ describe("LEAVE-012 term rule versions", () => {
     expect(annualLeaveQuotaRuleFor("2029-07-01", RULES)).toMatchObject({ scheme: "QUARTER", periodLimitDays: 3 });
   });
 
+  it("DRAFT Q-7: caps a half year by the semester only where a semester version touches it", () => {
+    // 2026 is wholly under the three-month rule. An HC credit left January-March at -2 and a debit
+    // left April-June at 4: January may use 5 days (3 - -2). Before LEAVE-012 the environment date
+    // also put the 6-day semester cap on this half year, which would have left 4.
+    const january2026 = calculateAnnualLeaveYearView({
+      employmentStartedOn: "2020-01-06",
+      referenceDate: "2026-01-12",
+      usedDaysByQuarter: { JAN_MAR: -2, APR_JUN: 4 },
+      quotaRules: RULES,
+    });
+    expect(january2026).toMatchObject({ quotaScheme: "QUARTER", currentPeriodLimitDays: 3, availableNowDays: 5 });
+    // A half year a semester version does touch keeps the cap, so the two rules cannot add up.
+    const touched = calculateAnnualLeaveYearView({
+      employmentStartedOn: "2020-01-06",
+      referenceDate: "2026-01-12",
+      usedDaysByQuarter: { JAN_MAR: -2, APR_JUN: 4 },
+      quotaRules: [RULES[0]!, { effectiveFrom: "2026-04-01", scheme: "SEMESTER", periodLimitDays: 6 }],
+    });
+    expect(touched).toMatchObject({ quotaScheme: "QUARTER", availableNowDays: 4 });
+  });
+
   it("shows the employee the limit of the version, not a constant", () => {
     const august = calculateAnnualLeaveYearView({
       employmentStartedOn: "2020-01-06",

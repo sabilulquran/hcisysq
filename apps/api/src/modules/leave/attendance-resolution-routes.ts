@@ -346,6 +346,9 @@ export async function registerAttendanceResolutionRoutes(
    */
   const quotaRulesFallback = annualLeaveSemesterQuotaEffectiveFrom(config);
   const quotaRules = (db: Pool | PoolClient) => loadAnnualLeaveQuotaRules(db, quotaRulesFallback);
+  /** Inside a writing transaction: also holds the rules until commit (LEAVE-012 review #1). */
+  const quotaRulesForWrite = (client: PoolClient) =>
+    loadAnnualLeaveQuotaRules(client, quotaRulesFallback, { lockForWrite: true });
   const auth = new AuthService(
     pool,
     config.AUTH_ENCRYPTION_KEY,
@@ -717,11 +720,13 @@ export async function registerAttendanceResolutionRoutes(
         pool,
         `WHERE resolution.status IN ('open', 'awaiting_employee')`,
       );
+      // Read once per request, not once per row (review LEAVE-012 #4).
+      const rules = await quotaRules(pool);
       const items = await Promise.all(
         result.rows.map(async (item) => ({
           ...item,
           policyName: getLeavePolicy(item.policyKey).name,
-          annualConversion: await annualOfferForCase(pool, item, await quotaRules(pool)),
+          annualConversion: await annualOfferForCase(pool, item, rules),
           createdAt: item.createdAt.toISOString(),
           updatedAt: item.updatedAt.toISOString(),
         })),
@@ -782,7 +787,7 @@ export async function registerAttendanceResolutionRoutes(
       }
 
       if (body.data.action === "propose_annual_conversion") {
-        const offer = await annualOfferForCase(client, item, await quotaRules(client));
+        const offer = await annualOfferForCase(client, item, await quotaRulesForWrite(client));
         if (!offer.available) {
           throw new AttendanceResolutionRouteError(
             409,
@@ -879,11 +884,13 @@ export async function registerAttendanceResolutionRoutes(
         `WHERE resolution.employee_id = $1`,
         [actor.id],
       );
+      // Read once per request, not once per row (review LEAVE-012 #4).
+      const rules = await quotaRules(pool);
       const items = await Promise.all(
         result.rows.map(async (item) => ({
           ...item,
           policyName: getLeavePolicy(item.policyKey).name,
-          annualConversion: await annualOfferForCase(pool, item, await quotaRules(pool)),
+          annualConversion: await annualOfferForCase(pool, item, rules),
           createdAt: item.createdAt.toISOString(),
           updatedAt: item.updatedAt.toISOString(),
         })),
@@ -962,7 +969,7 @@ export async function registerAttendanceResolutionRoutes(
         throw new AttendanceResolutionRouteError(409, OUTSIDE_HCIS_CODE, OUTSIDE_HCIS_SELF_SERVICE_MESSAGE);
       }
 
-      const offer = await annualOfferForCase(client, item, await quotaRules(client));
+      const offer = await annualOfferForCase(client, item, await quotaRulesForWrite(client));
       if (!offer.available || !offer.periodKey) {
         throw new AttendanceResolutionRouteError(
           409,

@@ -713,6 +713,9 @@ export async function registerEmployeeLeaveRoutes(
    */
   const quotaRulesFallback = annualLeaveSemesterQuotaEffectiveFrom(config);
   const quotaRules = (db: Pool | PoolClient) => loadAnnualLeaveQuotaRules(db, quotaRulesFallback);
+  /** Inside a writing transaction: also holds the rules until commit (LEAVE-012 review #1). */
+  const quotaRulesForWrite = (client: PoolClient) =>
+    loadAnnualLeaveQuotaRules(client, quotaRulesFallback, { lockForWrite: true });
 
   const auth = new AuthService(
     pool,
@@ -973,7 +976,7 @@ export async function registerEmployeeLeaveRoutes(
         reason: parsed.data.reason ?? null,
         idempotencyKey: parsed.data.idempotencyKey,
         noticeReferenceOn: jakartaToday(),
-        semesterEffectiveFrom: await quotaRules(client),
+        semesterEffectiveFrom: await quotaRulesForWrite(client),
       });
 
       await client.query("COMMIT");

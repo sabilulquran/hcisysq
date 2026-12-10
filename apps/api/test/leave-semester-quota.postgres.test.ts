@@ -470,7 +470,12 @@ describe.skipIf(!allowed)("LEAVE-003 R2 semester quota on a real schema", () => 
       expect(await auditActions()).toEqual([
         {
           action: "leave.annual_quota_rule.created",
-          payload: { effectiveFrom: "2099-07-01", scheme: "QUARTER", periodLimitDays: 3 },
+          payload: {
+            effectiveFrom: "2099-07-01",
+            scheme: "QUARTER",
+            periodLimitDays: 3,
+            note: "Uji: kembali ke tiga hari per tiga bulan mulai Juli",
+          },
         },
       ]);
 
@@ -526,8 +531,18 @@ describe.skipIf(!allowed)("LEAVE-003 R2 semester quota on a real schema", () => 
 
     it("waits while counted requests fall under the rule it would change, and removes only versions not yet started", async () => {
       rulesOf.delete(app);
+      // Review LEAVE-012 #1: the submission reads the rules under a SHARE lock it holds until it
+      // commits, so an HC change on another connection (SHARE ROW EXCLUSIVE) waits for it and then
+      // counts it. pg_locks cannot show it here: the temp table's own index already holds SHARE.
+      const issued = vi.spyOn(client, "query");
       const filed = await submit(app, "2099-08-03", "2099-08-04");
+      const statements = issued.mock.calls.map(([sql]) => (typeof sql === "string" ? sql : ""));
+      issued.mockRestore();
       expect(filed.statusCode, filed.body).toBe(201);
+      const lockAt = statements.findIndex((sql) => sql.includes("LOCK TABLE leave_annual_quota_rules IN SHARE MODE"));
+      const insertAt = statements.findIndex((sql) => sql.includes("INSERT INTO leave_requests"));
+      expect(lockAt).toBeGreaterThanOrEqual(0);
+      expect(insertAt).toBeGreaterThan(lockAt);
 
       const reread = await addRule({ effectiveFrom: "2099-07-01", scheme: "QUARTER", periodLimitDays: 3, note: "Uji" });
       expect(reread.statusCode).toBe(409);
@@ -546,10 +561,35 @@ describe.skipIf(!allowed)("LEAVE-003 R2 semester quota on a real schema", () => 
       expect(running.statusCode).toBe(409);
       expect(running.json().code).toBe("ANNUAL_QUOTA_RULE_NOT_FUTURE");
 
-      expect((await auditActions()).map((row) => row.action)).toEqual([
+      const audits = await auditActions();
+      expect(audits.map((row) => row.action)).toEqual([
         "leave.annual_quota_rule.created",
         "leave.annual_quota_rule.deleted",
       ]);
+      // The removed row goes with its note and creator, so the audit keeps them.
+      expect(audits[1]!.payload).toMatchObject({
+        effectiveFrom: "2100-07-01",
+        scheme: "QUARTER",
+        periodLimitDays: 3,
+        note: "Uji",
+        createdByAccountId: people.hcAdmin.accountId,
+      });
+    });
+
+    it("keeps a future version a counted request was read under, and refuses removal to an employee", async () => {
+      const added = await addRule({ effectiveFrom: "2099-07-01", scheme: "QUARTER", periodLimitDays: 3, note: "Uji" });
+      expect(added.statusCode, added.body).toBe(201);
+      rulesOf.delete(app);
+      const filed = await submit(app, "2099-08-03", "2099-08-04");
+      expect(filed.statusCode, filed.body).toBe(201);
+
+      const removal = await call(adminApp, "DELETE", "/admin/leave/annual-quota-rules/2099-07-01", undefined, "hcAdmin");
+      expect(removal.statusCode).toBe(409);
+      expect(removal.json()).toMatchObject({ code: "ANNUAL_QUOTA_RULE_REQUESTS_FILED", governedRequests: 1 });
+
+      const employee = await call(adminApp, "DELETE", "/admin/leave/annual-quota-rules/2099-07-01", undefined, "requester");
+      expect(employee.statusCode).toBe(403);
+      expect((await auditActions()).map((row) => row.action)).toEqual(["leave.annual_quota_rule.created"]);
     });
   });
 });

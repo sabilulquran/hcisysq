@@ -72,6 +72,9 @@ export async function registerLeaveBalanceLedgerAdminRoutes(
    */
   const quotaRulesFallback = annualLeaveSemesterQuotaEffectiveFrom(config);
   const quotaRules = (db: Pool | PoolClient) => loadAnnualLeaveQuotaRules(db, quotaRulesFallback);
+  /** Inside a writing transaction: also holds the rules until commit (LEAVE-012 review #1). */
+  const quotaRulesForWrite = (client: PoolClient) =>
+    loadAnnualLeaveQuotaRules(client, quotaRulesFallback, { lockForWrite: true });
   const auth = new AuthService(
     pool,
     config.AUTH_ENCRYPTION_KEY,
@@ -216,7 +219,7 @@ export async function registerLeaveBalanceLedgerAdminRoutes(
         actorAccountId: access.principal.id,
         idempotencyKey: body.data.idempotencyKey,
         today,
-        semesterEffectiveFrom: await quotaRules(client),
+        semesterEffectiveFrom: await quotaRulesForWrite(client),
       });
       if (!posted.replay) {
         await client.query(
@@ -240,7 +243,7 @@ export async function registerLeaveBalanceLedgerAdminRoutes(
         employmentStartedOn: employee.startedOn,
         year: body.data.year,
         today,
-        semesterEffectiveFrom: await quotaRules(client),
+        semesterEffectiveFrom: await quotaRulesForWrite(client),
       });
       await client.query("COMMIT");
       return reply.status(posted.replay ? 200 : 201).send({

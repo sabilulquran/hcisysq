@@ -294,6 +294,9 @@ export async function registerLeavePostponementRoutes(app: FastifyInstance, pool
    */
   const quotaRulesFallback = annualLeaveSemesterQuotaEffectiveFrom(config);
   const quotaRules = (db: Pool | PoolClient) => loadAnnualLeaveQuotaRules(db, quotaRulesFallback);
+  /** Inside a writing transaction: also holds the rules until commit (LEAVE-012 review #1). */
+  const quotaRulesForWrite = (client: PoolClient) =>
+    loadAnnualLeaveQuotaRules(client, quotaRulesFallback, { lockForWrite: true });
   const auth = new AuthService(pool, encryptionKey, config.AUTH_SESSION_TTL_HOURS, config.NODE_ENV === "production");
 
   async function authenticateEmployee(request: FastifyRequest, reply: FastifyReply): Promise<AuthPrincipal | null> {
@@ -417,7 +420,7 @@ export async function registerLeavePostponementRoutes(app: FastifyInstance, pool
       await client.query("BEGIN");
       const { actor, step, plan } = await loadOwnedStep(client, principal, params.data.stepId, true);
       const dates = { startOn: body.data.startOn, endOn: body.data.endOn };
-      const evaluation = await evaluateProposal(client, step, dates, await quotaRules(client));
+      const evaluation = await evaluateProposal(client, step, dates, await quotaRulesForWrite(client));
       const proposalId = randomUUID();
 
       await client.query(
@@ -623,7 +626,7 @@ export async function registerLeavePostponementRoutes(app: FastifyInstance, pool
         criticalPeriods: CriticalPeriodSnapshotItem[];
       };
       if (proposal.policyKey === "annual") {
-        const result = await insertAnnualRequest(client, { ...common, semesterEffectiveFrom: await quotaRules(client) });
+        const result = await insertAnnualRequest(client, { ...common, semesterEffectiveFrom: await quotaRulesForWrite(client) });
         created = { ...result, criticalPeriods: result.preview.criticalPeriods };
       } else if (isPlannedKey(proposal.policyKey)) {
         const result = await insertPlannedRequest(client, {

@@ -6,7 +6,8 @@
 // and marks the three pilot accounts active, so the resolver can show the full chain; the final
 // ROLLBACK discards both, and the before/after counts are compared from a second connection.
 // Run on the device as the HCIS service user, with DATABASE_URL and
-// ANNUAL_LEAVE_SEMESTER_QUOTA_EFFECTIVE_FROM taken from the running API process, and
+// ANNUAL_LEAVE_SEMESTER_QUOTA_EFFECTIVE_FROM taken from the running API process (since LEAVE-012
+// only the fallback for an empty leave_annual_quota_rules table), and
 // REL_DIR=/srv/hcis/releases/<release>/apps/api. Never during the 19 UTC backup hour.
 import { createRequire } from "node:module";
 
@@ -31,6 +32,13 @@ out(`today=${today} semesterEffectiveFrom=${effectiveFrom}`);
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
 const client = await pool.connect();
+// LEAVE-012: a release that has the rules table is checked against it, as production enforces;
+// an older release still reads the environment date.
+const quotaRulesStore = await dist("modules/leave/annual-quota-rules-store.js").catch(() => null);
+const quotaRules = quotaRulesStore
+  ? await quotaRulesStore.loadAnnualLeaveQuotaRules(client, effectiveFrom)
+  : effectiveFrom;
+out(`quotaRules=${quotaRulesStore ? JSON.stringify(quotaRules) : "environment date"}`);
 const counts = async (c) => (await c.query(`SELECT
   (SELECT count(*) FROM organization_rollout_settings)::int AS rollout,
   (SELECT count(*) FROM accounts WHERE status='active')::int AS active_accounts,
@@ -90,7 +98,7 @@ try {
       const v = validateAnnualLeaveRequest({
         entitlementGroup: "non_education", employmentStartedOn: "2021-07-01", submittedOn: today,
         leaveStartOn: s, leaveEndOn: e, requestedWorkingDays: days, usedDaysByQuarter: used,
-        semesterEffectiveFrom: effectiveFrom,
+        semesterEffectiveFrom: quotaRules,
       });
       out(`QUOTA ${label}: ${s}..${e} ${days}hk -> DITERIMA ${v.quotaScheme} ${v.periodKey} batas=${v.periodLimitDays} terpakai=${v.usedDaysBeforeRequest} sisa_sesudah=${v.availableDaysAfterRequest}`);
     } catch (err) {
@@ -180,7 +188,7 @@ try {
     await client.query("SAVEPOINT p");
     try {
       const p = await buildAnnualPreview(client, { ...ros, leaveEntitlementGroup: "non_education" },
-        { startOn: s, endOn: e }, today, { semesterEffectiveFrom: effectiveFrom });
+        { startOn: s, endOn: e }, today, { semesterEffectiveFrom: quotaRules });
       out(`PREVIEW Rosaliana ${s}..${e}: ${p.calculation.workingDays}hk ${p.validation.quotaScheme} ${p.validation.periodKey} batas=${p.validation.periodLimitDays} rantai=${p.approvalChain.map((x) => x.name).join(" -> ")}`);
     } catch (err) {
       out(`PREVIEW Rosaliana ${s}..${e}: DITOLAK ${err.code ?? err.name}: ${err.message}`);

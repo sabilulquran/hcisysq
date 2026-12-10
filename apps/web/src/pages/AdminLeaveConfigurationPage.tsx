@@ -48,7 +48,10 @@ export function AdminLeaveConfigurationPage() {
     let mounted = true;
     void getLeaveConfiguration()
       .then((result) => {
-        if (mounted) setData(result);
+        if (!mounted) return;
+        setData(result);
+        // A reload after a change clears an error an earlier reload left (review LEAVE-012 #17).
+        setError(null);
       })
       .catch((cause: unknown) => {
         if (!mounted) return;
@@ -302,7 +305,7 @@ export function AdminLeaveConfigurationPage() {
             ) : annualQuota ? (
               <p className="mt-3 text-xs leading-5 text-muted-foreground">
                 {annualQuota.semesterEffectiveFrom === null
-                  ? "Aturan termin belum tersimpan sebagai data kebijakan, jadi aturan tiga bulan yang dipakai. Jalankan migration 0194 untuk mengelolanya dari layar ini."
+                  ? "Aturan termin belum tersedia sebagai data kebijakan, jadi aturan tiga bulan yang dipakai. Hubungi tim pengelola HCIS agar aturannya bisa dikelola dari layar ini."
                   : annualQuota.scheme === "SEMESTER"
                     ? `Aturan semester berlaku untuk tanggal cuti sejak ${formatQuotaDate(annualQuota.semesterEffectiveFrom)}. Pengajuan yang tanggal cutinya lebih awal tetap memakai aturan tiga bulan.`
                     : `Aturan semester mulai berlaku untuk tanggal cuti sejak ${formatQuotaDate(annualQuota.semesterEffectiveFrom)}. Sampai saat itu aturan tiga bulan yang dipakai.`}

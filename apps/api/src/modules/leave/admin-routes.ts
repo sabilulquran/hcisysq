@@ -395,7 +395,7 @@ export async function registerLeaveAdminRoutes(
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "ANNUAL_QUOTA_RULES_NOT_SEEDED",
-          message: "Daftar aturan termin belum terisi. Jalankan migration 0194 terlebih dahulu.",
+          message: "Daftar aturan termin belum tersedia di sistem. Hubungi tim pengelola HCIS.",
         });
       }
       if (existing.rows.some((row) => row.effectiveFrom === effectiveFrom)) {
@@ -424,6 +424,7 @@ export async function registerLeaveAdminRoutes(
         effectiveFrom,
         scheme,
         periodLimitDays,
+        note,
       });
       await client.query("COMMIT");
     } catch (error) {
@@ -460,8 +461,15 @@ export async function registerLeaveAdminRoutes(
     try {
       await client.query("BEGIN");
       await client.query("LOCK TABLE leave_annual_quota_rules IN SHARE ROW EXCLUSIVE MODE");
-      const row = await client.query<{ scheme: AnnualLeaveQuotaScheme; periodLimitDays: number }>(
-        `SELECT scheme, period_limit_days AS "periodLimitDays"
+      const row = await client.query<{
+        scheme: AnnualLeaveQuotaScheme;
+        periodLimitDays: number;
+        note: string;
+        createdByAccountId: string | null;
+        createdAt: Date;
+      }>(
+        `SELECT scheme, period_limit_days AS "periodLimitDays", note,
+                created_by_account_id AS "createdByAccountId", created_at AS "createdAt"
            FROM leave_annual_quota_rules WHERE effective_from = $1::date`,
         [effectiveFrom],
       );
@@ -482,10 +490,14 @@ export async function registerLeaveAdminRoutes(
         });
       }
       await client.query("DELETE FROM leave_annual_quota_rules WHERE effective_from = $1::date", [effectiveFrom]);
+      // The row goes with its note and creator, so the audit keeps them (review LEAVE-012 #5).
       await audit(client, principal, "leave.annual_quota_rule.deleted", "leave_annual_quota_rule", null, {
         effectiveFrom,
         scheme: row.rows[0].scheme,
         periodLimitDays: row.rows[0].periodLimitDays,
+        note: row.rows[0].note,
+        createdByAccountId: row.rows[0].createdByAccountId,
+        createdAt: row.rows[0].createdAt.toISOString(),
       });
       await client.query("COMMIT");
     } catch (error) {

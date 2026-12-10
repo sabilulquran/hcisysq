@@ -68,6 +68,7 @@ export type AdminNavKey =
   | "payroll"
   | "payroll-reference"
   | "payroll-pph21-annual"
+  | "payroll-readiness"
   | "reports"
   | "access"
   | "services";
@@ -157,6 +158,8 @@ const navGroups: AdminNavGroup[] = [
       { key: "payroll-reference", label: "Kasbon & Acuan Payroll", href: "/admin/payroll/reference", icon: Calculator },
       // PAY-003 §7.4: annual PPh21 and 1721-A1, for the per-person payroll readers.
       { key: "payroll-pph21-annual", label: "PPh21 Tahunan & 1721-A1", href: "/admin/payroll/pph21-annual", icon: Calculator },
+      // PAY-005: employee data the calculation reads, checked before a monthly period is opened.
+      { key: "payroll-readiness", label: "Kesiapan Data Payroll", href: "/admin/payroll/readiness", icon: ClipboardCheck },
     ],
   },
   {

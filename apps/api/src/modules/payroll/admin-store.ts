@@ -513,8 +513,9 @@ export type PayrollEmploymentRow = {
  */
 export async function listPayrollEmployments(
   pool: Pool,
-  options: { q?: string | null; page: number; pageSize: number },
+  options: { q?: string | null; employmentId?: string | null; page: number; pageSize: number },
 ): Promise<{ employments: PayrollEmploymentRow[]; total: number }> {
+  const employmentId = options.employmentId ?? null;
   const q = (options.q ?? "").trim();
   // `%` and `_` typed into a search box mean those characters, not wildcards.
   // Backslash is LIKE's default escape character in PostgreSQL.
@@ -533,17 +534,19 @@ export async function listPayrollEmployments(
      ) profiles ON true
      WHERE e.voided_by_action_id IS NULL
        AND ($1::text IS NULL OR emp.full_name ILIKE $1 OR emp.employee_number ILIKE $1)
+       AND ($4::uuid IS NULL OR e.id = $4::uuid)
      ORDER BY emp.employee_number, e.started_on DESC, e.id
      LIMIT $2 OFFSET $3`,
-    [pattern, options.pageSize, (options.page - 1) * options.pageSize],
+    [pattern, options.pageSize, (options.page - 1) * options.pageSize, employmentId],
   );
   const { rows: counted } = await pool.query<{ total: number }>(
     `SELECT count(*)::int AS total
      FROM employments e
      JOIN employees emp ON emp.id = e.employee_id
      WHERE e.voided_by_action_id IS NULL
-       AND ($1::text IS NULL OR emp.full_name ILIKE $1 OR emp.employee_number ILIKE $1)`,
-    [pattern],
+       AND ($1::text IS NULL OR emp.full_name ILIKE $1 OR emp.employee_number ILIKE $1)
+       AND ($2::uuid IS NULL OR e.id = $2::uuid)`,
+    [pattern, employmentId],
   );
   return { employments: rows, total: counted[0]?.total ?? 0 };
 }

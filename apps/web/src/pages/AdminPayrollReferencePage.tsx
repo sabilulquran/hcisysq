@@ -18,6 +18,7 @@ import {
   openPayrollPolicyVersion,
   policyLabel,
   pph21ProfileFields,
+  searchPayrollEmployments,
   WORK_PATTERNS,
   type PayrollCompensationProfile,
   type Pph21ReportingChoice,
@@ -455,6 +456,24 @@ function ProfilePanel() {
     pph21ExclusionReason: "",
     backdateReason: "",
   });
+
+  // PAY-005: the readiness screen links here with ?employment=<id>, so that employee is
+  // picked straight away instead of searched for again.
+  useEffect(() => {
+    const employmentId = new URLSearchParams(window.location.search).get("employment");
+    if (!employmentId || !/^[0-9a-f-]{36}$/i.test(employmentId)) return;
+    let active = true;
+    searchPayrollEmployments({ employmentId, pageSize: 1 })
+      .then((outcome) => {
+        if (active && outcome.employments[0]) setPicked(outcome.employments[0]);
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(errorMessage(cause, "Pegawai dari tautan tidak dapat dimuat."));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     if (!picked) {

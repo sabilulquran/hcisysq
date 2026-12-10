@@ -115,6 +115,16 @@ export function canAccessAdminPath(session: AuthSession | null, path: string): b
       "payroll.inputs.manage",
     ].some((permission) => hasPermission(session, permission));
   }
+  // PAY-005: the readiness check opens to the API's readers (READINESS_READER_PERMISSIONS),
+  // the people who open a period or fix what it reads. Before the period rule below.
+  if (path === "/admin/payroll/readiness") {
+    return [
+      "payroll.periods.manage",
+      "payroll.profiles.manage",
+      "payroll.calculate",
+      "payroll.inputs.manage",
+    ].some((permission) => hasPermission(session, permission));
+  }
   if (/^\/admin\/payroll(?:\/|$)/.test(path)) {
     return [
       "payroll.periods.manage",

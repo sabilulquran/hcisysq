@@ -82,6 +82,7 @@ import { AdminCommitteesPage } from "@/pages/AdminCommitteesPage";
 import { AdminPayrollPage } from "@/pages/AdminPayrollPage";
 import { AdminPayrollReferencePage } from "@/pages/AdminPayrollReferencePage";
 import { AdminPayrollPph21AnnualPage } from "@/pages/AdminPayrollPph21AnnualPage";
+import { AdminPayrollReadinessPage } from "@/pages/AdminPayrollReadinessPage";
 import { AdminPayrollPeriodPage } from "@/pages/AdminPayrollPeriodPage";
 import { AdminPayslipsPage } from "@/pages/AdminPayslipsPage";
 import { AdminServicesPage } from "@/pages/AdminServicesPage";
@@ -847,6 +848,14 @@ const adminPayrollPph21AnnualRoute = createRoute({
   component: AdminPayrollPph21AnnualPage,
 });
 
+// PAY-005: also declared before the $periodId route.
+const adminPayrollReadinessRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/payroll/readiness",
+  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/payroll/readiness"),
+  component: AdminPayrollReadinessPage,
+});
+
 const adminPayrollPeriodRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/payroll/$periodId",
@@ -1104,6 +1113,7 @@ const routeTree = rootRoute.addChildren([
   adminPayrollRoute,
   adminPayrollReferenceRoute,
   adminPayrollPph21AnnualRoute,
+  adminPayrollReadinessRoute,
   adminPayrollPeriodRoute,
   adminPayslipsRoute,
   adminDocumentsRoute,

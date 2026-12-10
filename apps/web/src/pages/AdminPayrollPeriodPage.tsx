@@ -6,7 +6,7 @@ import { PeriodInputsPanel } from "@/components/payroll/PeriodInputsPanel";
 import { Pph21ReportPanel } from "@/components/payroll/Pph21ReportPanel";
 import { AdminShell } from "@/layouts/AdminShell";
 import { getCurrentSession } from "@/lib/auth";
-import { hasPermission } from "@/lib/authorization";
+import { canAccessAdminPath, hasPermission } from "@/lib/authorization";
 import {
   draftPayrollPayslips,
   formatRupiah,
@@ -107,6 +107,7 @@ export function AdminPayrollPeriodPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   // Which panels this actor may open at all is the server's answer (PAY-003 section 7.3), so the
@@ -116,6 +117,9 @@ export function AdminPayrollPeriodPage() {
   const canReadTransfers = access.transfers;
   const canManageInputs = hasPermission(session, "payroll.inputs.manage");
   const canOpenPph21 = access.perPerson;
+  // PAY-005: a monthly period is checked before it opens; the check has its own screen.
+  const canOpenReadiness = canAccessAdminPath(session, "/admin/payroll/readiness");
+  const readinessHref = `/admin/payroll/readiness?periodId=${encodeURIComponent(periodId)}`;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -179,6 +183,7 @@ export function AdminPayrollPeriodPage() {
   async function run(label: string, work: () => Promise<string | null>) {
     setBusy(label);
     setError(null);
+    setErrorCode(null);
     setNotice(null);
     try {
       const message = await work();
@@ -186,6 +191,7 @@ export function AdminPayrollPeriodPage() {
       await load();
     } catch (cause) {
       setError(cause instanceof PayrollApiError ? cause.message : "Tindakan gagal diproses.");
+      setErrorCode(cause instanceof PayrollApiError ? cause.code : null);
     } finally {
       setBusy(null);
     }
@@ -253,8 +259,23 @@ export function AdminPayrollPeriodPage() {
         {error ? (
           <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <p>{error}</p>
+            <p>
+              {error}
+              {errorCode === "PAYROLL_READINESS_BLOCKED" && canOpenReadiness ? (
+                <>
+                  {" "}
+                  <a href={readinessHref} className="font-medium underline">Buka Kesiapan Data Payroll</a>
+                </>
+              ) : null}
+            </p>
           </div>
+        ) : null}
+        {period.kind !== "THR" && period.state === "DRAFT" && canOpenReadiness ? (
+          <p className="rounded-md border bg-card p-3 text-sm text-muted-foreground">
+            Sebelum periode ini dibuka untuk input, data pegawai diperiksa lebih dulu; periode tidak dapat dibuka
+            selama ada data yang menghalangi perhitungan.{" "}
+            <a href={readinessHref} className="font-medium text-primary underline">Periksa kesiapan data</a>
+          </p>
         ) : null}
         {notice ? (
           <p role="status" className="rounded-md border border-emerald-500/40 bg-emerald-500/5 p-3 text-sm text-emerald-700 dark:text-emerald-400">

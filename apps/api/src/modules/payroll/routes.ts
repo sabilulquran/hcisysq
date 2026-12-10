@@ -52,6 +52,14 @@ import {
 import { buildPph21Report } from "./pph21.js";
 import { calculatePeriod } from "./calculation.js";
 import { draftPayslipsFromPeriod, publishPayslipsOfPeriod } from "./publication.js";
+import { readinessAuditPayload } from "./readiness.js";
+import {
+  checkPayrollReadiness,
+  defaultScope,
+  findRegularPeriod,
+  readinessToCsv,
+  type ReadinessScope,
+} from "./readiness-store.js";
 import {
   DECISION_REQUIRED_INPUT_KEYS,
   deleteInput,
@@ -93,6 +101,29 @@ const listQuery = z.object({
 const periodParams = z.object({ periodId: z.string().uuid() });
 
 const transfersQuery = z.object({ format: z.enum(["json", "csv"]).default("json") });
+
+/** PAY-005: a month (YYYY-MM) or one period, not both. */
+const readinessQuery = z
+  .object({
+    periodId: z.string().uuid().optional(),
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Bulan harus berformat YYYY-MM").optional(),
+    format: z.enum(["json", "csv"]).default("json"),
+  })
+  .refine((query) => (query.periodId === undefined) !== (query.month === undefined), {
+    message: "Sebutkan periodId atau month, salah satu saja.",
+  });
+
+/**
+ * Who may run the PAY-005 readiness check: whoever opens a period or fixes the data it
+ * reports on. It carries names and finding codes, never an amount, an account number or a
+ * PTKP status, so it does not need the per-person figure permissions (payroll-readiness.md §6).
+ */
+export const READINESS_READER_PERMISSIONS: readonly string[] = [
+  "payroll.periods.manage",
+  "payroll.profiles.manage",
+  "payroll.calculate",
+  "payroll.inputs.manage",
+];
 
 const inputParams = z.object({
   periodId: z.string().uuid(),
@@ -1083,6 +1114,91 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
     return send(reply, 200, { published: outcome.published });
   });
 
+  // PAY-005: the readiness check, any time, for a month or for one monthly period.
+  app.get("/payroll/readiness", async (request, reply) => {
+    const actor = await requireAnyPermission(request, reply, READINESS_READER_PERMISSIONS);
+    if (!actor) return;
+
+    const query = readinessQuery.safeParse(request.query ?? {});
+    if (!query.success) {
+      return send(reply, 400, {
+        code: "PAYROLL_INVALID_QUERY",
+        message: query.error.issues[0]?.message ?? "Parameter tidak valid.",
+      });
+    }
+
+    let scope: ReadinessScope;
+    let periodRef: { periodId: string; state: string } | null = null;
+    let periodMonth: string;
+    if (query.data.periodId) {
+      const period = await getPeriod(pool, query.data.periodId);
+      if (!period) {
+        return send(reply, 404, { code: "PAYROLL_PERIOD_NOT_FOUND", message: "Periode tidak ditemukan." });
+      }
+      if (period.kind === "THR") {
+        return send(reply, 409, {
+          code: "PAYROLL_READINESS_NOT_APPLICABLE",
+          message: "Pemeriksaan kesiapan data berlaku untuk periode gaji bulanan, bukan periode THR.",
+        });
+      }
+      scope = {
+        legalEntityKey: period.legalEntityKey,
+        periodStart: period.periodStart,
+        periodEnd: period.periodEnd,
+        payDate: period.payDate,
+      };
+      periodRef = { periodId: period.id, state: period.state };
+      periodMonth = period.periodMonth;
+    } else {
+      periodMonth = `${query.data.month!}-01`;
+      const existing = await findRegularPeriod(pool, periodMonth);
+      if (existing) {
+        scope = {
+          legalEntityKey: existing.legalEntityKey,
+          periodStart: existing.periodStart,
+          periodEnd: existing.periodEnd,
+          payDate: existing.payDate,
+        };
+        periodRef = { periodId: existing.periodId, state: existing.state };
+      } else {
+        scope = defaultScope(periodMonth);
+      }
+    }
+
+    const report = await checkPayrollReadiness(pool, scope);
+
+    if (query.data.format === "csv") {
+      // Names and finding codes leave HCIS in this file, so the export is recorded.
+      const client = await pool.connect();
+      try {
+        await writeAudit(client, {
+          actorAccountId: actor.accountId,
+          action: "payroll.readiness.exported",
+          periodId: periodRef?.periodId ?? null,
+          payload: { pay_date: scope.payDate, row_count: report.rows.length },
+        });
+      } finally {
+        client.release();
+      }
+      reply.header("Content-Type", "text/csv; charset=utf-8");
+      reply.header(
+        "Content-Disposition",
+        `attachment; filename="kesiapan-payroll-${periodMonth.slice(0, 7)}.csv"`,
+      );
+      return send(reply, 200, readinessToCsv(report));
+    }
+
+    return send(reply, 200, {
+      scope: {
+        periodId: periodRef?.periodId ?? null,
+        periodState: periodRef?.state ?? null,
+        periodMonth,
+        ...scope,
+      },
+      report,
+    });
+  });
+
   app.post("/payroll/periods/:periodId/transitions", async (request, reply) => {
     const actor = await requireReader(request, reply);
     if (!actor) return;
@@ -1106,6 +1222,46 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
     if (!decision.allowed) {
       const status = decision.refusal.code === "PAYROLL_FORBIDDEN" ? 403 : 409;
       return send(reply, status, decision.refusal);
+    }
+
+    // PAY-005 R1: a monthly period opens only when no employee it will pay has a blocking
+    // data finding. Checked after the lifecycle decision, so only an actor who may open the
+    // period triggers it, and recorded either way with counts only (specification section 8).
+    if (body.data.action === "start_collecting" && period.kind !== "THR") {
+      const report = await checkPayrollReadiness(pool, {
+        legalEntityKey: period.legalEntityKey,
+        periodStart: period.periodStart,
+        periodEnd: period.periodEnd,
+        payDate: period.payDate,
+      });
+      const client = await pool.connect();
+      try {
+        await writeAudit(client, {
+          actorAccountId: actor.accountId,
+          action: "payroll.period.readiness_checked",
+          periodId: period.id,
+          payload: readinessAuditPayload(report),
+        });
+      } finally {
+        client.release();
+      }
+      if (!report.canOpen) {
+        const people = report.summary.blocking;
+        const periodLevel = report.periodFindings.filter((finding) => finding.severity === "BLOCKING").length;
+        return send(reply, 409, {
+          code: "PAYROLL_READINESS_BLOCKED",
+          message:
+            people > 0
+              ? `Periode belum dapat dibuka: ${people} pegawai masih memiliki data penghalang. Perbaiki lewat layar Kesiapan Data Payroll.`
+              : "Periode belum dapat dibuka: kebijakan payroll untuk tanggal gajian belum lengkap.",
+          readiness: {
+            blockingEmployees: people,
+            blockingFindings: report.summary.blockingFindings,
+            periodBlockingFindings: periodLevel,
+            warningFindings: report.summary.warningFindings,
+          },
+        });
+      }
     }
 
     // Calculating is the one action that does work of its own before the state

@@ -3151,6 +3151,17 @@
   {
     "file": "apps/api/src/modules/payroll/routes.ts",
     "method": "GET",
+    "url": "/payroll/readiness",
+    "permissions": [
+      "payroll.periods.manage",
+      "payroll.profiles.manage",
+      "payroll.calculate",
+      "payroll.inputs.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/payroll/routes.ts",
+    "method": "GET",
     "url": "/payroll/periods/:periodId",
     "permissions": [
       "payroll.periods.manage",

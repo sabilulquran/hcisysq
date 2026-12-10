@@ -26,6 +26,8 @@ import { registerAttendanceWorkforceRoutes } from "./modules/attendance/workforc
 import { registerAccountActivationAdminRoutes } from "./modules/auth/admin-account-activation-routes.js";
 import { registerAccountActivationRoutes } from "./modules/auth/activation-routes.js";
 import { isCrossSiteMutation, publicOrigin } from "./modules/auth/csrf.js";
+import { registerChecklistRoutes } from "./modules/checklists/routes.js";
+import { registerChecklistRunner } from "./modules/checklists/runner.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { registerBoardDashboardRoutes } from "./modules/board/dashboard-routes.js";
 import { registerEmployeeContactAdminRoutes } from "./modules/employees/admin-employee-contact-routes.js";
@@ -268,6 +270,10 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   registerMeetingRunner(app, pool, config);
   // NOTIF-003 D-01: the reminder engine runs beside the meeting runner, behind the same switch.
   registerReminderEngine(app, pool, config);
+  // EMP-014: onboarding, exit clearance and handover checklists from employment actions, and their
+  // runner behind the same switch (SQ Hub ADR-0016).
+  await registerChecklistRoutes(app, pool, config);
+  registerChecklistRunner(app, pool, config);
 
   app.setErrorHandler((error, request, reply) => {
     const databaseError = error as Error & { code?: string; constraint?: string };

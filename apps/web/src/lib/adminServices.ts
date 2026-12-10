@@ -331,6 +331,20 @@ export const adminServices: AdminServiceDefinition[] = [
     ],
   },
   {
+    key: "checklists",
+    label: "Checklist Kepegawaian",
+    description: "Orientasi pegawai baru, serah terima jabatan, dan pembebasan tanggungan pegawai keluar, dibuat otomatis dari tindakan kepegawaian.",
+    featureIds: ["EMP-014"],
+    stage: "available",
+    category: "organization",
+    href: "/admin/checklists",
+    details: [
+      "Tugas ditugaskan menurut peran: pegawai yang bersangkutan, atasan langsung, atau petugas HC pencatat",
+      "Pengingat jatuh tempo dan lewat tenggat lewat notifikasi HCIS dan WhatsApp (Kirim SQ)",
+      "Pengembalian aset diperiksa otomatis ke Aset SQ",
+    ],
+  },
+  {
     key: "committees",
     label: "Kepanitiaan",
     description: "Panitia kegiatan lintas unit (PPDB, ujian, wisuda, Ramadhan): susunan, SK, dan rekap keikutsertaan.",

@@ -468,6 +468,28 @@ features:
       - docs/domain/employee-profile.md
       - docs/api/employment.openapi.yaml
 
+  - id: EMP-014
+    module: employee
+    name: Onboarding, exit clearance and handover checklists from employment actions
+    legacy_evidence: >-
+      Not in legacy Laravel hcis-ysq; onboarding and exit steps were tracked by hand. CHECKLIST-001
+      (2026-12-10) asked for one templated checklist model shared with Kerja SQ paket tugas,
+      modeled on task libraries, templates and tasks dated from an anchor.
+    target_status: implemented
+    priority: mvp
+    risk: medium
+    notes: >-
+      SQ Hub ADR-0016: the same data shape as Kerja SQ and a byte-identical assignment rules file
+      pinned by shared vectors. A recorded HIRE, TERMINATION, TRANSFER, PROMOTION or DEMOTION (only
+      while the employment rollout is AUTHORITATIVE) starts a checklist; tasks go to the subject,
+      the direct manager or the recording HC officer, fall back to the officer with a stored reason,
+      remind on and after the due date in-app and by WhatsApp through Kirim SQ, and the asset return
+      task closes itself when Aset SQ reports nothing outstanding. Reuses employment.read and
+      employment.manage. Template contents are DRAFT (A-02).
+    docs:
+      - docs/domain/onboarding-exit-checklist.md
+      - docs/api/checklists.openapi.yaml
+
   - id: AUTH-010
     module: authorization
     name: Role and permission management

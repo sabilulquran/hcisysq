@@ -1,0 +1,80 @@
+{
+  "about": "CHECKLIST-001 / SQ-Hub ADR-0016 D1: conformance vectors for checklist engine rules. Kept identical in hcisysq apps/api/test/fixtures/checklist-conformance.v1.json and SQ-Hub apps/api/test/fixtures/checklist-conformance.v1.json.",
+  "version": 1,
+  "engineSha256": "9b5e25555adff7b6068fca8ae334b80b53ad40bf94070c29c3fbec119e0e5c5d",
+  "org": {
+    "active": [
+      "hcis:employee:00000000-0000-4000-8000-000000000001",
+      "hcis:employee:00000000-0000-4000-8000-000000000002",
+      "hcis:employee:00000000-0000-4000-8000-000000000004",
+      "hcis:employee:00000000-0000-4000-8000-000000000005",
+      "hcis:employee:00000000-0000-4000-8000-000000000006",
+      "hcis:employee:00000000-0000-4000-8000-000000000007"
+    ],
+    "notEligible": [
+      "hcis:employee:00000000-0000-4000-8000-000000000007"
+    ],
+    "incumbents": {
+      "hcis:org-position:00000000-0000-4000-8000-0000000000a1": [
+        "hcis:employee:00000000-0000-4000-8000-000000000006",
+        "hcis:employee:00000000-0000-4000-8000-000000000005"
+      ],
+      "hcis:org-position:00000000-0000-4000-8000-0000000000a2": [],
+      "hcis:org-position:00000000-0000-4000-8000-0000000000a3": [
+        "hcis:employee:00000000-0000-4000-8000-000000000003"
+      ],
+      "hcis:org-position:00000000-0000-4000-8000-0000000000a4": [
+        "hcis:employee:00000000-0000-4000-8000-000000000007"
+      ]
+    },
+    "leaders": {
+      "hcis:org-node:00000000-0000-4000-8000-0000000000b1": [
+        "hcis:employee:00000000-0000-4000-8000-000000000002"
+      ],
+      "hcis:org-node:00000000-0000-4000-8000-0000000000b2": []
+    },
+    "managers": {
+      "hcis:employee:00000000-0000-4000-8000-000000000001": "hcis:employee:00000000-0000-4000-8000-000000000002",
+      "hcis:employee:00000000-0000-4000-8000-000000000005": "hcis:employee:00000000-0000-4000-8000-000000000003"
+    }
+  },
+  "assignment": [
+    { "name": "person", "rule": { "kind": "PERSON", "ref": "hcis:employee:00000000-0000-4000-8000-000000000005" }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000005", "fallback": null } },
+    { "name": "person inactive", "rule": { "kind": "PERSON", "ref": "hcis:employee:00000000-0000-4000-8000-000000000003" }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "PERSON_INACTIVE" } },
+    { "name": "person without ref", "rule": { "kind": "PERSON", "ref": null }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "RULE_INVALID" } },
+    { "name": "person not eligible", "rule": { "kind": "PERSON", "ref": "hcis:employee:00000000-0000-4000-8000-000000000007" }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "NOT_ELIGIBLE" } },
+    { "name": "position picks smallest incumbent", "rule": { "kind": "POSITION", "ref": "hcis:org-position:00000000-0000-4000-8000-0000000000a1" }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000005", "fallback": null } },
+    { "name": "position vacant", "rule": { "kind": "POSITION", "ref": "hcis:org-position:00000000-0000-4000-8000-0000000000a2" }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "POSITION_VACANT" } },
+    { "name": "position held only by inactive person", "rule": { "kind": "POSITION", "ref": "hcis:org-position:00000000-0000-4000-8000-0000000000a3" }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "POSITION_VACANT" } },
+    { "name": "position held by non-eligible person", "rule": { "kind": "POSITION", "ref": "hcis:org-position:00000000-0000-4000-8000-0000000000a4" }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "NOT_ELIGIBLE" } },
+    { "name": "position unknown", "rule": { "kind": "POSITION", "ref": "hcis:org-position:00000000-0000-4000-8000-0000000000ff" }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "POSITION_VACANT" } },
+    { "name": "unit leader", "rule": { "kind": "UNIT", "ref": "hcis:org-node:00000000-0000-4000-8000-0000000000b1" }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000002", "fallback": null } },
+    { "name": "unit without leader", "rule": { "kind": "UNIT", "ref": "hcis:org-node:00000000-0000-4000-8000-0000000000b2" }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "UNIT_WITHOUT_LEADER" } },
+    { "name": "subject", "rule": { "kind": "SUBJECT", "ref": null }, "subject": "hcis:employee:00000000-0000-4000-8000-000000000001", "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000001", "fallback": null } },
+    { "name": "subject not yet active still gets own task", "rule": { "kind": "SUBJECT", "ref": null }, "subject": "hcis:employee:00000000-0000-4000-8000-000000000003", "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000003", "fallback": null } },
+    { "name": "subject missing", "rule": { "kind": "SUBJECT", "ref": null }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "NO_SUBJECT" } },
+    { "name": "subject not eligible", "rule": { "kind": "SUBJECT", "ref": null }, "subject": "hcis:employee:00000000-0000-4000-8000-000000000007", "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "NOT_ELIGIBLE" } },
+    { "name": "subject manager", "rule": { "kind": "SUBJECT_MANAGER", "ref": null }, "subject": "hcis:employee:00000000-0000-4000-8000-000000000001", "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000002", "fallback": null } },
+    { "name": "subject manager inactive", "rule": { "kind": "SUBJECT_MANAGER", "ref": null }, "subject": "hcis:employee:00000000-0000-4000-8000-000000000005", "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "NO_MANAGER" } },
+    { "name": "subject without manager", "rule": { "kind": "SUBJECT_MANAGER", "ref": null }, "subject": "hcis:employee:00000000-0000-4000-8000-000000000006", "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "NO_MANAGER" } },
+    { "name": "manager rule without subject", "rule": { "kind": "SUBJECT_MANAGER", "ref": null }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "NO_SUBJECT" } },
+    { "name": "fallback without owner stays unassigned", "rule": { "kind": "POSITION", "ref": "hcis:org-position:00000000-0000-4000-8000-0000000000a2" }, "subject": null, "owner": null, "expect": { "assigneeId": null, "fallback": "POSITION_VACANT" } },
+    { "name": "unknown kind", "rule": { "kind": "TEAM", "ref": null }, "subject": null, "owner": "hcis:employee:00000000-0000-4000-8000-000000000004", "expect": { "assigneeId": "hcis:employee:00000000-0000-4000-8000-000000000004", "fallback": "RULE_INVALID" } }
+  ],
+  "dueDate": [
+    { "anchor": "2026-12-10", "offset": 0, "expect": "2026-12-10" },
+    { "anchor": "2026-12-10", "offset": -3, "expect": "2026-12-07" },
+    { "anchor": "2026-12-10", "offset": 1, "expect": "2026-12-11" },
+    { "anchor": "2026-12-28", "offset": 7, "expect": "2027-01-04" },
+    { "anchor": "2028-02-28", "offset": 1, "expect": "2028-02-29" },
+    { "anchor": "2026-03-01", "offset": -1, "expect": "2026-02-28" },
+    { "anchor": "2026-12-31", "offset": 365, "expect": "2027-12-31" },
+    { "anchor": "2026-12-10", "offset": null, "expect": null }
+  ],
+  "dueState": [
+    { "due": null, "today": "2026-12-10", "expect": "NONE" },
+    { "due": "2026-12-10", "today": "2026-12-10", "expect": "DUE_TODAY" },
+    { "due": "2026-12-09", "today": "2026-12-10", "expect": "OVERDUE" },
+    { "due": "2026-12-11", "today": "2026-12-10", "expect": "UPCOMING" }
+  ]
+}

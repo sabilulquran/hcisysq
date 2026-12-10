@@ -1,0 +1,348 @@
+openapi: 3.1.0
+info:
+  title: HCIS Employment Checklists (EMP-014)
+  version: 1.0.0
+  description: |
+    Onboarding, exit clearance and handover checklists started from employment actions, as
+    implemented in apps/api/src/modules/checklists/routes.ts. Spec: docs/domain/onboarding-exit-checklist.md
+    (EMP-014; SQ Hub ADR-0016). Session cookie; Cache-Control: no-store; errors use { code, message }.
+    HC reads with employment.read and acts with employment.manage (no new permission key). An
+    EMPLOYEE account sees and closes only tasks assigned to its own employee record. Checklists are
+    started and reminded by the in-process runner, which has no HTTP surface.
+paths:
+  /admin/checklists:
+    get:
+      tags: [Checklists]
+      operationId: listChecklists
+      summary: Checklists, open ones first (ENG-LIST-001 pages); employment.read
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [OPEN, COMPLETED, CANCELLED, ALL], default: OPEN } }
+        - { name: purpose, in: query, schema: { type: string, enum: [ONBOARDING, EXIT, HANDOVER] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      responses:
+        '200':
+          description: One page of checklists
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, pagination]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/RunSummary' } }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/checklists/templates:
+    get:
+      tags: [Checklists]
+      operationId: listChecklistTemplates
+      summary: The seeded templates and their tasks (read-only in this release); employment.read
+      responses:
+        '200':
+          description: Every template
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Template' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/checklists/{id}:
+    get:
+      tags: [Checklists]
+      operationId: getChecklist
+      summary: One checklist with its tasks and the last 100 history events; employment.read
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The checklist
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { description: CHECKLIST_NOT_FOUND, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /admin/checklists/tasks/{id}/close:
+    post:
+      tags: [Checklists]
+      operationId: closeChecklistTask
+      summary: Mark an open task done, or skipped with a note; employment.manage
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                outcome: { type: string, enum: [DONE, SKIPPED], default: DONE }
+                note: { type: string, maxLength: 1000, description: Required when SKIPPED }
+      responses:
+        '200': { $ref: '#/components/responses/TaskStatus' }
+        '400': { description: INVALID_REQUEST or CHECKLIST_NOTE_REQUIRED, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { description: CHECKLIST_TASK_NOT_FOUND, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: CHECKLIST_TASK_NOT_OPEN, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /admin/checklists/tasks/{id}/reopen:
+    post:
+      tags: [Checklists]
+      operationId: reopenChecklistTask
+      summary: Reopen a done or skipped task; the checklist reopens with it; employment.manage
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '200': { $ref: '#/components/responses/TaskStatus' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { description: CHECKLIST_TASK_NOT_FOUND, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: CHECKLIST_TASK_NOT_CLOSED, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /admin/checklists/tasks/{id}/assign:
+    post:
+      tags: [Checklists]
+      operationId: assignChecklistTask
+      summary: Hand an open task to another active employee; employment.manage
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [employeeId]
+              properties:
+                employeeId: { type: string, format: uuid }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: The new assignee
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, assigneeEmployeeId]
+                properties:
+                  id: { type: string, format: uuid }
+                  assigneeEmployeeId: { type: string, format: uuid }
+        '400': { description: INVALID_REQUEST or CHECKLIST_ASSIGNEE_INVALID, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { description: CHECKLIST_TASK_NOT_FOUND, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: CHECKLIST_TASK_NOT_OPEN, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /me/checklist-tasks:
+    get:
+      tags: [Checklists]
+      operationId: myChecklistTasks
+      summary: My open tasks, then those I closed in the last 30 days (at most 100)
+      responses:
+        '200':
+          description: The caller's tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/Task' }
+                        - type: object
+                          required: [checklist]
+                          properties:
+                            checklist:
+                              type: object
+                              required: [id, name, subjectName]
+                              properties:
+                                id: { type: string, format: uuid }
+                                name: { type: string }
+                                subjectName: { type: string }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { description: EMPLOYEE_NOT_LINKED, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /me/checklist-tasks/{id}/done:
+    post:
+      tags: [Checklists]
+      operationId: completeMyChecklistTask
+      summary: Mark one of my open tasks done; a task of someone else is a 404
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '200': { $ref: '#/components/responses/TaskStatus' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { description: CHECKLIST_TASK_NOT_FOUND or EMPLOYEE_NOT_LINKED, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: CHECKLIST_TASK_NOT_OPEN, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+components:
+  schemas:
+    Problem:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+    Pagination:
+      type: object
+      required: [page, pageSize, total, pageCount]
+      properties:
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        pageCount: { type: integer }
+    Subject:
+      type: object
+      required: [id, name, employeeNumber]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        employeeNumber: { type: string }
+    RunSummary:
+      type: object
+      required: [id, templateName, purpose, purposeLabel, subject, anchorDate, status, createdAt, ownerName, counts]
+      properties:
+        id: { type: string, format: uuid }
+        templateName: { type: string }
+        purpose: { type: string, enum: [ONBOARDING, EXIT, HANDOVER] }
+        purposeLabel: { type: string }
+        subject: { $ref: '#/components/schemas/Subject' }
+        anchorDate: { type: string, format: date, description: The action's effective date (day zero of the offsets) }
+        status: { type: string, enum: [OPEN, COMPLETED, CANCELLED] }
+        createdAt: { type: string, format: date-time }
+        ownerName: { type: [string, 'null'], description: The HC officer who recorded the action }
+        counts:
+          type: object
+          required: [total, open, overdue, unassigned]
+          properties:
+            total: { type: integer }
+            open: { type: integer }
+            overdue: { type: integer }
+            unassigned: { type: integer }
+    RunDetail:
+      type: object
+      required: [id, templateName, purpose, purposeLabel, actionType, subject, anchorDate, status, ownerName, createdAt, completedAt, cancelledAt, tasks, events]
+      properties:
+        id: { type: string, format: uuid }
+        templateName: { type: string }
+        purpose: { type: string, enum: [ONBOARDING, EXIT, HANDOVER] }
+        purposeLabel: { type: string }
+        actionType: { type: string, enum: [HIRE, TERMINATION, TRANSFER, PROMOTION, DEMOTION] }
+        subject: { $ref: '#/components/schemas/Subject' }
+        anchorDate: { type: string, format: date }
+        status: { type: string, enum: [OPEN, COMPLETED, CANCELLED] }
+        ownerName: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        tasks: { type: array, items: { $ref: '#/components/schemas/Task' } }
+        events:
+          type: array
+          items:
+            type: object
+            required: [type, taskTitle, actor, note, occurredAt]
+            properties:
+              type: { type: string, enum: [RUN_STARTED, RUN_COMPLETED, RUN_REOPENED, RUN_CANCELLED, TASK_DONE, TASK_SKIPPED, TASK_REOPENED, TASK_REASSIGNED] }
+              taskTitle: { type: [string, 'null'] }
+              actor: { type: string, description: 'A person''s name, HCIS for the runner, or Aset SQ' }
+              note: { type: [string, 'null'] }
+              occurredAt: { type: string, format: date-time }
+    Task:
+      type: object
+      required: [id, sequence, title, description, estimatedMinutes, linkUrl, automation, automationState, assignment, assignee, dueOn, status, completedAt, completedBy, note]
+      properties:
+        id: { type: string, format: uuid }
+        sequence: { type: integer }
+        title: { type: string }
+        description: { type: string }
+        estimatedMinutes: { type: [integer, 'null'] }
+        linkUrl: { type: [string, 'null'] }
+        automation: { type: [string, 'null'], enum: [ASET_SQ_CLEARANCE, null] }
+        automationState:
+          type: [string, 'null']
+          enum: [OUTSTANDING, UNAVAILABLE, MANUAL, null]
+          description: MANUAL when HC reopened a task the automation had closed; the automation leaves it alone from then on.
+        assignment:
+          type: object
+          required: [kind, label, fallbackReason, fallbackLabel]
+          properties:
+            kind: { type: string, enum: [OWNER, PERSON, POSITION, UNIT, SUBJECT_MANAGER, SUBJECT] }
+            label: { type: string }
+            fallbackReason: { type: [string, 'null'], description: 'Why the task fell to the owner (SQ Hub ADR-0016 D3). Always null on /me/checklist-tasks.' }
+            fallbackLabel: { type: [string, 'null'] }
+        assignee:
+          type: [object, 'null']
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        dueOn: { type: [string, 'null'], format: date }
+        status: { type: string, enum: [OPEN, DONE, SKIPPED, CANCELLED] }
+        completedAt: { type: [string, 'null'], format: date-time }
+        completedBy: { type: [string, 'null'] }
+        note: { type: [string, 'null'], description: 'The last closing or reopening note. Always null on /me/checklist-tasks (HC notes stay on the HC screen).' }
+    Template:
+      type: object
+      required: [id, code, name, purpose, purposeLabel, triggers, staffType, active, tasks]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        purpose: { type: string, enum: [ONBOARDING, EXIT, HANDOVER] }
+        purposeLabel: { type: string }
+        triggers: { type: array, items: { type: string } }
+        staffType: { type: [string, 'null'], enum: [PENDIDIK, KEPENDIDIKAN, null] }
+        active: { type: boolean }
+        tasks:
+          type: array
+          items:
+            type: object
+            required: [sequence, title, assignmentLabel, offsetDays, automation]
+            properties:
+              sequence: { type: integer }
+              title: { type: string }
+              assignmentLabel: { type: string }
+              offsetDays: { type: [integer, 'null'] }
+              automation: { type: [string, 'null'] }
+  responses:
+    Problem:
+      description: INVALID_REQUEST, UNAUTHENTICATED, EMPLOYMENT_FORBIDDEN or FORBIDDEN
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TaskStatus:
+      description: The task after the change
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, status]
+            properties:
+              id: { type: string, format: uuid }
+              status: { type: string, enum: [OPEN, DONE, SKIPPED] }

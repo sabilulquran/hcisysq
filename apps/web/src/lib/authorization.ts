@@ -85,6 +85,8 @@ export function canAccessAdminPath(session: AuthSession | null, path: string): b
   if (path === "/admin/employment/consistency") return hasPermission(session, "employment.read");
   // EMP-010: the PK/SK register is read with employment.read; writes are authorized by the API.
   if (path === "/admin/decision-documents") return hasPermission(session, "employment.read");
+  // EMP-014: checklists are read with employment.read; task actions need employment.manage (API).
+  if (path === "/admin/checklists") return hasPermission(session, "employment.read");
   if (path === "/admin/organization") return hasPermission(session, "organization.manage");
   // ORG-011: the catalog is HC-only and read is its own permission, so an account that may
   // publish structure does not automatically see it.

@@ -4261,6 +4261,74 @@
     ]
   },
   {
+    "file": "apps/api/src/modules/checklists/routes.ts",
+    "method": "GET",
+    "url": "/admin/checklists",
+    "permissions": [
+      "employment.read"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/checklists/routes.ts",
+    "method": "GET",
+    "url": "/admin/checklists/:id",
+    "permissions": [
+      "employment.read"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/checklists/routes.ts",
+    "method": "GET",
+    "url": "/admin/checklists/templates",
+    "permissions": [
+      "employment.read"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/checklists/routes.ts",
+    "method": "POST",
+    "url": "/admin/checklists/tasks/:id/close",
+    "permissions": [
+      "employment.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/checklists/routes.ts",
+    "method": "POST",
+    "url": "/admin/checklists/tasks/:id/reopen",
+    "permissions": [
+      "employment.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/checklists/routes.ts",
+    "method": "POST",
+    "url": "/admin/checklists/tasks/:id/assign",
+    "permissions": [
+      "employment.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/checklists/routes.ts",
+    "method": "GET",
+    "url": "/me/checklist-tasks",
+    "access": "self-service",
+    "principals": [
+      "EMPLOYEE"
+    ],
+    "permissions": []
+  },
+  {
+    "file": "apps/api/src/modules/checklists/routes.ts",
+    "method": "POST",
+    "url": "/me/checklist-tasks/:id/done",
+    "access": "self-service",
+    "principals": [
+      "EMPLOYEE"
+    ],
+    "permissions": []
+  },
+  {
     "file": "apps/api/src/modules/meetings/routes.ts",
     "method": "GET",
     "url": "/me/calendar",

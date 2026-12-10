@@ -156,6 +156,11 @@ export const employeeServices: EmployeeServiceDefinition[] = [
     featureIds: ["TRIP-001"], stage: "available", category: "employee-services", href: "/app/trips",
   },
   {
+    key: "checklists", label: "Tugas Checklist",
+    description: "Tugas untuk Anda dari checklist pegawai baru, serah terima jabatan, atau pegawai keluar.",
+    featureIds: ["EMP-014"], stage: "available", category: "employee-services", href: "/app/checklists",
+  },
+  {
     key: "assets", label: "Asset Saya",
     description: "Lihat aset organisasi yang menjadi tanggung jawab Anda.",
     featureIds: ["ASSET-001"], stage: "available", category: "employee-services", href: "/app/services/assets",

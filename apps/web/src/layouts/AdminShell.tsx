@@ -20,6 +20,7 @@ import {
   IdCard,
   KeyRound,
   LayoutDashboard,
+  ListChecks,
   Settings2,
   TimerReset,
   Upload,
@@ -42,6 +43,7 @@ export type AdminNavKey =
   | "import"
   | "history"
   | "employment-consistency"
+  | "checklists"
   | "expiring-certificates"
   | "data-changes"
   | "decision-documents"
@@ -102,6 +104,8 @@ const navGroups: AdminNavGroup[] = [
       { key: "expiring-certificates", label: "Sertifikat Akan Berakhir", href: "/admin/employees/certificates/expiring", icon: BadgeCheck },
       { key: "data-changes", label: "Usulan Perubahan Data", href: "/admin/employees/data-changes", icon: FileSignature },
       { key: "decision-documents", label: "Perjanjian Kerja & SK", href: "/admin/decision-documents", icon: FileSignature },
+      // EMP-014: onboarding, exit clearance and handover checklists; employment.read opens it.
+      { key: "checklists", label: "Checklist Kepegawaian", href: "/admin/checklists", icon: ListChecks },
       { key: "documents", label: "Dokumen Kepegawaian", href: "/admin/documents", icon: FileText },
       // DOC-003: the yayasan outgoing letter book; documents.read opens it.
       { key: "letters", label: "Buku Nomor Surat", href: "/admin/letters", icon: Hash },

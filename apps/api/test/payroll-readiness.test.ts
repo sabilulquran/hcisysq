@@ -1,6 +1,8 @@
 // PAY-005 readiness check: which findings block opening a period and which only warn.
 // Pure function over synthetic facts; no database, no real employee data.
 
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { CATEGORY_BY_TERM, profileOf, type ProfileRow } from "../src/modules/payroll/calculation.js";
@@ -8,9 +10,12 @@ import { resolvePolicy, type Pph21TerPolicy } from "../src/modules/payroll/polic
 import {
   accountDigits,
   assessPayrollReadiness,
+  CALCULATION_OWNED_BLOCKING,
   holderMatchesEmployee,
   PAYROLL_TERMS,
+  READINESS_ONLY_BLOCKING,
   readinessAuditPayload,
+  readinessCalculationBlockers,
   readinessToCsvRows,
   type ReadinessEmploymentFacts,
   type ReadinessInput,
@@ -486,5 +491,41 @@ describe("PAY-005 readiness helpers", () => {
   it("matches a holder name that carries a title, not a different person", () => {
     expect(holderMatchesEmployee("PEGAWAI UJI", "Pegawai Uji, S.Pd.")).toBe(true);
     expect(holderMatchesEmployee("Nama Lain", "Pegawai Uji")).toBe(false);
+  });
+});
+
+describe("PAY-005 R8: the readiness-only blockers the calculation stores", () => {
+  it("splits every blocking code between the calculation's own and the readiness check's", () => {
+    // Every code readiness.ts can raise as blocking, read from its source, so a new blocking
+    // rule has to be placed in one list or the other before this passes.
+    const source = readFileSync(new URL("../src/modules/payroll/readiness.ts", import.meta.url), "utf8");
+    const raised = new Set([...source.matchAll(/blocking\(\s*"([A-Z0-9_]+)"/g)].map((match) => match[1]!));
+    for (const code of ["EDUCATION_NOT_MAPPED", "MKG_OUT_OF_SCALE", "UNIT_NOT_MAPPED", "WORK_PATTERN_NOT_MAPPED", "POSITION_NOT_MAPPED", "SERVICE_NOT_STARTED"]) {
+      raised.add(code);
+    }
+    const only = new Set<string>(READINESS_ONLY_BLOCKING);
+    const owned = new Set<string>(CALCULATION_OWNED_BLOCKING);
+    expect([...only].filter((code) => owned.has(code))).toEqual([]);
+    expect([...raised].sort()).toEqual([...only, ...owned].sort());
+  });
+
+  it("turns only the readiness-only blocking findings into blockers, per employment", () => {
+    const missingAccount = employee({ profile: { bankAccountNumber: null } });
+    const unknownPtkp = employee({ profile: { ptkpStatus: "X/9" } });
+    const lapsed = employee({ facts: { termCategory: null, latestTermCategory: "KONTRAK", latestTermEffectiveTo: "2027-01-10" } });
+    const noProfile = employee({ profile: null });
+    const warningOnly = employee({ profile: { bankName: null } });
+    const blockers = readinessCalculationBlockers(
+      assessPayrollReadiness(input([missingAccount, unknownPtkp, lapsed, noProfile, warningOnly])),
+    );
+    const codes = (facts: ReadinessEmploymentFacts) => blockers.get(facts.employmentId)?.map((blocker) => blocker.code);
+    expect(codes(missingAccount)).toEqual(["BANK_ACCOUNT_MISSING"]);
+    expect(codes(unknownPtkp)).toEqual(["PTKP_UNKNOWN"]);
+    expect(codes(lapsed)).toEqual(["TERM_LAPSED"]);
+    // PROFILE_MISSING is the calculation's own blocker already; a warning is never one.
+    expect(codes(noProfile)).toBeUndefined();
+    expect(codes(warningOnly)).toBeUndefined();
+    // The message is the finding's: no account number, NIK or PTKP value in it.
+    expect(blockers.get(unknownPtkp.employmentId)![0]!.message).not.toContain("X/9");
   });
 });

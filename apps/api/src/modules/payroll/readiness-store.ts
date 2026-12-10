@@ -11,7 +11,7 @@
  * Specification: docs/domain/payroll-readiness.md (PAY-005)
  */
 
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 import { quoteCsvCell } from "../../lib/csv.js";
 import { profileOf, type EmploymentRow, type ProfileRow } from "./calculation.js";
@@ -26,6 +26,7 @@ import {
   type ReadinessReport,
 } from "./readiness.js";
 import { asText, UTF8_BOM } from "./reports.js";
+import { LATEST_RESULTS_OF_PERIOD } from "./store.js";
 
 export type ReadinessScope = {
   legalEntityKey: string | null;
@@ -59,7 +60,7 @@ type PlacementRow = {
 const ZERO_UUID = "00000000-0000-0000-0000-000000000000";
 
 /** Policy rows in force on the pay date, read like calculation.ts reads them. */
-async function loadPolicyFacts(pool: Pool, payDate: string): Promise<Pick<ReadinessInput, "policy" | "pph21">> {
+async function loadPolicyFacts(pool: Pool | PoolClient, payDate: string): Promise<Pick<ReadinessInput, "policy" | "pph21">> {
   const { rows } = await pool.query<{ id: string; policyKey: string; payload: unknown }>(
     `SELECT id, policy_key AS "policyKey", payload
      FROM payroll_policy_versions
@@ -85,7 +86,11 @@ async function loadPolicyFacts(pool: Pool, payDate: string): Promise<Pick<Readin
   };
 }
 
-export async function loadReadinessInput(pool: Pool, scope: ReadinessScope): Promise<ReadinessInput> {
+/**
+ * Takes a client as well as the pool, so the calculation can read the facts on its own
+ * connection, inside its transaction (payroll-readiness.md R8).
+ */
+export async function loadReadinessInput(pool: Pool | PoolClient, scope: ReadinessScope): Promise<ReadinessInput> {
   const { legalEntityKey, periodStart, periodEnd, payDate } = scope;
   const policyFacts = await loadPolicyFacts(pool, payDate);
 
@@ -282,6 +287,34 @@ export async function loadReadinessInput(pool: Pool, scope: ReadinessScope): Pro
 
 export async function checkPayrollReadiness(pool: Pool, scope: ReadinessScope): Promise<ReadinessReport> {
   return assessPayrollReadiness(await loadReadinessInput(pool, scope));
+}
+
+/**
+ * PAY-005 R8: the employments the period pays by today's data against those its last
+ * calculation run holds. A difference means someone joined or left the population after the
+ * calculation (a contract extended, a hire recorded late, an end before the period recorded
+ * late), which neither a stored blocker nor the input fingerprint shows: submitting would leave
+ * a person unpaid or pay one who has gone. It does not see a change inside an employment that
+ * stays in the population (an end in the middle of the period, another term category, an edited
+ * profile): that needs the master data the calculation read, which results do not store yet.
+ */
+export async function populationDrift(
+  pool: Pool | PoolClient,
+  periodId: string,
+  report: ReadinessReport,
+): Promise<{ added: number; removed: number }> {
+  const { rows } = await pool.query<{ calculatedEmploymentId: string }>(
+    `SELECT latest.employment_id AS "calculatedEmploymentId" FROM (${LATEST_RESULTS_OF_PERIOD}) latest`,
+    [periodId],
+  );
+  const calculated = new Set(rows.map((row) => row.calculatedEmploymentId));
+  const expected = new Set(
+    report.rows.filter((row) => row.inPayroll && row.employmentId !== null).map((row) => row.employmentId!),
+  );
+  return {
+    added: [...expected].filter((id) => !calculated.has(id)).length,
+    removed: [...calculated].filter((id) => !expected.has(id)).length,
+  };
 }
 
 export type ReadinessPeriodRef = {

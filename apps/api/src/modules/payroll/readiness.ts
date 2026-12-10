@@ -14,6 +14,7 @@ import {
   calculateEmployeePayroll,
   EMPTY_PERIOD_INPUTS,
   type CompensationProfile,
+  type PayrollBlocker,
   type PayrollBlockerCode,
   type PayrollPolicy,
 } from "./engine.js";
@@ -739,6 +740,58 @@ export function assessPayrollReadiness(input: ReadinessInput): ReadinessReport {
     units,
     rows,
   };
+}
+
+/**
+ * PAY-005 R8: the blocking findings no other part of the calculation raises. The
+ * calculation turns each into a blocker on the employee's result, so data changed after
+ * the period opened still stops it from being submitted. Every other blocking code is
+ * already the calculation's own (CALCULATION_OWNED_BLOCKING), and repeating it would
+ * count one problem twice.
+ */
+export const READINESS_ONLY_BLOCKING = [
+  "TERM_LAPSED",
+  "BANK_ACCOUNT_MISSING",
+  "BANK_ACCOUNT_INVALID",
+  "BANK_ACCOUNT_SHARED",
+  "PTKP_MISSING",
+  "PTKP_UNKNOWN",
+  "PTKP_CONFLICT",
+  "BPJS_ACTIVE_DATE_MISSING",
+] as const satisfies readonly (ReadinessCode & PayrollBlockerCode)[];
+
+/**
+ * Blocking codes the calculation raises itself, under the same name or as PROFILE_MISSING
+ * (calculation.ts profileOf refuses a profile without a start date), or that stop it
+ * outright (policy). Kept as a list so a test can show every blocking code sits in exactly
+ * one of the two.
+ */
+export const CALCULATION_OWNED_BLOCKING: readonly ReadinessCode[] = [
+  "POLICY_MISSING",
+  "PPH21_SETTINGS_INVALID",
+  "PPH21_TER_REQUIRED",
+  "SERVICE_END_UNRESOLVED",
+  "SERVICE_START_MISSING",
+  "PROFILE_MISSING",
+  ...(Object.keys(ENGINE_BLOCKING) as ReadinessCode[]),
+];
+
+/**
+ * The PAY-005-only blockers of each employment, as the calculation stores them. Includes
+ * employments outside the calculation's population (TERM_LAPSED), which the calculation
+ * would otherwise leave out without a word.
+ */
+export function readinessCalculationBlockers(report: ReadinessReport): Map<string, PayrollBlocker[]> {
+  const only = new Set<string>(READINESS_ONLY_BLOCKING);
+  const byEmployment = new Map<string, PayrollBlocker[]>();
+  for (const row of report.rows) {
+    if (row.employmentId === null) continue;
+    const blockers = row.findings
+      .filter((finding) => finding.severity === "BLOCKING" && only.has(finding.code))
+      .map((finding) => ({ code: finding.code as PayrollBlockerCode, message: finding.message }));
+    if (blockers.length > 0) byEmployment.set(row.employmentId, blockers);
+  }
+  return byEmployment;
 }
 
 const SEVERITY_LABEL: Record<ReadinessSeverity, string> = { BLOCKING: "Penghalang", WARNING: "Peringatan" };

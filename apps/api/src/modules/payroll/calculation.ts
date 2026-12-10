@@ -41,6 +41,10 @@ import { needsAnnualCalculation, type Pph21SourceRow } from "./pph21.js";
 import { findPph21AnnualPolicy, loadAnnualMonths } from "./pph21-annual-store.js";
 import { employerPph21Lines } from "./pph21-employer.js";
 import { loadPph21SourceRows } from "./reports.js";
+import { assessPayrollReadiness, readinessCalculationBlockers } from "./readiness.js";
+// readiness-store.ts imports profileOf from this module in turn. Neither module uses the
+// other while it is being loaded, only inside functions, so the cycle is harmless.
+import { loadReadinessInput } from "./readiness-store.js";
 import { bindReimbursementHandoffs } from "./reimbursement-link.js";
 import { writeAudit } from "./store.js";
 import {
@@ -149,7 +153,29 @@ export type CalculationOutcome = {
   thrPayDateLate?: { latestPayDate: string };
   /** PAY-003-THR T4/T9: employments in the population with less than the minimum service. */
   notEligibleCount?: number;
+  /** PAY-005 R8: blockers the readiness check added to this monthly run. */
+  readinessBlockerCount?: number;
 };
+
+/** A result that carries blockers and no figure: the engine was not, or could not be, called. */
+function blockedOnlyResult(employmentId: string, blockers: PayrollBlocker[]): EmployeePayrollResult {
+  return {
+    employmentId,
+    lines: [],
+    gross: 0,
+    deductions: 0,
+    net: 0,
+    payable: 0,
+    employerCost: 0,
+    payFactor: 1,
+    payFactorReason: "none",
+    bpjsBase: 0,
+    extraFamilyMembers: 0,
+    monthsOfService: 0,
+    yearsOfService: 0,
+    blockers,
+  };
+}
 
 /** ISO date minus whole days, as an ISO date; calendar arithmetic only, no clock. */
 function isoDateMinusDays(iso: string, days: number): string {
@@ -762,6 +788,25 @@ export async function calculatePeriod(
         : [],
     );
 
+    // PAY-005 R8 (payroll-readiness.md): the data rules only the readiness check owns (PTKP,
+    // bank account, BPJS active date, a lapsed contract) are judged again on every monthly
+    // run, on this run's connection, so data changed after the period opened is caught here
+    // and not only on the readiness screen. Each statement reads the data committed when it
+    // runs (READ COMMITTED), so a change landing mid-run can only add a blocker, never move a
+    // figure. THR is not judged (R2).
+    const readinessBlockers = isThr
+      ? new Map<string, PayrollBlocker[]>()
+      : readinessCalculationBlockers(
+          assessPayrollReadiness(
+            await loadReadinessInput(client, {
+              legalEntityKey: period.legalEntityKey,
+              periodStart: period.periodStart,
+              periodEnd: period.periodEnd,
+              payDate: period.payDate,
+            }),
+          ),
+        );
+
     for (const employment of employments) {
       const loan = loans.get(employment.employeeId) ?? { outstanding: 0, deduction: 0 };
       const employmentInputs: PeriodInputs = {
@@ -852,22 +897,7 @@ export async function calculatePeriod(
             policy: resolved.policy,
           })
         : null;
-      const result: EmployeePayrollResult = calculated ?? {
-            employmentId: employment.employmentId,
-            lines: [],
-            gross: 0,
-            deductions: 0,
-            net: 0,
-            payable: 0,
-            employerCost: 0,
-            payFactor: 1,
-            payFactorReason: "none",
-            bpjsBase: 0,
-            extraFamilyMembers: 0,
-            monthsOfService: 0,
-        yearsOfService: 0,
-        blockers: [PROFILE_MISSING],
-      };
+      const result: EmployeePayrollResult = calculated ?? blockedOnlyResult(employment.employmentId, [PROFILE_MISSING]);
       if (!profile) skipped.push({ employmentId: employment.employmentId, blocker: PROFILE_MISSING });
       if (unresolvedEnd) result.blockers.push(SERVICE_END_UNRESOLVED);
       result.blockers.push(...linkBlockers);
@@ -1045,6 +1075,54 @@ export async function calculatePeriod(
       }
     }
 
+    // PAY-005 R8: the readiness blockers are added only now, once every amount above is
+    // final, so not one figure depends on them (the PPh21 lines included). An employee the
+    // engine already blocked for the same reason (BANK_ACCOUNT_MISSING) keeps one blocker.
+    // An employment outside the population (TERM_LAPSED: the contract ended, the employment
+    // did not) gets a result carrying the blocker and nothing else, like PROFILE_MISSING:
+    // leaving it out would let the period be submitted without paying that person.
+    let readinessBlockerCount = 0;
+    for (const [employmentId, blockers] of readinessBlockers) {
+      const target = resultByEmployment.get(employmentId);
+      if (target) {
+        for (const blocker of blockers) {
+          if (target.result.blockers.some((existing) => existing.code === blocker.code)) continue;
+          // The stored row holds this same array, so the blocker is written with it. Tagged,
+          // so the PPh21 readings of this row (the report, a THR's increment) stay as they were.
+          target.result.blockers.push({ ...blocker, readiness: true });
+          readinessBlockerCount += 1;
+        }
+        continue;
+      }
+      // Not tagged: this row has no figure at all, and a PPh21 reading must skip it as blocked.
+      const result = blockedOnlyResult(employmentId, [...blockers]);
+      results.push(result);
+      skipped.push({ employmentId, blocker: blockers[0]! });
+      readinessBlockerCount += blockers.length;
+      const previousRow = previousByEmployment.get(employmentId);
+      resultRows.push({
+        id: randomUUID(),
+        employment_id: employmentId,
+        compensation_profile_id: null,
+        revision: (previousRow?.revision ?? 0) + 1,
+        previous_result_id: previousRow?.id ?? null,
+        gross: result.gross,
+        deductions: result.deductions,
+        net: result.net,
+        payable: result.payable,
+        employer_cost: result.employerCost,
+        pay_factor: result.payFactor,
+        pay_factor_reason: result.payFactorReason,
+        bpjs_base: result.bpjsBase,
+        extra_family_members: result.extraFamilyMembers,
+        blockers: result.blockers,
+        input_snapshot: {
+          period_fingerprint: periodFingerprint,
+          inputs: inputsOf(inputsByEmployment.get(employmentId) ?? []),
+        },
+      });
+    }
+
     // Two statements rather than one per employee and one per line: a few hundred
     // employees would otherwise mean thousands of round trips inside one
     // transaction, on a phone.
@@ -1105,6 +1183,8 @@ export async function calculatePeriod(
           ? { reimbursement_handoff_enabled: true, reimbursement_employee_count: reimbursedEmployees.size }
           : {}),
         ...(isThr ? { period_kind: "THR", not_eligible_count: notEligibleCount } : {}),
+        // PAY-005 R8: how many of the blockers above came from the readiness check.
+        ...(isThr ? {} : { readiness_blocker_count: readinessBlockerCount }),
         // Counts only (payroll-thr.md section 6): how many rows rest on an average wage, how many
         // of those on a figure human capital typed, and how many are blocked for want of either.
         ...(isThr && thrAverageCounts.rows > 0
@@ -1124,7 +1204,7 @@ export async function calculatePeriod(
       skipped,
       policyProblems: [],
       conflict: false,
-      ...(isThr ? { notEligibleCount } : {}),
+      ...(isThr ? { notEligibleCount } : { readinessBlockerCount }),
     };
   } catch (error) {
     await client.query("ROLLBACK");

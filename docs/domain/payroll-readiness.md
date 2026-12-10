@@ -13,6 +13,7 @@ Termasuk:
 
 - pemeriksaan per pegawai dan per periode atas data yang dibaca PAY-003 untuk periode **bulanan** (`REGULAR`);
 - gerbang pada transisi `DRAFT → COLLECTING` (§4);
+- pemeriksaan ulang saat periode bulanan dihitung dan saat diajukan, agar data yang berubah sesudah periode dibuka tetap tertangkap (R8);
 - layar admin "Kesiapan Data Payroll" dengan ringkasan per unit, daftar per pegawai, tautan perbaikan, dan ekspor CSV (§6).
 
 Di luar cakupan:
@@ -119,18 +120,21 @@ Pesan temuan tidak memuat nominal, nomor rekening, NIK, atau nilai PTKP.
 ## 4. Kapan dijalankan dan keputusan
 
 1. **Otomatis** saat HC menjalankan "mulai kumpulkan input" (`start_collecting`, `DRAFT → COLLECTING`) pada periode bulanan, setelah tabel transisi mengizinkan aksi itu dan sebelum periode berpindah state.
-2. **Kapan saja** dari layar atau `GET /payroll/readiness?month=YYYY-MM`. Bila periode bulanan bulan itu sudah ada, tanggal periodenya yang dipakai; bila belum, dipakai awal/akhir bulan dan tanggal gajian bawaan tanggal 25 (`createPeriod`).
+2. **Otomatis setiap kali periode bulanan dihitung** (`calculate`, R8): aturan yang hanya dimiliki PAY-005 menjadi blocker pada hasil pegawai yang terkena.
+3. **Otomatis saat periode bulanan diajukan** (`submit`, R8): pemeriksaan lengkap dijalankan lagi sesudah tabel transisi mengizinkan pengajuan; temuan menghalangi menolak pengajuan.
+4. **Kapan saja** dari layar atau `GET /payroll/readiness?month=YYYY-MM`. Bila periode bulanan bulan itu sudah ada, tanggal periodenya yang dipakai; bila belum, dipakai awal/akhir bulan dan tanggal gajian bawaan tanggal 25 (`createPeriod`).
 
 | # | Keputusan (`DRAFT`, default agent 2026-12-10) | Alasan |
 |---|---|---|
 | R1 | Temuan **menghalangi** menolak pembukaan periode (`409 PAYROLL_READINESS_BLOCKED`); pegawai tidak dikeluarkan diam-diam dari periode | PAY-003 fail closed di tingkat periode (§5.4: periode tidak dapat diajukan bila ada blocker), dan `calculation.ts` sengaja tidak membuang pegawai yang datanya kurang ("Leaving them out would hide them"). Mengeluarkan pegawai berarti tidak membayar orang tanpa keputusan siapa pun. v1 tidak punya override. |
 | R2 | Gerbang tidak berlaku untuk periode THR | populasi THR berbeda (masa tenggang 30 hari, kategori berhak sendiri, PAY-003-THR) |
-| R3 | "Kembalikan" dan "setujui buka ulang" yang berakhir di `COLLECTING` tidak digerbang | periode itu sudah pernah dibuka; menolaknya justru menahan perbaikan. Blocker perhitungan tetap menahan pengajuan. |
+| R3 | "Kembalikan" dan "setujui buka ulang" yang berakhir di `COLLECTING` tidak digerbang | periode itu sudah pernah dibuka; menolaknya justru menahan perbaikan. Perhitungan dan pengajuan berikutnya tetap memeriksa (R8). |
 | R4 | Hasil tidak disimpan; dihitung saat diminta | tidak perlu migration atau tabel baru; hasil selalu mencerminkan data terkini |
 | R5 | Pembaca: `payroll.periods.manage`, `payroll.profiles.manage`, `payroll.calculate`, `payroll.inputs.manage` | yang membuka periode dan yang memperbaiki datanya; layar memuat nama dan NIP tetapi tidak memuat angka |
 | R6 | Daftar per pegawai tidak dipaginasi (§8) | dibatasi jumlah pegawai satu bulan, seperti PAY-003 §7.1 |
 | R7 | Audit pada setiap pemeriksaan gerbang dan setiap ekspor CSV; membaca layar tidak diaudit | sama dengan pola laporan PAY-003; gerbang adalah keputusan, ekspor membawa data keluar |
-| R8 | Aturan yang hanya dimiliki PAY-005 (PTKP, rekening ganda/tidak sah, BPJS PPU tanpa tanggal, kontrak habis) diperiksa sekali saat periode dibuka, tidak diulang saat hitung, ajukan, atau sahkan; halaman periode `COLLECTING`/`CALCULATED` menautkan "periksa ulang" | menggerbang ajukan dan sahkan mengubah alur PAY-003 di luar tugas ini; perubahan profil sesudah dibuka tetap terlihat di layar ini. Menjadikan aturan itu blocker perhitungan adalah tindak lanjut terpisah |
+| R8 | Aturan yang hanya dimiliki PAY-005 (`READINESS_ONLY_BLOCKING`: `TERM_LAPSED`, `BANK_ACCOUNT_MISSING`, `BANK_ACCOUNT_INVALID`, `BANK_ACCOUNT_SHARED`, `PTKP_MISSING`, `PTKP_UNKNOWN`, `PTKP_CONFLICT`, `BPJS_ACTIVE_DATE_MISSING`) diperiksa lagi **setiap kali periode bulanan dihitung**, di dalam transaksi perhitungan. Pegawai yang terkena **ditandai**: temuan menjadi blocker pada baris hasilnya, sehingga blocker periode naik dan pengajuan tertolak (`PAYROLL_BLOCKERS_PRESENT`). Perhitungan tidak ditolak seluruhnya. Blocker ditambahkan sesudah semua angka final (termasuk PPh21 ditanggung yayasan) dan diberi tanda `readiness: true`; pembacaan PPh21 dari hasil tersimpan (laporan PPh21, selisih PPh21 THR atas gaji bulan yang sama, `reports.ts loadPph21SourceRows`) tidak menghitung blocker bertanda itu, sehingga tidak satu angka pun berubah. Kode yang sudah dinaikkan mesin (rekening kosong pada nilai dibayar positif) tidak digandakan dan tidak bertanda. Kepegawaian yang keluar dari populasi perhitungan karena kontraknya habis (`TERM_LAPSED`) mendapat baris hasil tanpa angka yang membawa blocker itu, sama dengan `PROFILE_MISSING`. Saat **diajukan**, pemeriksaan lengkap dijalankan lagi dan temuan menghalangi menolak pengajuan (`409 PAYROLL_READINESS_BLOCKED`), karena perubahan profil atau kepegawaian sesudah perhitungan terakhir tidak meninggalkan blocker di hasil tersimpan (hanya perubahan input yang membuat perhitungan basi). Pengajuan juga membandingkan kepegawaian yang ikut perhitungan menurut data sekarang dengan isi run perhitungan terakhir; bila ada yang masuk (kontrak diperpanjang, pegawai baru dicatat terlambat) atau keluar (akhir kepegawaian sebelum awal periode dicatat terlambat), pengajuan ditolak `409 PAYROLL_CALCULATION_STALE` dengan jumlahnya. Perubahan **di dalam** kepegawaian yang tetap di populasi sesudah perhitungan terakhir (akhir di tengah periode, kategori lain, profil diubah) belum tertangkap: hasil belum menyimpan data induk yang dibaca perhitungan; ini tindak lanjut terpisah | konsisten dengan alur PAY-003: `calculation.ts` sudah menyimpan blocker per pegawai dan tidak membuang pegawai yang datanya kurang; menolak seluruh perhitungan akan menyembunyikan angka pegawai lain yang datanya benar. Kode lain yang menghalangi sudah menjadi blocker perhitungan sendiri (`CALCULATION_OWNED_BLOCKING`); tes unit menjaga setiap kode menghalangi berada di tepat satu daftar |
+| R9 | "Sahkan" tidak digerbang ulang | Direktur tidak dapat memperbaiki data induk; jalannya adalah "kembalikan". Data yang berubah antara diajukan dan disahkan belum tertangkap; menggerbang sahkan adalah tindak lanjut bila diperlukan |
 
 Asumsi lain (`DRAFT`):
 
@@ -145,6 +149,7 @@ Asumsi lain (`DRAFT`):
 |---|---|---|---|
 | GET | `/payroll/readiness?month=YYYY-MM` atau `?periodId=<uuid>` (`&format=csv`) | salah satu dari R5 | tepat satu dari `month`/`periodId`; `409 PAYROLL_READINESS_NOT_APPLICABLE` untuk periode THR |
 | POST | `/payroll/periods/:periodId/transitions` `{ action: "start_collecting" }` | `payroll.periods.manage` (tidak berubah) | periode bulanan dengan temuan menghalangi: `409 PAYROLL_READINESS_BLOCKED` berisi jumlah pegawai dan temuan, bukan daftar nama |
+| POST | `/payroll/periods/:periodId/transitions` `{ action: "submit" }` | `payroll.submit` (tidak berubah) | sesudah precondition PAY-003 (hasil terbaru, tanpa blocker) lolos: periode bulanan dengan temuan menghalangi ditolak `409 PAYROLL_READINESS_BLOCKED`, bentuk sama; populasi berubah sesudah perhitungan terakhir ditolak `409 PAYROLL_CALCULATION_STALE` berisi `population: { added, removed }` (R8) |
 | GET | `/payroll/employments?employmentId=<uuid>` | tidak berubah | penyaring baru untuk tautan dari layar ini ke profil kompensasi |
 
 Rute baru tercatat di manifest AUTH-011 (`docs/domain/AUTH-011-admin-route-permissions.json`).
@@ -169,7 +174,8 @@ CSV: BOM UTF-8, CRLF, kolom NIP, Nama, Unit, Kategori, Status pegawai, Tingkat, 
 ## 7. Privasi dan audit
 
 - Temuan hanya memuat kode, tingkat, dan pesan tanpa nominal, nomor rekening, NIK, atau PTKP. NIK dibaca sebagai "ada atau tidak" (`nik_sealed IS NOT NULL`); nilai tersegel tidak pernah dibuka.
-- `payroll.period.readiness_checked` (setiap pemeriksaan gerbang, lolos atau ditolak): `pay_date`, `can_open`, jumlah pegawai/temuan, dan jumlah per kode. Tanpa nama, NIP, atau rekening.
+- `payroll.period.readiness_checked` (setiap pemeriksaan gerbang buka dan ajukan, lolos atau ditolak): `pay_date`, `can_open`, jumlah pegawai/temuan, jumlah per kode, dan `transition` (`start_collecting` atau `submit`); untuk `submit` juga `population_added` dan `population_removed`. Tanpa nama, NIP, atau rekening.
+- `payroll.period.calculated` periode bulanan memuat `readiness_blocker_count`: jumlah blocker yang ditambahkan pemeriksaan ini (R8).
 - `payroll.readiness.exported` (setiap unduhan CSV): `pay_date`, `row_count`.
 - Kedua payload lolos pemeriksaan kunci terlarang tabel audit payroll (PAY-003 §8).
 
@@ -180,13 +186,16 @@ Daftar per pegawai dikirim utuh tanpa paginasi server: satu laporan = satu bulan
 ## 9. Kegagalan dan rollback
 
 - Gagal memuat data (database tidak tersedia) pada gerbang: transisi gagal dengan 500 dan periode tetap `DRAFT` (fail closed).
-- Rollback: revert PR. Tidak ada migration, tabel, atau permission baru; audit event yang sudah tercatat tetap valid sebagai riwayat. Tanpa PR ini, `start_collecting` kembali tanpa gerbang dan blocker PAY-003 tetap menahan pengajuan.
+- Gagal memuat data saat hitung atau ajukan: perhitungan di-rollback seluruhnya, atau pengajuan gagal 500; periode tetap di state semula.
+- Rilis R8: periode bulanan yang sudah terbuka atau dibuka ulang akan mendapat blocker R8 dari data lama yang belum pernah lolos PAY-005 (v1 tanpa override). Sebelum rilis, jalankan `GET /payroll/readiness` untuk setiap periode bulanan yang sedang terbuka; per 2026-12-10 belum ada periode yang pernah dibuka di production.
+- Rollback: revert PR. Tidak ada migration, tabel, atau permission baru; audit event yang sudah tercatat tetap valid sebagai riwayat. Tanpa PR ini, `start_collecting` kembali tanpa gerbang dan blocker PAY-003 tetap menahan pengajuan. Revert R8 saja mengembalikan pemeriksaan ke "sekali saat dibuka"; baris hasil yang sudah memuat blocker R8 tetap sah sebagai riwayat dan hilang dari angka periode pada perhitungan berikutnya.
 
 ## 10. Tes
 
-- `apps/api/test/payroll-readiness.test.ts`: setiap kode, ringkasan per unit, urutan, payload audit tanpa data pribadi, CSV, dan kesamaan `PAYROLL_TERMS` dengan `CATEGORY_BY_TERM`.
+- `apps/api/test/payroll-readiness.test.ts`: setiap kode, ringkasan per unit, urutan, payload audit tanpa data pribadi, CSV, kesamaan `PAYROLL_TERMS` dengan `CATEGORY_BY_TERM`, dan pembagian setiap kode menghalangi antara `READINESS_ONLY_BLOCKING` dan `CALCULATION_OWNED_BLOCKING` (R8).
+- `apps/api/test/payroll-calculation.integration.test.ts` (R8): sesudah periode dibuka, rekening dikosongkan, PTKP diubah, dan kontrak lewat; perhitungan menandai pegawai tanpa mengubah satu angka atau baris hasil pun, pengajuan melihat perubahan sesudah perhitungan terakhir (termasuk pegawai yang masuk atau keluar populasi), blocker hilang setelah datanya diselesaikan, dan selisih PPh21 THR membaca baris gaji bertanda blocker R8 sama seperti sebelumnya.
 - `apps/api/test/payroll-readiness.integration.test.ts`: PostgreSQL sungguhan, populasi, `TERM_LAPSED`, `PROFILE_MISSING`, `PTKP_MISSING`, `BANK_ACCOUNT_SHARED`, CSV, dan query legal entity bawaan.
-- `apps/api/test/payroll-routes.test.ts`: izin rute, validasi query, CSV dan auditnya, gerbang 409, THR tidak digerbang, kembalikan tidak digerbang.
+- `apps/api/test/payroll-routes.test.ts`: izin rute, validasi query, CSV dan auditnya, gerbang 409 saat buka dan ajukan, populasi berubah saat ajukan, pemeriksaan ajukan baru berjalan sesudah precondition PAY-003 lolos, THR tidak digerbang, kembalikan tidak digerbang.
 - Web: `payrollReadiness.test.ts`, `AdminPayrollReadinessPage.test.tsx`, `authorization.test.tsx`.
 
 Semua data tes sintetis.

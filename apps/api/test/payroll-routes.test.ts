@@ -169,6 +169,8 @@ function createPool(
     draftedSlips?: { slipCount: number; gross: string; deductions: string; employerBlock: boolean };
     /** PAY-005: one employment without a compensation profile, which blocks opening. */
     readinessBlocked?: boolean;
+    /** PAY-005 R8: the employments the period's last calculation run holds; none by default. */
+    calculatedEmployments?: string[];
   } = {},
 ) {
   const audits: string[] = [];
@@ -201,6 +203,11 @@ function createPool(
       return { rows: keys.map((permissionKey) => ({ permissionKey })), rowCount: keys.length };
     }
     if (/^\s*(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return { rows: [], rowCount: 0 };
+    // PAY-005 R8 (readiness-store.ts populationDrift): who the last calculation run holds.
+    if (sql.includes('AS "calculatedEmploymentId"')) {
+      const ids = options.calculatedEmployments ?? [];
+      return { rows: ids.map((calculatedEmploymentId) => ({ calculatedEmploymentId })), rowCount: ids.length };
+    }
     // PAY-005 readiness (readiness-store.ts). Answered before the calculation's own
     // employment and profile branches below, whose queries these resemble.
     if (sql.includes('AS "latestTermCategory"')) {
@@ -526,6 +533,7 @@ async function call(
     payslipLayout?: unknown;
     draftedSlips?: { slipCount: number; gross: string; deductions: string; employerBlock: boolean };
     readinessBlocked?: boolean;
+    calculatedEmployments?: string[];
   } = {},
 ) {
   const { pool, audits, auditPayloads, updates, transitions, inputWrites, deletes } = createPool(persona, options.period ?? {}, {
@@ -535,6 +543,7 @@ async function call(
     ...(options.payslipLayout === undefined ? {} : { payslipLayout: options.payslipLayout }),
     ...(options.draftedSlips === undefined ? {} : { draftedSlips: options.draftedSlips }),
     ...(options.readinessBlocked === undefined ? {} : { readinessBlocked: options.readinessBlocked }),
+    ...(options.calculatedEmployments === undefined ? {} : { calculatedEmployments: options.calculatedEmployments }),
   });
   const app = Fastify({ logger: false });
   await registerPayrollRoutes(app, pool, config);
@@ -954,6 +963,89 @@ describe("PAY-003 transitions", () => {
     });
     expect(response.statusCode).toBe(409);
     expect(response.json().code).toBe("PAYROLL_BLOCKERS_PRESENT");
+  });
+
+  // A clean, current calculation: nothing the lifecycle reads would refuse it.
+  const calculated = {
+    state: "CALCULATED",
+    resultCount: 5,
+    lastCalculatedAt: "2026-09-20T00:00:00.000Z",
+    inputCount: 3,
+    calculatedInputCount: 3,
+    lastInputRecordedAt: "2026-09-19T00:00:00.000Z",
+    calculatedLastInputRecordedAt: "2026-09-19T00:00:00.000Z",
+  };
+
+  it("checks the data again on submission and records it (PAY-005 R8)", async () => {
+    const { response, audits, auditPayloads } = await call("hc", "POST", `/payroll/periods/${PERIOD_ID}/transitions`, {
+      ...transition("submit"),
+      period: calculated,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(audits).toEqual(["payroll.period.readiness_checked", "payroll.period.submitted"]);
+    expect(auditPayloads[0]?.payload).toMatchObject({
+      can_open: true,
+      transition: "submit",
+      population_added: 0,
+      population_removed: 0,
+    });
+  });
+
+  it("refuses submission when someone left the population after the last calculation (PAY-005 R8)", async () => {
+    const { response, audits, auditPayloads, transitions } = await call(
+      "hc",
+      "POST",
+      `/payroll/periods/${PERIOD_ID}/transitions`,
+      { ...transition("submit"), period: calculated, calculatedEmployments: [EMPLOYMENT_ID] },
+    );
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code: "PAYROLL_CALCULATION_STALE", population: { added: 0, removed: 1 } });
+    expect(response.json().message).toContain("Hitung ulang");
+    expect(transitions).toEqual([]);
+    expect(audits).toEqual(["payroll.period.readiness_checked"]);
+    expect(auditPayloads[0]?.payload).toMatchObject({ population_removed: 1 });
+  });
+
+  it("refuses submission when data changed after the calculation now blocks an employee (PAY-005 R8)", async () => {
+    const { response, audits, auditPayloads, updates, transitions } = await call(
+      "hc",
+      "POST",
+      `/payroll/periods/${PERIOD_ID}/transitions`,
+      { ...transition("submit"), period: calculated, readinessBlocked: true },
+    );
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      code: "PAYROLL_READINESS_BLOCKED",
+      readiness: { blockingEmployees: 1, periodBlockingFindings: 0 },
+    });
+    expect(response.json().message).toContain("belum dapat diajukan");
+    expect(response.json().message).toContain("hitung ulang");
+    expect(updates).toEqual([]);
+    expect(transitions).toEqual([]);
+    expect(audits).toEqual(["payroll.period.readiness_checked"]);
+    const payload = auditPayloads[0]?.payload as Record<string, unknown>;
+    expect(payload).toMatchObject({ can_open: false, transition: "submit" });
+    expect(JSON.stringify(payload)).not.toContain("Pegawai Uji");
+  });
+
+  it("does not run the check on submission before the lifecycle allows it", async () => {
+    const { response, audits } = await call("hc", "POST", `/payroll/periods/${PERIOD_ID}/transitions`, {
+      ...transition("submit"),
+      period: { ...calculated, blockerCount: 2 },
+      readinessBlocked: true,
+    });
+    expect(response.json().code).toBe("PAYROLL_BLOCKERS_PRESENT");
+    expect(audits).toEqual([]);
+  });
+
+  it("does not gate the submission of a THR period (PAY-005 R2)", async () => {
+    const { response, audits } = await call("hc", "POST", `/payroll/periods/${PERIOD_ID}/transitions`, {
+      ...transition("submit"),
+      period: { ...calculated, kind: "THR" },
+      readinessBlocked: true,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(audits).not.toContain("payroll.period.readiness_checked");
   });
 
   it("refuses submission when an input was recorded after the last calculation", async () => {

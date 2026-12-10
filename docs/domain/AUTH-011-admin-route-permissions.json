@@ -1069,8 +1069,7 @@
     "method": "GET",
     "url": "/admin/leave/employees/:employeeId/annual-ledger",
     "permissions": [
-      "leave.configuration.manage",
-      "leave.balance.adjust"
+      "leave.configuration.manage"
     ]
   },
   {

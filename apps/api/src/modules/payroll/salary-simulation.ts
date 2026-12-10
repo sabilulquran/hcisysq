@@ -13,6 +13,7 @@
 
 import { quoteCsvCell } from "../../lib/csv.js";
 import {
+  BPJS_TK_EMPLOYEE_CODES,
   calculateEmployeePayroll,
   EMPTY_PERIOD_INPUTS,
   yearsOfService,
@@ -45,7 +46,11 @@ export type SimulationFigures = {
   payable: Rupiah;
   /** Employer-paid contributions on top of gross (BPJS Ketenagakerjaan), before PPh21. */
   employerCost: Rupiah;
-  /** gross + employerCost: what the month costs the yayasan before PPh21. */
+  /**
+   * What the month costs the yayasan before PPh21: what the employee receives, the deductions it
+   * remits for them (BPJS), and the employer contributions. Equal to gross + employerCost when the
+   * pay factor is 1; lower while an early-service or proration factor applies (DRAFT S-2).
+   */
   totalCost: Rupiah;
 };
 
@@ -64,9 +69,9 @@ export type SalarySimulationRow = {
   simulated: SimulationFigures;
   difference: SimulationFigures;
   /**
-   * Engine findings that leave the figures complete (NOTE_CODES), today or under the scenario.
-   * SPECIAL_QUALIFICATION_NEGATIVE matters most: the raise passes the person's special-qualification
-   * target, so the real calculation would wait for a salary adjustment.
+   * Engine findings that leave the figures complete (NOTE_CODES), today or under the scenario, and
+   * SPECIAL_QUALIFICATION_CAPPED when the computed pay passes the person's special-qualification
+   * target and the figures carry the deduction the real calculation requires (DRAFT S-9).
    */
   notes: string[];
 };
@@ -80,9 +85,11 @@ export type SalarySimulationExcluded = {
   unitName: string | null;
   /**
    * NOT_IN_PAYROLL: the calculation would not pay this employment (no profile in force, no
-   * payroll term). BLOCKED: the engine refuses it, today or under the scenario.
+   * payroll term). PAID_FROM_INPUTS: an honorarium, paid per attendance and teaching hour rather
+   * than from the scale, so a scale change does not reach it (DRAFT S-10). BLOCKED: the engine
+   * refuses it, today or under the scenario.
    */
-  reason: "NOT_IN_PAYROLL" | "BLOCKED";
+  reason: "NOT_IN_PAYROLL" | "PAID_FROM_INPUTS" | "BLOCKED";
   blockedIn: "CURRENT" | "SIMULATED" | "BOTH" | null;
   codes: string[];
 };
@@ -136,23 +143,62 @@ export function applySalaryScenario(policy: PayrollPolicy, scenario: SalarySimul
 export const NOTE_CODES: ReadonlySet<string> = new Set([
   "BANK_ACCOUNT_MISSING",
   "LEAVING_WITHOUT_PRORATION",
-  "SPECIAL_QUALIFICATION_NEGATIVE",
   "LOAN_EXCEEDS_BALANCE",
+]);
+
+/** Deductions the yayasan pays on to BPJS on the employee's behalf, so part of its cost. */
+const REMITTED_DEDUCTION_CODES: ReadonlySet<string> = new Set([
+  "BPJS_KES",
+  "BPJS_KES_EXTRA",
+  ...BPJS_TK_EMPLOYEE_CODES,
+]);
+
+/**
+ * Earnings the engine adds after it compares pay with the special-qualification target
+ * (engine.ts computePermanent): with empty period inputs only the BPJS Kesehatan allowance is
+ * not zero. Everything else earned is what the target is compared with.
+ */
+const EARNINGS_AFTER_TARGET_CHECK: ReadonlySet<string> = new Set([
+  "OVERTIME", "BPJS_KES_ALLOW", "ARREARS", "PJ_MEDIA", "OTHER_INCOME", "ADJUST_EARN", "REIMBURSE",
 ]);
 
 const ZERO: SimulationFigures = { basic: 0, gross: 0, deductions: 0, payable: 0, employerCost: 0, totalCost: 0 };
 const FIGURE_KEYS = Object.keys(ZERO) as (keyof SimulationFigures)[];
 
 function figuresOf(result: EmployeePayrollResult): SimulationFigures {
-  const basic = result.lines.filter((line) => line.code === "BASIC").reduce((sum, line) => sum + line.amount, 0);
+  const sum = (keep: (code: string, category: string) => boolean) =>
+    result.lines.filter((line) => keep(line.code, line.category)).reduce((total, line) => total + line.amount, 0);
+  const remitted = sum((code, category) => category === "DEDUCTION" && REMITTED_DEDUCTION_CODES.has(code));
   return {
-    basic,
+    basic: sum((code) => code === "BASIC"),
     gross: result.gross,
     deductions: result.deductions,
     payable: result.payable,
     employerCost: result.employerCost,
-    totalCost: result.gross + result.employerCost,
+    totalCost: result.payable + remitted + result.employerCost,
   };
+}
+
+/**
+ * D1 (payroll-calculation-v1.md): pay above a special-qualification target is not paid; the
+ * calculation waits until a deduction brings it back to the target. The simulation applies that
+ * deduction itself, so a raise that only pushes such a person further past the target costs
+ * nothing, which is what the real calculation would pay (DRAFT S-9). Returns the result unchanged
+ * when the target is not passed.
+ */
+function heldToTarget(
+  result: EmployeePayrollResult,
+  rerun: (adjustment: number) => EmployeePayrollResult,
+  target: number | null,
+): { result: EmployeePayrollResult; capped: boolean } {
+  if (target === null || !result.blockers.some((blocker) => blocker.code === "SPECIAL_QUALIFICATION_NEGATIVE")) {
+    return { result, capped: false };
+  }
+  const covered = result.lines
+    .filter((line) => line.category === "EARNING" && !EARNINGS_AFTER_TARGET_CHECK.has(line.code))
+    .reduce((total, line) => total + line.amount, 0);
+  // A whole-rupiah deduction at least as large as the overshoot, as the engine requires.
+  return { result: rerun(-Math.ceil(covered - target)), capped: true };
 }
 
 function combine(left: SimulationFigures, right: SimulationFigures, sign: 1 | -1): SimulationFigures {
@@ -189,6 +235,11 @@ export function simulateSalaryChange(
   input: Pick<ReadinessInput, "period" | "employments">,
   policy: PayrollPolicy,
   scenario: SalarySimulationScenario,
+  /**
+   * Names of the units employees are paid under (profile `unit_ref`), which is how the period
+   * report groups pay and where the unit multiplier comes from. Without a name the unit id is shown.
+   */
+  payrollUnitNames: ReadonlyMap<string, string> = new Map(),
 ): SalarySimulationReport {
   const { periodStart, periodEnd, payDate } = input.period;
   const simulatedPolicy = applySalaryScenario(policy, scenario);
@@ -196,15 +247,20 @@ export function simulateSalaryChange(
   const excluded: SalarySimulationExcluded[] = [];
 
   for (const facts of input.employments) {
+    const profile = facts.engineProfile;
+    // Grouped the way the period report groups pay: by the unit on the compensation profile, which
+    // also gives the unit multiplier; the placement only when the profile names none.
+    const payrollUnit = profile?.unitRef ?? null;
     const who = {
       employmentId: facts.employmentId,
       employeeId: facts.employeeId,
       employeeNumber: facts.employeeNumber,
       fullName: facts.fullName,
-      unitId: facts.unitId,
-      unitName: facts.unitName,
+      unitId: payrollUnit ?? facts.unitId,
+      unitName: payrollUnit
+        ? payrollUnitNames.get(payrollUnit) ?? (payrollUnit === facts.unitId ? facts.unitName : payrollUnit)
+        : facts.unitName,
     };
-    const profile = facts.engineProfile;
     // The calculation leaves out an employment whose end is not known (calculation.ts
     // SERVICE_END_UNRESOLVED); the simulation does not guess a figure for it either.
     if (!profile || facts.endBasis === "UNKNOWN") {
@@ -216,16 +272,23 @@ export function simulateSalaryChange(
       });
       continue;
     }
-    const run = (activePolicy: PayrollPolicy) => calculateEmployeePayroll({
+    if (profile.category === "HONORARIUM") {
+      excluded.push({ ...who, reason: "PAID_FROM_INPUTS", blockedIn: null, codes: [] });
+      continue;
+    }
+    const run = (activePolicy: PayrollPolicy, adjustment = 0) => calculateEmployeePayroll({
       profile,
-      inputs: { ...EMPTY_PERIOD_INPUTS },
+      inputs: { ...EMPTY_PERIOD_INPUTS, adjustment },
       payDate,
       periodStart,
       periodEnd,
       policy: activePolicy,
     });
-    const current = run(policy);
-    const simulated = run(simulatedPolicy);
+    const target = profile.specialQualificationTarget;
+    const currentHeld = heldToTarget(run(policy), (adjustment) => run(policy, adjustment), target);
+    const simulatedHeld = heldToTarget(run(simulatedPolicy), (adjustment) => run(simulatedPolicy, adjustment), target);
+    const current = currentHeld.result;
+    const simulated = simulatedHeld.result;
     const stopping = (result: EmployeePayrollResult) => result.blockers.filter((blocker) => !NOTE_CODES.has(blocker.code));
     const currentStops = stopping(current);
     const simulatedStops = stopping(simulated);
@@ -241,7 +304,11 @@ export function simulateSalaryChange(
       });
       continue;
     }
-    const notes = [...new Set([...current.blockers, ...simulated.blockers].map((blocker) => blocker.code))].sort();
+    const notes = [...new Set([
+      ...current.blockers.map((blocker) => blocker.code),
+      ...simulated.blockers.map((blocker) => blocker.code),
+      ...(currentHeld.capped || simulatedHeld.capped ? ["SPECIAL_QUALIFICATION_CAPPED"] : []),
+    ])].sort();
     const currentFigures = figuresOf(current);
     const simulatedFigures = figuresOf(simulated);
     rows.push({
@@ -289,7 +356,7 @@ export const SIMULATION_CATEGORY_LABELS: Record<EmploymentCategory, string> = {
 const NOTE_LABELS: Record<string, string> = {
   BANK_ACCOUNT_MISSING: "Rekening belum terisi",
   LEAVING_WITHOUT_PRORATION: "Berhenti di tengah periode",
-  SPECIAL_QUALIFICATION_NEGATIVE: "Melewati target kualifikasi khusus",
+  SPECIAL_QUALIFICATION_CAPPED: "Ditahan pada target kualifikasi khusus",
   LOAN_EXCEEDS_BALANCE: "Kasbon melebihi sisa",
 };
 
@@ -299,6 +366,7 @@ export function simulationNoteLabel(code: string): string {
 
 const EXCLUSION_LABELS: Record<SalarySimulationExcluded["reason"], string> = {
   NOT_IN_PAYROLL: "Tidak masuk penggajian",
+  PAID_FROM_INPUTS: "Honorer, dibayar dari kehadiran dan jam mengajar",
   BLOCKED: "Data payroll belum lengkap",
 };
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { canAccessAdminPath } from "@/lib/authorization";
 import type { AuthSession } from "@/types/hcis";
 
-import { formatChange, formatDifference, nextMonth, parseScaleText } from "./payrollSalarySimulation";
+import { exclusionLabel, formatChange, formatDifference, nextMonth, parseScaleText } from "./payrollSalarySimulation";
 
 describe("PAY-007 client helpers", () => {
   it("reads a scale typed one education per line", () => {
@@ -22,6 +22,15 @@ describe("PAY-007 client helpers", () => {
     expect(formatChange(0.05)).toBe("+5,00%");
     expect(formatChange(null)).toBe("—");
     expect(nextMonth(new Date(2026, 11, 10))).toBe("2027-01");
+  });
+
+  it("says why an employee is left out, and whether only the scenario is to blame", () => {
+    const base = { employmentId: "e", employeeNumber: "0001", fullName: "Pegawai Sintetis", unitName: null, codes: [] as string[] };
+    expect(exclusionLabel({ ...base, reason: "PAID_FROM_INPUTS", blockedIn: null })).toContain("honorer");
+    expect(exclusionLabel({ ...base, reason: "BLOCKED", blockedIn: "SIMULATED", codes: ["MKG_OUT_OF_SCALE"] }))
+      .toBe("MKG_OUT_OF_SCALE (hanya karena skenario)");
+    expect(exclusionLabel({ ...base, reason: "BLOCKED", blockedIn: "BOTH", codes: ["EDUCATION_NOT_MAPPED"] }))
+      .toBe("data payroll belum lengkap: EDUCATION_NOT_MAPPED");
   });
 });
 

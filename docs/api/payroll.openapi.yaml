@@ -959,7 +959,7 @@ paths:
               type: object
               required: [month, scenario]
               properties:
-                month: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+                month: { type: string, pattern: '^20\d{2}-(0[1-9]|1[0-2])$' }
                 scenario:
                   oneOf:
                     - type: object
@@ -988,7 +988,11 @@ paths:
                 view: { type: string, enum: [employees, units], default: employees }
                 page: { type: integer, minimum: 1, default: 1 }
                 pageSize: { type: integer, minimum: 1, maximum: 100, default: 25 }
-                unitId: { type: string, format: uuid }
+                unitId:
+                  description: A unit id, or none for employees without a unit.
+                  oneOf:
+                    - { type: string, format: uuid }
+                    - { const: none }
       responses:
         '200':
           description: The scope, the report and the employee page, as JSON or as a CSV attachment
@@ -1014,9 +1018,10 @@ paths:
                       totals and units (each with employeeCount, affectedCount, current,
                       simulated and difference figures, and totalCostChange), rows (one page
                       of employees, each with current, simulated and difference figures and
-                      notes) and excluded (employees no figure is shown for, with the reason
-                      and blocker codes). Figures are basic, gross, deductions, payable,
-                      employerCost and totalCost (gross + employerCost), before PPh21.
+                      notes) and excluded (employees no figure is shown for: NOT_IN_PAYROLL,
+                      PAID_FROM_INPUTS for honorarium workers, or BLOCKED with blocker codes).
+                      Figures are basic, gross, deductions, payable, employerCost and totalCost
+                      (payable + BPJS deductions remitted + employerCost), before PPh21.
                   rowsPage:
                     type: object
                     required: [page, pageSize, total]

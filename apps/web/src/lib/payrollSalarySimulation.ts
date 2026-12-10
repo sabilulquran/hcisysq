@@ -66,7 +66,7 @@ export interface SimulationExcluded {
   employeeNumber: string;
   fullName: string;
   unitName: string | null;
-  reason: "NOT_IN_PAYROLL" | "BLOCKED";
+  reason: "NOT_IN_PAYROLL" | "PAID_FROM_INPUTS" | "BLOCKED";
   blockedIn: "CURRENT" | "SIMULATED" | "BOTH" | null;
   codes: string[];
 }
@@ -89,6 +89,7 @@ export interface SimulationRequest {
   scenario: SalarySimulationScenario;
   page?: number;
   pageSize?: number;
+  /** A unit id, or "none" for employees without a unit. */
   unitId?: string;
 }
 
@@ -186,9 +187,17 @@ export const CATEGORY_LABELS: Record<SimulationRow["category"], string> = {
 export const NOTE_LABELS: Record<string, string> = {
   BANK_ACCOUNT_MISSING: "Rekening belum terisi",
   LEAVING_WITHOUT_PRORATION: "Berhenti di tengah periode",
-  SPECIAL_QUALIFICATION_NEGATIVE: "Melewati target kualifikasi khusus",
+  SPECIAL_QUALIFICATION_CAPPED: "Ditahan pada target kualifikasi khusus",
   LOAN_EXCEEDS_BALANCE: "Kasbon melebihi sisa",
 };
+
+/** Why an employee is not in the simulation, in words HC can act on. */
+export function exclusionLabel(item: SimulationExcluded): string {
+  if (item.reason === "PAID_FROM_INPUTS") return "honorer, dibayar dari kehadiran dan jam mengajar, tidak dari skala";
+  if (item.reason === "NOT_IN_PAYROLL") return "tidak masuk penggajian";
+  const codes = item.codes.join(", ");
+  return item.blockedIn === "SIMULATED" ? `${codes} (hanya karena skenario)` : `data payroll belum lengkap: ${codes}`;
+}
 
 /** The month a fresh visit simulates: next month, as YYYY-MM. */
 export function nextMonth(now: Date = new Date()): string {

@@ -14,6 +14,7 @@ import {
   checkPayrollReadiness,
   defaultScope,
   findRegularPeriod,
+  loadReadinessInput,
   readinessToCsv,
 } from "../src/modules/payroll/readiness-store.js";
 
@@ -152,6 +153,21 @@ describe.skipIf(!allowed)("PAY-005 readiness against PostgreSQL", () => {
     expect(inPayroll).toEqual([permanent.employmentId]);
     expect(report.summary.inPayrollCount).toBe(1);
     expect(codesOf(report, unclassified.employmentId)).toContain("TERM_UNCLASSIFIED");
+  });
+
+  it("builds the engine profile with the BPJS Ketenagakerjaan membership the calculation reads (PAY-006, PAY-007)", async () => {
+    const member = await newEmployment({ terms: [{ category: "TETAP" }] });
+    await pool.query(
+      `UPDATE payroll_compensation_profiles
+       SET bpjs_tk_active_from = DATE '2026-01-01', bpjs_tk_pension_active = false
+       WHERE employment_id = $1`,
+      [member.employmentId],
+    );
+    const input = await loadReadinessInput(pool, {
+      legalEntityKey, periodStart: PERIOD_START, periodEnd: PERIOD_END, payDate: PAY_DATE,
+    });
+    const facts = input.employments.find((row) => row.employmentId === member.employmentId);
+    expect(facts?.engineProfile?.bpjsTk).toEqual({ activeFrom: "2026-01-01", pensionActive: false });
   });
 
   it("blocks a contract that expired while the employment stayed open", async () => {

@@ -128,7 +128,8 @@ const readinessQuery = z
 /** PAY-007: one scenario for one month. Nothing in it is stored. */
 const simulationEducation = z.enum(SIMULATION_EDUCATION_LEVELS);
 const salarySimulationBody = z.object({
-  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Bulan harus berformat YYYY-MM"),
+  // 20xx only: a year PostgreSQL cannot hold as a date would otherwise end in a 500.
+  month: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, "Bulan harus berformat YYYY-MM"),
   scenario: z.discriminatedUnion("kind", [
     z.object({
       kind: z.literal("PERCENT"),
@@ -153,8 +154,8 @@ const salarySimulationBody = z.object({
   /** JSON only (ENG-LIST-001): the employee table is paged; units and totals are always whole. */
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(100).default(25),
-  /** JSON only: narrows the employee table to one unit, before paging. */
-  unitId: z.string().uuid().optional(),
+  /** JSON only: narrows the employee table to one unit ("none": rows without a unit), before paging. */
+  unitId: z.union([z.string().uuid(), z.literal("none")]).optional(),
 });
 
 /**
@@ -1277,7 +1278,22 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
         problems: input.policy.problems,
       });
     }
-    const report = simulateSalaryChange(input, input.policy.policy, body.data.scenario);
+    // The period report groups pay by the profile's unit_ref; name those units for the same grouping.
+    const payrollUnitIds = [...new Set(input.employments
+      .map((facts) => facts.engineProfile?.unitRef ?? null)
+      .filter((id): id is string => id !== null && /^[0-9a-f-]{36}$/i.test(id)))];
+    const payrollUnits = payrollUnitIds.length === 0
+      ? []
+      : (await pool.query<{ id: string; name: string }>(
+        "SELECT id, name FROM organizational_units WHERE id = ANY($1::uuid[])",
+        [payrollUnitIds],
+      )).rows;
+    const report = simulateSalaryChange(
+      input,
+      input.policy.policy,
+      body.data.scenario,
+      new Map(payrollUnits.map((unit) => [unit.id, unit.name])),
+    );
 
     // Per-person pay is read here, so every look is recorded, like the period reports (section 7.3).
     const client = await pool.connect();
@@ -1307,7 +1323,9 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
         : simulationToCsv(simulationEmployeesCsvRows(report), 0));
     }
     const { page, pageSize, unitId } = body.data;
-    const rows = unitId ? report.rows.filter((row) => row.unitId === unitId) : report.rows;
+    const rows = unitId === undefined
+      ? report.rows
+      : report.rows.filter((row) => row.unitId === (unitId === "none" ? null : unitId));
     return send(reply, 200, {
       scope: { periodId: existing?.periodId ?? null, periodMonth, ...scope },
       report: { ...report, rows: rows.slice((page - 1) * pageSize, page * pageSize) },

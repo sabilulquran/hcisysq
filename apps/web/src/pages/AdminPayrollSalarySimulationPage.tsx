@@ -16,6 +16,7 @@ import {
   downloadSalarySimulation,
   EDUCATION_LABELS,
   EDUCATION_LEVELS,
+  exclusionLabel,
   formatAmount,
   formatChange,
   formatDifference,
@@ -249,7 +250,8 @@ export function AdminPayrollSalarySimulationPage() {
             <section className="space-y-3">
               <p className="text-xs text-muted-foreground">
                 Tanggal gajian {result.scope.payDate}. Angka sebulan sebelum PPh21, dari data pegawai hari ini, tanpa lembur,
-                kasbon, dan input periode lain. Biaya yayasan = bruto + iuran pemberi kerja.
+                kasbon, dan input periode lain. Biaya yayasan = yang diterima pegawai + iuran BPJS yang disetor + iuran
+                pemberi kerja.
               </p>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-lg border bg-card p-3">
@@ -328,8 +330,8 @@ export function AdminPayrollSalarySimulationPage() {
                     className={inputClass}
                   >
                     <option value="">Semua unit</option>
-                    {report.units.filter((unit) => unit.unitId !== null).map((unit) => (
-                      <option key={unit.unitId} value={unit.unitId!}>{unit.unitName ?? unit.unitId}</option>
+                    {report.units.map((unit) => (
+                      <option key={unit.unitId ?? "none"} value={unit.unitId ?? "none"}>{unit.unitName ?? "Tanpa unit"}</option>
                     ))}
                   </select>
                 </label>
@@ -393,14 +395,14 @@ export function AdminPayrollSalarySimulationPage() {
               <details className="rounded-lg border bg-card p-3 text-sm">
                 <summary className="cursor-pointer font-medium">{report.excluded.length} pegawai tidak disimulasikan</summary>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Perhitungan gaji juga tidak bisa menghitung mereka. Perbaiki datanya di Kesiapan Data Payroll.
+                  Honorer tidak dibayar dari skala gaji, jadi tidak terdampak. Data yang belum lengkap diperbaiki di
+                  Kesiapan Data Payroll; yang tertolak hanya karena skenario berarti skala baru tidak mencakup MKG atau
+                  pendidikan mereka.
                 </p>
                 <ul className="mt-2 space-y-1">
                   {report.excluded.map((item) => (
                     <li key={item.employmentId}>
-                      {item.fullName} ({item.employeeNumber}) · {item.unitName ?? "Tanpa unit"} ·{" "}
-                      {item.reason === "NOT_IN_PAYROLL" ? "tidak masuk penggajian" : item.codes.join(", ")}
-                      {item.blockedIn === "SIMULATED" ? " (karena skenario)" : ""}
+                      {item.fullName} ({item.employeeNumber}) · {item.unitName ?? "Tanpa unit"} · {exclusionLabel(item)}
                     </li>
                   ))}
                 </ul>

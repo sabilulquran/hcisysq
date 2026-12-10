@@ -1964,6 +1964,8 @@ describe("PAY-007 salary simulation route", () => {
   it.each([
     {},
     { month: "2027-13", scenario: { kind: "PERCENT", percent: 5 } },
+    { month: "0000-01", scenario: { kind: "PERCENT", percent: 5 } },
+    { month: "2027-01", scenario: { kind: "PERCENT", percent: 5 }, unitId: "semua" },
     { month: "2027-01", scenario: { kind: "PERCENT", percent: 0 } },
     { month: "2027-01", scenario: { kind: "PERCENT", percent: 150 } },
     { month: "2027-01", scenario: { kind: "PERCENT", percent: 5, educations: ["S1", "S1"] } },
@@ -1975,6 +1977,16 @@ describe("PAY-007 salary simulation route", () => {
     expect(response.statusCode).toBe(400);
     expect(response.json().code).toBe("PAYROLL_INVALID_SIMULATION");
     expect(audits).toEqual([]);
+  });
+
+  it("narrows the employee table to employees without a unit", async () => {
+    const { response } = await call("hc", "POST", "/payroll/salary-simulation", {
+      payload: { ...raise, unitId: "none" }, readinessBlocked: true,
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.report.rows.every((row: { unitId: string | null }) => row.unitId === null)).toBe(true);
+    expect(body.rowsPage.total).toBe(body.report.rows.length);
   });
 
   it("refuses when the policy for the pay date is incomplete", async () => {

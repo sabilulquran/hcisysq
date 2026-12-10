@@ -155,6 +155,10 @@ export async function loadReadinessInput(pool: Pool | PoolClient, scope: Readine
             bpjs_extra_family_override AS "bpjsExtraFamilyOverride",
             bank_account_number AS "bankAccountNumber", bank_account_name AS "bankAccountName",
             ptkp_status AS "ptkpStatus", pph21_report_excluded AS "pph21Excluded",
+            -- PAY-006: the BPJS Ketenagakerjaan membership calculation.ts reads, so the engine
+            -- profile built here (PAY-005 checks, PAY-007 simulation) is the calculation's own.
+            to_char(bpjs_tk_active_from, 'YYYY-MM-DD') AS "bpjsTkActiveFrom",
+            bpjs_tk_pension_active AS "bpjsTkPensionActive",
             to_char(effective_from, 'YYYY-MM-DD') AS "effectiveFrom", bank_name AS "bankName"
      FROM payroll_compensation_profiles
      WHERE employment_id = ANY($1::uuid[])

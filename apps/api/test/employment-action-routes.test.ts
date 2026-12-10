@@ -109,6 +109,10 @@ interface PoolOptions {
   withAdditionalPlacement?: boolean;
   /** The destination unit or position does not exist. */
   unknownReference?: "unit" | "position";
+  /** EMP-015: `employees.status` of the subject; "active" when not given. */
+  employeeStatus?: string;
+  /** EMP-015: the destination unit's current name. */
+  unitName?: string;
   /** ORG-011: the catalog rows the job_classifications lookup should answer with. */
   classifications?: Array<{ code: string; family: string }>;
 }
@@ -154,7 +158,7 @@ function createPool(persona: Persona, options: PoolOptions = {}) {
     }
     if (sql.includes("FROM organizational_units WHERE id = $1")) {
       const known = options.unknownReference !== "unit";
-      return { rows: known ? [{ "?column?": 1 }] : [], rowCount: known ? 1 : 0 };
+      return { rows: known ? [{ "?column?": 1, name: options.unitName ?? "Unit Tujuan" }] : [], rowCount: known ? 1 : 0 };
     }
     if (sql.includes("FROM positions WHERE id = $1")) {
       const known = options.unknownReference !== "position";
@@ -162,7 +166,10 @@ function createPool(persona: Persona, options: PoolOptions = {}) {
     }
     if (/SELECT id, management_scope .* FROM employees WHERE id = \$1/s.test(sql)) {
       if (options.employeeRemoved) return { rows: [], rowCount: 0 };
-      return { rows: [{ id: EMPLOYEE_ID, outside: options.employeeOutsideHcis === true }], rowCount: 1 };
+      return {
+        rows: [{ id: EMPLOYEE_ID, outside: options.employeeOutsideHcis === true, status: options.employeeStatus ?? "active" }],
+        rowCount: 1,
+      };
     }
     if (sql.includes("SELECT id FROM employees WHERE id = $1")) {
       return options.employeeRemoved ? { rows: [], rowCount: 0 } : { rows: [{ id: EMPLOYEE_ID }], rowCount: 1 };
@@ -759,5 +766,99 @@ describe("ORG-011 classification on a placement", () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.json().code).toBe("EMPLOYMENT_CLASSIFICATION_NOT_EFFECTIVE");
+  });
+});
+
+describe("EMP-015 an action fails when its data changed after the preview", () => {
+  const TRANSFER = {
+    actionType: "TRANSFER",
+    effectiveOn: "2027-10-01",
+    placement: { unitId: UNIT_TUJUAN_ID, jobTitleLabel: "Guru Kelas" },
+    documentIds: [SK_MUTASI_ID],
+  };
+
+  async function previewedBasis(options: PoolOptions = {}) {
+    const preview = await call("hc", PREVIEW_URL, { ...options, payload: TRANSFER });
+    expect(preview.response.statusCode, preview.response.body).toBe(200);
+    return preview.response.json().basis as Record<string, unknown>;
+  }
+
+  it("hands out what the preview was read against", async () => {
+    expect(await previewedBasis()).toEqual({
+      employeeStatus: "active",
+      employments: [{ id: EMPLOYMENT_ID, version: 3 }],
+      latestActionId: EXISTING_ACTION_ID,
+      unit: { id: UNIT_TUJUAN_ID, name: "Unit Tujuan" },
+      position: null,
+      documents: [{ id: SK_MUTASI_ID, terms: "SURAT_KEPUTUSAN||SK_MUTASI||||" }],
+    });
+  });
+
+  it("records the action when nothing changed", async () => {
+    const basis = await previewedBasis();
+    const { response, writes } = await call("hc", RECORD_URL, { payload: { ...TRANSFER, basis } });
+    expect(response.statusCode, response.body).toBe(201);
+    expect(writes).toContain("INSERT placement");
+  });
+
+  it("fails the action, names the change and writes only the audit when the employee left", async () => {
+    const basis = await previewedBasis();
+    const { response, writes } = await call("hc", RECORD_URL, {
+      employeeStatus: "resigned",
+      payload: { ...TRANSFER, basis },
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({
+      code: "EMPLOYMENT_ACTION_STALE",
+      message: "Gagal dicatat: data yang dirujuk tindakan ini berubah sejak pratinjau. Aktifkan ulang untuk memakai data terbaru.",
+      changes: [{ code: "EMPLOYEE_STATUS_CHANGED", message: "Status pegawai berubah dari aktif menjadi keluar." }],
+    });
+    expect(writes).toEqual(["INSERT audit"]);
+  });
+
+  it("fails the action when the destination unit was renamed", async () => {
+    const basis = await previewedBasis();
+    const { response } = await call("hc", RECORD_URL, { unitName: "Unit Tujuan Baru", payload: { ...TRANSFER, basis } });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().changes).toEqual([
+      { code: "UNIT_CHANGED", message: "Unit tujuan berubah nama dari Unit Tujuan menjadi Unit Tujuan Baru." },
+    ]);
+  });
+
+  it("fails the action when another action was recorded since the preview", async () => {
+    const basis = await previewedBasis({ storedVersion: 3 });
+    const { response } = await call("hc", RECORD_URL, {
+      payload: { ...TRANSFER, basis: { ...basis, employments: [{ id: EMPLOYMENT_ID, version: 2 }] } },
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().changes.map((change: { code: string }) => change.code)).toEqual(["EMPLOYMENT_CHANGED"]);
+  });
+
+  it("reactivating means previewing again: the new basis records", async () => {
+    await previewedBasis();
+    const reactivated = await previewedBasis({ employeeStatus: "inactive" });
+    expect(reactivated.employeeStatus).toBe("inactive");
+    const { response } = await call("hc", RECORD_URL, {
+      employeeStatus: "inactive",
+      payload: { ...TRANSFER, basis: reactivated },
+    });
+    expect(response.statusCode, response.body).toBe(201);
+  });
+
+  it("never fails a preview, and keeps recording for a caller that sends no basis", async () => {
+    const basis = await previewedBasis();
+    const preview = await call("hc", PREVIEW_URL, { employeeStatus: "resigned", payload: { ...TRANSFER, basis } });
+    expect(preview.response.statusCode).toBe(200);
+    const record = await call("hc", RECORD_URL, { employeeStatus: "resigned", payload: TRANSFER });
+    expect(record.response.statusCode, record.response.body).toBe(201);
+  });
+
+  it("refuses a malformed basis without writing", async () => {
+    const { response, writes } = await call("hc", RECORD_URL, {
+      payload: { ...TRANSFER, basis: { employeeStatus: "active" } },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().code).toBe("INVALID_EMPLOYMENT_REQUEST");
+    expect(writes).toEqual([]);
   });
 });

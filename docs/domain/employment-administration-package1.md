@@ -630,6 +630,7 @@ Stored in a new `employment_audit_events` table written in the same transaction 
 | `employment.baseline.run` | Backfill summary | counts per issue code, mode, dry-run flag |
 | `employment.action.recorded` | Any action recorded | action id, type, employment id, effective_on, opened/closed row ids, SK ids, acknowledged warning codes |
 | `employment.action.reversed` | Reversal | reversal action id, reversed action id, reason code |
+| `employment.action.stale_refused` | A save refused because the data changed after the preview (EMP-015, `employment-action-staleness.md`); written outside any action transaction, because nothing else is written | action type, change codes |
 | `employment.decision_document.created` / `.updated` / `.corrected` | PK/SK register | document id, kind, type, changed field names |
 | `employment.document.published` | HC publishes a PK/SK to its employees (§4.5.5) | document id, document kind, file id, subject count |
 | `employment.decision_document.linked` | Link to action, at recording time or afterwards (EMP-010-A) | document id, action id, action type, `after` = `NEW_ACTION` (linked while recording) or `RECORDED` (linked to an action already recorded) |
@@ -645,6 +646,7 @@ Stored in a new `employment_audit_events` table written in the same transaction 
 - Package 1 records decisions already taken outside HCIS; the PK or SK is the approval evidence. HCIS does not route an approval request for these actions. D-07 accepted option A: one HC officer records with the PK/SK as evidence.
 - Required basis document per action type is configurable policy with the accepted defaults in §5 (D-08). When required and missing → `DECISION_DOCUMENT_REQUIRED`; when the wrong kind is linked (e.g. an SK for a contract extension) → `DECISION_DOCUMENT_KIND_INVALID`.
 - Maker-checker (D-07 option B) is not used in Package 1; it remains a possible later option.
+- EMP-015 (`employment-action-staleness.md`, 2026-12-11): the span between the preview and the save is the only wait in this model. A save is checked against the data its preview was read against and fails ("Gagal dicatat") when that data changed; HC reactivates it, which previews again with the latest data. If maker-checker arrives, a `SUBMITTED` action keeps that basis and the same check runs on approval.
 - No action changes ORG-004 authority. If an action places someone into an ORG-004 authority-bearing position, the preview says: "Penempatan ini tidak mengubah kewenangan approval. Perbarui juga Struktur Organisasi (draft perubahan) bila pegawai ini menjadi pemegang jabatan." The consistency report lists placement vs incumbency mismatches. D-18 (confirmed 2026-10-16): a placement into a head seat does **not** update ORG-004 incumbency automatically; HCIS shows the mismatch warning in the preview and in the consistency report, and the ORG-004 change is made by the organization administrator in the Organization Designer.
 
 ## 12. Failure behaviour

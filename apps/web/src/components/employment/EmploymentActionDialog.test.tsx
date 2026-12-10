@@ -212,6 +212,7 @@ describe("UX-FLOW-001 one step per screen in the action dialog", () => {
     next: { category: "KONTRAK", termFrom: "2099-01-01", termTo: "2099-12-31" },
     documentIds: [],
     expectedVersion: 1,
+    basis: { latestActionId: null },
     state: "AKTIF",
     structureNote: null,
     accountDeactivation: { willDeactivate: false, onDate: null },
@@ -235,5 +236,25 @@ describe("UX-FLOW-001 one step per screen in the action dialog", () => {
     expect(html).toContain("Simpan");
     expect(html).not.toContain("Tanggal berlaku");
     expect(html).not.toContain('type="date"');
+  });
+
+  it("EMP-015: says the save failed, what changed, and offers to reactivate instead of saving", () => {
+    const html = render(
+      <ActionReview
+        preview={preview}
+        stale={[{ code: "EMPLOYEE_STATUS_CHANGED", message: "Status pegawai berubah dari aktif menjadi keluar." }]}
+        acknowledged={false}
+        busy={false}
+        onAcknowledge={() => undefined}
+        onBack={() => undefined}
+        onSave={() => undefined}
+      />,
+    );
+    expect(html).toContain("Gagal dicatat");
+    expect(html).toContain("Status pegawai berubah dari aktif menjadi keluar.");
+    expect(html).toContain("Aktifkan ulang");
+    expect(html).toContain("Pratinjau lama");
+    expect(html).toContain("Ubah data");
+    expect(html).not.toContain(">Simpan<");
   });
 });

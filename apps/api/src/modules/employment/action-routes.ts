@@ -41,7 +41,8 @@ import {
   persistAction,
 } from "./infrastructure/postgres-action-store.js";
 import { classificationOn } from "../organization/job-classification-service.js";
-import { getRolloutMode, jakartaToday, loadHistories } from "./infrastructure/postgres-employment-store.js";
+import { audit, getRolloutMode, jakartaToday, loadHistories } from "./infrastructure/postgres-employment-store.js";
+import { buildActionBasis, diffActionBasis, type ActionBasis } from "./domain/action-basis.js";
 
 /** HTTP status per typed domain failure (spec §12). */
 export const STATUS_BY_CODE: Readonly<Record<EmploymentFailureCode, number>> = {
@@ -87,7 +88,21 @@ const placementBody = z.object({
   jobClassificationCode: z.string().trim().regex(/^[A-Z][A-Z0-9_]{0,47}$/).nullish(),
 }).strict();
 
+/**
+ * EMP-015: the basis the preview handed out, sent back with the record request. Optional so an
+ * API client that never previews keeps working; the dialog always sends it.
+ */
+const actionBasisBody = z.object({
+  employeeStatus: z.string().max(40).nullable(),
+  employments: z.array(z.object({ id: z.string().uuid(), version: z.number().int().min(0) }).strict()).max(50),
+  latestActionId: z.string().uuid().nullable(),
+  unit: z.object({ id: z.string().uuid(), name: z.string().max(300).nullable() }).strict().nullable(),
+  position: z.object({ id: z.string().uuid(), name: z.string().max(300).nullable() }).strict().nullable(),
+  documents: z.array(z.object({ id: z.string().uuid(), terms: z.string().max(400).nullable() }).strict()).max(10),
+}).strict();
+
 const common = {
+  basis: actionBasisBody.optional(),
   reasonNote: z.string().trim().max(1000).nullish(),
   documentIds: z.array(z.string().uuid()).max(10).optional(),
   acknowledgedWarnings: z.array(z.enum(["BACKDATED", "TERM_GAP", "CONTRACT_DURATION_LONG", "PROBATION_DURATION_LONG"])).optional(),
@@ -324,8 +339,10 @@ export async function registerEmploymentActionRoutes(app: FastifyInstance, pool:
     }
   }
 
-  function describePlan(plan: ActionPlan, history: EmploymentHistory, today: string) {
+  function describePlan(plan: ActionPlan, history: EmploymentHistory, today: string, basis: ActionBasis) {
     return {
+      /** EMP-015: send back with the record request; a change in it fails the action. */
+      basis,
       actionType: plan.actionType,
       effectiveOn: plan.effectiveOn,
       reasonCode: plan.reasonCode,
@@ -368,6 +385,7 @@ export async function registerEmploymentActionRoutes(app: FastifyInstance, pool:
         body: ActionBody;
         principal: AuthPrincipal;
         today: string;
+        basis: ActionBasis;
       }
   > {
     const params = { data: { employeeId } };
@@ -380,8 +398,8 @@ export async function registerEmploymentActionRoutes(app: FastifyInstance, pool:
 
     // A record removed from the master (EMP-001) is read-only history; an
     // action on it would re-project it as an active employee.
-    const employee = await pool.query<{ id: string; outside: boolean }>(
-      `SELECT id, management_scope = 'OUTSIDE_HCIS' AS outside
+    const employee = await pool.query<{ id: string; outside: boolean; status?: string }>(
+      `SELECT id, management_scope = 'OUTSIDE_HCIS' AS outside, status
        FROM employees WHERE id = $1 AND removed_at IS NULL`,
       [params.data.employeeId],
     );
@@ -413,7 +431,41 @@ export async function registerEmploymentActionRoutes(app: FastifyInstance, pool:
     const placementInput = "placement" in body.data ? body.data.placement : null;
     const references = placementInput
       ? await loadReferenceExistence(pool, placementInput.unitId, placementInput.positionId ?? null)
-      : { unit: false, position: false };
+      : { unit: false, position: false, unitName: null, positionName: null };
+
+    const requestedDocumentIds = body.data.documentIds ?? [];
+    const documents = await loadDecisionDocumentRefs(pool, requestedDocumentIds);
+
+    // EMP-015: what this action is read against. A record request that brings the basis its
+    // preview showed is refused when any of it changed, before anything else is checked, so HC is
+    // told what changed instead of meeting whatever refusal the new data happens to cause.
+    const basis = buildActionBasis({
+      employeeStatus: employee.rows[0].status ?? null,
+      history,
+      unit: placementInput ? { id: placementInput.unitId, name: references.unitName } : null,
+      position: placementInput?.positionId ? { id: placementInput.positionId, name: references.positionName } : null,
+      documentIds: requestedDocumentIds,
+      documents,
+    });
+    if (mode === "record" && body.data.basis) {
+      const changes = diffActionBasis(body.data.basis, basis, history);
+      if (changes.length > 0) {
+        await audit(pool, {
+          actorAccountId: session.principal.id,
+          action: "employment.action.stale_refused",
+          entityType: "employee",
+          entityId: params.data.employeeId,
+          employeeId: params.data.employeeId,
+          payload: { actionType: body.data.actionType, changes: changes.map((change) => change.code) },
+        });
+        await send(reply, 409, {
+          code: "EMPLOYMENT_ACTION_STALE",
+          message: "Gagal dicatat: data yang dirujuk tindakan ini berubah sejak pratinjau. Aktifkan ulang untuk memakai data terbaru.",
+          changes,
+        });
+        return null;
+      }
+    }
 
     // ORG-011: the catalog is effective-dated and lives outside employment, so a code is
     // checked against the day this action takes effect. Without this the code would be stored
@@ -446,8 +498,6 @@ export async function registerEmploymentActionRoutes(app: FastifyInstance, pool:
       }
     }
 
-    const requestedDocumentIds = body.data.documentIds ?? [];
-    const documents = await loadDecisionDocumentRefs(pool, requestedDocumentIds);
     if (documents.length !== requestedDocumentIds.length) {
       await send(reply, 404, { code: "DECISION_DOCUMENT_NOT_FOUND", message: "Dokumen dasar tidak ditemukan." });
       return null;
@@ -463,7 +513,7 @@ export async function registerEmploymentActionRoutes(app: FastifyInstance, pool:
           (unitRef.kind !== "LEGACY_UNIT" || references.unit)
           && (positionRef === null || positionRef.kind !== "LEGACY_POSITION" || references.position),
       });
-      return { plan, history, body: body.data, principal: session.principal, today };
+      return { plan, history, body: body.data, principal: session.principal, today, basis };
     } catch (error) {
       if (error instanceof EmploymentDomainError) {
         await send(reply, STATUS_BY_CODE[error.code], { code: error.code, message: error.message });
@@ -480,7 +530,7 @@ export async function registerEmploymentActionRoutes(app: FastifyInstance, pool:
     if (!params.success) return send(reply, 400, { code: "INVALID_EMPLOYMENT_REQUEST", message: "Pegawai tidak valid." });
     const prepared = await prepare(request, reply, "preview", session, params.data.employeeId);
     if (!prepared) return;
-    return send(reply, 200, describePlan(prepared.plan, prepared.history, prepared.today));
+    return send(reply, 200, describePlan(prepared.plan, prepared.history, prepared.today, prepared.basis));
   });
 
   app.post("/admin/employees/:employeeId/employment-actions", async (request, reply) => {

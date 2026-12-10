@@ -104,6 +104,7 @@ Classic employment administration is an explicit HCIS direction, using effective
 
 - Employment relationship and contracts — EMP-005.
 - Placement and career movement (promotion, demotion, mutation) — EMP-006.
+- Employment actions that fail when their data changed before confirmation — EMP-015 (`docs/domain/employment-action-staleness.md`, 2026-12-11): the save is checked against what its preview was read against (employee status, employment history, destination unit/position, PK/SK) and fails as "Gagal dicatat" with the changes named; "Aktifkan ulang" previews again with the latest data. No pending state: approval of employment actions stays outside HCIS (Package 1 D-07).
 - Education and qualification — EMP-007.
 - Skills and competencies — EMP-008.
 - Family, dependents, and employee relations — EMP-009.

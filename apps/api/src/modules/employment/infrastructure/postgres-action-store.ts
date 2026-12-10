@@ -364,16 +364,23 @@ export async function loadReferenceExistence(
   db: Db,
   unitId: string | null,
   positionId: string | null,
-): Promise<{ unit: boolean; position: boolean }> {
+): Promise<{ unit: boolean; position: boolean; unitName: string | null; positionName: string | null }> {
+  const none = { rows: [] as Array<{ name?: string }>, rowCount: 0 };
   const [unit, position] = await Promise.all([
     unitId
-      ? db.query("SELECT 1 FROM organizational_units WHERE id = $1", [unitId])
-      : Promise.resolve({ rowCount: 0 }),
+      ? db.query<{ name?: string }>("SELECT 1, name FROM organizational_units WHERE id = $1", [unitId])
+      : Promise.resolve(none),
     positionId
-      ? db.query("SELECT 1 FROM positions WHERE id = $1", [positionId])
-      : Promise.resolve({ rowCount: 0 }),
+      ? db.query<{ name?: string }>("SELECT 1, name FROM positions WHERE id = $1", [positionId])
+      : Promise.resolve(none),
   ]);
-  return { unit: (unit.rowCount ?? 0) > 0, position: (position.rowCount ?? 0) > 0 };
+  return {
+    unit: (unit.rowCount ?? 0) > 0,
+    position: (position.rowCount ?? 0) > 0,
+    // EMP-015: the names go into the action basis, so a rename between preview and record shows.
+    unitName: unit.rows[0]?.name ?? null,
+    positionName: position.rows[0]?.name ?? null,
+  };
 }
 
 /**

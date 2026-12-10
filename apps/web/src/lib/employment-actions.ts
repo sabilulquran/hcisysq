@@ -53,7 +53,31 @@ export interface PlacementEndRequest {
   reasonNote?: string | null;
 }
 
+/**
+ * EMP-015: what the preview was read against. Opaque here: the dialog sends it back unchanged
+ * with the save, and the API compares it with the current data.
+ */
+export type EmploymentActionBasis = Record<string, unknown>;
+
+/** EMP-015: one change the API found between the preview and the save, in HC's words. */
+export interface EmploymentActionChange {
+  code: string;
+  message: string;
+}
+
+/** EMP-015: the save failed because the data the action refers to changed after the preview. */
+export class EmploymentActionStaleError extends EmploymentApiError {
+  constructor(
+    message: string,
+    public readonly changes: EmploymentActionChange[],
+  ) {
+    super(409, "EMPLOYMENT_ACTION_STALE", message);
+    this.name = "EmploymentActionStaleError";
+  }
+}
+
 interface CommonFields {
+  basis?: EmploymentActionBasis;
   reasonNote?: string | null;
   documentIds?: string[];
   acknowledgedWarnings?: EmploymentWarningCode[];
@@ -97,6 +121,8 @@ export interface EmploymentActionPreview {
   next: Record<string, unknown>;
   documentIds: string[];
   expectedVersion: number | null;
+  /** EMP-015: send back with the save; the API fails the save when this data changed. */
+  basis: EmploymentActionBasis;
   state: "AKTIF" | "AKAN_MULAI" | "BERAKHIR" | "TANPA_DATA";
   /** EMP-006 D-18: what a career move does not change. */
   structureNote: string | null;
@@ -117,7 +143,18 @@ async function post<T>(url: string, body: unknown, headers: Record<string, strin
     body: JSON.stringify(body),
   });
   if (response.ok) return (await response.json()) as T;
-  const failure = (await response.json().catch(() => null)) as { code?: string; message?: string } | null;
+  const failure = (await response.json().catch(() => null)) as
+    | { code?: string; message?: string; changes?: unknown }
+    | null;
+  if (failure?.code === "EMPLOYMENT_ACTION_STALE") {
+    const changes = Array.isArray(failure.changes)
+      ? failure.changes.filter(
+          (change): change is EmploymentActionChange =>
+            typeof change === "object" && change !== null && typeof (change as EmploymentActionChange).message === "string",
+        )
+      : [];
+    throw new EmploymentActionStaleError(failure.message ?? "Data berubah sejak pratinjau.", changes);
+  }
   throw new EmploymentApiError(
     response.status,
     failure?.code ?? "REQUEST_FAILED",

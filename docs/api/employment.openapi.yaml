@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: HCIS Employment Administration (EMP-005 / EMP-006 / EMP-010)
-  version: 0.11.0
+  version: 0.12.0
   description: |
     Package 1 steps S2, S4, S5, S5A and S6 (docs/domain/employment-administration-package1.md).
     Read API, SHADOW consistency report, rollout mode, the EMP-010 register of
@@ -569,6 +569,10 @@ paths:
         lookup runs after authentication. Rows, action, document links, the nine projected employees
         columns and the audit events are written in one transaction. An employee whose
         own account records the action is refused (EMPLOYMENT_SELF_ACTION_FORBIDDEN).
+        EMP-015: a request carrying the preview's `basis` is refused with 409
+        EMPLOYMENT_ACTION_STALE (body EmploymentActionStale) when the data it names changed
+        after the preview; only the audit event employment.action.stale_refused is written.
+        The client then previews again ("Aktifkan ulang") and saves with the new basis.
       parameters:
         - { $ref: '#/components/parameters/EmployeeId' }
         - name: Idempotency-Key
@@ -610,7 +614,20 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
-        '409': { $ref: '#/components/responses/Error' }
+        '409':
+          description: |
+            Refused. EMPLOYMENT_ACTION_STALE (EMP-015) carries `changes`
+            (EmploymentActionStale); every other code is the ordinary error body.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/EmploymentActionStale' }
+                  - type: object
+                    required: [code, message]
+                    properties:
+                      code: { type: string }
+                      message: { type: string }
         '422': { $ref: '#/components/responses/Error' }
 
   /admin/access/accounts/{accountId}/temporary-reactivations:
@@ -1502,6 +1519,8 @@ components:
         aktif sudah mengisi slot fungsional/struktural yang sama),
         IDEMPOTENCY_KEY_CONFLICT
         (409, the key already recorded an action for another employee),
+        EMPLOYMENT_ACTION_STALE (409, EMP-015: the basis sent with the save no longer
+        matches the data; the body also carries `changes`, see EmploymentActionStale),
         EMPLOYEE_NOT_FOUND, INVALID_EMPLOYMENT_REQUEST, UNAUTHENTICATED, and the
         S5A codes EMPLOYMENT_ENDED (401, the employment ended and no grant is
         valid), EMPLOYMENT_ENDED_READ_ONLY (403, outside the reactivation
@@ -1831,6 +1850,7 @@ components:
             reasonNote: { type: [string, 'null'], maxLength: 1000 }
             documentIds: { type: array, maxItems: 10, items: { type: string, format: uuid } }
             acknowledgedWarnings: { type: array, items: { $ref: '#/components/schemas/EmploymentWarning' } }
+            basis: { $ref: '#/components/schemas/EmploymentActionBasis' }
         - type: object
           additionalProperties: false
           required: [actionType, effectiveOn, termEndOn]
@@ -1842,6 +1862,7 @@ components:
             reasonNote: { type: [string, 'null'], maxLength: 1000 }
             documentIds: { type: array, maxItems: 10, items: { type: string, format: uuid } }
             acknowledgedWarnings: { type: array, items: { $ref: '#/components/schemas/EmploymentWarning' } }
+            basis: { $ref: '#/components/schemas/EmploymentActionBasis' }
         - type: object
           additionalProperties: false
           required: [actionType, effectiveOn, category]
@@ -1854,6 +1875,7 @@ components:
             reasonNote: { type: [string, 'null'], maxLength: 1000 }
             documentIds: { type: array, maxItems: 10, items: { type: string, format: uuid } }
             acknowledgedWarnings: { type: array, items: { $ref: '#/components/schemas/EmploymentWarning' } }
+            basis: { $ref: '#/components/schemas/EmploymentActionBasis' }
         - type: object
           additionalProperties: false
           required: [actionType, effectiveOn, placement]
@@ -1868,6 +1890,7 @@ components:
             reasonNote: { type: [string, 'null'], maxLength: 1000 }
             documentIds: { type: array, maxItems: 10, items: { type: string, format: uuid } }
             acknowledgedWarnings: { type: array, items: { $ref: '#/components/schemas/EmploymentWarning' } }
+            basis: { $ref: '#/components/schemas/EmploymentActionBasis' }
         - type: object
           additionalProperties: false
           required: [actionType, effectiveOn, placementId]
@@ -1879,6 +1902,7 @@ components:
             reasonNote: { type: [string, 'null'], maxLength: 1000 }
             documentIds: { type: array, maxItems: 10, items: { type: string, format: uuid } }
             acknowledgedWarnings: { type: array, items: { $ref: '#/components/schemas/EmploymentWarning' } }
+            basis: { $ref: '#/components/schemas/EmploymentActionBasis' }
         - type: object
           additionalProperties: false
           required: [actionType, effectiveOn, placement]
@@ -1896,6 +1920,7 @@ components:
             reasonNote: { type: [string, 'null'], maxLength: 1000 }
             documentIds: { type: array, maxItems: 10, items: { type: string, format: uuid } }
             acknowledgedWarnings: { type: array, items: { $ref: '#/components/schemas/EmploymentWarning' } }
+            basis: { $ref: '#/components/schemas/EmploymentActionBasis' }
         - type: object
           additionalProperties: false
           required: [actionType, lastDayOn, reasonCode]
@@ -1908,6 +1933,7 @@ components:
             reasonNote: { type: [string, 'null'], maxLength: 1000 }
             documentIds: { type: array, maxItems: 10, items: { type: string, format: uuid } }
             acknowledgedWarnings: { type: array, items: { $ref: '#/components/schemas/EmploymentWarning' } }
+            basis: { $ref: '#/components/schemas/EmploymentActionBasis' }
     EmploymentPlacementWithKind:
       type: object
       additionalProperties: false
@@ -1932,9 +1958,72 @@ components:
     PkCategoryOrPermanent:
       type: string
       enum: [TETAP, KONTRAK, KONTRAK_HONORER, MAGANG, PERCOBAAN, LEPAS]
+    EmploymentActionBasis:
+      type: object
+      additionalProperties: false
+      description: |
+        EMP-015 (docs/domain/employment-action-staleness.md): what the preview was read
+        against. A client sends it back unchanged with the save; when any of it changed
+        the save is refused with 409 EMPLOYMENT_ACTION_STALE and nothing is written.
+        Optional on the save, so a caller that never previews keeps today's behaviour.
+      required: [employeeStatus, employments, latestActionId, unit, position, documents]
+      properties:
+        employeeStatus: { type: [string, 'null'], maxLength: 40 }
+        employments:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, version]
+            properties:
+              id: { type: string, format: uuid }
+              version: { type: integer, minimum: 0 }
+        latestActionId: { type: [string, 'null'], format: uuid }
+        unit:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: [string, 'null'], description: Null once the unit no longer exists. }
+        position:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: [string, 'null'], description: Null once the position no longer exists. }
+        documents:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, terms]
+            properties:
+              id: { type: string, format: uuid }
+              terms: { type: [string, 'null'], maxLength: 400, description: Opaque fingerprint of what the planner reads from the document. }
+    EmploymentActionStale:
+      type: object
+      description: EMP-015 — the 409 body of a save whose data changed after the preview.
+      required: [code, message, changes]
+      properties:
+        code: { type: string, enum: [EMPLOYMENT_ACTION_STALE] }
+        message: { type: string }
+        changes:
+          type: array
+          items:
+            type: object
+            required: [code, message]
+            properties:
+              code:
+                type: string
+                enum: [EMPLOYEE_STATUS_CHANGED, EMPLOYMENT_CHANGED, UNIT_CHANGED, UNIT_REMOVED, POSITION_CHANGED, POSITION_REMOVED, DOCUMENT_CHANGED]
+              message: { type: string, description: What changed, in Indonesian, for HC. }
     EmploymentActionPreview:
       type: object
-      required: [actionType, effectiveOn, warnings, previous, next, documentIds, state]
+      required: [actionType, effectiveOn, warnings, previous, next, documentIds, basis, state]
       properties:
         actionType: { type: string }
         effectiveOn: { type: [string, 'null'], format: date }
@@ -1947,6 +2036,7 @@ components:
         next: { type: object, description: Display-only "menjadi" summary. }
         documentIds: { type: array, items: { type: string, format: uuid } }
         expectedVersion: { type: [integer, 'null'], description: Optimistic token of the affected employment. }
+        basis: { $ref: '#/components/schemas/EmploymentActionBasis' }
         state:
           type: string
           enum: [AKTIF, AKAN_MULAI, BERAKHIR, TANPA_DATA]

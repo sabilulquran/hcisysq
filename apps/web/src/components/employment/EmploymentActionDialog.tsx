@@ -3,7 +3,7 @@
 // decides what is required and what is refused; this component shows the
 // answer it gives and never predicts it.
 
-import { AlertTriangle, ArrowLeft, Loader2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Loader2, RotateCcw, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { AdminApiError } from "@/lib/adminEmployees";
@@ -15,12 +15,14 @@ import {
   CAREER_REASON_LABEL,
   TERMINATION_REASON_LABEL,
   WARNING_LABEL,
+  EmploymentActionStaleError,
   newIdempotencyKey,
   previewEmploymentAction,
   recordEmploymentAction,
   requiredDocumentKind,
   type ActionCategory,
   type CareerReasonCode,
+  type EmploymentActionChange,
   type EmploymentActionPreview,
   type EmploymentActionRequest,
   type EmploymentActionType,
@@ -220,6 +222,8 @@ export function EmploymentActionDialog({
   const [draft, setDraft] = useState<DraftState>(emptyDraft);
   const [document, setDocument] = useState<DecisionDocument | null>(null);
   const [preview, setPreview] = useState<EmploymentActionPreview | null>(null);
+  // EMP-015: the save failed because the data changed after the preview; what changed.
+  const [stale, setStale] = useState<EmploymentActionChange[] | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -227,9 +231,11 @@ export function EmploymentActionDialog({
   // UX-FLOW-001: each step opens at the top of the dialog, and so does an error.
   const scroller = useRef<HTMLDivElement>(null);
   const onReview = preview !== null;
+  // EMP-015: also when a save fails as stale and when a reactivated preview arrives, so the list
+  // of changes and the new summary are what HC sees, not the button they had scrolled down to.
   useEffect(() => {
     scroller.current?.scrollTo?.({ top: 0 });
-  }, [onReview, error]);
+  }, [onReview, error, stale, preview]);
 
   // ORG-011: read as of the day this action takes effect, because that is the date the API
   // validates the code against.
@@ -299,6 +305,7 @@ export function EmploymentActionDialog({
   const set = (patch: Partial<DraftState>) => {
     setDraft((current) => ({ ...current, ...patch }));
     setPreview(null);
+    setStale(null);
     setAcknowledged(false);
   };
 
@@ -323,8 +330,24 @@ export function EmploymentActionDialog({
 
   function backToForm() {
     setPreview(null);
+    setStale(null);
     setAcknowledged(false);
     setError(null);
+  }
+
+  /** EMP-015 "Aktifkan ulang": read the same action again against the latest data. */
+  async function reactivate() {
+    setBusy(true);
+    setError(null);
+    try {
+      setPreview(await previewEmploymentAction(employeeId, buildRequest(actionType, draft, false, [], placementId)));
+      setAcknowledged(false);
+      setStale(null);
+    } catch (cause) {
+      setError(failureMessage(cause));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function save() {
@@ -332,16 +355,22 @@ export function EmploymentActionDialog({
     setBusy(true);
     setError(null);
     try {
+      // EMP-015: the basis goes back with the save, so a change since the preview fails it.
+      // Nothing is written on that failure, so the same key stays good for the retry.
       await recordEmploymentAction(
         employeeId,
-        buildRequest(actionType, draft, acknowledged, preview.warnings, placementId),
+        { ...buildRequest(actionType, draft, acknowledged, preview.warnings, placementId), basis: preview.basis },
         idempotencyKey,
       );
       const when = preview.effectiveOn ? ` dan berlaku mulai ${formatDate(preview.effectiveOn)}` : "";
       const what = actionType === "PLACEMENT_END" ? "Tugas tambahan diakhiri" : ACTION_DONE_MESSAGE[actionType];
       onRecorded(`${what}${when}.`);
     } catch (cause) {
-      setError(failureMessage(cause));
+      if (cause instanceof EmploymentActionStaleError) setStale(cause.changes);
+      // The same change, caught by the write itself in the moment after the comparison.
+      else if (cause instanceof EmploymentApiError && cause.code === "EMPLOYMENT_VERSION_CONFLICT") {
+        setStale([{ code: "EMPLOYMENT_CHANGED", message: "Riwayat kepegawaian berubah saat tindakan ini disimpan." }]);
+      } else setError(failureMessage(cause));
     } finally {
       setBusy(false);
     }
@@ -380,11 +409,13 @@ export function EmploymentActionDialog({
         {preview ? (
           <ActionReview
             preview={preview}
+            stale={stale}
             acknowledged={acknowledged}
             busy={busy}
             onAcknowledge={setAcknowledged}
             onBack={backToForm}
             onSave={() => void save()}
+            onReactivate={() => void reactivate()}
           />
         ) : (
           <form onSubmit={check} className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -556,26 +587,48 @@ export function EmploymentActionDialog({
   );
 }
 
-/** UX-FLOW-001 step 2: "Dari → Menjadi", warnings to acknowledge, and the save button. */
+/**
+ * UX-FLOW-001 step 2: "Dari → Menjadi", warnings to acknowledge, and the save button. EMP-015:
+ * once a save failed because the data changed, the step says what changed and offers
+ * "Aktifkan ulang" in place of "Simpan"; the summary below it is the old one until then.
+ */
 export function ActionReview({
   preview,
+  stale = null,
   acknowledged,
   busy,
   onAcknowledge,
   onBack,
   onSave,
+  onReactivate = () => undefined,
 }: {
   preview: EmploymentActionPreview;
+  stale?: EmploymentActionChange[] | null;
   acknowledged: boolean;
   busy: boolean;
   onAcknowledge: (value: boolean) => void;
   onBack: () => void;
   onSave: () => void;
+  onReactivate?: () => void;
 }) {
   const needsAcknowledgement = preview.warnings.length > 0;
   return (
     <section className="mt-4 rounded-2xl border border-border/70 bg-surface p-4" aria-label="Ringkasan tindakan">
-      <h3 className="text-sm font-bold text-brand-heading">Dari → Menjadi</h3>
+      {stale ? (
+        <div role="alert" className="mb-4 rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger-ink">
+          <p className="font-bold">Gagal dicatat</p>
+          <p className="mt-1">Data yang dirujuk tindakan ini berubah sejak pratinjau, jadi tindakan ini tidak disimpan.</p>
+          {stale.length > 0 ? (
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {stale.map((change) => (
+                <li key={`${change.code}-${change.message}`}>{change.message}</li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="mt-2">Aktifkan ulang untuk memeriksa tindakan ini dengan data terbaru, lalu simpan lagi.</p>
+        </div>
+      ) : null}
+      <h3 className="text-sm font-bold text-brand-heading">{stale ? "Pratinjau lama: Dari → Menjadi" : "Dari → Menjadi"}</h3>
       <dl className="mt-2 grid gap-2 sm:grid-cols-2">
         <div>
           <dt className="text-xs font-semibold text-muted-foreground">Dari</dt>
@@ -600,7 +653,7 @@ export function ActionReview({
         </p>
       ) : null}
 
-      {needsAcknowledgement ? (
+      {needsAcknowledgement && !stale ? (
         <div className="mt-3 rounded-xl border border-warning-line bg-warning-soft p-3 text-sm text-warning-ink">
           <ul className="list-disc space-y-1 pl-5">
             {preview.warnings.map((warning) => (
@@ -621,15 +674,26 @@ export function ActionReview({
         <button type="button" className={`${quietButton} inline-flex items-center justify-center gap-1`} disabled={busy} onClick={onBack}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Ubah data
         </button>
-        <button
-          type="button"
-          className={primaryButton}
-          disabled={busy || (needsAcknowledgement && !acknowledged)}
-          onClick={onSave}
-        >
-          {busy ? <Loader2 className="mr-1 inline h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-          Simpan
-        </button>
+        {stale ? (
+          <button type="button" className={`${primaryButton} inline-flex items-center justify-center gap-1`} disabled={busy} onClick={onReactivate}>
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            )}
+            Aktifkan ulang
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={primaryButton}
+            disabled={busy || (needsAcknowledgement && !acknowledged)}
+            onClick={onSave}
+          >
+            {busy ? <Loader2 className="mr-1 inline h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+            Simpan
+          </button>
+        )}
       </div>
     </section>
   );

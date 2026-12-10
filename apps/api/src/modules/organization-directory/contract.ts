@@ -45,6 +45,23 @@ export const organizationDirectoryPersonSchema = z.object({
   structuralPositionIds: z.array(positionId),
   primaryStructuralPositionId: positionId.nullable(),
   identityRefs: z.array(organizationDirectoryIdentityRefSchema),
+  /**
+   * KERJA-IMPL-002 §7.1 (keputusan owner 10 Desember 2026): nomor WhatsApp pegawai, supaya
+   * aplikasi yang mengirim pesan tidak perlu menyimpan buku nomornya sendiri. HCIS tetap
+   * pemiliknya. Hanya dipancarkan ketika HCIS_DIRECTORY_PUBLISH_WHATSAPP=1.
+   *
+   * Sengaja TIDAK dikunci ke E.164 di sini, dan jangan dirapikan jadi regex. Produsen di repo
+   * ini memang tidak akan pernah memancarkan bentuk lain — normalizeWhatsAppNumber() sudah
+   * mengembalikan null untuk apa pun yang bukan nomor Indonesia. Yang dijaga kelonggaran ini
+   * adalah pembacanya: skema ini `.strict()` dan dipakai juga di sisi SQ Hub, di mana satu
+   * medan yang gagal menolak SELURUH snapshot, bukan satu orang. Begitu HCIS suatu hari
+   * memancarkan nomor luar negeri, atau sebuah versi yang lebih longgar berbicara dengan
+   * pembaca lama, kegagalannya harus seukuran satu orang kehilangan satu pesan — bukan setiap
+   * aplikasi kehilangan Direktori dan fakta organisasinya ikut basi.
+   *
+   * Opsional, bukan wajib: snapshot dari HCIS yang belum memancarkannya harus tetap sah.
+   */
+  whatsappNumber: z.string().trim().max(40).nullable().optional(),
 }).strict();
 
 export const organizationDirectorySnapshotSchema = z.object({

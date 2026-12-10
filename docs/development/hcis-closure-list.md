@@ -516,6 +516,7 @@ Butir di bagian ini adalah yang harus benar sebelum ~97 pegawai diberi akses. Bu
 | `ASET_SQ_PERSON_CUSTODY_URL` + `ASET_SQ_MACHINE_*` | Tiga kunci ada, tidak berubah (dipastikan 2026-11-17) | ASSET-001 dinyatakan "switched off in production" di peta kapabilitas sampai klien Keycloak `hcis-aset-custody`, flag dan jalur privat di Aset SQ siap. **Belum terverifikasi** apakah yang kurang tinggal di sisi Aset SQ |
 | `ORGAN_PORTAL_URL` | Belum terverifikasi | Tautan dari HCIS ke Portal Organ |
 | `ORG_DIRECTORY_EXPORT_ENABLED` | Belum terverifikasi (peta kapabilitas menyatakan ekspor menyala dan ditarik platform; tidak ada catatan rilis yang menyebut kuncinya) | ORG-006 Direktori Organisasi |
+| `HCIS_DIRECTORY_PUBLISH_WHATSAPP` | Tidak ada → mati (default `0`); kuncinya baru ada sejak perubahan ini dan belum pernah diset | KERJA-IMPL-002 §7.1: nomor WhatsApp pegawai aktif ikut di snapshot ORG-006, supaya Kerja SQ bisa mengirim pengingat tanpa menyimpan buku nomor sendiri. **Hanya boleh dinyalakan setelah rilis SQ Hub yang menerima medan `whatsappNumber` hidup di production** (SQ-Hub PR #283, `4c02d60`, sudah di-merge dan belum dirilis); menyalakannya lebih awal menolak seluruh snapshot dan menghentikan sinkronisasi Direktori untuk setiap aplikasi |
 | `HCIS_ROLE_ADMIN_ENABLED` | Bukan `1` per 2026-11-01 → rute menjawab `503` | AUTH-014 fase F5: administrasi peran lewat kanal SQ Hub |
 | `STAFF_IDENTITY_VERIFY_ENABLED` | Belum terverifikasi | Verifikasi identitas staf saat aktivasi |
 

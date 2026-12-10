@@ -207,11 +207,14 @@ Each person contains:
 - `currentPrimaryUnitId`;
 - `structuralPositionIds`;
 - `primaryStructuralPositionId`;
-- zero or more opaque `identityRefs` with `issuer + subject`.
+- zero or more opaque `identityRefs` with `issuer + subject`;
+- `whatsappNumber`, only when `HCIS_DIRECTORY_PUBLISH_WHATSAPP=1` — see below.
 
 Current primary membership and structural position fields are resolved only for relationships whose inclusive effective interval contains `asOf`.
 
 An OIDC identity reference is projected only from an existing HCIS employee-account identity mapping. Missing mapping remains missing; email/NIP must never be used to guess `sub`.
+
+Revision note — 10 December 2026: `phone` moved from an absolute exclusion to an exclusion with one named exception (`whatsappNumber`), by owner decision. Specification v1 stays ACCEPTED; nothing else in the contract changed, and `schemaVersion` stays `hcis-organization-directory.v1` because the field is optional.
 
 ### Privacy exclusions
 
@@ -221,7 +224,8 @@ Never export:
 - access/refresh tokens;
 - session/cookie data;
 - client secrets;
-- address/phone;
+- address;
+- phone, except the single `whatsappNumber` exception below;
 - payroll/payslip/bank data;
 - health/medical/biometric data;
 - employee documents;
@@ -230,6 +234,29 @@ Never export:
 - raw approval history;
 - roles/capability grants;
 - raw audit payload.
+
+### `whatsappNumber` exception (KERJA-IMPL-002 §7.1)
+
+Owner decision, 10 December 2026. Kerja SQ sends deadline reminders and assignment notices over
+WhatsApp. Rather than let each application keep its own phone book, HCIS stays the owner of the
+number and publishes it through this contract.
+
+| | |
+| --- | --- |
+| Source | `employees.phone`, normalised with `normalizeWhatsAppNumber()` (the same function the meeting reminders use). A number that does not normalise is published as `null`, never as raw text |
+| Who gets a number | active people only. `active === false` publishes `null` even when `employees.phone` is filled, so somebody who has left stops receiving work messages |
+| Gate | `HCIS_DIRECTORY_PUBLISH_WHATSAPP`, default `0`. While it is off the field is **absent from the payload**, not `null`, so the snapshot and its version hash are byte-identical to what a reader saw before the field existed |
+| Shape in the schema | plain trimmed text, max 40 characters — deliberately **not** pinned to E.164. The person schema is `.strict()` and shared with the reader: one failing field rejects the WHOLE snapshot, so one employee with a foreign number would stop the Directory for every application, organization facts included. The consumer re-checks the shape and skips that one person instead |
+| Logs | never logged here. If a number must ever appear in a log, mask it with `maskWhatsAppNumber()` |
+
+**Release ordering.** SQ Hub validates incoming snapshots with the same `.strict()` schema. The
+flag may only be switched on after the SQ Hub release that accepts `whatsappNumber` is live in
+production (SQ-Hub PR #283, merged as `4c02d60`). Switching it on earlier rejects every snapshot
+and stops Directory synchronisation for every consumer, not just the number.
+
+Consumers that merely read the Directory do not get this field: SQ Hub's own machine read API
+strips it from `/people`, `/people/:id` and `/people/by-identity`. Only the code that actually
+sends messages reads it.
 
 ## Effective-date semantics
 
@@ -291,11 +318,16 @@ Required when export is enabled:
 - `ORG_DIRECTORY_ALLOWED_CLIENTS=sq-hub-organization-directory`;
 - `ORG_DIRECTORY_REQUIRED_SCOPE=organization-directory.read` (default).
 
+Optional, default off:
+- `HCIS_DIRECTORY_PUBLISH_WHATSAPP=0|1` — publishes `whatsappNumber` (see the exception above).
+  Keep it at `0` until the SQ Hub release that accepts the field is live in production.
+
 Secrets remain in environment/secret management. The producer itself has no client secret because it verifies bearer JWTs using public JWKS.
 
 ## Tests required
 
 Implementation must cover:
+- `whatsappNumber`: switch off → the field is absent from the payload and the version hash is unchanged; switch on → the number is normalised to E.164; an unreadable number → `null`, never raw text; an inactive person → `null` even when `employees.phone` is filled; and the switch itself reaching the producer from configuration, through the route (the single privacy guard on this path);
 - disabled export;
 - missing/invalid bearer token;
 - wrong audience/issuer;

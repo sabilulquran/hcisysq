@@ -284,7 +284,8 @@ Runs only when `preflight` found pending migrations; otherwise it is a no-op, li
 root on the device, touching nothing live:
 
 1. Requires the pre-release backup of this release (§4.4): marker younger than 6 hours, dump present
-   and matching its `.sha256`, release uploaded.
+   and matching its `.sha256`, release uploaded. Deletes any earlier `<name>.dryrun`, so only this
+   rehearsal can produce a pass, and warns about scratch copies an interrupted run left behind.
 2. Copies that dump to the Termux home (`root:root 0600` files in the chroot are not readable by
    the Termux user), creates `sqcore_hcis_dryrun_<UTC stamp>` **owned by the owner of the live
    database** (`pg_database.datdba`, today `sqcore_hcis_owner`) and restores into it with
@@ -296,8 +297,11 @@ root on the device, touching nothing live:
    `BEGIN dryrun-env`, tested offline by `sh scripts/mi8/test-migrate-dryrun.sh`).
 4. Passes when the copy gained exactly the pending count and now holds exactly the bundle's
    migrations; prints `dryrun_migrations=<before>-><after>`.
-5. Drops the copy (`dropdb --force`) and the temporary dump on every exit, pass or fail, then
-   writes `/srv/hcis/backups/pre-release/<name>.dryrun` (a copy of `<name>.marker`) on a pass.
+5. Drops the copy (`dropdb --force`) and the temporary dump on every exit, pass or fail (a dropped
+   SSH session's SIGPIPE does not stop the cleanup). Only a name of the form
+   `<db>_dryrun_<14 digits>` is ever dropped, and `MI8_HCIS_DB` and the owner must be plain
+   identifiers. On a pass, and only if `<name>.marker` did not change during the rehearsal, writes
+   `/srv/hcis/backups/pre-release/<name>.dryrun` (the marker the rehearsal started from).
    `migrate` requires it.
 
 Without `--apply` the phase prints the device script, like every other mutating phase. The copy

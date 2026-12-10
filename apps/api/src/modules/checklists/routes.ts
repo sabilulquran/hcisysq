@@ -327,7 +327,17 @@ export async function registerChecklistRoutes(
       [me.employeeId],
     );
     return send(reply, 200, {
-      items: result.rows.map((row) => ({ ...taskView(row), checklist: { id: row.runId, name: row.checklistName, subjectName: row.subjectName } })),
+      items: result.rows.map((row) => {
+        const view = taskView(row);
+        // HC's notes and why a task fell to the owner stay on the HC screen: a skip note on a
+        // manager's exit task can say more than the assignee should read.
+        return {
+          ...view,
+          note: null,
+          assignment: { ...view.assignment, fallbackReason: null, fallbackLabel: null },
+          checklist: { id: row.runId, name: row.checklistName, subjectName: row.subjectName },
+        };
+      }),
     });
   });
 

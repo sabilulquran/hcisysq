@@ -30,7 +30,9 @@ Tugas disalin saat checklist dibuat. Mengubah template atau pustaka sesudahnya t
 
 ## 3. Pemicu
 
-- Checklist dibuat oleh runner di proses API (sakelar yang sama dengan CAL-001 dan NOTIF-003, `MEETING_RUNNER_ENABLED`, tidak pernah di test) dari tindakan berstatus `RECORDED` yang dicatat **sesudah migration** dan **selama mode rollout kepegawaian `AUTHORITATIVE`**. Selama production masih `OFF`, tidak ada checklist yang dibuat. Tidak ada jalur kedua: checklist hanya lahir dari tindakan EMP-005.
+- Checklist dibuat oleh runner di proses API (sakelar yang sama dengan CAL-001 dan NOTIF-003, `MEETING_RUNNER_ENABLED`, tidak pernah di test) dari tindakan berstatus `RECORDED` yang dicatat **sesudah migration**. Runner hanya membuat checklist ketika mode rollout kepegawaian **pada saat runner berjalan** adalah `AUTHORITATIVE`. EMP-005 hanya mencatat tindakan dalam mode itu, jadi hasilnya sama dengan "selama mode `AUTHORITATIVE`". Selama production masih `OFF`, tidak ada checklist yang dibuat. Tidak ada jalur kedua: checklist hanya lahir dari tindakan EMP-005.
+- **Tindakan mundur tanggal (`DRAFT` A-09).** Tindakan yang tanggal berlakunya lebih dari 30 hari sebelum hari pencatatannya tidak membuat checklist. Mencatat riwayat (mutasi tahun lalu, baseline yang terlambat) tidak boleh membuka checklist yang semua tugasnya sudah lewat tenggat lalu mengirim pengingatnya sekaligus.
+- Satu tindakan yang gagal dibuatkan checklist tidak menahan yang lain. Tindakan itu dicoba lagi setelah 1, 2, 4 menit, dan seterusnya, paling lama sejam sekali. Setiap fase runner (pembuatan, pembatalan, Aset SQ, pengingat, serah ke Kirim SQ) berdiri sendiri: fase yang gagal dicatat di log dan fase berikutnya tetap berjalan.
 - Modul kepegawaian tidak diubah. Runner membaca tindakan yang sudah tersimpan, jadi mencatat tindakan tidak pernah menunggu atau gagal karena checklist.
 
 | Tindakan | Template |
@@ -64,7 +66,11 @@ Setiap tugas template membawa satu aturan (ADR-0016 D3). Kosong berarti tugas pe
 ## 5. Tugas yang tidak menemukan orang, dan Aset SQ
 
 - Aturan yang tidak menemukan orang yang memenuhi syarat **jatuh ke pemilik** dan alasannya disimpan (`POSITION_VACANT`, `UNIT_WITHOUT_LEADER`, `NO_MANAGER`, `PERSON_INACTIVE`, `NO_SUBJECT`, `NOT_ELIGIBLE`, `RULE_INVALID`). Layar HC menampilkan "jatuh ke pencatat: …". Tidak ada tugas yang menggantung tanpa pemilik, kecuali pemilik sendiri tidak tertaut ke pegawai (§3); daftar checklist menghitung tugas tanpa penanggung jawab itu.
-- **Kembalikan aset yayasan** (pegawai keluar) membawa otomatisasi `ASET_SQ_CLEARANCE`. Bila sambungan Aset SQ (ASSET-001 §7) aktif, runner menanyakan Aset SQ paling sering sekali per enam jam: bila tidak ada aset yang masih dipegang, tugas selesai sendiri atas nama Aset SQ; bila masih ada atau Aset SQ tidak bisa dihubungi, tugas tetap terbuka dengan keterangannya. HC tetap bisa menandainya manual. Tanpa sambungan, tugas ini tugas manual biasa.
+- **Kembalikan aset yayasan** (pegawai keluar) membawa otomatisasi `ASET_SQ_CLEARANCE`. Bila sambungan Aset SQ (ASSET-001 §7) aktif, runner menanyakan Aset SQ **mulai tanggal tenggatnya**, paling sering sekali per enam jam. Jawaban "bersih" seminggu sebelum keluar belum berarti apa-apa tentang aset yang diserahkan minggu itu.
+  - Bila tidak ada aset yang masih dipegang, tugas selesai sendiri atas nama Aset SQ.
+  - Bila masih ada aset, atau Aset SQ tidak bisa dihubungi, tugas tetap terbuka dengan keterangannya.
+  - HC tetap bisa menandainya manual. Tanpa sambungan Aset SQ, tugas ini tugas manual biasa.
+- **Dibuka kembali = manual.** Bila HC membuka kembali tugas yang ditutup Aset SQ (misalnya ada laptop yang belum tercatat di Aset SQ), tugas itu menjadi manual (`automation_state = MANUAL`). Aset SQ tidak menutupnya lagi.
 - **Akun SQ.** Akun SQ dikelola di SQ Hub (Admin SQ); HCIS tidak punya API untuk mengakhirinya. Tugas "Akhiri Akun SQ dan akses aplikasi lain" adalah tugas manual pemilik dengan tautan ke Admin SQ.
 
 ## 6. Template bawaan (`DRAFT` A-02)
@@ -79,12 +85,20 @@ Tidak ada dokumen yayasan yang menetapkan isi orientasi atau pembebasan tanggung
 
 **Serah terima jabatan** (`TRANSFER`, `PROMOTION`, `DEMOTION`): Serah terimakan pekerjaan dan berkas yang sedang berjalan (pegawai, H-3) · Terima serah terima dan tunjuk pengganti sementara (atasan, H) · Perbarui penempatan di struktur organisasi (HC, H) · Sesuaikan akses aplikasi dan ruang kerja (HC, H+1) · Orientasi tugas di jabatan baru (atasan, H+7).
 
+Batasan yang diketahui (`DRAFT`): atasan ditentukan saat checklist dibuat, yaitu sebelum mutasi berlaku. Akibatnya "Orientasi tugas di jabatan baru" jatuh ke atasan **lama**. HC menyerahkannya ke atasan baru dengan *Serahkan*. Penugasan tidak ditulis ulang otomatis ketika struktur berubah (§9).
+
 Tidak ada tugas yang menyentuh penggajian: penghentian atau penyesuaian gaji tetap berjalan di modul penggajian sendiri.
 
 ## 7. Pengingat (`DRAFT` A-06)
 
 - Dibuat sejak 07.00 WIB di dalam jendela kirim NOTIF-003 (04.00–23.00), paling sering sekali per 15 menit.
-- **Hari tenggat:** penanggung jawab, sekali. **Lewat tenggat:** penanggung jawab sekali per minggu keterlambatan (H+1, H+8, …; runner yang mati di H+1 tetap mengingatkan di H+2), dan **pemilik sekali** bila pemilik bukan penanggung jawabnya.
+- **Hari tenggat:** penanggung jawab, sekali.
+- **Lewat tenggat:**
+  - Penanggung jawab diingatkan sekali per minggu keterlambatan, **paling lama empat minggu** (H+1, H+8, H+15, H+22). Runner yang mati di H+1 tetap mengingatkan di H+2.
+  - **Pemilik** diingatkan sekali, bila pemilik bukan penanggung jawabnya.
+- **Hanya pegawai aktif yang diingatkan.** Tugas milik pegawai yang sudah keluar (misalnya tugas pegawai keluar setelah tanggal keluarnya) tidak lagi mengirim pengingat.
+  - Baris WhatsApp yang sudah antre tidak dikirim bila penerimanya sudah tidak aktif (`inactive`).
+  - Baris itu juga tidak dikirim bila tugasnya sudah diserahkan ke orang lain atau sudah ditutup (`superseded`).
 - Setiap pengingat menjadi notifikasi HCIS (bila pegawai punya akun) dengan tautan `/app/checklists`, atau `/admin/checklists/<id>` untuk pemilik, dan satu baris antrean WhatsApp.
 - WhatsApp dikirim lewat Kirim SQ dengan pola CAL-001: baris diklaim dengan lease, Kirim SQ dipanggil di luar transaksi, percobaan ulang memakai kunci idempotensi yang sama (`checklist:<tugas>:<pegawai>:<jenis>:<periode>`), coba lagi setelah 1, 5, dan 30 menit, kedaluwarsa di akhir jendela kirim hari itu. Daftar izin NIP CAL-001 (K-17) berlaku. Pegawai tanpa nomor dilewati (`no_phone`). Tidak ada kunci API di kode: perangkat dan kredensial Kirim SQ dibaca dari konfigurasi yang sudah ada.
 - Teks WhatsApp hanya memuat judul tugas, nama checklist, nama pegawai yang bersangkutan, tenggat, dan tautan HCIS. Tidak ada NIP, alasan keluar, atau data gaji.
@@ -100,7 +114,9 @@ Tidak ada izin baru dan modul autentikasi tidak diubah. Checklist adalah bagian 
 | Tugas Checklist (`/app/checklists`); `GET /me/checklist-tasks`, `POST /me/checklist-tasks/{id}/done` | akun `EMPLOYEE` aktif; hanya tugas yang ditugaskan ke pegawai miliknya. Tugas orang lain menjawab 404. |
 
 - Checklist selesai sendiri ketika tidak ada tugas terbuka, dan terbuka lagi bila satu tugas dibuka kembali. Semua perubahan masuk riwayat.
-- Mencari pegawai untuk *Serahkan* memakai pencarian daftar pegawai yang sudah ada (butuh `employees.manage`).
+- Mencari pegawai untuk *Serahkan* memakai pencarian daftar pegawai yang sudah ada (butuh `employees.manage`). Tombol ubah hanya tampil bagi pemegang `employment.manage`; API tetap memeriksanya.
+- Layar pegawai tidak menampilkan catatan HC dan alasan tugas jatuh ke pencatat (keduanya selalu `null` di `/me/checklist-tasks`). Catatan lewati pada tugas atasan di checklist pegawai keluar bisa memuat hal yang tidak perlu dibaca penanggung jawab.
+- Tautan tugas hanya jalur HCIS (`/…`, bukan `//…` atau `/\…`) atau `https://`, tanpa spasi atau karakter kontrol. Aturan ini dijaga di database (pustaka dan tugas) dan diulang di layar.
 
 ## 9. Yang sengaja tidak dikerjakan
 
@@ -117,7 +133,19 @@ Tidak ada izin baru dan modul autentikasi tidak diubah. Checklist adalah bagian 
 
 - `apps/api/test/checklist-engine.test.ts` — vektor bersama dan hash berkas aturan.
 - `apps/api/test/checklist-domain.test.ts` — jadwal pengingat dan teks WhatsApp.
-- `apps/api/test/checklists.postgres.test.ts` — pembuatan dari `HIRE` (sekali, tenggat dari tanggal berlaku, penugasan, notifikasi), mode rollout, A-07, atasan yang keluar jatuh ke pemilik, `TERMINATION` dengan Aset SQ dan pembatalan, pengingat dan serah ke Kirim SQ, rute HC per izin, dan layar pegawai yang hanya miliknya.
+- `apps/api/test/checklists.postgres.test.ts` — mencakup:
+  - pembuatan dari `HIRE`: sekali, tenggat dari tanggal berlaku, penugasan, notifikasi;
+  - mode rollout dan A-07;
+  - `TRANSFER` membuat serah terima, dan tindakan mundur tanggal tidak membuat checklist (A-09);
+  - atasan yang keluar jatuh ke pemilik;
+  - `TERMINATION` dengan Aset SQ sejak tanggal tenggat, dan pembatalannya;
+  - tugas otomatis yang dibuka kembali tetap manual;
+  - pengingat yang dibaca per halaman dan diserahkan ke Kirim SQ;
+  - pengingat yang dibatalkan setelah *Serahkan*, dan penerima yang sudah tidak aktif;
+  - *Serahkan* ke pegawai tidak aktif ditolak;
+  - fase runner yang gagal dan start yang diberi jeda;
+  - rute HC per izin;
+  - layar pegawai: hanya tugas sendiri, tanpa catatan HC, dan 409 pada checklist yang dibatalkan.
 - `apps/web/src/pages/Checklists.test.tsx` — layar HC dan pegawai, penjaga tautan, izin jalur.
 - AUTH-011: delapan rute baru ada di `docs/domain/AUTH-011-admin-route-permissions.json`.
 
@@ -125,7 +153,7 @@ Tidak ada izin baru dan modul autentikasi tidak diubah. Checklist adalah bagian 
 
 - Migration hanya membuat tabel baru dan mengisi template. Tidak ada tabel lama, izin, atau peran yang berubah.
 - Tidak ada flag sendiri: fitur diam selama mode rollout kepegawaian belum `AUTHORITATIVE`.
-- Pemulihan: kembalikan API ke versi sebelumnya, lalu jalankan SQL `DROP` di kepala `0189_employment_checklists.sql`.
+- Pemulihan: kembalikan API ke versi sebelumnya, lalu jalankan SQL di kepala `0189_employment_checklists.sql`. SQL itu men-`DROP` tabel dan fungsi, lalu menghapus baris `schema_migrations`, supaya rilis ulang menerapkan 0189 lagi. Langkah ini sudah dilatih di database lokal (2026-12-10).
 
 ## 12. Asumsi `DRAFT`
 
@@ -136,12 +164,14 @@ Tidak ada izin baru dan modul autentikasi tidak diubah. Checklist adalah bagian 
 | A-03 | `UNIT` = pimpinan unit (pengikatan `LEADER`) | Satu orang yang bertanggung jawab per tugas. Kerja SQ menyimpulkan pimpinan dari pohon jabatan karena Direktori belum menerbitkannya, jadi hasil keduanya bisa berbeda (ADR-0016 A-03) |
 | A-04 | Beberapa pemegang jabatan: id terkecil | Pasti dan sama di kedua aplikasi |
 | A-05 | Atasan = `direct_manager_employee_id`, lalu jabatan induk | Masing-masing aplikasi memakai sumbernya; artinya sama |
-| A-06 | Jadwal pengingat §7 | Cukup terlihat tanpa membuat orang mematikan notifikasi |
+| A-06 | Jadwal pengingat §7: hari tenggat, lalu mingguan paling lama 4 minggu, pemilik sekali, hanya pegawai aktif | Cukup terlihat tanpa membuat orang mematikan notifikasi, dan tidak mengejar orang yang sudah keluar |
 | A-07 | `HIRE` tanpa jenis tenaga memakai template staf | Pegawai tanpa jenis kebanyakan staf |
 | A-08 | Tanggal yang dikoreksi = pembatalan lalu tindakan baru | Mengikuti cara EMP-005 mengoreksi tindakan |
+| A-09 | Tindakan yang berlaku lebih dari 30 hari sebelum dicatat tidak membuat checklist | Mencatat riwayat bukan peristiwa baru; tanpa batas ini semua tugasnya langsung lewat tenggat |
 
 ## Riwayat
 
 | Tanggal | Perubahan |
 | --- | --- |
 | 2026-12-10 | Pertama, bagian dari CHECKLIST-001 (SQ Hub ADR-0016). |
+| 2026-12-10 | Review independen PR #451. Perubahan: Aset SQ hanya menutup tugas mulai tanggal tenggat, dan tugas otomatis yang dibuka kembali menjadi manual; pengingat dibatasi 4 minggu, hanya untuk pegawai aktif, dan batal setelah *Serahkan*; tindakan mundur tanggal tidak membuat checklist (A-09); fase runner berdiri sendiri; rollback menghapus baris `schema_migrations`; riwayat juga menolak TRUNCATE; tautan diperketat; layar pegawai tanpa catatan HC. |

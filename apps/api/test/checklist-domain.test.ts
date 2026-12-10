@@ -12,7 +12,7 @@ describe("EMP-014 reminder schedule (A-06)", () => {
     expect(remindersDue("2026-12-10", "2026-12-10")).toEqual([{ event: "DUE_TODAY", periodKey: "2026-12-10" }]);
   });
 
-  it("reminds once per overdue week (H+1, H+8, …) and tells the owner once", () => {
+  it("reminds once per overdue week for four weeks (H+1 … H+22) and tells the owner once", () => {
     const at = (today: string) => remindersDue("2026-12-10", today);
     expect(at("2026-12-11")).toEqual([{ event: "OVERDUE", periodKey: "w0" }, { event: "OWNER_OVERDUE", periodKey: "once" }]);
     // A runner that was down on H+1 still reminds on H+2, inside the same week.
@@ -20,6 +20,10 @@ describe("EMP-014 reminder schedule (A-06)", () => {
     expect(at("2026-12-17")[0]).toEqual({ event: "OVERDUE", periodKey: "w0" });
     expect(at("2026-12-18")[0]).toEqual({ event: "OVERDUE", periodKey: "w1" });
     expect(at("2027-01-01")[0]).toEqual({ event: "OVERDUE", periodKey: "w3" });
+    // Four weeks, then the assignee is left alone; the owner was told once already.
+    expect(at("2027-01-07")[0]).toEqual({ event: "OVERDUE", periodKey: "w3" });
+    expect(at("2027-01-08")).toEqual([{ event: "OWNER_OVERDUE", periodKey: "once" }]);
+    expect(at("2027-06-01")).toEqual([{ event: "OWNER_OVERDUE", periodKey: "once" }]);
   });
 });
 

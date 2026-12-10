@@ -13,7 +13,7 @@ export interface ChecklistTask {
   estimatedMinutes: number | null;
   linkUrl: string | null;
   automation: "ASET_SQ_CLEARANCE" | null;
-  automationState: "OUTSTANDING" | "UNAVAILABLE" | null;
+  automationState: "OUTSTANDING" | "UNAVAILABLE" | "MANUAL" | null;
   assignment: { kind: string; label: string; fallbackReason: string | null; fallbackLabel: string | null };
   assignee: { id: string; name: string } | null;
   dueOn: string | null;
@@ -49,6 +49,7 @@ export interface ChecklistPage {
   pagination: { page: number; pageSize: number; total: number; pageCount: number };
 }
 
+/** The employee's view: `note` and the fallback reason are always null here (EMP-014 §8). */
 export type MyChecklistTask = ChecklistTask & { checklist: { id: string; name: string; subjectName: string } };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -119,8 +120,15 @@ export function isOverdue(task: Pick<ChecklistTask, "status" | "dueOn">, today =
   return task.status === "OPEN" && task.dueOn !== null && task.dueOn < today;
 }
 
-/** Only HCIS paths and https links are rendered as links (the database allows nothing else). */
+/**
+ * Only HCIS paths and https links are rendered as links, by the same rule as the database check
+ * (EMP-014 migration 0189): no "//host" or "/\\host" (browsers read both as another site), and no
+ * whitespace or control characters.
+ */
+const SAFE_LINK = /^(\/([^/\\]|$)|https:\/\/[^/\\])/;
+// eslint-disable-next-line no-control-regex
+const UNSAFE_CHAR = /[\\\s\u0000-\u001f\u007f]/;
 export function safeTaskLink(link: string | null): string | null {
-  if (!link) return null;
-  return link.startsWith("/") && !link.startsWith("//") ? link : link.startsWith("https://") ? link : null;
+  if (!link || link.length > 500) return null;
+  return SAFE_LINK.test(link) && !UNSAFE_CHAR.test(link) ? link : null;
 }

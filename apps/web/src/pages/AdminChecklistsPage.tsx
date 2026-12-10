@@ -8,6 +8,8 @@ import { useCallback, useEffect, useState } from "react";
 import { EmployeeSearchField, type PickedEmployee } from "@/components/attendance/workforce/EmployeeSearchField";
 import { PaginationBar } from "@/components/PaginationBar";
 import { AdminShell } from "@/layouts/AdminShell";
+import { getCurrentSession } from "@/lib/auth";
+import { hasPermission } from "@/lib/authorization";
 import {
   assignTask,
   closeTask,
@@ -150,6 +152,14 @@ export function AdminChecklistDetailPage() {
   const [data, setData] = useState<ChecklistDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // UI only: the buttons follow employment.manage; the API checks it on every change.
+  const [canManage, setCanManage] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    void getCurrentSession().then((session) => { if (mounted) setCanManage(hasPermission(session, "employment.manage")); });
+    return () => { mounted = false; };
+  }, []);
 
   const load = useCallback(() => getChecklist(runId)
     .then((result) => { setData(result); setError(null); })
@@ -184,7 +194,7 @@ export function AdminChecklistDetailPage() {
           </p>
           <ChecklistTaskList
             tasks={data.tasks}
-            editable={data.status !== "CANCELLED"}
+            editable={canManage && data.status !== "CANCELLED"}
             busy={busy}
             onClose={(task, outcome, note) => act(() => closeTask(task.id, outcome, note))}
             onReopen={(task) => act(() => reopenTask(task.id))}
@@ -249,7 +259,9 @@ export function ChecklistTaskList({ tasks, editable, busy, onClose, onReopen, on
                       ? "Aset SQ: masih ada aset yang dipegang. Tugas ini selesai sendiri setelah semua aset kembali."
                       : task.automationState === "UNAVAILABLE"
                         ? "Aset SQ belum dapat dihubungi; HCIS mencoba lagi berkala. Tandai manual bila sudah diperiksa."
-                        : "Diperiksa otomatis ke Aset SQ."}
+                        : task.automationState === "MANUAL"
+                          ? "Dibuka kembali oleh HC: tidak lagi ditutup otomatis oleh Aset SQ."
+                          : "Diperiksa otomatis ke Aset SQ mulai tanggal tenggat."}
                   </p>
                 ) : null}
                 {task.note ? <p className="mt-1 text-xs text-muted-foreground">Catatan: {task.note}</p> : null}

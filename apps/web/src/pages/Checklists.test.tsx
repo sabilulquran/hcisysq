@@ -112,6 +112,10 @@ describe("EMP-014 employee screen", () => {
     expect(safeTaskLink("https://hub.sabilulquran.or.id/admin")).toBe("https://hub.sabilulquran.or.id/admin");
     expect(safeTaskLink("//evil.example")).toBeNull();
     expect(safeTaskLink("javascript:alert(1)")).toBeNull();
+    expect(safeTaskLink("/\\evil.example")).toBeNull();
+    expect(safeTaskLink("https:///evil.example")).toBeNull();
+    expect(safeTaskLink("/admin/x\njavascript:")).toBeNull();
+    expect(safeTaskLink("http://hub.sabilulquran.or.id")).toBeNull();
     expect(isOverdue(task({ dueOn: "2026-12-09" }), "2026-12-10")).toBe(true);
     expect(isOverdue(task({ dueOn: "2026-12-10" }), "2026-12-10")).toBe(false);
     expect(isOverdue(task({ dueOn: "2026-12-09", status: "DONE" }), "2026-12-10")).toBe(false);

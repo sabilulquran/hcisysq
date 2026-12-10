@@ -275,12 +275,18 @@ describe.skipIf(!allowed)("EMP-014 employment checklists (PostgreSQL)", () => {
     const [runId] = await startAll();
     expect((await runOf(runId!)).template).toBe("EXIT_CLEARANCE");
     const asset = (await tasks(runId!)).find((task) => task.automation === "ASET_SQ_CLEARANCE")!;
+    expect(asset.dueOn).toBe(jakartaDate(7));
 
     let clearance: "CLEAR" | "OUTSTANDING" = "OUTSTANDING";
+    let clock = new Date(`${today}T09:00:00+07:00`);
     const read = vi.fn(async () => ({ clearance, counts: { outstanding: clearance === "CLEAR" ? 0 : 2 } }));
     const runner = new ChecklistRunner(db, { name: "log", send: vi.fn() } as unknown as WhatsAppSender, {
-      allowlist: null, origin: null, custody: { read } as never,
+      allowlist: null, origin: null, custody: { read } as never, now: () => clock,
     });
+    // Before the due date Aset SQ is not asked: a clear answer a week early proves nothing.
+    expect(await runner.checkClearance()).toBe(0);
+    expect(read).not.toHaveBeenCalled();
+    clock = new Date(`${jakartaDate(7)}T09:00:00+07:00`);
     expect(await runner.checkClearance()).toBe(0);
     expect((await tasks(runId!)).find((task) => task.id === asset.id)).toMatchObject({ status: "OPEN", automationState: "OUTSTANDING" });
     // Checked less than six hours ago: Aset SQ is not asked again.
@@ -404,7 +410,109 @@ describe.skipIf(!allowed)("EMP-014 employment checklists (PostgreSQL)", () => {
     expect((await app.inject({ method: "POST", url: `/me/checklist-tasks/${theirs.id}/done`, payload: {} })).statusCode).toBe(404);
     expect((await app.inject({ method: "POST", url: `/me/checklist-tasks/${mine[0]!.id}/done`, payload: { note: "Sudah" } })).statusCode).toBe(200);
     expect((await tasks(runId!)).find((task) => task.id === mine[0]!.id)!.status).toBe("DONE");
+    // HC's notes and fallback reasons are not part of the employee's view.
+    const again = (await app.inject({ method: "GET", url: "/me/checklist-tasks" })).json().items as Array<{
+      id: string; note: string | null; assignment: { fallbackReason: string | null; fallbackLabel: string | null };
+    }>;
+    expect(again.find((item) => item.id === mine[0]!.id)).toMatchObject({ note: null, assignment: { fallbackReason: null, fallbackLabel: null } });
+    // A cancelled checklist's task cannot be closed any more.
+    await client.query("UPDATE checklist_runs SET status = 'CANCELLED', cancelled_at = now() WHERE id = $1", [runId]);
+    expect((await app.inject({ method: "POST", url: `/me/checklist-tasks/${mine[1]!.id}/done`, payload: {} })).statusCode).toBe(409);
     // The admin list is not open to an employee without employment.read.
     expect((await app.inject({ method: "GET", url: `/admin/checklists/${runId}` })).statusCode).toBe(403);
+  });
+
+  it("§3 (A-09): a TRANSFER starts the handover; an action dated more than 30 days before it was recorded starts nothing", async () => {
+    await record("baru", "TRANSFER", jakartaDate(-30));
+    await record("keluar", "TRANSFER", jakartaDate(-31));
+    const runs = await startAll();
+    expect(runs).toHaveLength(1);
+    expect(await runOf(runs[0]!)).toMatchObject({ template: "HANDOVER", anchor: jakartaDate(-30) });
+    expect(await service.pendingStarts()).toEqual([]);
+  });
+
+  it("§5: a task HC reopens after Aset SQ closed it stays manual, and the reopen note is in the history", async () => {
+    await record("keluar", "TERMINATION", today);
+    const [runId] = await startAll();
+    const asset = (await tasks(runId!)).find((task) => task.automation === "ASET_SQ_CLEARANCE")!;
+    const read = vi.fn(async () => ({ clearance: "CLEAR" as const, counts: { outstanding: 0 } }));
+    const runner = new ChecklistRunner(db, { name: "log", send: vi.fn() } as unknown as WhatsAppSender, {
+      allowlist: null, origin: null, custody: { read } as never, now: () => new Date(`${today}T09:00:00+07:00`),
+    });
+    expect(await runner.checkClearance()).toBe(1);
+    await service.reopen(asset.id, { accountId: people.hc.accountId, note: "Laptop belum tercatat di Aset SQ" });
+    expect((await tasks(runId!)).find((task) => task.id === asset.id)).toMatchObject({ status: "OPEN", automationState: "MANUAL" });
+    await client.query("UPDATE checklist_run_tasks SET automation_checked_at = now() - interval '7 hours' WHERE id = $1", [asset.id]);
+    expect(await runner.checkClearance()).toBe(0);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(await service.recordClearance(asset.id, "CLEAR")).toBe(false);
+    expect((await tasks(runId!)).find((task) => task.id === asset.id)!.status).toBe("OPEN");
+    const reopened = await client.query<{ details: Record<string, unknown> }>(
+      "SELECT details FROM checklist_task_events WHERE run_task_id = $1 AND event_type = 'TASK_REOPENED'", [asset.id],
+    );
+    expect(reopened.rows[0]!.details).toEqual({ note: "Laptop belum tercatat di Aset SQ", automation: "MANUAL" });
+  });
+
+  it("§7: a queued reminder is dropped once the task is handed to someone else, and nobody who left is reminded", async () => {
+    await record("baru", "HIRE", today);
+    const [runId] = await startAll();
+    const at = new Date(`${today}T08:00:00+07:00`);
+    await service.enqueueReminders(at);
+    const hcToday = (await tasks(runId!)).find((task) => task.assignee === people.hc.employeeId && task.dueOn === today)!;
+    await expect(service.reassign(hcToday.id, people.keluar.employeeId, { accountId: people.hc.accountId }))
+      .resolves.toMatchObject({ assigneeEmployeeId: people.keluar.employeeId });
+    // An inactive or unknown employee cannot be given a task.
+    await client.query("UPDATE employees SET status = 'inactive' WHERE id = $1", [people.lain.employeeId]);
+    await expect(service.reassign(hcToday.id, people.lain.employeeId, { accountId: people.hc.accountId }))
+      .rejects.toMatchObject({ statusCode: 400, code: "CHECKLIST_ASSIGNEE_INVALID" });
+    await expect(service.reassign(hcToday.id, randomUUID(), { accountId: people.hc.accountId }))
+      .rejects.toMatchObject({ statusCode: 400 });
+
+    const send = vi.fn(async () => ({ id: `kirim-${randomUUID()}`, dryRun: false }));
+    const runner = new ChecklistRunner(db, { name: "kirim", send } as unknown as WhatsAppSender, {
+      device: "hcis", allowlist: null, origin: null, custody: null, now: () => at,
+    });
+    for (let round = 0; round < 5; round += 1) await runner.handOverReminders();
+    const forTask = async (taskId: string) => (await client.query<{ employeeId: string; status: string; errorCode: string | null }>(
+      `SELECT employee_id AS "employeeId", status, error_code AS "errorCode" FROM checklist_reminders WHERE run_task_id = $1`, [taskId],
+    )).rows;
+    expect(await forTask(hcToday.id)).toEqual([{ employeeId: people.hc.employeeId, status: "SKIPPED", errorCode: "superseded" }]);
+
+    // The new assignee leaves before the next pass: no reminder is made for them, and one already
+    // queued is not sent.
+    await client.query("UPDATE employees SET status = 'inactive' WHERE id = $1", [people.keluar.employeeId]);
+    const tomorrow = new Date(at.getTime() + 86_400_000);
+    await service.enqueueReminders(tomorrow);
+    expect((await forTask(hcToday.id)).filter((row) => row.employeeId === people.keluar.employeeId)).toEqual([]);
+    await client.query(
+      `INSERT INTO checklist_reminders (id, run_task_id, employee_id, event, period_key, idempotency_key, expires_at)
+       VALUES ($1, $2, $3, 'OVERDUE', 'w9', $4, now() + interval '1 hour')`,
+      [randomUUID(), hcToday.id, people.keluar.employeeId, `checklist:${hcToday.id}:test`],
+    );
+    for (let round = 0; round < 5; round += 1) await runner.handOverReminders();
+    expect((await forTask(hcToday.id)).find((row) => row.employeeId === people.keluar.employeeId))
+      .toMatchObject({ status: "SKIPPED", errorCode: "inactive" });
+  });
+
+  it("runner: a failing phase does not stop the pass, and a start that keeps failing waits instead of blocking the queue", async () => {
+    await record("baru", "HIRE", today);
+    const send = vi.fn(async () => ({ id: `kirim-${randomUUID()}`, dryRun: false }));
+    const errors: string[] = [];
+    let clock = new Date(`${today}T08:00:00+07:00`);
+    const runner = new ChecklistRunner(db, { name: "kirim", send } as unknown as WhatsAppSender, {
+      device: "hcis", allowlist: null, origin: null, custody: null, now: () => clock,
+    }, { error: (_object, message) => errors.push(message) });
+    const start = vi.spyOn(runner.service, "start").mockRejectedValueOnce(new Error("boom"));
+    const cancel = vi.spyOn(runner.service, "cancelReversed").mockRejectedValueOnce(new Error("boom"));
+    const first = await runner.tick();
+    expect(first).toMatchObject({ started: 0, cancelled: 0 });
+    expect(errors).toEqual(["checklist could not start", "checklist runner phase failed"]);
+    // Within its back-off the failed action is left out, so nothing else waits behind it.
+    expect((await runner.tick()).started).toBe(0);
+    expect(start).toHaveBeenCalledTimes(1);
+    clock = new Date(clock.getTime() + 2 * 60_000);
+    const third = await runner.tick();
+    expect(third.started).toBe(1);
+    expect(cancel).toHaveBeenCalledTimes(3);
   });
 });

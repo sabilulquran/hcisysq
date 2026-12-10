@@ -59,18 +59,27 @@ export interface ActionNote {
 
 type DueTask = {
   id: string; runId: string; title: string; dueOn: string; assigneeId: string | null; assigneeName: string | null;
-  ownerEmployeeId: string | null; ownerAccountId: string | null; checklistName: string; subjectName: string;
+  assigneeActive: boolean; ownerEmployeeId: string | null; ownerActive: boolean; ownerAccountId: string | null;
+  checklistName: string; subjectName: string;
 };
+
+/**
+ * A-09: an action whose effective date is more than this many days before the day it was recorded
+ * starts no checklist. Entering history (last year's transfer, a late baseline) would otherwise
+ * open checklists with every task already overdue and send their reminders at once.
+ */
+export const BACKDATED_LIMIT_DAYS = 30;
 
 export class ChecklistService {
   constructor(private readonly pool: Pool) {}
 
   /**
    * §3: actions that should have a checklist and do not have one yet. Only RECORDED actions with a
-   * date, recorded after the migration, while the employment rollout is AUTHORITATIVE; a HIRE
-   * without a staff type takes the KEPENDIDIKAN template (A-07).
+   * date, recorded after the migration and not backdated (A-09), while the employment rollout is
+   * AUTHORITATIVE; a HIRE without a staff type takes the KEPENDIDIKAN template (A-07).
+   * `skipActionIds`: actions whose start failed recently, so they cannot hold the queue up.
    */
-  async pendingStarts(limit = 20): Promise<Array<{ actionId: string; templateId: string }>> {
+  async pendingStarts(limit = 20, skipActionIds: readonly string[] = []): Promise<Array<{ actionId: string; templateId: string }>> {
     const result = await this.pool.query<{ actionId: string; templateId: string }>(
       `SELECT action.id AS "actionId", template.id AS "templateId"
          FROM employment_actions action
@@ -84,12 +93,14 @@ export class ChecklistService {
           AND action.state = 'RECORDED'
           AND action.effective_on IS NOT NULL
           AND action.recorded_at >= state.actions_since
+          AND action.effective_on >= (action.recorded_at AT TIME ZONE 'Asia/Jakarta')::date - $2::int
+          AND NOT (action.id = ANY ($3::uuid[]))
           AND EXISTS (SELECT 1 FROM employment_rollout_settings rollout WHERE rollout.id = 1 AND rollout.mode = 'AUTHORITATIVE')
           AND NOT EXISTS (
             SELECT 1 FROM checklist_runs run WHERE run.employment_action_id = action.id AND run.template_id = template.id)
         ORDER BY action.recorded_at ASC, action.id ASC, template.code ASC
         LIMIT $1`,
-      [limit],
+      [limit, BACKDATED_LIMIT_DAYS, skipActionIds],
     );
     return result.rows;
   }
@@ -213,8 +224,10 @@ export class ChecklistService {
   private async lockTask(client: PoolClient, taskId: string) {
     const row = (await client.query<{
       id: string; runId: string; status: string; runStatus: string; assigneeEmployeeId: string | null;
+      automation: string | null; automationState: string | null;
     }>(
-      `SELECT task.id, task.run_id AS "runId", task.status, run.status AS "runStatus", task.assignee_employee_id AS "assigneeEmployeeId"
+      `SELECT task.id, task.run_id AS "runId", task.status, run.status AS "runStatus", task.assignee_employee_id AS "assigneeEmployeeId",
+              task.automation, task.automation_state AS "automationState"
          FROM checklist_run_tasks task JOIN checklist_runs run ON run.id = task.run_id
         WHERE task.id = $1
         FOR UPDATE OF task, run`,
@@ -270,8 +283,13 @@ export class ChecklistService {
     });
   }
 
-  /** HC reopens a task closed by mistake (also one closed by the Aset SQ check). */
+  /**
+   * HC reopens a task closed by mistake. A task the automation can close (Aset SQ) becomes manual
+   * from then on: HC reopened it because the automation's answer was not enough, so the next check
+   * must not close it again.
+   */
   async reopen(taskId: string, actor: ActionNote) {
+    const note = actor.note?.trim() || null;
     return inTransaction(this.pool, async (client) => {
       const task = await this.lockTask(client, taskId);
       if (task.runStatus === "CANCELLED" || (task.status !== "DONE" && task.status !== "SKIPPED")) {
@@ -280,11 +298,14 @@ export class ChecklistService {
       await client.query(
         `UPDATE checklist_run_tasks
             SET status = 'OPEN', completed_at = NULL, completed_by_account_id = NULL, completed_by_system = NULL,
-                note = $2, updated_at = now()
+                note = $2, automation_state = CASE WHEN automation IS NULL THEN NULL ELSE 'MANUAL' END, updated_at = now()
           WHERE id = $1`,
-        [taskId, actor.note?.trim() || null],
+        [taskId, note],
       );
-      await recordEvent(client, { runId: task.runId, taskId, type: "TASK_REOPENED", actorAccountId: actor.accountId });
+      await recordEvent(client, {
+        runId: task.runId, taskId, type: "TASK_REOPENED", actorAccountId: actor.accountId,
+        details: { ...(note ? { note } : {}), ...(task.automation ? { automation: "MANUAL" } : {}) },
+      });
       await this.settleRun(client, task.runId, { accountId: actor.accountId });
       return { id: taskId, status: "OPEN" };
     });
@@ -324,16 +345,22 @@ export class ChecklistService {
 
   // ── Aset SQ (§5) ──────────────────────────────────────────────
 
-  /** Open ASET_SQ_CLEARANCE tasks not checked in the last six hours. */
-  async clearanceCandidates(limit = 10): Promise<Array<{ taskId: string; employeeId: string }>> {
+  /**
+   * Open ASET_SQ_CLEARANCE tasks due by `today` (WIB) and not checked in the last six hours. Not
+   * before the due date: a clear answer a week before someone leaves says nothing about what they
+   * are handed in that week. Not once HC made the task manual.
+   */
+  async clearanceCandidates(today: string, limit = 10): Promise<Array<{ taskId: string; employeeId: string }>> {
     const result = await this.pool.query<{ taskId: string; employeeId: string }>(
       `SELECT task.id AS "taskId", run.subject_employee_id AS "employeeId"
          FROM checklist_run_tasks task JOIN checklist_runs run ON run.id = task.run_id
         WHERE task.status = 'OPEN' AND run.status = 'OPEN' AND task.automation = 'ASET_SQ_CLEARANCE'
+          AND task.automation_state IS DISTINCT FROM 'MANUAL'
+          AND task.due_on <= $2::date
           AND (task.automation_checked_at IS NULL OR task.automation_checked_at < now() - interval '6 hours')
         ORDER BY task.automation_checked_at ASC NULLS FIRST, task.id
         LIMIT $1`,
-      [limit],
+      [limit, today],
     );
     return result.rows;
   }
@@ -341,7 +368,7 @@ export class ChecklistService {
   async recordClearance(taskId: string, outcome: "CLEAR" | "OUTSTANDING" | "UNAVAILABLE", outstanding = 0) {
     return inTransaction(this.pool, async (client) => {
       const task = await this.lockTask(client, taskId);
-      if (task.runStatus !== "OPEN" || task.status !== "OPEN") return false;
+      if (task.runStatus !== "OPEN" || task.status !== "OPEN" || task.automationState === "MANUAL") return false;
       if (outcome !== "CLEAR") {
         await client.query(
           "UPDATE checklist_run_tasks SET automation_checked_at = now(), automation_state = $2, updated_at = now() WHERE id = $1",
@@ -380,13 +407,16 @@ export class ChecklistService {
         const page: { rows: DueTask[] } = await client.query<DueTask>(
           `SELECT task.id, run.id AS "runId", task.title, to_char(task.due_on, 'YYYY-MM-DD') AS "dueOn",
                   task.assignee_employee_id AS "assigneeId", assignee.full_name AS "assigneeName",
+                  COALESCE(assignee.status = 'active' AND assignee.removed_at IS NULL, false) AS "assigneeActive",
                   run.owner_employee_id AS "ownerEmployeeId", run.owner_account_id AS "ownerAccountId",
+                  COALESCE(owner.status = 'active' AND owner.removed_at IS NULL, false) AS "ownerActive",
                   template.name AS "checklistName", subject.full_name AS "subjectName"
              FROM checklist_run_tasks task
              JOIN checklist_runs run ON run.id = task.run_id
              JOIN checklist_templates template ON template.id = run.template_id
              JOIN employees subject ON subject.id = run.subject_employee_id
              LEFT JOIN employees assignee ON assignee.id = task.assignee_employee_id
+             LEFT JOIN employees owner ON owner.id = run.owner_employee_id
             WHERE task.status = 'OPEN' AND run.status = 'OPEN' AND task.due_on <= $1::date
               AND ($3::date IS NULL OR (task.due_on, task.id) > ($3::date, $4::uuid))
             ORDER BY task.due_on, task.id
@@ -397,8 +427,10 @@ export class ChecklistService {
           for (const reminder of remindersDue(task.dueOn, clock.date)) {
             const owner = reminder.event === "OWNER_OVERDUE";
             const recipient = owner ? task.ownerEmployeeId : task.assigneeId;
-            // The owner hears once, unless the owner is the assignee and already hears it.
+            // The owner hears once, unless the owner is the assignee and already hears it. Nobody
+            // who has left hears anything (a leaving employee's own tasks stop at the exit).
             if (!recipient || (owner && recipient === task.assigneeId)) continue;
+            if (!(owner ? task.ownerActive : task.assigneeActive)) continue;
             const key = `checklist:${task.id}:${recipient}:${reminder.event}:${reminder.periodKey}`;
             const inserted = await client.query(
               `INSERT INTO checklist_reminders (id, run_task_id, employee_id, event, period_key, idempotency_key, expires_at)

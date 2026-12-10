@@ -24,6 +24,7 @@ import {
   WhatsAppRetryableError,
   type WhatsAppSender,
 } from "../meetings/whatsapp.js";
+import { jakartaClock } from "../reminders/domain.js";
 import { whatsappText, type ReminderEvent } from "./domain.js";
 import { ChecklistService, runHref, SELF_HREF } from "./service.js";
 
@@ -49,11 +50,17 @@ export interface ChecklistTickResult {
 const CLAIM_LEASE = "5 minutes";
 const DELIVERY_BATCH = 5;
 const REMINDER_EVERY_MS = 15 * 60_000;
+/** A start that failed waits 1, 2, 4 … minutes (at most an hour) before it is tried again. */
+const START_BACKOFF_MAX_MS = 60 * 60_000;
+
+type Phase = "start" | "cancel" | "clearance" | "reminders" | "delivery";
 
 export class ChecklistRunner {
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<unknown> | null = null;
   private lastReminderPass = 0;
+  /** Starts that failed, by action: kept out of the queue until their retry time. */
+  private readonly startFailures = new Map<string, { count: number; retryAt: number }>();
   readonly service: ChecklistService;
 
   constructor(
@@ -69,26 +76,49 @@ export class ChecklistRunner {
     return this.options.now?.() ?? new Date();
   }
 
+  /** Each phase stands alone: one that fails is logged and the rest of the pass still runs. */
+  private async phase(name: Phase, work: () => Promise<number>): Promise<number> {
+    try {
+      return await work();
+    } catch (error) {
+      this.log.error({ err: error, phase: name }, "checklist runner phase failed");
+      return 0;
+    }
+  }
+
   async tick(): Promise<ChecklistTickResult> {
+    const now = this.now();
+    const started = await this.phase("start", () => this.startPending(now.getTime()));
+    const cancelled = await this.phase("cancel", () => this.service.cancelReversed());
+    const cleared = await this.phase("clearance", () => this.checkClearance());
+    let reminders = 0;
+    if (now.getTime() - this.lastReminderPass >= REMINDER_EVERY_MS) {
+      // Counted as a pass even when it fails, so a bad row is retried every 15 minutes, not every tick.
+      this.lastReminderPass = now.getTime();
+      reminders = await this.phase("reminders", () => this.service.enqueueReminders(now));
+    }
+    const delivered = await this.phase("delivery", () => this.handOverReminders());
+    return { started, cancelled, cleared, reminders, delivered };
+  }
+
+  /**
+   * One checklist that cannot start must not hold up the others: it is logged, kept out of the
+   * queue for a growing while, and tried again after that.
+   */
+  private async startPending(nowMs: number): Promise<number> {
+    const waiting = [...this.startFailures].filter(([, failure]) => failure.retryAt > nowMs).map(([actionId]) => actionId);
     let started = 0;
-    for (const pending of await this.service.pendingStarts()) {
-      // One checklist that cannot start must not hold up the others; it is tried again next pass.
+    for (const pending of await this.service.pendingStarts(20, waiting)) {
       try {
         if (await this.service.start(pending.actionId, pending.templateId)) started += 1;
+        this.startFailures.delete(pending.actionId);
       } catch (error) {
-        this.log.error({ err: error, actionId: pending.actionId, templateId: pending.templateId }, "checklist could not start");
+        const count = (this.startFailures.get(pending.actionId)?.count ?? 0) + 1;
+        this.startFailures.set(pending.actionId, { count, retryAt: nowMs + Math.min(START_BACKOFF_MAX_MS, 60_000 * 2 ** (count - 1)) });
+        this.log.error({ err: error, actionId: pending.actionId, templateId: pending.templateId, failures: count }, "checklist could not start");
       }
     }
-    const cancelled = await this.service.cancelReversed();
-    const cleared = await this.checkClearance();
-    let reminders = 0;
-    const now = this.now();
-    if (now.getTime() - this.lastReminderPass >= REMINDER_EVERY_MS) {
-      reminders = await this.service.enqueueReminders(now);
-      this.lastReminderPass = now.getTime();
-    }
-    const delivered = await this.handOverReminders();
-    return { started, cancelled, cleared, reminders, delivered };
+    return started;
   }
 
   start(intervalMs = 60_000) {
@@ -112,17 +142,21 @@ export class ChecklistRunner {
 
   /** §5: CLEAR closes the task; OUTSTANDING or an unreachable Aset SQ leaves it open for six hours. */
   async checkClearance(): Promise<number> {
-    if (!this.options.custody) return 0;
+    const custodyReader = this.options.custody;
+    if (!custodyReader) return 0;
     let cleared = 0;
-    for (const candidate of await this.service.clearanceCandidates()) {
+    for (const candidate of await this.service.clearanceCandidates(jakartaClock(this.now()).date)) {
+      let custody: Awaited<ReturnType<PersonCustodyReader["read"]>>;
       try {
-        const custody = await this.options.custody.read(candidate.employeeId);
-        if (await this.service.recordClearance(candidate.taskId, custody.clearance, custody.counts.outstanding)) cleared += 1;
+        custody = await custodyReader.read(candidate.employeeId);
       } catch (error) {
         // Short code only: no person reference or response body in the log.
         this.log.warn?.({ code: "CHECKLIST_ASET_SQ_UNAVAILABLE", error: error instanceof Error ? error.name : typeof error }, "Aset SQ clearance could not be read");
         await this.service.recordClearance(candidate.taskId, "UNAVAILABLE");
+        continue;
       }
+      // A failure here is HCIS's own database, not Aset SQ: it propagates to the phase and is logged as such.
+      if (await this.service.recordClearance(candidate.taskId, custody.clearance, custody.counts.outstanding)) cleared += 1;
     }
     return cleared;
   }
@@ -170,10 +204,14 @@ export class ChecklistRunner {
     const facts = (await this.pool.query<{
       title: string; dueOn: string | null; open: boolean; runId: string; checklistName: string; subjectName: string;
       assigneeName: string | null; phone: string | null; employeeNumber: string | null;
+      stillTheirs: boolean; recipientActive: boolean;
     }>(
       `SELECT task.title, to_char(task.due_on, 'YYYY-MM-DD') AS "dueOn", (task.status = 'OPEN' AND run.status = 'OPEN') AS open,
               run.id AS "runId", template.name AS "checklistName", subject.full_name AS "subjectName",
-              assignee.full_name AS "assigneeName", recipient.phone, recipient.employee_number AS "employeeNumber"
+              assignee.full_name AS "assigneeName", recipient.phone, recipient.employee_number AS "employeeNumber",
+              (CASE WHEN $3 = 'OWNER_OVERDUE' THEN run.owner_employee_id ELSE task.assignee_employee_id END)
+                IS NOT DISTINCT FROM recipient.id AS "stillTheirs",
+              (recipient.status = 'active' AND recipient.removed_at IS NULL) AS "recipientActive"
          FROM checklist_run_tasks task
          JOIN checklist_runs run ON run.id = task.run_id
          JOIN checklist_templates template ON template.id = run.template_id
@@ -181,10 +219,15 @@ export class ChecklistRunner {
          LEFT JOIN employees assignee ON assignee.id = task.assignee_employee_id
          JOIN employees recipient ON recipient.id = $2
         WHERE task.id = $1`,
-      [row.taskId, row.employeeId],
+      [row.taskId, row.employeeId, row.event],
     )).rows[0];
-    if (!facts || !facts.open || !facts.dueOn) {
+    // Closed, cancelled, or handed to someone else since the reminder was made: it is not theirs to hear.
+    if (!facts || !facts.open || !facts.dueOn || !facts.stillTheirs) {
       await this.finish(row.id, "SKIPPED", { errorCode: "superseded" });
+      return false;
+    }
+    if (!facts.recipientActive) {
+      await this.finish(row.id, "SKIPPED", { errorCode: "inactive" });
       return false;
     }
     if (row.expiresAt.getTime() <= this.now().getTime()) {

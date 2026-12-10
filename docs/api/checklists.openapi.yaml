@@ -284,14 +284,17 @@ components:
         estimatedMinutes: { type: [integer, 'null'] }
         linkUrl: { type: [string, 'null'] }
         automation: { type: [string, 'null'], enum: [ASET_SQ_CLEARANCE, null] }
-        automationState: { type: [string, 'null'], enum: [OUTSTANDING, UNAVAILABLE, null] }
+        automationState:
+          type: [string, 'null']
+          enum: [OUTSTANDING, UNAVAILABLE, MANUAL, null]
+          description: MANUAL when HC reopened a task the automation had closed; the automation leaves it alone from then on.
         assignment:
           type: object
           required: [kind, label, fallbackReason, fallbackLabel]
           properties:
             kind: { type: string, enum: [OWNER, PERSON, POSITION, UNIT, SUBJECT_MANAGER, SUBJECT] }
             label: { type: string }
-            fallbackReason: { type: [string, 'null'], description: Why the task fell to the owner (SQ Hub ADR-0016 D3) }
+            fallbackReason: { type: [string, 'null'], description: 'Why the task fell to the owner (SQ Hub ADR-0016 D3). Always null on /me/checklist-tasks.' }
             fallbackLabel: { type: [string, 'null'] }
         assignee:
           type: [object, 'null']
@@ -303,7 +306,7 @@ components:
         status: { type: string, enum: [OPEN, DONE, SKIPPED, CANCELLED] }
         completedAt: { type: [string, 'null'], format: date-time }
         completedBy: { type: [string, 'null'] }
-        note: { type: [string, 'null'] }
+        note: { type: [string, 'null'], description: 'The last closing or reopening note. Always null on /me/checklist-tasks (HC notes stay on the HC screen).' }
     Template:
       type: object
       required: [id, code, name, purpose, purposeLabel, triggers, staffType, active, tasks]

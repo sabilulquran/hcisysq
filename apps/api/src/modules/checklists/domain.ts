@@ -50,17 +50,21 @@ function daysLate(due: string, today: string): number {
   return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${due}T00:00:00Z`)) / 86_400_000);
 }
 
+/** A-06: the assignee hears about an overdue task for at most four weeks (H+1, H+8, H+15, H+22). */
+export const OVERDUE_REMINDER_WEEKS = 4;
+
 /**
  * A-06: what an open task asks for on `today` (WIB). On its due date, the assignee once. Once
- * overdue, the assignee once per overdue week (H+1, H+8, H+15, …) and the owner once. A week is a
- * bucket, not a day, so a runner that was down on H+1 still reminds on H+2.
+ * overdue, the assignee once per overdue week for four weeks (H+1, H+8, H+15, H+22) and the owner
+ * once. A week is a bucket, not a day, so a runner that was down on H+1 still reminds on H+2.
  */
 export function remindersDue(due: string | null, today: string): Array<{ event: ReminderEvent; periodKey: string }> {
   const state = dueState(due, today);
   if (state === "DUE_TODAY") return [{ event: "DUE_TODAY", periodKey: today }];
   if (state !== "OVERDUE" || due === null) return [];
   const week = Math.floor((daysLate(due, today) - 1) / 7);
-  return [{ event: "OVERDUE", periodKey: `w${week}` }, { event: "OWNER_OVERDUE", periodKey: "once" }];
+  const owner = { event: "OWNER_OVERDUE" as const, periodKey: "once" };
+  return week < OVERDUE_REMINDER_WEEKS ? [{ event: "OVERDUE", periodKey: `w${week}` }, owner] : [owner];
 }
 
 export interface ReminderFacts {

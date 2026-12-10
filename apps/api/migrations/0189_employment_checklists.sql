@@ -18,6 +18,7 @@
 --              checklist_template_tasks, checklist_templates, checklist_library_tasks,
 --              checklist_runner_state;
 --   DROP FUNCTION reject_checklist_task_event_mutation();
+--   DELETE FROM schema_migrations WHERE name = '0189_employment_checklists.sql';
 
 CREATE TABLE IF NOT EXISTS checklist_library_tasks (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -25,8 +26,9 @@ CREATE TABLE IF NOT EXISTS checklist_library_tasks (
   title text NOT NULL CHECK (length(btrim(title)) BETWEEN 1 AND 200),
   description text NOT NULL DEFAULT '' CHECK (length(description) <= 4000),
   estimated_minutes integer NULL CHECK (estimated_minutes BETWEEN 1 AND 10080),
-  -- An HCIS path or an https link (a link only, no attachment: EMP-014 §9).
-  link_url text NULL CHECK (link_url IS NULL OR (link_url ~ '^(/|https://)' AND length(link_url) <= 500)),
+  -- An HCIS path or an https link (a link only, no attachment: EMP-014 §9). No "//host", no "/\host"
+  -- (browsers read both as another site), no whitespace or control characters.
+  link_url text NULL CHECK (link_url IS NULL OR (length(link_url) <= 500 AND link_url ~ '^(/([^/\\]|$)|https://[^/\\])' AND link_url !~ '[\\[:cntrl:][:space:]]')),
   -- A task HCIS can close by itself. ASET_SQ_CLEARANCE: Aset SQ reports nothing outstanding (ASSET-001).
   automation text NULL CHECK (automation IN ('ASET_SQ_CLEARANCE')),
   active boolean NOT NULL DEFAULT true,
@@ -97,7 +99,7 @@ CREATE TABLE IF NOT EXISTS checklist_run_tasks (
   title text NOT NULL CHECK (length(btrim(title)) BETWEEN 1 AND 200),
   description text NOT NULL DEFAULT '',
   estimated_minutes integer NULL,
-  link_url text NULL,
+  link_url text NULL CHECK (link_url IS NULL OR (length(link_url) <= 500 AND link_url ~ '^(/([^/\\]|$)|https://[^/\\])' AND link_url !~ '[\\[:cntrl:][:space:]]')),
   automation text NULL CHECK (automation IN ('ASET_SQ_CLEARANCE')),
   assignment_kind text NULL CHECK (assignment_kind IN ('PERSON', 'POSITION', 'UNIT', 'SUBJECT_MANAGER', 'SUBJECT')),
   assignment_ref text NULL,
@@ -113,7 +115,8 @@ CREATE TABLE IF NOT EXISTS checklist_run_tasks (
   completed_by_system text NULL CHECK (completed_by_system IN ('ASET_SQ_CLEARANCE')),
   note text NULL CHECK (note IS NULL OR length(note) <= 1000),
   automation_checked_at timestamptz NULL,
-  automation_state text NULL CHECK (automation_state IN ('OUTSTANDING', 'UNAVAILABLE')),
+  -- MANUAL: HC reopened a task the automation had closed; the automation leaves it alone from then on.
+  automation_state text NULL CHECK (automation_state IN ('OUTSTANDING', 'UNAVAILABLE', 'MANUAL')),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (run_id, sequence),
   CHECK ((status IN ('DONE', 'SKIPPED')) = (completed_at IS NOT NULL))
@@ -130,7 +133,8 @@ CREATE TABLE IF NOT EXISTS checklist_task_events (
     'RUN_STARTED', 'RUN_COMPLETED', 'RUN_REOPENED', 'RUN_CANCELLED',
     'TASK_DONE', 'TASK_SKIPPED', 'TASK_REOPENED', 'TASK_REASSIGNED'
   )),
-  actor_account_id uuid NULL REFERENCES accounts(id) ON DELETE SET NULL,
+  -- No ON DELETE action: the history cannot be rewritten, so an account in it cannot be deleted.
+  actor_account_id uuid NULL REFERENCES accounts(id),
   actor_system text NULL CHECK (actor_system IN ('CHECKLIST_RUNNER', 'ASET_SQ_CLEARANCE')),
   details jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(details) = 'object'),
   occurred_at timestamptz NOT NULL DEFAULT now(),
@@ -151,6 +155,11 @@ DROP TRIGGER IF EXISTS checklist_task_events_immutable ON checklist_task_events;
 CREATE TRIGGER checklist_task_events_immutable
   BEFORE UPDATE OR DELETE ON checklist_task_events
   FOR EACH ROW EXECUTE FUNCTION reject_checklist_task_event_mutation();
+-- TRUNCATE skips row-level triggers, so it is refused separately (as employment history, 0056).
+DROP TRIGGER IF EXISTS checklist_task_events_no_truncate ON checklist_task_events;
+CREATE TRIGGER checklist_task_events_no_truncate
+  BEFORE TRUNCATE ON checklist_task_events
+  FOR EACH STATEMENT EXECUTE FUNCTION reject_checklist_task_event_mutation();
 
 -- A-06: one row per reminder; it is also the marker that the reminder was made. WhatsApp goes
 -- through Kirim SQ like CAL-001 (claim with a lease, call outside the transaction, same key on retry).

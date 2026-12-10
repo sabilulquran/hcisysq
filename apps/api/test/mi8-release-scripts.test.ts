@@ -71,9 +71,22 @@ describe("OPS-MI8-REL-001 Mi8VPS release tooling", () => {
     expect(dryrun).toContain("dropdb -U postgres --if-exists --force $COPY");
     expect(dryrun).toContain('[ "$AFTER" -eq $((BEFORE + PENDING_COUNT)) ]');
 
+    // The pass marker is cleared before the rehearsal and written only after every check passed and
+    // the copy is gone, from the marker the rehearsal started with.
+    const cleared = dryrun.indexOf('rm -f "$D/$NAME.dryrun"');
+    const written = dryrun.indexOf('printf \'%s\\n\' "$MK" >"$D/$NAME.dryrun"');
+    expect(cleared).toBeGreaterThan(-1);
+    expect(cleared).toBeLessThan(dryrun.indexOf("createdb -U postgres"));
+    expect(written).toBeGreaterThan(dryrun.indexOf('[ "$AFTER" = "$WANT" ] || fail'));
+    expect(written).toBeGreaterThan(dryrun.indexOf('[ "$(cat "$M")" = "$MK" ] || fail'));
+    expect(written).toBeGreaterThan(dryrun.lastIndexOf("cleanup_copy\n"));
+    // Only a well-formed scratch name is ever dropped.
+    expect(dryrun).toContain('if copy_ok "$COPY"; then as_termux "dropdb');
+    expect(source).toContain('[[ "$HCIS_DB" =~ ^[a-z0-9_]+$ ]] || die');
+
     // migrate refuses without a pass on the current backup.
     const migrate = source.slice(source.indexOf("phase_migrate() {"), source.indexOf("phase_candidate() {"));
-    expect(migrate).toContain('cmp -s "$M" "$R/srv/hcis/backups/pre-release/$NAME.dryrun"');
+    expect(migrate).toContain('cmp -s "$M" "$R/srv/hcis/backups/pre-release/$NAME.dryrun" || fail');
     expect(migrate.indexOf("$NAME.dryrun")).toBeLessThan(migrate.indexOf("dist/db/migrate.js"));
   });
 

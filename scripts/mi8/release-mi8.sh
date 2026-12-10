@@ -49,6 +49,9 @@ die() { echo "STOP: $*" >&2; exit 1; }
 say() { echo "[$(date '+%H:%M:%S')] $*"; }
 
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || die "--sha must be a full 40-character lowercase SHA"
+# The database name travels into su -c strings on the device and names the scratch copy that
+# migrate-dryrun drops, so it must be one plain identifier.
+[[ "$HCIS_DB" =~ ^[a-z0-9_]+$ ]] || die "MI8_HCIS_DB must be a plain database name"
 [[ -n "$BUNDLE" && -f "$BUNDLE" ]] || die "--bundle must point at an existing hcis-<sha8>-<date>.tar.gz"
 SHA8=${SHA:0:8}
 NAME=$(basename "$BUNDLE" .tar.gz)
@@ -655,19 +658,29 @@ age=$(( $(date +%s) - $(cut -d' ' -f1 "$M") ))
 [ "$age" -lt 21600 ] || fail "pre-release backup is older than 6 hours; take a new one"
 F=$(cut -d' ' -f2 "$M")
 [ -n "$F" ] && [ -f "$D/$F" ] || fail "backup named by $NAME.marker is missing"
+# The pass is recorded against the marker this rehearsal starts from; an earlier pass stops
+# counting the moment a new rehearsal begins.
+MK=$(cat "$M")
+rm -f "$D/$NAME.dryrun"
 (cd "$D" && sha256sum -c "$F.sha256" >/dev/null) || fail "backup $F does not match its sha256"
 [ -d "$R$REL/$NAME" ] || fail "$NAME is not uploaded"
 WANT=$(ls "$R$REL/$NAME/apps/api/migrations" | grep -c '[.]sql$' || true)
 OWNER=$(as_termux "psql -X -U postgres -d postgres -Atc \"select pg_get_userbyid(datdba) from pg_database where datname = '$DB'\"")
-[ -n "$OWNER" ] || fail "owner of $DB not found"
+case "$OWNER" in ''|*[!a-z0-9_]*) fail "owner of $DB not found or not a plain role name" ;; esac
 COPY=${DB}_dryrun_$(date -u +%Y%m%d%H%M%S)
+copy_ok() { case "$1" in "${DB}"_dryrun_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) return 0 ;; esac; return 1; }
+copy_ok "$COPY" || fail "scratch database name $COPY is malformed"
 TMP=/data/data/com.termux/files/home/hcis-dryrun-$NAME.dump
 cleanup_copy() {
-  as_termux "dropdb -U postgres --if-exists --force $COPY" || true
+  # A dropped SSH session surfaces as SIGPIPE on the next write; cleanup must not die of it.
+  trap '' PIPE
+  if copy_ok "$COPY"; then as_termux "dropdb -U postgres --if-exists --force $COPY" || true; fi
   rm -f "$TMP"
 }
 trap cleanup_copy EXIT
-trap 'exit 1' INT TERM HUP
+trap 'exit 1' INT TERM HUP PIPE
+LEFT=$(as_termux "psql -X -U postgres -d postgres -Atc \"select datname from pg_database where datname ~ '^${DB}_dryrun_[0-9]{14}\\$'\"" || true)
+[ -z "$LEFT" ] || echo "WARN scratch databases left by an interrupted run (drop by hand once nothing uses them): $(echo $LEFT)"
 cp "$D/$F" "$TMP"; chown "$TUID:$TGID" "$TMP"; chmod 0600 "$TMP"
 as_termux "createdb -U postgres -O $OWNER $COPY"
 # pg_restore reports harmless warnings (e.g. on extensions) as failures; the migration count
@@ -693,8 +706,9 @@ echo "dryrun_migrations=$BEFORE->$AFTER bundle=$WANT pending=$PENDING_COUNT"
 [ "$AFTER" -eq $((BEFORE + PENDING_COUNT)) ] || fail "copy went from $BEFORE to $AFTER migrations, expected $PENDING_COUNT more"
 [ "$AFTER" = "$WANT" ] || fail "copy has $AFTER migrations after migrate, bundle has $WANT"
 cleanup_copy
-trap - EXIT INT TERM HUP
-cp "$M" "$D/$NAME.dryrun"; chmod 0600 "$D/$NAME.dryrun"
+trap - EXIT INT TERM HUP PIPE
+[ "$(cat "$M")" = "$MK" ] || fail "the pre-release backup of $NAME changed during the rehearsal; run migrate-dryrun again"
+printf '%s\n' "$MK" >"$D/$NAME.dryrun"; chmod 0600 "$D/$NAME.dryrun"
 echo "migrate_dryrun=PASS (copy dropped)"
 EOF
 }

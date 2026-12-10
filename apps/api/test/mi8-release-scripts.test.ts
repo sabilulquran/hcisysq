@@ -22,7 +22,7 @@ describe("OPS-MI8-REL-001 Mi8VPS release tooling", () => {
     expect(source).toContain("APPLY=0");
     expect(source).toContain('[[ "$CONFIRM" == "RELEASE_$SHA8" ]]');
     // Every mutating remote step goes through remote_rw, which only prints in dry run.
-    for (const phase of ["phase_upload", "phase_backup", "phase_migrate", "phase_candidate", "phase_cutover", "phase_rollback"]) {
+    for (const phase of ["phase_upload", "phase_backup", "phase_migrate_dryrun", "phase_migrate", "phase_candidate", "phase_cutover", "phase_rollback"]) {
       const body = source.slice(source.indexOf(`${phase}() {`), source.indexOf("\n}\n", source.indexOf(`${phase}() {`)));
       expect(body).toContain("remote_rw");
     }
@@ -47,6 +47,34 @@ describe("OPS-MI8-REL-001 Mi8VPS release tooling", () => {
     expect(source).not.toMatch(/rm -rf[^\n]*\$REL\/\$PREV/);
     expect(source).not.toContain("final.env >");
     expect(source).not.toMatch(/cat [^\n]*final\.env/);
+  });
+
+  it("rehearses pending migrations on a scratch copy before migrate touches the live database", () => {
+    const source = readFileSync(releasePath, "utf8").replace(/\r\n/g, "\n");
+    const allAt = source.indexOf("\n  all)\n");
+    const all = source.slice(allAt, source.indexOf("\n  *) usage ;;", allAt));
+    const order = ["phase_backup", "phase_migrate_dryrun", "phase_migrate\n", "phase_candidate"].map((name) => all.indexOf(name));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(source).toContain("migrate-dryrun) lock_acquire; phase_migrate_dryrun ;;");
+
+    const dryrun = source.slice(source.indexOf("phase_migrate_dryrun() {"), source.indexOf("phase_migrate() {"));
+    // The copy is the pre-release backup itself, checked against its sha256, owned by the database owner.
+    expect(dryrun).toContain('cut -d\' \' -f2 "$M"');
+    expect(dryrun).toContain('sha256sum -c "$F.sha256"');
+    expect(dryrun).toContain("pg_get_userbyid(datdba)");
+    expect(dryrun).toContain('createdb -U postgres -O $OWNER $COPY');
+    // migrate.js runs only through dryrun_env, whose URL guard test-migrate-dryrun.sh exercises.
+    expect(dryrun).toContain('as_sqhcis "$(dryrun_env "$DB" "$COPY" /srv/hcis/shared/final.env); cd $REL/$NAME/apps/api; exec /usr/bin/node dist/db/migrate.js"');
+    expect(dryrun.match(/dist\/db\/migrate\.js/g)).toHaveLength(1);
+    expect(dryrun).toContain("trap cleanup_copy EXIT");
+    expect(dryrun).toContain("dropdb -U postgres --if-exists --force $COPY");
+    expect(dryrun).toContain('[ "$AFTER" -eq $((BEFORE + PENDING_COUNT)) ]');
+
+    // migrate refuses without a pass on the current backup.
+    const migrate = source.slice(source.indexOf("phase_migrate() {"), source.indexOf("phase_candidate() {"));
+    expect(migrate).toContain('cmp -s "$M" "$R/srv/hcis/backups/pre-release/$NAME.dryrun"');
+    expect(migrate.indexOf("$NAME.dryrun")).toBeLessThan(migrate.indexOf("dist/db/migrate.js"));
   });
 
   it("builds arm64 from an exact clean SHA and rejects native addons", () => {

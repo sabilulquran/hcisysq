@@ -102,7 +102,7 @@ export interface LeaveApprovalPreviewResponse {
   referenceDate: string;
   approvalChain: Array<{
     employeeId: string;
-    sources: Array<"DIRECT_MANAGER" | "UNIT_APPROVER">;
+    sources: Array<"DIRECT_MANAGER" | "ACADEMIC_SUPERVISOR" | "UNIT_APPROVER">;
   }>;
   annualLeave: null | {
     annualEntitlementDays: number;

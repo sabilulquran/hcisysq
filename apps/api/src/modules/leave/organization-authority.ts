@@ -316,7 +316,9 @@ export function snapshotLeaveRolloutAuthorities(
         // LOAN-002: every rung of the fixed chain is a policy step, seats included.
         input.policyChain === "UNIT_AND_APPROVAL_SEATS" ||
         hasGovernanceAuthority ||
-        sourcesOf(authority).includes("UNIT_APPROVER")),
+        sourcesOf(authority).includes("UNIT_APPROVER") ||
+        // ORG-016: the academic rung joins a `UNIT_ONLY` chain too (Cuti Tanpa Gaji).
+        sourcesOf(authority).includes("ACADEMIC_SUPERVISOR")),
   );
   const policySources = new Set(policyAuthorities.flatMap(sourcesOf));
   /**
@@ -429,6 +431,9 @@ interface FinalApprover {
   positionKey: string | null;
 }
 
+/** The rungs whose holder is the line's final word; ORG-016's academic rung is not one. */
+const ADMINISTRATIVE_SOURCES: readonly string[] = ["DIRECT_MANAGER", "UNIT_APPROVER", "GOVERNANCE_APPROVER"];
+
 async function finalLineOrGovernanceApprover(
   db: PoolClient,
   requestId: string,
@@ -506,7 +511,19 @@ export async function enqueueFinalApprovalOversight(
       return;
     }
     const stored = await finalLineOrGovernanceApprover(db, input.requestId);
-    const finalApprover: FinalApprover | null = input.finalApproverEmployeeId
+    // ORG-016: the caller names whoever decided the last step. When that step is academic only,
+    // oversight still looks above the last administrative approver, as the designer preview says.
+    const lastStep = await db.query<{ sources: string[] }>(
+      `SELECT sources FROM leave_request_approval_steps
+       WHERE leave_request_id = $1
+       ORDER BY step_order DESC
+       LIMIT 1`,
+      [input.requestId],
+    );
+    const lastSources = lastStep.rows[0]?.sources;
+    const lastIsAdministrative = !lastSources
+      || lastSources.some((source) => ADMINISTRATIVE_SOURCES.includes(source));
+    const finalApprover: FinalApprover | null = input.finalApproverEmployeeId && lastIsAdministrative
       ? {
           employeeId: input.finalApproverEmployeeId,
           positionKey: stored?.employeeId === input.finalApproverEmployeeId ? stored.positionKey : null,

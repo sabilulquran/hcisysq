@@ -161,6 +161,7 @@ Candidate remains distinct from Employee until the accepted hire/activation boun
 - Organization Directory publishing to the SQ Hub platform (Direktori Organisasi) as a read-only projection/distribution boundary — ORG-006 (implemented; production export on and pulled by the platform).
 - Multi-company / multi-legal-entity boundary above ORG-004 structures — ORG-007 (DEFERRED by owner direction 2026-11-11: not needed now; ADR-0005 stays PROPOSED as reference).
 - Organization structure designer UX — ORG-008 (implemented: packages ORG-008-1..12).
+- Academic supervisor line beside the administrative line — ORG-016 (implemented; spec `docs/domain/academic-supervisor-line.md`, DRAFT A-1..A-7). A unit or a seat names its academic supervisor in the chart, with effective dates; leave requests then add that person as a step after the direct manager. Effective only where a leave workflow runs `STRUCTURE`; production is `LEGACY` everywhere, so nothing changes until a rollout row exists.
 - Foundation organ accounts as structural approvers — ORG-013 (implemented; effective once a workflow rollout is STRUCTURE).
 - Job classification and grade catalog, separate from structure and from payroll salary scales — ORG-011 (implemented: catalog, seat and placement binding, resolver, HC screen with CSV export and audited import, change history, employee and designer read views; payroll consumption waits for PAY-003).
 - Committees (kepanitiaan) — ORG-012. Package 1 implemented (`docs/domain/committees.md`).

@@ -572,3 +572,41 @@ describe("ORG-008-2 read model setelah D-R8", () => {
     expect(readiness.withoutUnit).toBe(1);
   });
 });
+
+describe("ORG-016 rung atasan akademik pada diagnosis kesiapan", () => {
+  const academic = (vacancyPolicy: Policy = "CLIMB_TO_PARENT") => ({
+    id: "b-guru-academic", subjectKind: "NODE" as const, subjectKey: N.guru, bindingType: "ACADEMIC_SUPERVISOR" as const,
+    targetPositionKey: "p-akademik", vacancyPolicy, effectiveFrom: "2026-01-01", effectiveTo: null,
+  });
+  const withAcademic = (holder: string | null, vacancyPolicy: Policy = "CLIMB_TO_PARENT") => {
+    const base = snapshot();
+    return snapshot({
+      positions: [...base.positions, position("p-akademik", N.unit, "Koordinator Kurikulum", P.kepala, { vacancyPolicy })],
+      incumbencies: holder ? [...base.incumbencies, incumbency("p-akademik", { employeeId: holder })] : base.incumbencies,
+      authorityBindings: [...base.authorityBindings, academic(vacancyPolicy)],
+    });
+  };
+
+  it("tanpa ikatan akademik tidak ada rung akademik; dengan ikatan, rung itu ada untuk cuti dan tidak untuk lembur", async () => {
+    const [plain] = await run();
+    expect(plain!.rungs.map((rung) => rung.rung)).toEqual(["DIRECT_MANAGER", "UNIT_APPROVER"]);
+
+    const [leave] = await run({ snapshot: withAcademic("e-plt") });
+    expect(leave!.rungs.map((rung) => rung.rung)).toEqual(["DIRECT_MANAGER", "ACADEMIC_SUPERVISOR", "UNIT_APPROVER"]);
+    expect(leave!.rungs.find((rung) => rung.rung === "ACADEMIC_SUPERVISOR")).toMatchObject({ category: "READY" });
+
+    const [overtime] = await run({ workflowKey: "OVERTIME", snapshot: withAcademic("e-plt") });
+    expect(overtime!.rungs.map((rung) => rung.rung)).toEqual(["DIRECT_MANAGER"]);
+  });
+
+  it("kursi akademik kosong dengan BLOCK menahan pegawai itu, dan akun invited dilaporkan sebagai akun", async () => {
+    const [blocked] = await run({ snapshot: withAcademic(null, "BLOCK") });
+    expect(blocked!.rungs.find((rung) => rung.rung === "ACADEMIC_SUPERVISOR")!.category).toBe("SEAT_EMPTY");
+
+    const accounts = { "e-plt": "invited" };
+    const [invited] = await run({ snapshot: withAcademic("e-plt"), accounts, eligibility: validator({ accounts }) });
+    expect(invited!.rungs.find((rung) => rung.rung === "ACADEMIC_SUPERVISOR")).toMatchObject({
+      category: "CANDIDATE_ACCOUNT_NOT_ACTIVE", candidate: expect.objectContaining({ employeeId: "e-plt", accountStatus: "invited" }),
+    });
+  });
+});

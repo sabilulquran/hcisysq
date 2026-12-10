@@ -42,6 +42,7 @@ import {
 import {
   ORGANIZATION_WORKFLOW_AUTHORITY_REQUIREMENTS,
   ORGANIZATION_WORKFLOW_KEYS,
+  usesAcademicLine,
   type OrganizationWorkflowKey,
 } from "./workflow-keys.js";
 
@@ -80,6 +81,9 @@ const LINE_AND_UNIT_LEGACY = { directManager: "REQUIRED", unitApprover: "REQUIRE
 const LINE_ONLY_LEGACY = { directManager: "REQUIRED", unitApprover: "UNUSED" } as const;
 
 const LEAVE_NOTE = "Rantai disimpan pada saat pengajuan (snapshot); perubahan bagan atau mode tidak mengubah pengajuan yang sudah ada.";
+/** ORG-016 (DRAFT A-1): alur cuti membawa rung atasan akademik bila bagan menunjuknya. */
+const ACADEMIC_LINE_NOTE =
+  "Bila bagan menunjuk atasan akademik untuk pemohon (ORG-016), ia menjadi tahap di antara atasan langsung dan penyetuju unit — hanya pada STRUCTURE.";
 const LINE_ONLY_STRUCTURE_NOTE =
   "Hanya atasan langsung yang dibaca (LINE_ONLY, D-R9); kursi penyetuju unit tidak menentukan kesiapan alur ini.";
 
@@ -87,33 +91,33 @@ export const WORKFLOW_APPROVAL_PROFILES: Record<OrganizationWorkflowKey, Workflo
   "leave.annual": {
     workflowKey: "leave.annual", label: "Cuti Tahunan", requirement: "LINE_AND_UNIT",
     legacy: LINE_AND_UNIT_LEGACY, unresolvedIsAssignedByHc: false,
-    accountCapability: LEAVE_GOVERNANCE_CAPABILITY, notes: [LEAVE_NOTE],
+    accountCapability: LEAVE_GOVERNANCE_CAPABILITY, notes: [LEAVE_NOTE, ACADEMIC_LINE_NOTE],
   },
   "leave.employee_marriage": {
     workflowKey: "leave.employee_marriage", label: "Cuti Menikah", requirement: "LINE_AND_UNIT",
     legacy: LINE_AND_UNIT_LEGACY, unresolvedIsAssignedByHc: false,
-    accountCapability: LEAVE_GOVERNANCE_CAPABILITY, notes: [LEAVE_NOTE],
+    accountCapability: LEAVE_GOVERNANCE_CAPABILITY, notes: [LEAVE_NOTE, ACADEMIC_LINE_NOTE],
   },
   "leave.child_marriage": {
     workflowKey: "leave.child_marriage", label: "Cuti Pernikahan Anak", requirement: "LINE_AND_UNIT",
     legacy: LINE_AND_UNIT_LEGACY, unresolvedIsAssignedByHc: false,
-    accountCapability: LEAVE_GOVERNANCE_CAPABILITY, notes: [LEAVE_NOTE],
+    accountCapability: LEAVE_GOVERNANCE_CAPABILITY, notes: [LEAVE_NOTE, ACADEMIC_LINE_NOTE],
   },
   "leave.child_circumcision": {
     workflowKey: "leave.child_circumcision", label: "Cuti Khitan Anak", requirement: "LINE_AND_UNIT",
     legacy: LINE_AND_UNIT_LEGACY, unresolvedIsAssignedByHc: false,
-    accountCapability: LEAVE_GOVERNANCE_CAPABILITY, notes: [LEAVE_NOTE],
+    accountCapability: LEAVE_GOVERNANCE_CAPABILITY, notes: [LEAVE_NOTE, ACADEMIC_LINE_NOTE],
   },
   "leave.hajj": {
     workflowKey: "leave.hajj", label: "Cuti Haji", requirement: "LINE_AND_UNIT",
     legacy: LINE_AND_UNIT_LEGACY, unresolvedIsAssignedByHc: false,
-    accountCapability: LEAVE_GOVERNANCE_CAPABILITY, notes: [LEAVE_NOTE],
+    accountCapability: LEAVE_GOVERNANCE_CAPABILITY, notes: [LEAVE_NOTE, ACADEMIC_LINE_NOTE],
   },
   "leave.unpaid": {
     workflowKey: "leave.unpaid", label: "Cuti Tanpa Gaji", requirement: "UNIT_ONLY",
     legacy: { directManager: "UNUSED", unitApprover: "REQUIRED" }, unresolvedIsAssignedByHc: false,
     accountCapability: LEAVE_GOVERNANCE_CAPABILITY,
-    notes: [LEAVE_NOTE, "Penyetuju unit yang adalah pemohon sendiri menolak pengajuan (UNIT_APPROVER_SELF)."],
+    notes: [LEAVE_NOTE, ACADEMIC_LINE_NOTE, "Penyetuju unit yang adalah pemohon sendiri menolak pengajuan (UNIT_APPROVER_SELF)."],
   },
   LOAN: {
     workflowKey: "LOAN", label: "Kasbon", requirement: "UNIT_AND_APPROVAL_SEATS",
@@ -202,6 +206,8 @@ export const APPROVAL_READINESS_CATEGORY_ORDER: readonly ApprovalReadinessCatego
 export type ApprovalRung =
   | "GOVERNANCE_APPROVER"
   | "DIRECT_MANAGER"
+  /** ORG-016: present only for an employee the chart gives an academic supervisor. */
+  | "ACADEMIC_SUPERVISOR"
   | "UNIT_APPROVER"
   | `SEAT_${ApprovalSeatKey}`;
 
@@ -623,6 +629,21 @@ export async function buildApprovalReadiness(input: ApprovalReadinessInput): Pro
           rungs.push(manager.ok
             ? readyRung(input, snapshot, "DIRECT_MANAGER", manager.value)
             : failedRung(input, snapshot, "DIRECT_MANAGER", manager.error));
+        }
+        // ORG-016: the academic rung, read with the runtime rules. No binding → no rung at all, so
+        // the readiness of everyone outside a teaching unit is unchanged.
+        if (profile.requirement !== "LINE_ONLY" && usesAcademicLine(input.workflowKey)) {
+          const academic = await attempt(() => resolver.resolveAcademicSupervisor(resolution));
+          if (!academic.ok) {
+            rungs.push(failedRung(input, snapshot, "ACADEMIC_SUPERVISOR", academic.error));
+          } else if (academic.value.authority) {
+            rungs.push(readyRung(input, snapshot, "ACADEMIC_SUPERVISOR", academic.value.authority));
+          } else if (academic.value.bound) {
+            rungs.push({
+              rung: "ACADEMIC_SUPERVISOR", category: "READY", code: null, candidate: null,
+              conditional: false, droppedAsSelf: academic.value.dropped === "SELF", skippedSeats: [],
+            });
+          }
         }
         const approver = profile.requirement === "LINE_ONLY"
           ? null

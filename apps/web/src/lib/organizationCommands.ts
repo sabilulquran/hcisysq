@@ -13,6 +13,7 @@ export type OrganizationCommandType =
   | "SET_REPORTS_TO"
   | "SET_UNIT_LEADER"
   | "SET_UNIT_APPROVER"
+  | "SET_UNIT_ACADEMIC_SUPERVISOR"
   | "SET_OVERRIDE"
   | "SET_PRIMARY_STRUCTURAL_POSITION";
 
@@ -42,6 +43,8 @@ export type OrganizationCommand =
   | { type: "SET_REPORTS_TO"; positionKey: string; parentPositionKey: string | null }
   | { type: "SET_UNIT_LEADER"; nodeKey: string; positionKey: string }
   | { type: "SET_UNIT_APPROVER"; nodeKey: string; positionKey: string }
+  // ORG-016: null ends the unit's academic supervisor.
+  | { type: "SET_UNIT_ACADEMIC_SUPERVISOR"; nodeKey: string; positionKey: string | null }
   | {
       type: "SET_OVERRIDE";
       employeeId: string;

@@ -15,6 +15,7 @@ import type {
 } from "./domain.js";
 import { OrganizationResolutionError } from "./domain.js";
 import { effectiveDateOrToday, isEffective } from "./jakarta-date.js";
+import { usesAcademicLine } from "./workflow-keys.js";
 
 export interface OrganizationSnapshotReader {
   loadEffectiveSnapshot(effectiveDate: string): Promise<OrganizationSnapshot | null>;
@@ -53,6 +54,21 @@ const INELIGIBILITY_REFUSES_CLIMB: ReadonlySet<string> = new Set([
   "ACCOUNT_NOT_ACTIVE",
   "CAPABILITY_MISSING",
 ]);
+
+/**
+ * ORG-016: what the academic line said for one requester.
+ *
+ * - `bound`: the chart names an academic supervisor for this requester at all. False is the normal
+ *   case for everyone outside a teaching unit, and it adds nothing to any chain.
+ * - `dropped`: bound, but the rung is left out — `SELF` when the seat resolves to the requester
+ *   (APR-001 "No self-approval", as D-R6 does for the unit approver), `SUBORDINATE` when a unit
+ *   binding would send the requester's request to a seat that reports to the requester (DRAFT A-4).
+ */
+export interface AcademicSupervisorResolution {
+  authority: ResolvedAuthority | null;
+  bound: boolean;
+  dropped: "SELF" | "SUBORDINATE" | null;
+}
 
 /** Siapa yang ditemukan tidak layak, supaya penolakannya dapat menyebut kursi dan orangnya. */
 interface IneligibleIncumbent {
@@ -135,6 +151,12 @@ export class OrganizationAuthorityResolver {
     const directManager = authorityRequirement === "LINE_AND_UNIT" || authorityRequirement === "LINE_ONLY"
       ? await this.resolveDirectManagerInContext(context)
       : null;
+    // ORG-016: the academic supervisor stands between the administrative line and the unit
+    // approver, on the workflows that ask for it (`usesAcademicLine`, DRAFT A-1). `LINE_ONLY`
+    // workflows read one rung only, so they never carry it.
+    const academic = authorityRequirement !== "LINE_ONLY" && usesAcademicLine(context.workflowKey)
+      ? await this.resolveAcademicSupervisorInContext(context)
+      : null;
     // D-R9: `LINE_ONLY` never reads the unit approver binding, so it can neither block nor join
     // the chain.
     const unitApprover = authorityRequirement === "LINE_ONLY"
@@ -143,12 +165,14 @@ export class OrganizationAuthorityResolver {
     const authorities: ResolvedAuthority[] = [];
     if (directManager) appendAuthority(authorities, directManager);
     if (unitApprover.authority) appendAuthority(authorities, unitApprover.authority);
+    if (academic?.authority) insertAcademicAuthority(authorities, academic.authority);
     return {
       effectiveDate: context.effectiveDate,
       changeSetId: context.snapshot.changeSet.id,
       governanceApplied: false,
       authorities,
       unitApproverIsRequester: unitApprover.requesterIsUnitApprover,
+      ...(academic?.dropped === "SELF" ? { academicSupervisorIsRequester: true } : {}),
     };
   }
 
@@ -228,6 +252,14 @@ export class OrganizationAuthorityResolver {
     input: AuthorityResolutionInput,
   ): Promise<ResolvedAuthority | null> {
     return this.resolveGovernanceInContext(await this.context(input));
+  }
+
+  /**
+   * ORG-016: the requester's academic supervisor on the date, by the same rules the chains use.
+   * Readiness and the designer preview read it here so they never judge differently from runtime.
+   */
+  async resolveAcademicSupervisor(input: AuthorityResolutionInput): Promise<AcademicSupervisorResolution> {
+    return this.resolveAcademicSupervisorInContext(await this.context(input));
   }
 
   async resolveOversightAbove(input: OversightResolutionInput): Promise<ResolvedAuthority | null> {
@@ -364,6 +396,107 @@ export class OrganizationAuthorityResolver {
       "DIRECT_MANAGER",
       path,
     );
+  }
+
+  /**
+   * ORG-016: where the academic line comes from, most specific first.
+   *
+   * 1. A `POSITION` binding on a seat the requester holds. Two such seats with a binding each is a
+   *    conflict, like two governance bindings: nothing tells which one speaks for the requester.
+   * 2. Otherwise a `NODE` binding on the requester's primary unit, climbing to its parent units,
+   *    so one binding on a school covers every class unit under it (the `LEADER` search).
+   *
+   * No binding anywhere is the normal answer for most people and resolves to nothing. A requester
+   * without a single primary membership has no unit line to read; the rungs that need the
+   * membership report that themselves, so the academic line does not add a second refusal.
+   *
+   * The seat itself resolves exactly like every other rung (`resolvePosition`): PRIMARY, then
+   * acting, then the binding's vacancy policy, with the same refusals. A bound but vacant seat on
+   * `BLOCK` therefore holds the request — HC asked for that approval.
+   */
+  private async resolveAcademicSupervisorInContext(
+    context: ResolutionContext,
+  ): Promise<AcademicSupervisorResolution> {
+    const ownPositions = this.employeePositions(context, context.requesterEmployeeId);
+    const bound = ownPositions.filter((position) =>
+      this.binding(context, "POSITION", position.stableKey, "ACADEMIC_SUPERVISOR") !== null);
+    if (bound.length > 1) {
+      throw new OrganizationResolutionError(
+        "AUTHORITY_NOT_CONFIGURED",
+        "Employee holds more than one position with an academic supervisor.",
+        { employeeId: context.requesterEmployeeId, source: "ACADEMIC_SUPERVISOR", configuration: "CONFLICT" },
+      );
+    }
+
+    let found: { binding: OrganizationAuthorityBinding; path: string[]; fromUnit: boolean } | null = null;
+    if (bound.length === 1) {
+      const own = bound[0]!;
+      found = {
+        binding: this.binding(context, "POSITION", own.stableKey, "ACADEMIC_SUPERVISOR")!,
+        path: [own.stableKey],
+        fromUnit: false,
+      };
+    } else {
+      const memberships = context.snapshot.memberships.filter(
+        (item) => item.employeeId === context.requesterEmployeeId && item.isPrimary
+          && isEffective(item.effectiveFrom, item.effectiveTo, context.effectiveDate),
+      );
+      if (memberships.length === 1) {
+        const search = this.searchNodeBinding(context, memberships[0]!.nodeKey, "ACADEMIC_SUPERVISOR");
+        if (search.binding) found = { binding: search.binding, path: search.path, fromUnit: true };
+      }
+    }
+    if (!found) return { authority: null, bound: false, dropped: null };
+
+    // DRAFT A-4: a unit binding covers every member, the unit's own heads included. A head whose
+    // seat sits above the academic seat would otherwise wait for a subordinate's approval, so the
+    // rung is left out for them. A position binding is HC's explicit word for that seat, and stands.
+    if (found.fromUnit) {
+      const above = this.positionAncestry(context, found.binding.targetPositionKey);
+      if (ownPositions.some((position) => above.has(position.stableKey))) {
+        return { authority: null, bound: true, dropped: "SUBORDINATE" };
+      }
+    }
+
+    const authority = await this.resolvePosition(
+      context,
+      found.binding.targetPositionKey,
+      found.binding.vacancyPolicy,
+      "ACADEMIC_SUPERVISOR",
+      found.path,
+      true,
+    );
+    if (authority.employeeId !== null && authority.employeeId === context.requesterEmployeeId) {
+      return { authority: null, bound: true, dropped: "SELF" };
+    }
+    return { authority, bound: true, dropped: null };
+  }
+
+  /**
+   * ORG-016: the seats above `positionKey`, the seat itself included, along the same edges the
+   * vacancy climb follows (a `SUPERVISORY_PARENT` binding first, else the parent position). Stops
+   * quietly at a cycle or the traversal bound: this only decides whether to leave a rung out, and
+   * the rungs that walk the chain report a broken one themselves.
+   */
+  private positionAncestry(context: ResolutionContext, positionKey: string): Set<string> {
+    const seen = new Set<string>();
+    let current: string | null = positionKey;
+    for (let depth = 0; current !== null && !seen.has(current) && depth < this.maxTraversalDepth; depth += 1) {
+      seen.add(current);
+      const key: string = current;
+      const position = context.snapshot.positions.find(
+        (item) => item.stableKey === key && item.active
+          && isEffective(item.effectiveFrom, item.effectiveTo, context.effectiveDate),
+      );
+      if (!position) break;
+      const parentBinding = context.snapshot.authorityBindings.find(
+        (item) => item.subjectKind === "POSITION" && item.subjectKey === key
+          && item.bindingType === "SUPERVISORY_PARENT"
+          && isEffective(item.effectiveFrom, item.effectiveTo, context.effectiveDate),
+      );
+      current = parentBinding?.targetPositionKey ?? position.parentPositionKey;
+    }
+    return seen;
   }
 
   /**
@@ -703,6 +836,21 @@ export class OrganizationAuthorityResolver {
     initialNodeKey: string,
     bindingType: "LEADER" | "UNIT_APPROVER",
   ): { binding: OrganizationAuthorityBinding; path: string[] } {
+    const { binding, path } = this.searchNodeBinding(context, initialNodeKey, bindingType);
+    if (binding) return { binding, path };
+    throw new OrganizationResolutionError(
+      "AUTHORITY_NOT_CONFIGURED",
+      `${bindingType === "LEADER" ? "Structural leader" : "Unit approver"} is not configured.`,
+      { initialNodeKey, configuration: "MISSING" },
+    );
+  }
+
+  /** The nearest unit binding of this type, climbing parent units; `null` when none exists. */
+  private searchNodeBinding(
+    context: ResolutionContext,
+    initialNodeKey: string,
+    bindingType: "LEADER" | "UNIT_APPROVER" | "ACADEMIC_SUPERVISOR",
+  ): { binding: OrganizationAuthorityBinding | null; path: string[] } {
     const seen = new Set<string>();
     const path: string[] = [];
     let nodeKey: string | null = initialNodeKey;
@@ -734,11 +882,7 @@ export class OrganizationAuthorityResolver {
       if (binding) return { binding, path };
       nodeKey = node.parentNodeKey;
     }
-    throw new OrganizationResolutionError(
-      "AUTHORITY_NOT_CONFIGURED",
-      `${bindingType === "LEADER" ? "Structural leader" : "Unit approver"} is not configured.`,
-      { initialNodeKey, configuration: "MISSING" },
-    );
+    return { binding: null, path };
   }
 
   private binding(
@@ -860,6 +1004,24 @@ export class OrganizationAuthorityResolver {
       { employeeId: context.requesterEmployeeId, configuration: "MISSING" },
     );
   }
+}
+
+/**
+ * ORG-016: the academic supervisor approves before the unit approver, never after. When the
+ * direct manager is also the unit approver (a school head who is both, the common case), their
+ * merged step is the unit approver's step, so the academic step goes in front of it: the head's
+ * own subordinate must not have the last word. Someone already in the chain only gains the source.
+ */
+function insertAcademicAuthority(authorities: ResolvedAuthority[], candidate: ResolvedAuthority): void {
+  const samePrincipal = authorities.some((item) => candidate.employeeId
+    ? item.employeeId === candidate.employeeId
+    : !item.employeeId && item.accountId === candidate.accountId);
+  const unitStep = authorities.findIndex((item) => (item.sources ?? [item.source]).includes("UNIT_APPROVER"));
+  if (samePrincipal || unitStep === -1) {
+    appendAuthority(authorities, candidate);
+    return;
+  }
+  authorities.splice(unitStep, 0, { ...candidate, sources: [candidate.source] });
 }
 
 function appendAuthority(

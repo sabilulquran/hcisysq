@@ -7,6 +7,8 @@ export type LeaveApprovalSource =
   | "DIRECT_MANAGER"
   | "UNIT_APPROVER"
   | "GOVERNANCE_APPROVER"
+  /** ORG-016: the academic supervisor rung, under STRUCTURE only. */
+  | "ACADEMIC_SUPERVISOR"
   | "SEAT_KEPALA_KEUANGAN"
   | "SEAT_DIREKTUR"
   | "SEAT_KETUA_YAYASAN"

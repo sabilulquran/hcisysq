@@ -4412,7 +4412,13 @@ components:
       properties:
         sourceType: { type: string, enum: [NODE, POSITION] }
         sourceKey: { type: string, format: uuid }
-        authorityType: { type: string, enum: [SUPERVISORY_PARENT, LEADER, UNIT_APPROVER, GOVERNANCE_APPROVER, OVERSIGHT_PARENT] }
+        authorityType:
+          description: >
+            ACADEMIC_SUPERVISOR (ORG-016) names the academic supervisor of a unit (NODE, inherited by
+            units below) or of one seat (POSITION). It adds a leave approval step after the direct
+            manager when the leave workflow runs STRUCTURE; see docs/domain/academic-supervisor-line.md.
+          type: string
+          enum: [SUPERVISORY_PARENT, LEADER, UNIT_APPROVER, GOVERNANCE_APPROVER, OVERSIGHT_PARENT, ACADEMIC_SUPERVISOR]
         targetPositionKey: { type: string, format: uuid }
         vacancyPolicy: { type: string, enum: [CLIMB_TO_PARENT, REQUIRE_ACTING_OR_BLOCK, BLOCK] }
         effectiveFrom: { type: string, format: date }
@@ -4786,6 +4792,15 @@ components:
               description: The previous binding of that kind is ended, never duplicated
               type: string
               format: uuid
+        - type: object
+          description: >
+            ORG-016. Sets the unit's academic supervisor seat, ending the previous one; null ends it
+            without a replacement. Audited as authority_binding created/ended like the other unit bindings.
+          required: [type, nodeKey, positionKey]
+          properties:
+            type: { type: string, enum: [SET_UNIT_ACADEMIC_SUPERVISOR] }
+            nodeKey: { type: string, format: uuid }
+            positionKey: { type: [string, 'null'], format: uuid }
         - type: object
           required: [type, employeeId, managerPositionKey, reason]
           properties:

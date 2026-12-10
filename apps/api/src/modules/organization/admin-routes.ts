@@ -119,6 +119,7 @@ const bindingType = z.enum([
   "UNIT_APPROVER",
   "GOVERNANCE_APPROVER",
   "OVERSIGHT_PARENT",
+  "ACADEMIC_SUPERVISOR",
 ]);
 const bindingInput = z.object({
   sourceType: z.enum(["NODE", "POSITION"]),
@@ -549,7 +550,10 @@ export async function registerOrganizationAdminRoutes(
     // ORG-008-2 fills what the old preview always left null: who is told after the final approval.
     // It is only acted on under STRUCTURE, so the mode it applies in travels with it.
     let oversight = null;
-    const finalApprover = line.authorities[line.authorities.length - 1];
+    // ORG-016: oversight anchors on the administrative line, as the Leave runtime does
+    // (`finalLineOrGovernanceApprover`), so an academic-only step never stands in for it.
+    const finalApprover = [...line.authorities].reverse().find((item) =>
+      (item.sources ?? [item.source]).some((source) => source !== "ACADEMIC_SUPERVISOR"));
     if (finalApprover) {
       try {
         oversight = await resolver.resolveOversightAbove({
@@ -1497,6 +1501,7 @@ export async function registerOrganizationAdminRoutes(
     }),
     z.object({ type: z.literal("SET_UNIT_LEADER"), nodeKey: uuid, positionKey: uuid }),
     z.object({ type: z.literal("SET_UNIT_APPROVER"), nodeKey: uuid, positionKey: uuid }),
+    z.object({ type: z.literal("SET_UNIT_ACADEMIC_SUPERVISOR"), nodeKey: uuid, positionKey: uuid.nullable() }),
     z.object({ type: z.literal("SET_PRIMARY_STRUCTURAL_POSITION"), employeeId: uuid, positionKey: uuid }),
     z.object({
       type: z.literal("SET_OVERRIDE"),

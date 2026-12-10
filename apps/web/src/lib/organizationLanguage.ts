@@ -61,6 +61,7 @@ const AUTHORITY_LABELS: Record<string, string> = {
   SUPERVISORY_PARENT: "Melapor ke",
   GOVERNANCE_APPROVER: "Penyetuju khusus untuk jabatan ini",
   OVERSIGHT_PARENT: "Diberi tahu setelah disetujui",
+  ACADEMIC_SUPERVISOR: "Atasan akademik",
 };
 
 export function organizationAuthorityLabel(authorityType: string): string {
@@ -525,6 +526,10 @@ export function organizationJournalSentence(entry: {
       return "Pemimpin unit diganti.";
     case "SET_UNIT_APPROVER":
       return "Penyetuju cuti unit diganti.";
+    case "SET_UNIT_ACADEMIC_SUPERVISOR":
+      return entry.summary.positionKey === null
+        ? "Atasan akademik unit diakhiri."
+        : "Atasan akademik unit diganti.";
     case "SET_OVERRIDE":
       return "Atasan khusus ditetapkan untuk satu pegawai.";
     case "SET_PRIMARY_STRUCTURAL_POSITION": {
@@ -632,6 +637,7 @@ const COMMAND_LABELS: Record<string, string> = {
   SET_REPORTS_TO: "Melapor ke",
   SET_UNIT_LEADER: "Pemimpin unit",
   SET_UNIT_APPROVER: "Penyetuju cuti unit",
+  SET_UNIT_ACADEMIC_SUPERVISOR: "Atasan akademik unit",
   SET_OVERRIDE: "Atasan khusus",
   SET_PRIMARY_STRUCTURAL_POSITION: "Jabatan utama",
   SEED_FROM_LEGACY: "Usulan dari data lama",

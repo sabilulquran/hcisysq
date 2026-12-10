@@ -174,6 +174,7 @@ export function tripEventLabel(eventType: string) {
 export function approverRoleLabel(sources: string[]) {
   const labels = [
     sources.includes("DIRECT_MANAGER") ? "Atasan langsung" : null,
+    sources.includes("ACADEMIC_SUPERVISOR") ? "Atasan akademik" : null,
     sources.includes("UNIT_APPROVER") ? "Approver unit" : null,
   ].filter(Boolean);
   return labels.join(" + ") || "Approver";

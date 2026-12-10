@@ -796,4 +796,59 @@ describe.skipIf(!allowed)("ORG-004 alur cuti penuh dalam mode STRUCTURE (Postgre
     // kursinya sekalian; yang diperiksa di sini adalah bahwa kalimat `LEGACY` tidak ikut berubah.
     expect(refused.json().message).toBe("Akun approver Pegawai penyetujuUnit belum aktif.");
   });
+
+  /**
+   * ORG-016. Garis akademik: unit `Guru` diberi atasan akademik — kursi koordinator kurikulum yang
+   * dipegang `guru6`. Pengajuan `guru1` sekarang tiga langkah: kepala unit, koordinator, penyetuju
+   * unit, dan setiap langkah diputuskan lewat route yang sama. Koordinator sendiri tidak masuk
+   * rantai cutinya sendiri, dan pegawai Tata Usaha (di luar unit `Guru`) tidak berubah.
+   */
+  it("ORG-016: atasan akademik menjadi langkah kedua untuk unit Guru dan hanya untuk unit itu", async () => {
+    const koordinator = randomUUID();
+    await client.query(
+      `INSERT INTO organization_positions
+         (id, change_set_id, stable_key, node_key, title, parent_position_key, effective_from, vacancy_policy)
+       VALUES ($1,$2,$3,$4,'Koordinator Kurikulum Sintetis',$5,'2020-01-01','BLOCK')`,
+      [randomUUID(), changeSet, koordinator, nodes.unit, positions.kepalaUnit],
+    );
+    await client.query(
+      `INSERT INTO organization_incumbencies
+         (id, change_set_id, position_key, employee_id, kind, effective_from)
+       VALUES ($1,$2,$3,$4,'PRIMARY','2020-01-01')`,
+      [randomUUID(), changeSet, koordinator, people.guru6.employeeId],
+    );
+    // Migration 0193 menerima jenis ikatan baru ini; sebelum itu CHECK-nya menolak.
+    await client.query(
+      `INSERT INTO organization_authority_bindings
+         (id, change_set_id, subject_kind, subject_key, binding_type, target_position_key, vacancy_policy, effective_from)
+       VALUES ($1,$2,'NODE',$3,'ACADEMIC_SUPERVISOR',$4,'BLOCK','2020-01-01')`,
+      [randomUUID(), changeSet, nodes.guru, koordinator],
+    );
+
+    const request = await submitAnnual("guru1", FIRST_LEAVE);
+    expect(request.approvalChain.map((step) => step.employeeId)).toEqual([
+      people.kepala.employeeId, people.guru6.employeeId, people.penyetujuUnit.employeeId,
+    ]);
+    for (const who of ["kepala", "guru6", "penyetujuUnit"] as const) {
+      const inbox = await inboxOf(who);
+      expect(inbox.map((item) => item.requestId), who).toEqual([request.id]);
+      const decision = await decide(who, inbox[0]!.stepId, "approve");
+      expect(decision.statusCode, decision.body).toBe(200);
+    }
+    expect((await requestStatus(request.id)).status).toBe("approved");
+    expect((await storedSteps(request.id)).map((step) => step.sources)).toEqual([
+      ["DIRECT_MANAGER"], ["ACADEMIC_SUPERVISOR"], ["UNIT_APPROVER"],
+    ]);
+
+    // Koordinator mengajukan cutinya sendiri: garis akademiknya tidak menunjuk dirinya.
+    const own = await submitAnnual("guru6", SECOND_LEAVE);
+    expect(own.approvalChain.map((step) => step.employeeId)).toEqual([
+      people.kepala.employeeId, people.penyetujuUnit.employeeId,
+    ]);
+    // Tata Usaha ada di luar unit Guru, jadi rantainya tetap dua langkah.
+    const tataUsaha = await submitAnnual("tataUsaha1", FIRST_LEAVE);
+    expect(tataUsaha.approvalChain.map((step) => step.employeeId)).toEqual([
+      people.kepala.employeeId, people.penyetujuUnit.employeeId,
+    ]);
+  });
 });

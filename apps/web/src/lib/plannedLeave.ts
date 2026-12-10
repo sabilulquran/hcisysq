@@ -68,7 +68,7 @@ export interface PlannedLeavePreview {
   approvalChain: Array<{
     employeeId: string;
     name: string;
-    sources: Array<"DIRECT_MANAGER" | "UNIT_APPROVER">;
+    sources: Array<"DIRECT_MANAGER" | "ACADEMIC_SUPERVISOR" | "UNIT_APPROVER">;
   }>;
   criticalPeriods: CriticalPeriodMatch[];
   nextAction: string;

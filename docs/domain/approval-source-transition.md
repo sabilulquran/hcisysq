@@ -20,6 +20,8 @@ Kunci rollout ada di `apps/api/src/modules/organization/workflow-keys.ts`. Mode 
 | `TRIP` | `trips/routes.ts` (uang muka di `trip-advances/routes.ts` memakai snapshot rantai perjalanan) | atasan + penyetuju unit | `LINE_AND_UNIT` | tidak | — |
 | `WORK_ARRANGEMENT` | `attendance/work-arrangement-routes.ts` | atasan + penyetuju unit | `LINE_AND_UNIT` | tidak | — |
 
+**ORG-016 (`DRAFT`):** pada `STRUCTURE`, keenam kunci `leave.*` juga membaca ikatan `ACADEMIC_SUPERVISOR` dari bagan dan menambah langkah atasan akademik sesudah atasan langsung (sebelum penyetuju unit). `LEGACY` tidak punya padanannya dan tidak berubah; `SHADOW` membandingkan garis administratif saja. Rinciannya di [`academic-supervisor-line.md`](academic-supervisor-line.md).
+
 Tidak satu pun alur lini meminta kapabilitas khusus dari **pegawai** penyetuju; yang diminta hanya akun pegawai yang aktif. Kapabilitas hanya diminta dari akun organ (ORG-013).
 
 ### Pembaca kolom lama tanpa kunci rollout

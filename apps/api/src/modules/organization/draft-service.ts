@@ -299,7 +299,7 @@ export class OrganizationDraftService {
       }
     }
     detectCycle([...parentByPosition], "SUPERVISORY_POSITION_CYCLE", issues);
-    for (const type of ["GOVERNANCE_APPROVER", "OVERSIGHT_PARENT"] as const) {
+    for (const type of ["GOVERNANCE_APPROVER", "OVERSIGHT_PARENT", "ACADEMIC_SUPERVISOR"] as const) {
       detectCycle(
         snapshot.authorityBindings
           .filter((item) => item.subjectKind === "POSITION" && item.bindingType === type)

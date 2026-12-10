@@ -14,6 +14,7 @@ import {
   annualLeaveSemesterQuotaEffectiveFrom,
   type ApiConfig,
 } from "../../config/env.js";
+import { loadAnnualLeaveQuotaRules } from "./annual-quota-rules-store.js";
 import { requirePrincipalFromCookie } from "../auth/authorization.js";
 import {
   AUTH_COOKIE_NAME,
@@ -27,6 +28,7 @@ import {
   type AnnualLeavePeriodKey,
   type AnnualLeaveQuarterKey,
   type LeaveEntitlementGroup,
+  type AnnualLeaveQuotaRulesInput,
 } from "./domain/annual-leave-policy.js";
 import {
   AnnualLeaveRequestPolicyError,
@@ -402,7 +404,7 @@ export async function buildAnnualPreview(
      * LEAVE-003 R2. No default: every caller states which quota rule it is reading under, so a new
      * entry point cannot silently fall back to the old one.
      */
-    semesterEffectiveFrom: string | null;
+    semesterEffectiveFrom: AnnualLeaveQuotaRulesInput;
   },
 ) {
   const excludeRequestId = options.excludeRequestId ?? null;
@@ -559,7 +561,7 @@ export async function insertAnnualRequest(
     noticeReferenceOn: string;
     replacement?: LeaveReplacementLink | null;
     /** LEAVE-003 R2: the quota rule this request is read under. */
-    semesterEffectiveFrom: string | null;
+    semesterEffectiveFrom: AnnualLeaveQuotaRulesInput;
   },
 ) {
   const replacement = input.replacement ?? null;
@@ -704,8 +706,16 @@ export async function registerEmployeeLeaveRoutes(
     throw new Error("AUTH_ENCRYPTION_KEY is required for employee leave routes");
   }
 
-  /** LEAVE-003 R2: `null` until the owner sets a date, which keeps the quarter rule in force. */
-  const semesterEffectiveFrom = annualLeaveSemesterQuotaEffectiveFrom(config);
+  /**
+   * LEAVE-012: the Cuti Tahunan term rule is read from `leave_annual_quota_rules` on every request,
+   * so a version HC adds applies without a restart. The LEAVE-003 R2 environment date only stands
+   * in for an empty table.
+   */
+  const quotaRulesFallback = annualLeaveSemesterQuotaEffectiveFrom(config);
+  const quotaRules = (db: Pool | PoolClient) => loadAnnualLeaveQuotaRules(db, quotaRulesFallback);
+  /** Inside a writing transaction: also holds the rules until commit (LEAVE-012 review #1). */
+  const quotaRulesForWrite = (client: PoolClient) =>
+    loadAnnualLeaveQuotaRules(client, quotaRulesFallback, { lockForWrite: true });
 
   const auth = new AuthService(
     pool,
@@ -763,7 +773,7 @@ export async function registerEmployeeLeaveRoutes(
               employmentStartedOn: employee.startedOn,
               referenceDate,
               usedDaysByQuarter,
-              semesterEffectiveFrom,
+              semesterEffectiveFrom: await quotaRules(pool),
             })
           : null;
       const [requests, approvals] = await Promise.all([
@@ -814,7 +824,7 @@ export async function registerEmployeeLeaveRoutes(
             employmentStartedOn: employee.startedOn,
             year: yearOf(referenceDate),
             today: referenceDate,
-            semesterEffectiveFrom,
+            semesterEffectiveFrom: await quotaRules(pool),
           })
         : null;
 
@@ -877,7 +887,7 @@ export async function registerEmployeeLeaveRoutes(
         employmentStartedOn: employee.startedOn,
         year,
         today,
-        semesterEffectiveFrom,
+        semesterEffectiveFrom: await quotaRules(pool),
       });
       const entries = await loadAnnualLedgerEntries(pool, employee.id, year);
       reply.header("Cache-Control", "no-store");
@@ -902,7 +912,7 @@ export async function registerEmployeeLeaveRoutes(
       const employee = await loadEmployeeContext(pool, principal.id);
       await refuseOutsideHcisToRequester(pool, employee.id);
       const preview = await buildAnnualPreview(pool, employee, parsed.data, jakartaToday(), {
-        semesterEffectiveFrom,
+        semesterEffectiveFrom: await quotaRules(pool),
       });
       reply.header("Cache-Control", "no-store");
       return reply.send({
@@ -966,7 +976,7 @@ export async function registerEmployeeLeaveRoutes(
         reason: parsed.data.reason ?? null,
         idempotencyKey: parsed.data.idempotencyKey,
         noticeReferenceOn: jakartaToday(),
-        semesterEffectiveFrom,
+        semesterEffectiveFrom: await quotaRulesForWrite(client),
       });
 
       await client.query("COMMIT");

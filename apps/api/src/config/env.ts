@@ -548,7 +548,10 @@ export function isGovernancePayrollReadEnabled(
 
 /**
  * LEAVE-003 R2: the day the semester quota scheme starts applying to Cuti Tahunan, by leave date.
- * `null` means it never does, which is the state production stays in until the owner sets a date.
+ * `null` means it never does.
+ *
+ * LEAVE-012: since migration 0194 the term rule is policy data in `leave_annual_quota_rules`; this
+ * setting only stands in while that table is empty (annual-quota-rules-store.ts).
  */
 export function annualLeaveSemesterQuotaEffectiveFrom(
   config: { ANNUAL_LEAVE_SEMESTER_QUOTA_EFFECTIVE_FROM?: string | undefined },

@@ -1,10 +1,12 @@
 import {
   ANNUAL_LEAVE_ENTITLEMENT_DAYS,
   ANNUAL_LEAVE_MINIMUM_NOTICE_DAYS,
-  annualLeaveQuotaScheme,
+  annualLeaveQuotaRuleFor,
   calculateAnnualLeaveYearView,
+  toAnnualLeaveQuotaRules,
   type AnnualLeavePeriodKey,
   type AnnualLeaveQuarterKey,
+  type AnnualLeaveQuotaRulesInput,
   type AnnualLeaveQuotaScheme,
   type LeaveEntitlementGroup,
 } from "./annual-leave-policy.js";
@@ -17,8 +19,11 @@ export interface AnnualLeaveRequestValidationInput {
   leaveEndOn: string;
   requestedWorkingDays: number;
   usedDaysByQuarter?: Partial<Record<AnnualLeaveQuarterKey, number>>;
-  /** LEAVE-003 R2: ISO date the semester scheme starts applying, by leave date. */
-  semesterEffectiveFrom?: string | null;
+  /**
+   * LEAVE-012: the term rule versions; or the LEAVE-003 R2 date the semester scheme starts
+   * applying, by leave date.
+   */
+  semesterEffectiveFrom?: AnnualLeaveQuotaRulesInput;
 }
 
 export interface AnnualLeaveRequestValidationResult {
@@ -134,10 +139,9 @@ export function validateAnnualLeaveRequest(
    * range. Deriving it per date would split a request whose range contains the effective date into
    * two different rules and refuse it as cross-period for a boundary nobody crossed.
    */
-  const quotaScheme = annualLeaveQuotaScheme(
-    input.leaveStartOn,
-    input.semesterEffectiveFrom ?? null,
-  );
+  const quotaRules = toAnnualLeaveQuotaRules(input.semesterEffectiveFrom);
+  const quotaRule = annualLeaveQuotaRuleFor(input.leaveStartOn, quotaRules);
+  const quotaScheme = quotaRule.scheme;
 
   const usage =
     input.usedDaysByQuarter === undefined
@@ -147,8 +151,8 @@ export function validateAnnualLeaveRequest(
   const startView = calculateAnnualLeaveYearView({
     employmentStartedOn: input.employmentStartedOn,
     referenceDate: input.leaveStartOn,
-    quotaScheme,
-    semesterEffectiveFrom: input.semesterEffectiveFrom ?? null,
+    quotaRule,
+    quotaRules,
     ...usage,
   });
   if (!startView.eligible) {
@@ -161,8 +165,8 @@ export function validateAnnualLeaveRequest(
   const endView = calculateAnnualLeaveYearView({
     employmentStartedOn: input.employmentStartedOn,
     referenceDate: input.leaveEndOn,
-    quotaScheme,
-    semesterEffectiveFrom: input.semesterEffectiveFrom ?? null,
+    quotaRule,
+    quotaRules,
     ...usage,
   });
   if (

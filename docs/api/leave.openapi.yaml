@@ -394,6 +394,129 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 
+  /admin/leave/configuration:
+    get:
+      tags: [Configuration]
+      summary: Leave configuration screen data (LEAVE-002, LEAVE-012)
+      description: >
+        Requires `leave.configuration.manage`. Returns the policy catalogue, units, employees and
+        their approver coverage, and the Cuti Tahunan term rule. Only `annualQuota` is described in
+        full here (LEAVE-012); the other fields are read by the configuration screen only.
+        `annualQuota.rules` is returned whole, without paging: an ENG-LIST-001 exception written in
+        docs/domain/leave-annual-quota-rules.md §4 (at most two versions a year).
+      responses:
+        '200':
+          description: Configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [annualQuota]
+                properties:
+                  annualQuota:
+                    type: object
+                    required: [entitlementDays, scheme, periodLimitDays, currentEffectiveFrom, source, rules]
+                    properties:
+                      entitlementDays: { type: integer, example: 12 }
+                      quarterLimitDays: { type: integer, description: Days per three-month term in the latest QUARTER version. }
+                      semesterLimitDays: { type: integer, description: Days per semester in the latest SEMESTER version. }
+                      semesterEffectiveFrom: { type: [string, 'null'], format: date, description: Start of the first SEMESTER version. }
+                      scheme: { type: string, enum: [QUARTER, SEMESTER], description: The version in force today. }
+                      periodLimitDays: { type: integer }
+                      currentEffectiveFrom: { type: string, format: date }
+                      source:
+                        type: string
+                        enum: [TABLE, ENVIRONMENT]
+                        description: ENVIRONMENT while leave_annual_quota_rules is empty (fallback to the environment date).
+                      rules:
+                        type: array
+                        items:
+                          type: object
+                          required: [effectiveFrom, scheme, periodLimitDays, note, createdAt, removable]
+                          properties:
+                            effectiveFrom: { type: string, format: date }
+                            scheme: { type: string, enum: [QUARTER, SEMESTER] }
+                            periodLimitDays: { type: integer }
+                            note: { type: string }
+                            createdAt: { type: string, format: date-time }
+                            removable: { type: boolean, description: True only for a version that has not started (DRAFT Q-3). }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /admin/leave/annual-quota-rules:
+    post:
+      tags: [Configuration]
+      summary: Add a version of the Cuti Tahunan term rule (LEAVE-012)
+      description: >
+        Requires `leave.configuration.manage`. The version governs every leave date from
+        `effectiveFrom` until the next version; spec docs/domain/leave-annual-quota-rules.md.
+        `effectiveFrom` must be a future 1 January or 1 July, and the terms of a year must add up to
+        the 12-day annual right (QUARTER 3, SEMESTER 6). Refused while counted annual requests
+        (in review or approved) start in the range it would re-read. Audited as
+        `leave.annual_quota_rule.created`. The versions are returned by
+        GET /admin/leave/configuration as `annualQuota.rules`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [effectiveFrom, scheme, periodLimitDays, note]
+              additionalProperties: false
+              properties:
+                effectiveFrom: { type: string, format: date }
+                scheme: { type: string, enum: [QUARTER, SEMESTER] }
+                periodLimitDays: { type: integer, minimum: 1, maximum: 12 }
+                note: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '201':
+          description: Version added and audited
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  effectiveFrom: { type: string, format: date }
+                  scheme: { type: string, enum: [QUARTER, SEMESTER] }
+                  periodLimitDays: { type: integer }
+                  note: { type: string }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >
+            ANNUAL_QUOTA_RULE_NOT_FUTURE, ANNUAL_QUOTA_RULE_EXISTS, ANNUAL_QUOTA_RULES_NOT_SEEDED, or
+            ANNUAL_QUOTA_RULE_REQUESTS_FILED with `governedRequests`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+                  governedRequests: { type: integer }
+
+  /admin/leave/annual-quota-rules/{effectiveFrom}:
+    delete:
+      tags: [Configuration]
+      summary: Remove a version of the Cuti Tahunan term rule that has not started (LEAVE-012)
+      description: >
+        Requires `leave.configuration.manage`. A version already in force is never removed
+        (ANNUAL_QUOTA_RULE_NOT_FUTURE); one that counted requests are already read under waits
+        (ANNUAL_QUOTA_RULE_REQUESTS_FILED). Audited as `leave.annual_quota_rule.deleted`.
+      parameters:
+        - name: effectiveFrom
+          in: path
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '204': { description: Version removed and audited }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
   /admin/leave/approvals/{stepId}/reassign:
     post:
       tags: [Approvals]

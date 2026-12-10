@@ -236,7 +236,7 @@ Before the eligibility date:
 The 12-day annual entitlement is administered through usage periods. Which periods apply depends
 on the **leave date**; see "LEAVE-003 R2" below for the change and its effective date.
 
-Until the semester rule starts — the state production is in — there are four 3-day periods:
+For leave starting before 1 January 2027 there are four 3-day periods:
 
 | Period | Usage limit |
 | --- | ---: |
@@ -245,7 +245,8 @@ Until the semester rule starts — the state production is in — there are four
 | July-September | 3 working days |
 | October-December | 3 working days |
 
-From the effective date onwards there are two 6-day periods:
+For leave starting on or after 1 January 2027 there are two 6-day periods (owner decision
+10 December 2026, "6-6 per tahun"):
 
 | Period | Usage limit |
 | --- | ---: |
@@ -262,12 +263,16 @@ Owner instruction, 25 November 2026: replace the 3-working-day limit per three-m
 **12 working days**, and the rules for entitlement group, length of service, H-7 notice, the working
 calendar, and unused quota not carrying forward are unchanged.
 
-**Effective date.** The owner set **1 January 2027** on 25 November 2026. Production carries it as
-`ANNUAL_LEAVE_SEMESTER_QUOTA_EFFECTIVE_FROM=2027-01-01`; leave starting before that date keeps the
-three-month rule, leave starting on or after it follows the semester rule, whenever it is submitted.
-The setting stays unset in the shipped default, so any other environment keeps the three-month rule
-for every date until it is set there too. Admin → Konfigurasi Cuti states which rule is in force and
-the date the semester rule starts.
+**Effective date.** The owner set **1 January 2027** on 25 November 2026 and confirmed the 6-6 rule
+on 10 December 2026. Leave starting before that date keeps the three-month rule, leave starting on or
+after it follows the semester rule, whenever it is submitted.
+
+**Policy data (LEAVE-012).** The term layout and the days per term are no longer written into the
+code: they are versions in `leave_annual_quota_rules` (migration 0194), seeded with exactly the two
+rules above, and HC adds or removes a future version from Admin → Konfigurasi Cuti. Until 0194 ran,
+production carried the date as `ANNUAL_LEAVE_SEMESTER_QUOTA_EFFECTIVE_FROM=2027-01-01`; that setting
+now only stands in for an empty table. See `docs/domain/leave-annual-quota-rules.md`, including
+DRAFT Q-1–Q-6.
 
 #### The rule follows the leave date
 

@@ -24,6 +24,29 @@ export type LeaveEntitlementGroup = "education" | "non_education";
  */
 export type AnnualLeaveQuotaScheme = "QUARTER" | "SEMESTER";
 
+/**
+ * LEAVE-012: one version of the Cuti Tahunan term rule, read from `leave_annual_quota_rules`
+ * (migration 0194) instead of being written into the code. A version applies to every leave date
+ * from `effectiveFrom` until the next version starts; the layout of its terms comes from `scheme`
+ * and the days usable in each term from `periodLimitDays`.
+ */
+export interface AnnualLeaveQuotaRule {
+  effectiveFrom: string;
+  scheme: AnnualLeaveQuotaScheme;
+  periodLimitDays: number;
+}
+
+/** Every version, oldest first; the first one starts at ANNUAL_LEAVE_QUOTA_RULES_BEGINNING. */
+export type AnnualLeaveQuotaRules = readonly AnnualLeaveQuotaRule[];
+
+/**
+ * What the older call sites hand over: the rules themselves, or the single date the semester
+ * scheme starts (LEAVE-003 R2, `null` for "never"). Both mean the same thing to every function below.
+ */
+export type AnnualLeaveQuotaRulesInput = AnnualLeaveQuotaRules | string | null | undefined;
+
+export const ANNUAL_LEAVE_QUOTA_RULES_BEGINNING = "1900-01-01";
+
 export type AnnualLeaveQuarterKey = "JAN_MAR" | "APR_JUN" | "JUL_SEP" | "OCT_DEC";
 export type AnnualLeaveSemesterKey = "JAN_JUN" | "JUL_DEC";
 /** Every key a stored request may carry. Quarter keys stay readable forever (LEAVE-003 R2 §4). */
@@ -72,8 +95,18 @@ export interface AnnualLeaveYearInput {
    * every working day is counted exactly once (LEAVE-003 R2 §3).
    */
   usedDaysByQuarter?: Partial<Record<AnnualLeaveQuarterKey, number>>;
-  /** ISO date the semester scheme starts applying; `null`/absent keeps the quarter scheme. */
-  semesterEffectiveFrom?: string | null;
+  /**
+   * LEAVE-012: the term rule versions, or (LEAVE-003 R2) the ISO date the semester scheme starts
+   * applying; `null`/absent keeps the quarter scheme.
+   */
+  semesterEffectiveFrom?: AnnualLeaveQuotaRulesInput;
+  /** LEAVE-012: the term rule versions. Takes precedence over `semesterEffectiveFrom`. */
+  quotaRules?: AnnualLeaveQuotaRules;
+  /**
+   * LEAVE-012: overrides the rule derived from `referenceDate`, with its day limit. A request is
+   * read under the rule of its start date, so its end date is read under that same rule.
+   */
+  quotaRule?: AnnualLeaveQuotaRule;
   /**
    * Overrides the scheme derived from `referenceDate`. A request is governed by the scheme of its
    * **start** date, so both ends of its range must be read under that one scheme even when the
@@ -245,6 +278,104 @@ export function annualLeavePeriodLimitDays(scheme: AnnualLeaveQuotaScheme): numb
     : ANNUAL_LEAVE_QUARTER_LIMIT_DAYS;
 }
 
+/** The rules in force before any version is stored: LEAVE-003-B, 3 working days per quarter. */
+export const DEFAULT_ANNUAL_LEAVE_QUOTA_RULES: AnnualLeaveQuotaRules = [
+  {
+    effectiveFrom: ANNUAL_LEAVE_QUOTA_RULES_BEGINNING,
+    scheme: "QUARTER",
+    periodLimitDays: ANNUAL_LEAVE_QUARTER_LIMIT_DAYS,
+  },
+];
+
+/** The number of terms a year holds under `scheme`. */
+export function annualLeaveTermsPerYear(scheme: AnnualLeaveQuotaScheme): number {
+  return periodsOf(scheme).length;
+}
+
+/**
+ * Sorts and checks stored versions. An empty list means the LEAVE-003-B default; a list whose
+ * first version starts later is read as the default until that version starts, so every leave date
+ * has exactly one rule.
+ */
+export function normalizeAnnualLeaveQuotaRules(
+  rows: readonly AnnualLeaveQuotaRule[],
+): AnnualLeaveQuotaRules {
+  const sorted = [...rows]
+    .map((row) => {
+      parseIsoDate(row.effectiveFrom);
+      // LEAVE-012 DRAFT Q-6: the terms of a year always hold the whole annual right, no more.
+      if (row.periodLimitDays * annualLeaveTermsPerYear(row.scheme) !== ANNUAL_LEAVE_ENTITLEMENT_DAYS) {
+        throw new AnnualLeavePolicyError(
+          "INVALID_USAGE",
+          `Batas hari per termin tidak valid pada aturan ${row.effectiveFrom}.`,
+        );
+      }
+      return { effectiveFrom: row.effectiveFrom, scheme: row.scheme, periodLimitDays: row.periodLimitDays };
+    })
+    .sort((left, right) => (left.effectiveFrom < right.effectiveFrom ? -1 : 1));
+  if (sorted.length === 0) return DEFAULT_ANNUAL_LEAVE_QUOTA_RULES;
+  return sorted[0]!.effectiveFrom > ANNUAL_LEAVE_QUOTA_RULES_BEGINNING
+    ? [...DEFAULT_ANNUAL_LEAVE_QUOTA_RULES, ...sorted]
+    : sorted;
+}
+
+/** LEAVE-003 R2 read as rules: three-month terms, then 6-day semesters from `semesterEffectiveFrom`. */
+export function annualLeaveQuotaRulesFromSemesterDate(
+  semesterEffectiveFrom: string | null | undefined,
+): AnnualLeaveQuotaRules {
+  if (!semesterEffectiveFrom) return DEFAULT_ANNUAL_LEAVE_QUOTA_RULES;
+  return normalizeAnnualLeaveQuotaRules([
+    {
+      effectiveFrom: ANNUAL_LEAVE_QUOTA_RULES_BEGINNING,
+      scheme: "QUARTER",
+      periodLimitDays: ANNUAL_LEAVE_QUARTER_LIMIT_DAYS,
+    },
+    {
+      effectiveFrom: semesterEffectiveFrom,
+      scheme: "SEMESTER",
+      periodLimitDays: ANNUAL_LEAVE_SEMESTER_LIMIT_DAYS,
+    },
+  ]);
+}
+
+export function toAnnualLeaveQuotaRules(input: AnnualLeaveQuotaRulesInput): AnnualLeaveQuotaRules {
+  if (Array.isArray(input)) return input as AnnualLeaveQuotaRules;
+  return annualLeaveQuotaRulesFromSemesterDate(input as string | null | undefined);
+}
+
+/** The version governing `leaveDate`. */
+export function annualLeaveQuotaRuleFor(
+  leaveDate: string,
+  rulesInput: AnnualLeaveQuotaRulesInput,
+): AnnualLeaveQuotaRule {
+  parseIsoDate(leaveDate);
+  const rules = toAnnualLeaveQuotaRules(rulesInput);
+  let current = rules[0] ?? DEFAULT_ANNUAL_LEAVE_QUOTA_RULES[0]!;
+  // Validated ISO calendar dates compare as text the way they compare as dates.
+  for (const rule of rules) if (rule.effectiveFrom <= leaveDate) current = rule;
+  return current;
+}
+
+/** Every version that governs at least one day of `[startOn, endOn]`. */
+export function annualLeaveQuotaRulesWithin(
+  startOn: string,
+  endOn: string,
+  rulesInput: AnnualLeaveQuotaRulesInput,
+): AnnualLeaveQuotaRule[] {
+  const rules = toAnnualLeaveQuotaRules(rulesInput);
+  const first = annualLeaveQuotaRuleFor(startOn, rules);
+  return [
+    first,
+    ...rules.filter((rule) => rule.effectiveFrom > startOn && rule.effectiveFrom <= endOn),
+  ];
+}
+
+/** The first day a semester version governs, for screens that still speak of one switch date. */
+export function annualLeaveSemesterEffectiveFrom(rulesInput: AnnualLeaveQuotaRulesInput): string | null {
+  const rules = toAnnualLeaveQuotaRules(rulesInput);
+  return rules.find((rule) => rule.scheme === "SEMESTER")?.effectiveFrom ?? null;
+}
+
 /**
  * LEAVE-003 R2: which scheme governs `leaveDate`.
  *
@@ -253,13 +384,9 @@ export function annualLeavePeriodLimitDays(scheme: AnnualLeaveQuotaScheme): numb
  */
 export function annualLeaveQuotaScheme(
   leaveDate: string,
-  semesterEffectiveFrom: string | null | undefined,
+  rules: AnnualLeaveQuotaRulesInput,
 ): AnnualLeaveQuotaScheme {
-  parseIsoDate(leaveDate);
-  if (!semesterEffectiveFrom) return "QUARTER";
-  parseIsoDate(semesterEffectiveFrom);
-  // Both are validated ISO calendar dates, so comparing them as text is comparing them as dates.
-  return leaveDate >= semesterEffectiveFrom ? "SEMESTER" : "QUARTER";
+  return annualLeaveQuotaRuleFor(leaveDate, rules).scheme;
 }
 
 /** The three-month bucket a leave date belongs to. Usage is always accumulated in these. */
@@ -326,17 +453,62 @@ export function annualLeaveEligibilityDate(employmentStartedOn: string): string 
   return formatIsoDate(addMonthsClamped(startedOn, ANNUAL_LEAVE_ELIGIBILITY_MONTHS));
 }
 
+/**
+ * The day limit of the semester versions that govern any day of `semester` in `year`, or `null`
+ * when only three-month versions do. A three-month term inside such a half year is also held to the
+ * semester's remaining days (LEAVE-003 R2), so two rules meeting in one half year never add up to
+ * more than the semester allows.
+ */
+function semesterLimitTouching(
+  rules: AnnualLeaveQuotaRules,
+  year: number,
+  semester: AnnualLeaveSemesterKey,
+): number | null {
+  const definition = SEMESTERS.find((candidate) => candidate.key === semester)!;
+  const limits = annualLeaveQuotaRulesWithin(
+    formatIsoDate(periodStart(year, definition)),
+    formatIsoDate(periodEnd(year, definition)),
+    rules,
+  )
+    .filter((rule) => rule.scheme === "SEMESTER")
+    .map((rule) => rule.periodLimitDays);
+  return limits.length === 0 ? null : Math.min(...limits);
+}
+
+/** The version of `scheme` closest before `date`, else the first of that scheme, else its default. */
+function latestRuleOfScheme(
+  rules: AnnualLeaveQuotaRules,
+  scheme: AnnualLeaveQuotaScheme,
+  date: string,
+): AnnualLeaveQuotaRule {
+  const ofScheme = rules.filter((rule) => rule.scheme === scheme);
+  const before = ofScheme.filter((rule) => rule.effectiveFrom <= date);
+  return (
+    before.at(-1) ??
+    ofScheme[0] ?? {
+      effectiveFrom: ANNUAL_LEAVE_QUOTA_RULES_BEGINNING,
+      scheme,
+      periodLimitDays: annualLeavePeriodLimitDays(scheme),
+    }
+  );
+}
+
 export function calculateAnnualLeaveYearView(
   input: AnnualLeaveYearInput,
 ): AnnualLeaveYearView {
   const startedOn = parseIsoDate(input.employmentStartedOn);
   const referenceDate = parseIsoDate(input.referenceDate);
   const eligibleFrom = addMonthsClamped(startedOn, ANNUAL_LEAVE_ELIGIBILITY_MONTHS);
-  const semesterEffectiveFrom = input.semesterEffectiveFrom ?? null;
-  const scheme =
-    input.quotaScheme ??
-    annualLeaveQuotaScheme(input.referenceDate, semesterEffectiveFrom);
-  const allocationDays = annualLeavePeriodLimitDays(scheme);
+  const rules = input.quotaRules ?? toAnnualLeaveQuotaRules(input.semesterEffectiveFrom);
+  const semesterEffectiveFrom = annualLeaveSemesterEffectiveFrom(rules);
+  const derivedRule = annualLeaveQuotaRuleFor(input.referenceDate, rules);
+  const rule: AnnualLeaveQuotaRule =
+    input.quotaRule ??
+    (input.quotaScheme && input.quotaScheme !== derivedRule.scheme
+      ? latestRuleOfScheme(rules, input.quotaScheme, input.referenceDate)
+      : derivedRule);
+  const scheme = rule.scheme;
+  const allocationDays = rule.periodLimitDays;
   const currentPeriod = definitionForMonth(referenceDate.month, scheme);
 
   const periods = periodsOf(scheme).map<AnnualLeavePeriodView>((period) => {
@@ -358,11 +530,19 @@ export function calculateAnnualLeaveYearView(
      * It never restricts a year that is wholly under the three-month rule: 3 + 3 is the semester
      * cap already.
      */
+    const containingSemesterLimit =
+      scheme === "QUARTER"
+        ? semesterLimitTouching(
+            rules,
+            referenceDate.year,
+            SEMESTER_OF_QUARTER[period.key as AnnualLeaveQuarterKey],
+          )
+        : null;
     const semesterRemainingDays =
-      scheme === "QUARTER" && semesterEffectiveFrom !== null
+      containingSemesterLimit !== null
         ? Math.max(
             0,
-            ANNUAL_LEAVE_SEMESTER_LIMIT_DAYS -
+            containingSemesterLimit -
               annualLeaveUsedDaysInPeriod(
                 input.usedDaysByQuarter,
                 SEMESTER_OF_QUARTER[period.key as AnnualLeaveQuarterKey],

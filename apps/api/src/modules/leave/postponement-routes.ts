@@ -12,6 +12,7 @@ import {
   annualLeaveSemesterQuotaEffectiveFrom,
   type ApiConfig,
 } from "../../config/env.js";
+import { loadAnnualLeaveQuotaRules } from "./annual-quota-rules-store.js";
 import { requirePrincipalFromCookie } from "../auth/authorization.js";
 import {
   AUTH_COOKIE_NAME,
@@ -22,6 +23,7 @@ import {
 } from "../auth/service.js";
 import { notifyAccount, notifyEmployee } from "../notifications/service.js";
 import { describeLeave } from "./approver-notifications.js";
+import type { AnnualLeaveQuotaRulesInput } from "./domain/annual-leave-policy.js";
 import { AnnualLeaveRequestPolicyError } from "./domain/annual-leave-request.js";
 import { LeaveApprovalConfigurationError } from "./domain/approval-chain.js";
 import type { CriticalPeriodSnapshotItem } from "./domain/critical-period.js";
@@ -227,7 +229,7 @@ async function evaluateProposal(
   step: StepRow,
   dates: { startOn: string; endOn: string },
   /** LEAVE-003 R2: proposed dates are read under the quota rule in force on those dates. */
-  semesterEffectiveFrom: string | null,
+  semesterEffectiveFrom: AnnualLeaveQuotaRulesInput,
 ) {
   assertPostponementDates({
     currentStartOn: step.startOn,
@@ -285,8 +287,16 @@ export async function registerLeavePostponementRoutes(app: FastifyInstance, pool
     throw new Error("AUTH_ENCRYPTION_KEY is required for leave postponement routes");
   }
   const encryptionKey = config.AUTH_ENCRYPTION_KEY;
-  /** LEAVE-003 R2: `null` until the owner sets a date, which keeps the quarter rule in force. */
-  const semesterEffectiveFrom = annualLeaveSemesterQuotaEffectiveFrom(config);
+  /**
+   * LEAVE-012: the Cuti Tahunan term rule is read from `leave_annual_quota_rules` on every request,
+   * so a version HC adds applies without a restart. The LEAVE-003 R2 environment date only stands
+   * in for an empty table.
+   */
+  const quotaRulesFallback = annualLeaveSemesterQuotaEffectiveFrom(config);
+  const quotaRules = (db: Pool | PoolClient) => loadAnnualLeaveQuotaRules(db, quotaRulesFallback);
+  /** Inside a writing transaction: also holds the rules until commit (LEAVE-012 review #1). */
+  const quotaRulesForWrite = (client: PoolClient) =>
+    loadAnnualLeaveQuotaRules(client, quotaRulesFallback, { lockForWrite: true });
   const auth = new AuthService(pool, encryptionKey, config.AUTH_SESSION_TTL_HOURS, config.NODE_ENV === "production");
 
   async function authenticateEmployee(request: FastifyRequest, reply: FastifyReply): Promise<AuthPrincipal | null> {
@@ -381,7 +391,7 @@ export async function registerLeavePostponementRoutes(app: FastifyInstance, pool
     if (!params.success || !body.success) return reply.status(400).send(INVALID);
     try {
       const { step } = await loadOwnedStep(pool, principal, params.data.stepId, false);
-      const evaluation = await evaluateProposal(pool, step, body.data, semesterEffectiveFrom);
+      const evaluation = await evaluateProposal(pool, step, body.data, await quotaRules(pool));
       reply.header("Cache-Control", "no-store");
       return reply.send({
         stepId: step.id,
@@ -410,7 +420,7 @@ export async function registerLeavePostponementRoutes(app: FastifyInstance, pool
       await client.query("BEGIN");
       const { actor, step, plan } = await loadOwnedStep(client, principal, params.data.stepId, true);
       const dates = { startOn: body.data.startOn, endOn: body.data.endOn };
-      const evaluation = await evaluateProposal(client, step, dates, semesterEffectiveFrom);
+      const evaluation = await evaluateProposal(client, step, dates, await quotaRulesForWrite(client));
       const proposalId = randomUUID();
 
       await client.query(
@@ -616,7 +626,7 @@ export async function registerLeavePostponementRoutes(app: FastifyInstance, pool
         criticalPeriods: CriticalPeriodSnapshotItem[];
       };
       if (proposal.policyKey === "annual") {
-        const result = await insertAnnualRequest(client, { ...common, semesterEffectiveFrom });
+        const result = await insertAnnualRequest(client, { ...common, semesterEffectiveFrom: await quotaRulesForWrite(client) });
         created = { ...result, criticalPeriods: result.preview.criticalPeriods };
       } else if (isPlannedKey(proposal.policyKey)) {
         const result = await insertPlannedRequest(client, {

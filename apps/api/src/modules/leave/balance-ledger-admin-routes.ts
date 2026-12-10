@@ -16,6 +16,7 @@ import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 
 import { annualLeaveSemesterQuotaEffectiveFrom, type ApiConfig } from "../../config/env.js";
+import { loadAnnualLeaveQuotaRules } from "./annual-quota-rules-store.js";
 import { LEAVE_BALANCE_READ_PERMISSIONS, LEAVE_BALANCE_ADJUST_PERMISSION } from "../auth/permissions.js";
 import { AUTH_COOKIE_NAME, AuthService, readCookie, type AuthPrincipal } from "../auth/service.js";
 import { OUTSIDE_HCIS_CODE, OUTSIDE_HCIS_MESSAGE } from "../employees/management-scope.js";
@@ -64,7 +65,16 @@ export async function registerLeaveBalanceLedgerAdminRoutes(
   if (!config.AUTH_ENCRYPTION_KEY) {
     throw new Error("AUTH_ENCRYPTION_KEY is required for leave balance ledger routes");
   }
-  const semesterEffectiveFrom = annualLeaveSemesterQuotaEffectiveFrom(config);
+  /**
+   * LEAVE-012: the Cuti Tahunan term rule is read from `leave_annual_quota_rules` on every request,
+   * so a version HC adds applies without a restart. The LEAVE-003 R2 environment date only stands
+   * in for an empty table.
+   */
+  const quotaRulesFallback = annualLeaveSemesterQuotaEffectiveFrom(config);
+  const quotaRules = (db: Pool | PoolClient) => loadAnnualLeaveQuotaRules(db, quotaRulesFallback);
+  /** Inside a writing transaction: also holds the rules until commit (LEAVE-012 review #1). */
+  const quotaRulesForWrite = (client: PoolClient) =>
+    loadAnnualLeaveQuotaRules(client, quotaRulesFallback, { lockForWrite: true });
   const auth = new AuthService(
     pool,
     config.AUTH_ENCRYPTION_KEY,
@@ -138,7 +148,7 @@ export async function registerLeaveBalanceLedgerAdminRoutes(
       employmentStartedOn: employee.startedOn,
       year,
       today,
-      semesterEffectiveFrom,
+      semesterEffectiveFrom: await quotaRules(pool),
     });
     const entries = await loadAnnualLedgerEntries(pool, employee.id, year);
     return reply.send({
@@ -209,7 +219,7 @@ export async function registerLeaveBalanceLedgerAdminRoutes(
         actorAccountId: access.principal.id,
         idempotencyKey: body.data.idempotencyKey,
         today,
-        semesterEffectiveFrom,
+        semesterEffectiveFrom: await quotaRulesForWrite(client),
       });
       if (!posted.replay) {
         await client.query(
@@ -233,7 +243,7 @@ export async function registerLeaveBalanceLedgerAdminRoutes(
         employmentStartedOn: employee.startedOn,
         year: body.data.year,
         today,
-        semesterEffectiveFrom,
+        semesterEffectiveFrom: await quotaRulesForWrite(client),
       });
       await client.query("COMMIT");
       return reply.status(posted.replay ? 200 : 201).send({

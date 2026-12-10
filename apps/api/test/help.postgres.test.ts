@@ -248,6 +248,40 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     expect(again.rowCount).toBe(4);
   });
 
+  it("LEAVE-012: migration 0195 names 1 January 2027 in the Cuti Tahunan FAQ and never overrides HC", async () => {
+    const sql = (await readFile(new URL("../migrations/0195_help_center_annual_leave_terms.sql", import.meta.url), "utf8"))
+      .replace(/\r\n/g, "\n");
+    const [change] = [...sql.matchAll(/\('([0-9a-f-]{36})',\n {3}\$help\$([\s\S]*?)\$help\$,\n {3}\$help\$([\s\S]*?)\$help\$,/g)]
+      .map((match) => ({ id: match[1]!, old: match[2]!, next: match[3]! }));
+    expect(change).toBeDefined();
+    expect(change!.next).toContain("sejak 1 Januari 2027");
+    expect(change!.next).not.toContain("tanggal yang ditetapkan yayasan");
+
+    await client.query("DELETE FROM help_audit_events WHERE metadata->>'migration' = '0195'");
+    // HC edited the 0186 text: it stays HC's.
+    await client.query(
+      "UPDATE help_articles SET body = $2, status = 'PUBLISHED', published_at = now() WHERE id = $1",
+      [change!.id, `${change!.old} Disunting HC.`],
+    );
+    await client.query(sql);
+    const kept = await client.query<{ body: string }>("SELECT body FROM help_articles WHERE id = $1", [change!.id]);
+    expect(kept.rows[0]!.body).toBe(`${change!.old} Disunting HC.`);
+
+    // A published seed nobody saved, still on the 0186 text (from a CRLF checkout): edited as a save.
+    await client.query("UPDATE help_articles SET body = $2 WHERE id = $1", [change!.id, change!.old.replace(/\n/g, "\r\n")]);
+    const before = await client.query<{ version: number }>("SELECT version FROM help_articles WHERE id = $1", [change!.id]);
+    await client.query(sql);
+    const after = await client.query<{ version: number; body: string }>(
+      "SELECT version, body FROM help_articles WHERE id = $1",
+      [change!.id],
+    );
+    expect(after.rows[0]).toEqual({ version: before.rows[0]!.version + 1, body: change!.next });
+    const audits = await client.query("SELECT 1 FROM help_audit_events WHERE metadata->>'migration' = '0195'");
+    expect(audits.rowCount).toBe(1);
+    await client.query(sql);
+    expect((await client.query("SELECT 1 FROM help_audit_events WHERE metadata->>'migration' = '0195'")).rowCount).toBe(1);
+  });
+
   const ATTENDANCE_0188 = [
     "a8dbc441-2de2-50f5-b214-251ebdf67dfb", "4c7fa90b-0f67-56c3-ae00-a03fef434ecf",
     "88620efe-5c47-54d8-8043-3d4c57d82f08", "5d0abedd-9ace-5d61-84ee-755ce119fa25",

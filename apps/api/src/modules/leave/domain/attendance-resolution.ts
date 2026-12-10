@@ -2,8 +2,10 @@ import {
   annualLeaveEligibilityDate,
   annualLeavePeriodForDate,
   annualLeavePeriodLimitDays,
+  annualLeaveQuotaRuleFor,
   annualLeaveQuotaScheme,
   type AnnualLeavePeriodKey,
+  type AnnualLeaveQuotaRulesInput,
   type AnnualLeaveQuotaScheme,
   type LeaveEntitlementGroup,
 } from "./annual-leave-policy.js";
@@ -121,7 +123,7 @@ export function classifyAdministrationDays(input: {
  */
 export function annualPeriodKeyForDate(
   value: string,
-  semesterEffectiveFrom: string | null = null,
+  semesterEffectiveFrom: AnnualLeaveQuotaRulesInput = null,
 ): AnnualLeavePeriodKey {
   assertIsoDate(value);
   return annualLeavePeriodForDate(
@@ -135,18 +137,22 @@ export function evaluateAnnualConversionOffer(input: {
   employmentStartedOn: string | null;
   unresolvedDates: readonly string[];
   usedDaysInPeriod: number;
-  /** LEAVE-003 R2: ISO date the semester scheme starts applying, by leave date. */
-  semesterEffectiveFrom?: string | null;
+  /**
+   * LEAVE-012: the term rule versions; or the LEAVE-003 R2 date the semester scheme starts
+   * applying, by leave date.
+   */
+  semesterEffectiveFrom?: AnnualLeaveQuotaRulesInput;
 }): AnnualConversionOffer {
   const unresolvedDates = uniqueSorted(input.unresolvedDates);
   const requestedDays = unresolvedDates.length;
   const semesterEffectiveFrom = input.semesterEffectiveFrom ?? null;
   const firstDate = unresolvedDates[0];
-  // The earliest date decides the scheme, the same way a request's start date does.
-  const quotaScheme = firstDate
-    ? annualLeaveQuotaScheme(firstDate, semesterEffectiveFrom)
-    : "QUARTER";
-  const periodLimitDays = annualLeavePeriodLimitDays(quotaScheme);
+  // The earliest date decides the rule, the same way a request's start date does.
+  const rule = firstDate
+    ? annualLeaveQuotaRuleFor(firstDate, semesterEffectiveFrom)
+    : { scheme: "QUARTER" as const, periodLimitDays: annualLeavePeriodLimitDays("QUARTER") };
+  const quotaScheme = rule.scheme;
+  const periodLimitDays = rule.periodLimitDays;
 
   if (input.entitlementGroup !== "non_education") {
     return {

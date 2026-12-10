@@ -75,6 +75,70 @@ export interface AnnualQuotaConfiguration {
   /** The rule in force today. */
   scheme: "QUARTER" | "SEMESTER";
   periodLimitDays: number;
+  /** LEAVE-012: the first day of the version in force today. */
+  currentEffectiveFrom?: string;
+  /** LEAVE-012: `TABLE` once the versions are stored; `ENVIRONMENT` while the table is empty. */
+  source?: "TABLE" | "ENVIRONMENT";
+  /** LEAVE-012: every stored version, oldest first. */
+  rules?: AnnualQuotaRuleVersion[];
+}
+
+/** LEAVE-012: one version of the Cuti Tahunan term rule. */
+export interface AnnualQuotaRuleVersion {
+  effectiveFrom: string;
+  scheme: "QUARTER" | "SEMESTER";
+  periodLimitDays: number;
+  note: string;
+  createdAt: string;
+  /** Only a version that has not started yet may be removed. */
+  removable: boolean;
+}
+
+export interface NewAnnualQuotaRule {
+  effectiveFrom: string;
+  scheme: "QUARTER" | "SEMESTER";
+  periodLimitDays: number;
+  note: string;
+}
+
+/** The annual right every version keeps (LEAVE-003). */
+export const ANNUAL_LEAVE_ENTITLEMENT_DAYS = 12;
+
+export function annualQuotaTermsPerYear(scheme: "QUARTER" | "SEMESTER"): number {
+  return scheme === "SEMESTER" ? 2 : 4;
+}
+
+/** The days of one term: the terms of a year always hold the 12-day annual right (DRAFT Q-6). */
+export function annualQuotaDaysPerTerm(scheme: "QUARTER" | "SEMESTER"): number {
+  return ANNUAL_LEAVE_ENTITLEMENT_DAYS / annualQuotaTermsPerYear(scheme);
+}
+
+/** "6 hari kerja per semester (Januari-Juni, Juli-Desember)". */
+export function describeAnnualQuotaRule(rule: Pick<AnnualQuotaRuleVersion, "scheme" | "periodLimitDays">): string {
+  return rule.scheme === "SEMESTER"
+    ? `${rule.periodLimitDays} hari kerja per semester (Januari-Juni, Juli-Desember)`
+    : `${rule.periodLimitDays} hari kerja per tiga bulan (Januari-Maret, April-Juni, Juli-September, Oktober-Desember)`;
+}
+
+/**
+ * The dates a new version may start on: the next `count` 1 January and 1 July strictly after
+ * `today` (DRAFT Q-2, Q-3), skipping those a version already starts on.
+ */
+export function nextAnnualQuotaStartDates(
+  today: string,
+  taken: readonly string[] = [],
+  count = 4,
+): string[] {
+  const dates: string[] = [];
+  let year = Number(today.slice(0, 4));
+  while (dates.length < count) {
+    for (const monthDay of ["01-01", "07-01"]) {
+      const candidate = `${year}-${monthDay}`;
+      if (candidate > today && !taken.includes(candidate) && dates.length < count) dates.push(candidate);
+    }
+    year += 1;
+  }
+  return dates;
 }
 
 export interface LeaveConfigurationResponse {
@@ -194,4 +258,26 @@ export async function getLeaveApprovalPreview(
     headers: { Accept: "application/json" },
   });
   return readJson(response);
+}
+
+/** LEAVE-012: add a version of the Cuti Tahunan term rule. */
+export async function addAnnualQuotaRule(input: NewAnnualQuotaRule): Promise<NewAnnualQuotaRule> {
+  const response = await fetch("/api/admin/leave/annual-quota-rules", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(input),
+  });
+  return readJson(response);
+}
+
+/** LEAVE-012: remove a version that has not started yet. */
+export async function removeAnnualQuotaRule(effectiveFrom: string): Promise<void> {
+  const response = await fetch(`/api/admin/leave/annual-quota-rules/${effectiveFrom}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  if (response.status === 204) return;
+  await readJson(response);
 }

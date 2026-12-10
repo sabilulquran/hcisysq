@@ -25,8 +25,10 @@
 
 SET LOCAL lock_timeout = '5s';
 
+-- No IF EXISTS: if the constraint name ever drifted, this must fail loudly rather than leave the
+-- old CHECK in place beside a new one.
 ALTER TABLE organization_authority_bindings
-  DROP CONSTRAINT IF EXISTS organization_authority_bindings_binding_type_check;
+  DROP CONSTRAINT organization_authority_bindings_binding_type_check;
 
 ALTER TABLE organization_authority_bindings
   ADD CONSTRAINT organization_authority_bindings_binding_type_check CHECK (binding_type IN (

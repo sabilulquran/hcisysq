@@ -36,6 +36,7 @@ import { PaginationBar } from "@/components/PaginationBar";
 import { ApprovalSeatsTab } from "@/components/organization/ApprovalSeatsTab";
 import { ApprovalReadinessPanel } from "@/components/organization/ApprovalReadinessPanel";
 import { AdminShell } from "@/layouts/AdminShell";
+import { unitAcademicSupervisor } from "@/lib/organizationAcademic";
 import { AdminApiError } from "@/lib/adminEmployees";
 import { getCurrentSession } from "@/lib/auth";
 import { hasPermission } from "@/lib/authorization";
@@ -1607,7 +1608,7 @@ export function OrganizationDesignerWorkspace({
             : `Atasan akademik unit ${action.node.name}`}
         description={action.bindingType === "ACADEMIC_SUPERVISOR"
           // ORG-016: the academic line, in the operator's words — who it covers and what it does.
-          ? "Berlaku untuk anggota unit ini dan unit di bawahnya yang tidak memegang jabatan. Atasan akademik menjadi tahap persetujuan cuti setelah atasan langsung, saat alur cuti unit memakai bagan. Pengaturan sebelumnya diakhiri, bukan ditambahi."
+          ? "Berlaku untuk anggota unit ini dan unit di bawahnya, kecuali jabatan yang punya atasan akademik sendiri; kepala yang membawahi jabatan akademik itu tidak ikut. Atasan akademik menyetujui cuti sebelum penyetuju unit, saat alur cuti unit memakai bagan. Pengaturan sebelumnya diakhiri, bukan ditambahi."
           : "Pengaturan sebelumnya diakhiri, bukan ditambahi, supaya tidak pernah ada dua pemimpin untuk periode yang sama."}
         onClose={() => setAction(null)}
       >
@@ -1632,9 +1633,29 @@ export function OrganizationDesignerWorkspace({
           }}
           className="space-y-4"
         >
+          {action.bindingType === "ACADEMIC_SUPERVISOR" ? (() => {
+            const current = unitAcademicSupervisor(
+              action.node.stableKey, data?.nodes ?? [], data?.bindings ?? [], data?.draft?.effectiveOn ?? effectiveDate,
+            );
+            const title = (key: string) => data?.positions.find((item) => item.stableKey === key)?.title ?? "jabatan lain";
+            return <p className="rounded-md bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
+              {current.own
+                ? `Saat ini: ${title(current.own.targetPositionKey)}.`
+                : current.inherited
+                  ? `Saat ini unit ini ikut ${current.inherited.node.name}: ${title(current.inherited.binding.targetPositionKey)}. Memilih "Tidak ada" tidak menghentikan warisan itu. Bila unit ini perlu dikecualikan, pasang atasan akademik pada unit-unit akademik di bawah ${current.inherited.node.name}, bukan pada ${current.inherited.node.name} sendiri.`
+                  : "Saat ini unit ini tidak punya atasan akademik, sendiri maupun dari unit di atasnya."}
+            </p>;
+          })() : null}
           <Field label="Dipegang jabatan">
-            <select name="positionKey" required={action.bindingType !== "ACADEMIC_SUPERVISOR"} className={inputClass}>
-              <option value="">{action.bindingType === "ACADEMIC_SUPERVISOR" ? "Tidak ada atasan akademik" : "Pilih jabatan..."}</option>
+            <select
+              name="positionKey"
+              required={action.bindingType !== "ACADEMIC_SUPERVISOR"}
+              defaultValue={action.bindingType === "ACADEMIC_SUPERVISOR"
+                ? unitAcademicSupervisor(action.node.stableKey, data?.nodes ?? [], data?.bindings ?? [], data?.draft?.effectiveOn ?? effectiveDate).own?.targetPositionKey ?? ""
+                : ""}
+              className={inputClass}
+            >
+              <option value="">{action.bindingType === "ACADEMIC_SUPERVISOR" ? "Tidak ada atasan akademik sendiri" : "Pilih jabatan..."}</option>
               {(data?.positions ?? []).map((item) => <option key={item.stableKey} value={item.stableKey}>{item.title}</option>)}
             </select>
           </Field>

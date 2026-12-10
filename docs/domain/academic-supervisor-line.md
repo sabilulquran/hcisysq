@@ -25,13 +25,13 @@ Target selalu jabatan, bukan orang. Ikatan punya `effective_from`/`effective_to`
 4. Jabatan target diselesaikan dengan aturan kekosongan yang sama dengan rung lain (Plt, `CLIMB_TO_PARENT`, `BLOCK`, kelayakan akun).
 5. Langkah dibuang bila pemohon sendiri yang ditunjuk (`SELF`), atau bila kursi akademik ada di bawah jabatan pemohon pada ikatan unit (`SUBORDINATE`, A-4).
 
-Urutan rantai cuti: atasan langsung → atasan akademik → penyetuju unit. Orang yang sama pada dua rung digabung menjadi satu langkah dengan dua sumber. Cuti Tanpa Gaji (`UNIT_ONLY`) mendapat atasan akademik → penyetuju unit. Sumber langkah tersimpan sebagai `ACADEMIC_SUPERVISOR` di `leave_request_approval_steps.sources` (kolom `text[]` tanpa CHECK, jadi tidak perlu migration).
+Urutan rantai cuti: atasan langsung → atasan akademik → penyetuju unit. Orang yang sama pada dua rung digabung menjadi satu langkah dengan dua sumber. Langkah akademik **selalu sebelum** langkah yang membawa `UNIT_APPROVER`: bila kepala unit adalah atasan langsung sekaligus penyetuju unit (bentuk sekolah yang paling umum), rantainya atasan akademik → kepala (atasan langsung + penyetuju unit), sehingga bawahan kepala tidak pernah memberi keputusan terakhir. Cuti Tanpa Gaji (`UNIT_ONLY`) mendapat atasan akademik → penyetuju unit. Sumber langkah tersimpan sebagai `ACADEMIC_SUPERVISOR` di `leave_request_approval_steps.sources` (kolom `text[]` tanpa CHECK, jadi tidak perlu migration).
 
-Pemberitahuan oversight sesudah final memakai penyetuju terakhir yang bukan langkah akademik murni, jadi tidak berubah.
+Pemberitahuan oversight sesudah final dicari di atas penyetuju terakhir garis administratif. Bila langkah terakhir hanya akademik (misalnya penyetuju unit dibuang karena dia pemohon), yang dipakai tetap penyetuju administratif terakhir, sama dengan pratinjau desainer.
 
 ## 3. Layar
 
-- **Desainer bagan** (izin `organization.manage`; terbit tetap butuh `approvals.policy.manage`): tombol unit **Atasan akademik** (pilih jabatan atau "Tidak ada atasan akademik", perintah `SET_UNIT_ACADEMIC_SUPERVISOR`), dan pilihan jabatan "Atasan akademik pejabat ini adalah..." di Pengaturan lanjutan.
+- **Desainer bagan** (izin `organization.manage`; terbit tetap butuh `approvals.policy.manage`): tombol unit **Atasan akademik** (pilih jabatan atau "Tidak ada atasan akademik sendiri", perintah `SET_UNIT_ACADEMIC_SUPERVISOR`), dan pilihan jabatan "Atasan akademik pejabat ini adalah..." di Pengaturan lanjutan. Dialog unit menyebut atasan akademik yang berlaku sekarang, termasuk yang diwarisi dari unit di atasnya, dan menjelaskan bahwa "Tidak ada" tidak menghentikan warisan itu.
 - **Diagnosis kesiapan** (D-R8): rung "Atasan akademik" muncul hanya untuk pegawai yang punya ikatan, dengan kategori yang sama seperti rung lain.
 - **Antrean persetujuan**: label sumber "Atasan akademik".
 
@@ -45,6 +45,12 @@ Pemberitahuan oversight sesudah final memakai penyetuju terakhir yang bukan lang
 | A-4 | Kursi akademik melapor ke pemohon (misalnya kepala unit) | Langkah dibuang untuk ikatan unit; ikatan jabatan tetap dipakai apa adanya |
 | A-5 | `SHADOW` | Membandingkan garis administratif saja; langkah akademik tidak dihitung sebagai selisih |
 | A-6 | Kursi akademik kosong | Ikut `vacancy_policy` ikatan: `BLOCK` menahan pengajuan seperti rung lain; pemanjatan yang berakhir di pemohon sendiri membuang langkah |
+| A-7 | Mengecualikan sub-unit (misalnya Tata Usaha) dari atasan akademik unit induk | Tidak ada ikatan "tidak ada". Pasang atasan akademik pada unit-unit akademik saja, bukan pada unit induknya. Dialog unit menjelaskan ini saat unit mewarisi |
+
+**Batas yang diketahui (`DRAFT`, review #461):**
+
+- Tampilan organisasi per pegawai (read model) belum menampilkan langkah akademik; yang menampilkannya diagnosis kesiapan. Sebelum unit pertama memakai garis akademik pada `STRUCTURE`, periksa pegawainya di diagnosis kesiapan.
+- Pegawai yang memegang dua jabatan (definitif dan Plt) yang masing-masing punya ikatan akademik sendiri ditolak sebagai `CONFLICT`; belum ada pemilihan jabatan utama seperti pada atasan langsung. Ikatan `GOVERNANCE_APPROVER` berperilaku sama.
 
 ## 5. Rilis dan rollback
 

@@ -637,6 +637,7 @@ const COMMAND_LABELS: Record<string, string> = {
   SET_REPORTS_TO: "Melapor ke",
   SET_UNIT_LEADER: "Pemimpin unit",
   SET_UNIT_APPROVER: "Penyetuju cuti unit",
+  SET_UNIT_ACADEMIC_SUPERVISOR: "Atasan akademik unit",
   SET_OVERRIDE: "Atasan khusus",
   SET_PRIMARY_STRUCTURAL_POSITION: "Jabatan utama",
   SEED_FROM_LEGACY: "Usulan dari data lama",

@@ -156,6 +156,35 @@ describe("ORG-004 Leave rollout consumer", () => {
     },
   );
 
+  it("ORG-016: an academic-only last step does not move oversight off the administrative line", async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes("FROM leave_requests")) return { rows: [{ mode: "STRUCTURE" }], rowCount: 1 };
+      if (sql.includes("SELECT sources FROM leave_request_approval_steps")) {
+        return { rows: [{ sources: ["ACADEMIC_SUPERVISOR"] }], rowCount: 1 };
+      }
+      if (sql.includes("FROM leave_request_approval_steps")) {
+        return { rows: [{ employeeId: "unit-approver", positionKey: "unit-approver-position" }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    const resolveOversightAbove = vi.fn(async () => null);
+
+    await enqueueFinalApprovalOversight(
+      { query } as unknown as PoolClient,
+      {
+        requestId: "leave-request",
+        workflowKey: "leave.annual",
+        effectiveDate: "2026-08-22",
+        finalApproverEmployeeId: "academic-supervisor",
+      },
+      { resolver: { resolveOversightAbove } },
+    );
+
+    expect(resolveOversightAbove).toHaveBeenCalledWith(expect.objectContaining({
+      approverEmployeeId: "unit-approver", approverPositionKey: "unit-approver-position",
+    }));
+  });
+
   it("bases planned/unpaid final oversight on the snapshotted line approver, not HC", async () => {
     const query = vi.fn(async (sql: string, values?: unknown[]) => {
       void values;

@@ -82,6 +82,7 @@ const SOURCE_LABELS: Record<string, string> = {
   DIRECT_MANAGER: "Atasan langsung",
   UNIT_APPROVER: "Penyetuju unit",
   GOVERNANCE_APPROVER: "Organ Yayasan",
+  ACADEMIC_SUPERVISOR: "Atasan akademik",
 };
 
 function roleLabel(sources: readonly string[] | null): string | null {

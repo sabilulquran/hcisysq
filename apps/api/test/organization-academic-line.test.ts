@@ -190,9 +190,21 @@ describe("ORG-016 academic supervisor line", () => {
       unitAcademic(),
       binding("academic-head", "POSITION", "position-head", "ACADEMIC_SUPERVISOR", "position-dean"),
     ]);
-    // The head's direct manager and unit approver are both the director, merged into one step.
+    // The head's direct manager and unit approver are both the director, merged into one step;
+    // the academic step comes before it, so the unit approver keeps the last word.
     expect(chain(await line(structure, people.head, "leave.annual"))).toEqual([
-      [people.director, "DIRECT_MANAGER+UNIT_APPROVER"], [people.dean, "ACADEMIC_SUPERVISOR"],
+      [people.dean, "ACADEMIC_SUPERVISOR"], [people.director, "DIRECT_MANAGER+UNIT_APPROVER"],
+    ]);
+  });
+
+  it("puts the academic step first when the unit head is both direct manager and unit approver", async () => {
+    // The usual school: the head leads the unit and approves its leave; the academic seat reports
+    // to the head. The head's subordinate must not be the last to approve.
+    const structure = school([unitAcademic()]);
+    structure.authorityBindings = structure.authorityBindings.map((item) =>
+      item.id === "unit-approver" ? { ...item, targetPositionKey: "position-head" } : item);
+    expect(chain(await line(structure, people.teacher, "leave.annual"))).toEqual([
+      [people.academic, "ACADEMIC_SUPERVISOR"], [people.head, "DIRECT_MANAGER+UNIT_APPROVER"],
     ]);
   });
 

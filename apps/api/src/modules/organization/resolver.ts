@@ -164,8 +164,8 @@ export class OrganizationAuthorityResolver {
       : await this.resolveUnitApproverInContext(context);
     const authorities: ResolvedAuthority[] = [];
     if (directManager) appendAuthority(authorities, directManager);
-    if (academic?.authority) appendAuthority(authorities, academic.authority);
     if (unitApprover.authority) appendAuthority(authorities, unitApprover.authority);
+    if (academic?.authority) insertAcademicAuthority(authorities, academic.authority);
     return {
       effectiveDate: context.effectiveDate,
       changeSetId: context.snapshot.changeSet.id,
@@ -1004,6 +1004,24 @@ export class OrganizationAuthorityResolver {
       { employeeId: context.requesterEmployeeId, configuration: "MISSING" },
     );
   }
+}
+
+/**
+ * ORG-016: the academic supervisor approves before the unit approver, never after. When the
+ * direct manager is also the unit approver (a school head who is both, the common case), their
+ * merged step is the unit approver's step, so the academic step goes in front of it: the head's
+ * own subordinate must not have the last word. Someone already in the chain only gains the source.
+ */
+function insertAcademicAuthority(authorities: ResolvedAuthority[], candidate: ResolvedAuthority): void {
+  const samePrincipal = authorities.some((item) => candidate.employeeId
+    ? item.employeeId === candidate.employeeId
+    : !item.employeeId && item.accountId === candidate.accountId);
+  const unitStep = authorities.findIndex((item) => (item.sources ?? [item.source]).includes("UNIT_APPROVER"));
+  if (samePrincipal || unitStep === -1) {
+    appendAuthority(authorities, candidate);
+    return;
+  }
+  authorities.splice(unitStep, 0, { ...candidate, sources: [candidate.source] });
 }
 
 function appendAuthority(

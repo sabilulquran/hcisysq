@@ -14,6 +14,7 @@ import { encodeWorkingWeekdays } from "../src/modules/leave/domain/working-calen
 import { registerEmployeeLeaveRoutes } from "../src/modules/leave/employee-routes.js";
 import { registerPlannedLeaveRoutes } from "../src/modules/leave/planned-leave-routes.js";
 import { registerLeavePostponementRoutes } from "../src/modules/leave/postponement-routes.js";
+import { QUARTER_RULE_ONLY, useAnnualLeaveQuotaRules } from "./support/leave-quota-rules.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const allowed = (() => {
@@ -151,6 +152,8 @@ describe.skipIf(!allowed)("LEAVE-008 leave postponement with proposed alternativ
     vi.setSystemTime(NOW);
     client = await pool.connect();
     await client.query("BEGIN");
+    // Written for the three-month rule; LEAVE-012 seeds six-day semesters from 2027 (see helper).
+    await useAnnualLeaveQuotaRules(client, QUARTER_RULE_ONLY);
     const transactionPool = savepointPool(client);
     unitId = randomUUID();
     await client.query(

@@ -18,7 +18,7 @@ Satu tabel append-only, `leave_balance_entries` (migration 0192). **Saldo sebuah
 
 | Jenis entri | Tanda | Ditulis oleh | Arti |
 |---|---|---|---|
-| `ACCRUAL` | + | aplikasi, saat ledger dibaca | hak periode (3 hari per triwulan, 6 per semester) bila pegawai berhak pada periode itu |
+| `ACCRUAL` | + | aplikasi, saat ledger dibaca | hak periode menurut versi aturan termin LEAVE-012 (3 hari per triwulan sampai 2026, 6 per semester sejak 2027) bila pegawai berhak pada periode itu |
 | `OPENING` | − | migration 0192 | saldo lama: pemakaian yang tercatat sebelum ledger ada (§5) |
 | `USAGE` | − | trigger `leave_requests` | pengajuan Cuti Tahunan masuk status yang dihitung (`in_review`, `approved`) |
 | `USAGE_REVERSAL` | + | trigger `leave_requests` | pengajuan keluar dari status itu (ditolak, dibatalkan, ditunda, ditolak penundaannya) |

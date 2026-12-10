@@ -1050,6 +1050,22 @@
   },
   {
     "file": "apps/api/src/modules/leave/admin-routes.ts",
+    "method": "POST",
+    "url": "/admin/leave/annual-quota-rules",
+    "permissions": [
+      "leave.configuration.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/leave/admin-routes.ts",
+    "method": "DELETE",
+    "url": "/admin/leave/annual-quota-rules/:effectiveFrom",
+    "permissions": [
+      "leave.configuration.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/leave/admin-routes.ts",
     "method": "PATCH",
     "url": "/admin/leave/employees/:employeeId/entitlement-group",
     "permissions": [

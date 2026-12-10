@@ -7,7 +7,11 @@
  */
 import type { Pool, PoolClient } from "pg";
 
-import type { AnnualLeavePeriodKey, AnnualLeaveQuarterKey } from "./domain/annual-leave-policy.js";
+import type {
+  AnnualLeavePeriodKey,
+  AnnualLeaveQuarterKey,
+  AnnualLeaveQuotaRulesInput,
+} from "./domain/annual-leave-policy.js";
 import {
   annualLedgerPeriods,
   annualLedgerUsedDaysByQuarter,
@@ -103,7 +107,7 @@ async function postAnnualLedgerRights(
     employmentStartedOn: string;
     year: number;
     today: string;
-    semesterEffectiveFrom: string | null;
+    semesterEffectiveFrom: AnnualLeaveQuotaRulesInput;
   },
 ): Promise<AnnualLedgerTotals> {
   await lockEmployeeLedger(client, input.employeeId);
@@ -156,7 +160,7 @@ export async function readAnnualLedgerBalance(
     employmentStartedOn: string;
     year: number;
     today: string;
-    semesterEffectiveFrom: string | null;
+    semesterEffectiveFrom: AnnualLeaveQuotaRulesInput;
   },
 ): Promise<AnnualLedgerBalance> {
   const totals = await inTransaction(db, (client) => postAnnualLedgerRights(client, input));
@@ -207,7 +211,7 @@ export async function postAnnualLedgerAdjustment(
     actorAccountId: string;
     idempotencyKey: string;
     today: string;
-    semesterEffectiveFrom: string | null;
+    semesterEffectiveFrom: AnnualLeaveQuotaRulesInput;
   },
 ): Promise<{ id: string; quarterKey: AnnualLeaveQuarterKey; replay: boolean }> {
   const period = annualLedgerPeriods(input.year, input.semesterEffectiveFrom).find(

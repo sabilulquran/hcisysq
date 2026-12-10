@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { DetailDialog, useDialogParam } from "@/components/DetailDialog";
 import { AnnualLeaveLedger } from "@/components/leave/AnnualLeaveLedger";
+import { AnnualQuotaRuleVersions } from "@/components/leave/AnnualQuotaRuleVersions";
 import { AdminShell } from "@/layouts/AdminShell";
 import { AdminApiError } from "@/lib/adminEmployees";
 import {
@@ -23,6 +24,7 @@ import {
   updateUnitLeaveApprover,
 } from "@/lib/adminLeave";
 import { formatQuotaDate } from "@/lib/employeeLeave";
+import { jakartaDate } from "@/lib/meetings";
 
 function percent(done: number, total: number) {
   if (!total) return 0;
@@ -40,6 +42,8 @@ export function AdminLeaveConfigurationPage() {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
+  // LEAVE-012: a rule version added or removed reloads the configuration it is shown from.
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let mounted = true;
     void getLeaveConfiguration()
@@ -57,7 +61,7 @@ export function AdminLeaveConfigurationPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   const filteredEmployees = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -268,8 +272,8 @@ export function AdminLeaveConfigurationPage() {
               Hak tetap ditampilkan {annualQuota?.entitlementDays ?? 12} hari per tahun. Pemakaian dibatasi{" "}
               {annualQuota
                 ? annualQuota.scheme === "SEMESTER"
-                  ? `${annualQuota.semesterLimitDays} hari per semester Jan-Jun dan Jul-Des`
-                  : `${annualQuota.quarterLimitDays} hari per periode Jan-Mar, Apr-Jun, Jul-Sep, dan Okt-Des`
+                  ? `${annualQuota.periodLimitDays} hari per semester Jan-Jun dan Jul-Des`
+                  : `${annualQuota.periodLimitDays} hari per periode Jan-Mar, Apr-Jun, Jul-Sep, dan Okt-Des`
                 : "per periode kuota yang berlaku"}{" "}
               setelah genap 12 bulan kerja.
             </p>
@@ -280,18 +284,25 @@ export function AdminLeaveConfigurationPage() {
               <span className="rounded-full bg-muted px-3 py-1.5">
                 {annualQuota
                   ? annualQuota.scheme === "SEMESTER"
-                    ? `${annualQuota.semesterLimitDays} hari / semester`
-                    : `${annualQuota.quarterLimitDays} hari / periode`
+                    ? `${annualQuota.periodLimitDays} hari / semester`
+                    : `${annualQuota.periodLimitDays} hari / periode`
                   : "Kuota per periode"}
               </span>
               <span className="rounded-full bg-muted px-3 py-1.5">H-7</span>
               <span className="rounded-full bg-muted px-3 py-1.5">HC notified</span>
               <span className="rounded-full bg-muted px-3 py-1.5">Tanpa carry-forward otomatis</span>
             </div>
-            {annualQuota ? (
+            {annualQuota?.rules && annualQuota.source === "TABLE" ? (
+              <AnnualQuotaRuleVersions
+                rules={annualQuota.rules}
+                currentEffectiveFrom={annualQuota.currentEffectiveFrom ?? null}
+                today={jakartaDate()}
+                onChanged={() => setReloadKey((key) => key + 1)}
+              />
+            ) : annualQuota ? (
               <p className="mt-3 text-xs leading-5 text-muted-foreground">
                 {annualQuota.semesterEffectiveFrom === null
-                  ? `Aturan semester (${annualQuota.semesterLimitDays} hari per Januari-Juni dan Juli-Desember) sudah tersedia tetapi belum punya tanggal berlaku, jadi belum dipakai. Tanggalnya ditetapkan pemilik yayasan.`
+                  ? "Aturan termin belum tersimpan sebagai data kebijakan, jadi aturan tiga bulan yang dipakai. Jalankan migration 0194 untuk mengelolanya dari layar ini."
                   : annualQuota.scheme === "SEMESTER"
                     ? `Aturan semester berlaku untuk tanggal cuti sejak ${formatQuotaDate(annualQuota.semesterEffectiveFrom)}. Pengajuan yang tanggal cutinya lebih awal tetap memakai aturan tiga bulan.`
                     : `Aturan semester mulai berlaku untuk tanggal cuti sejak ${formatQuotaDate(annualQuota.semesterEffectiveFrom)}. Sampai saat itu aturan tiga bulan yang dipakai.`}

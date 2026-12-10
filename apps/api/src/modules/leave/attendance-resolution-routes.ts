@@ -9,6 +9,7 @@ import {
   annualLeaveSemesterQuotaEffectiveFrom,
   type ApiConfig,
 } from "../../config/env.js";
+import { loadAnnualLeaveQuotaRules } from "./annual-quota-rules-store.js";
 import { requirePrincipalFromCookie } from "../auth/authorization.js";
 import {
   OUTSIDE_HCIS_CODE,
@@ -24,6 +25,7 @@ import {
   ANNUAL_LEAVE_ENTITLEMENT_DAYS,
   annualLeaveQuartersInPeriod,
   type AnnualLeavePeriodKey,
+  type AnnualLeaveQuotaRulesInput,
   type LeaveEntitlementGroup,
 } from "./domain/annual-leave-policy.js";
 import { loadAnnualLedgerUsageInPeriod } from "./balance-ledger-store.js";
@@ -290,7 +292,7 @@ async function annualOfferForCase(
     ResolutionCaseRow,
     "employeeId" | "entitlementGroup" | "startedOn" | "unresolvedDates"
   >,
-  semesterEffectiveFrom: string | null,
+  semesterEffectiveFrom: AnnualLeaveQuotaRulesInput,
 ): Promise<AnnualConversionOffer> {
   const firstDate = item.unresolvedDates[0];
   let usedDays = 0;
@@ -337,8 +339,13 @@ export async function registerAttendanceResolutionRoutes(
   if (!config.AUTH_ENCRYPTION_KEY) {
     throw new Error("AUTH_ENCRYPTION_KEY is required for attendance resolution routes");
   }
-  /** LEAVE-003 R2: `null` until the owner sets a date, which keeps the quarter rule in force. */
-  const semesterEffectiveFrom = annualLeaveSemesterQuotaEffectiveFrom(config);
+  /**
+   * LEAVE-012: the Cuti Tahunan term rule is read from `leave_annual_quota_rules` on every request,
+   * so a version HC adds applies without a restart. The LEAVE-003 R2 environment date only stands
+   * in for an empty table.
+   */
+  const quotaRulesFallback = annualLeaveSemesterQuotaEffectiveFrom(config);
+  const quotaRules = (db: Pool | PoolClient) => loadAnnualLeaveQuotaRules(db, quotaRulesFallback);
   const auth = new AuthService(
     pool,
     config.AUTH_ENCRYPTION_KEY,
@@ -714,7 +721,7 @@ export async function registerAttendanceResolutionRoutes(
         result.rows.map(async (item) => ({
           ...item,
           policyName: getLeavePolicy(item.policyKey).name,
-          annualConversion: await annualOfferForCase(pool, item, semesterEffectiveFrom),
+          annualConversion: await annualOfferForCase(pool, item, await quotaRules(pool)),
           createdAt: item.createdAt.toISOString(),
           updatedAt: item.updatedAt.toISOString(),
         })),
@@ -775,7 +782,7 @@ export async function registerAttendanceResolutionRoutes(
       }
 
       if (body.data.action === "propose_annual_conversion") {
-        const offer = await annualOfferForCase(client, item, semesterEffectiveFrom);
+        const offer = await annualOfferForCase(client, item, await quotaRules(client));
         if (!offer.available) {
           throw new AttendanceResolutionRouteError(
             409,
@@ -876,7 +883,7 @@ export async function registerAttendanceResolutionRoutes(
         result.rows.map(async (item) => ({
           ...item,
           policyName: getLeavePolicy(item.policyKey).name,
-          annualConversion: await annualOfferForCase(pool, item, semesterEffectiveFrom),
+          annualConversion: await annualOfferForCase(pool, item, await quotaRules(pool)),
           createdAt: item.createdAt.toISOString(),
           updatedAt: item.updatedAt.toISOString(),
         })),
@@ -955,7 +962,7 @@ export async function registerAttendanceResolutionRoutes(
         throw new AttendanceResolutionRouteError(409, OUTSIDE_HCIS_CODE, OUTSIDE_HCIS_SELF_SERVICE_MESSAGE);
       }
 
-      const offer = await annualOfferForCase(client, item, semesterEffectiveFrom);
+      const offer = await annualOfferForCase(client, item, await quotaRules(client));
       if (!offer.available || !offer.periodKey) {
         throw new AttendanceResolutionRouteError(
           409,

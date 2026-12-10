@@ -12,6 +12,7 @@ import { AuthService } from "../src/modules/auth/service.js";
 import { registerLeaveCriticalPeriodRoutes } from "../src/modules/leave/critical-period-routes.js";
 import { encodeWorkingWeekdays } from "../src/modules/leave/domain/working-calendar.js";
 import { registerEmployeeLeaveRoutes } from "../src/modules/leave/employee-routes.js";
+import { QUARTER_RULE_ONLY, useAnnualLeaveQuotaRules } from "./support/leave-quota-rules.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const allowed = (() => {
@@ -115,6 +116,8 @@ describe.skipIf(!allowed)("LEAVE-010 approver notification and requester cancell
     vi.setSystemTime(NOW);
     client = await pool.connect();
     await client.query("BEGIN");
+    // Written for the three-month rule; LEAVE-012 seeds six-day semesters from 2027 (see helper).
+    await useAnnualLeaveQuotaRules(client, QUARTER_RULE_ONLY);
     const transactionPool = savepointPool(client);
     unitId = randomUUID();
     await client.query(

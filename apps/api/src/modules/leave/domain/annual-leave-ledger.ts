@@ -3,7 +3,7 @@
  *
  * The balance of a quota period is the sum of its entries:
  *
- *   ACCRUAL         + the period's right (3 days a quarter, 6 a semester), once eligible
+ *   ACCRUAL         + the period's right (LEAVE-012 term rule: 3 a quarter, 6 a semester), once eligible
  *   OPENING         - days a request used before the ledger existed (migration 0192)
  *   USAGE           - days a request uses while it is in review or approved
  *   USAGE_REVERSAL  + the same days back when it is rejected, cancelled or postponed
@@ -19,12 +19,15 @@
 import {
   annualLeaveEligibilityDate,
   annualLeavePeriodLabel,
-  annualLeavePeriodLimitDays,
   annualLeavePeriodMonthRange,
   annualLeaveQuartersInPeriod,
+  annualLeaveQuotaRulesWithin,
   ANNUAL_LEAVE_QUARTER_KEYS,
+  toAnnualLeaveQuotaRules,
   type AnnualLeavePeriodKey,
   type AnnualLeaveQuarterKey,
+  type AnnualLeaveQuotaRules,
+  type AnnualLeaveQuotaRulesInput,
   type AnnualLeaveQuotaScheme,
   type AnnualLeaveSemesterKey,
 } from "./annual-leave-policy.js";
@@ -118,43 +121,59 @@ function periodOf(
   year: number,
   key: AnnualLeavePeriodKey,
   scheme: AnnualLeaveQuotaScheme,
+  rules: AnnualLeaveQuotaRules,
 ): AnnualLedgerPeriod {
   const { startMonth, endMonth } = annualLeavePeriodMonthRange(key);
   const quarters = annualLeaveQuartersInPeriod(key);
+  const startOn = `${year}-${pad(startMonth)}-01`;
+  const endOn = `${year}-${pad(endMonth)}-${pad(lastDayOfMonth(year, endMonth))}`;
   return {
     key,
     label: annualLeavePeriodLabel(key),
     scheme,
     quarters,
     bookingQuarter: quarters[0]!,
-    startOn: `${year}-${pad(startMonth)}-01`,
-    endOn: `${year}-${pad(endMonth)}-${pad(lastDayOfMonth(year, endMonth))}`,
-    allocationDays: annualLeavePeriodLimitDays(scheme),
+    startOn,
+    endOn,
+    allocationDays: Math.min(
+      ...annualLeaveQuotaRulesWithin(startOn, endOn, rules)
+        .filter((rule) => rule.scheme === scheme)
+        .map((rule) => rule.periodLimitDays),
+    ),
   };
 }
 
 /**
  * The quota periods of one year, each quarter in exactly one of them.
  *
- * A half year is one semester period when the semester rule applies to any day of it, and its
- * two quarters otherwise. That keeps a year wholly under one rule exactly as LEAVE-003 reads it.
- * A half year in which the rule changes (an effective date that is not 1 January or 1 July) is
- * read as one semester of 6 days, which is also the cap LEAVE-003 R2 puts on that half; requests
- * dated before the change keep their quarter key and still count against it.
+ * A half year is one semester period when a semester version of the term rule (LEAVE-012)
+ * governs any day of it, and its two quarters otherwise. That keeps a year wholly under one rule
+ * exactly as LEAVE-003 reads it. A half year in which the rule changes (an effective date that is
+ * not 1 January or 1 July) is read as one semester, which is also the cap LEAVE-003 R2 puts on
+ * that half; requests dated before the change keep their quarter key and still count against it.
+ * A period's right is the day limit of its versions, the smallest when two meet in it.
+ *
+ * `rules` may still be the single LEAVE-003 R2 switch date (or `null`).
  */
 export function annualLedgerPeriods(
   year: number,
-  semesterEffectiveFrom: string | null,
+  rulesInput: AnnualLeaveQuotaRulesInput,
 ): AnnualLedgerPeriod[] {
+  const rules = toAnnualLeaveQuotaRules(rulesInput);
   const periods: AnnualLedgerPeriod[] = [];
   for (const [semester, quarters] of Object.entries(SEMESTERS) as Array<
     [AnnualLeaveSemesterKey, readonly AnnualLeaveQuarterKey[]]
   >) {
-    const half = periodOf(year, semester, "SEMESTER");
-    if (semesterEffectiveFrom !== null && semesterEffectiveFrom <= half.endOn) {
-      periods.push(half);
+    const { startMonth, endMonth } = annualLeavePeriodMonthRange(semester);
+    const semesterRuled = annualLeaveQuotaRulesWithin(
+      `${year}-${pad(startMonth)}-01`,
+      `${year}-${pad(endMonth)}-${pad(lastDayOfMonth(year, endMonth))}`,
+      rules,
+    ).some((rule) => rule.scheme === "SEMESTER");
+    if (semesterRuled) {
+      periods.push(periodOf(year, semester, "SEMESTER", rules));
     } else {
-      for (const quarter of quarters) periods.push(periodOf(year, quarter, "QUARTER"));
+      for (const quarter of quarters) periods.push(periodOf(year, quarter, "QUARTER", rules));
     }
   }
   return periods;
@@ -206,7 +225,8 @@ export function planAnnualLedgerPosting(input: {
   year: number;
   today: string;
   employmentStartedOn: string;
-  semesterEffectiveFrom: string | null;
+  /** LEAVE-012: the term rule versions; or, from older callers, the LEAVE-003 R2 switch date. */
+  semesterEffectiveFrom: AnnualLeaveQuotaRulesInput;
   totals: AnnualLedgerTotals;
 }): AnnualLedgerPosting[] {
   if (input.year > Number(input.today.slice(0, 4))) return [];
@@ -284,7 +304,8 @@ export function summarizeAnnualLedger(input: {
   year: number;
   today: string;
   employmentStartedOn: string;
-  semesterEffectiveFrom: string | null;
+  /** LEAVE-012: the term rule versions; or, from older callers, the LEAVE-003 R2 switch date. */
+  semesterEffectiveFrom: AnnualLeaveQuotaRulesInput;
   totals: AnnualLedgerTotals;
 }): AnnualLedgerBalance {
   const eligibleFrom = annualLeaveEligibilityDate(input.employmentStartedOn);

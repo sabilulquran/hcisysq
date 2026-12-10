@@ -172,6 +172,15 @@ export function AdminLeaveConfigurationPage() {
     };
   }, [previewEmployeeId]);
 
+  // LEAVE-011 (review #460): a correction changes "Tersedia sekarang", so the figures are read
+  // again — quietly, without closing the dialog or the ledger that posted it.
+  const refreshPreview = () => {
+    if (!previewEmployeeId) return;
+    void getLeaveApprovalPreview(previewEmployeeId)
+      .then((result) => setPreview(result))
+      .catch(() => undefined);
+  };
+
   const employeeName = (employeeId: string) =>
     data?.employees.find((employee) => employee.id === employeeId)?.fullName ?? employeeId;
 
@@ -497,7 +506,7 @@ export function AdminLeaveConfigurationPage() {
               {/* LEAVE-011: the ledger behind the balance, and HC's correction when allowed. */}
               {preview.annualLeave && preview.employee.leaveEntitlementGroup === "non_education" ? (
                 <div className="mt-4 rounded-xl bg-surface p-4">
-                  <AnnualLeaveLedger employeeId={preview.employee.id} />
+                  <AnnualLeaveLedger employeeId={preview.employee.id} onAdjusted={refreshPreview} />
                 </div>
               ) : null}
 

@@ -38,7 +38,7 @@ export interface LeaveLedgerEntryRow {
 }
 
 /** One employee-year at a time, so two readers never post the same right twice. */
-async function lockEmployeeLedger(client: PoolClient, employeeId: string): Promise<void> {
+export async function lockEmployeeLedger(client: PoolClient, employeeId: string): Promise<void> {
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`leave-ledger:${employeeId}`]);
 }
 

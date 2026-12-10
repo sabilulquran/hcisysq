@@ -350,6 +350,19 @@ describe.skipIf(!allowed)("LEAVE-011 Cuti Tahunan balance ledger on a real schem
       .toMatchObject({ days: -2, postedByPerson: true, reason: "Cuti Februari di sistem lama" });
     expect((await call("requester", "GET", `/admin/leave/employees/${people.requester.employeeId}/annual-ledger`)).statusCode)
       .toBe(403);
+
+    // Review #460 (DRAFT L8): reading posts rows, so only last year, this year and next year open.
+    for (const response of [
+      await adjust("hcAdmin", "requester", { year: 2097 }),
+      await adjust("hcAdmin", "requester", { year: 2101 }),
+      await call("hcReader", "GET", `/admin/leave/employees/${people.requester.employeeId}/annual-ledger?year=2097`),
+      await call("requester", "GET", "/leave/me/annual/ledger?year=2097"),
+    ]) {
+      expect(response.statusCode, response.body).toBe(409);
+      expect(response.json().code).toBe("LEAVE_BALANCE_YEAR_OUT_OF_RANGE");
+    }
+    expect((await call("hcReader", "GET", `/admin/leave/employees/${people.requester.employeeId}/annual-ledger?year=2098`)).statusCode)
+      .toBe(200);
   });
 
   it("lets what is left of a closed quarter lapse when the ledger is read after it", async () => {

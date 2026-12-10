@@ -67,7 +67,9 @@ paths:
     get:
       tags: [Leave]
       summary: The employee's own Cuti Tahunan ledger for one year (LEAVE-011)
-      description: EMPLOYEE principal only; Cuti Tahunan must apply (non_education with a start date).
+      description: >-
+        EMPLOYEE principal only; Cuti Tahunan must apply (non_education with a start date). Only
+        last, this and next year are open (409 LEAVE_BALANCE_YEAR_OUT_OF_RANGE).
       parameters:
         - { name: year, in: query, required: false, schema: { type: integer, minimum: 2000, maximum: 2200 } }
       responses:
@@ -80,7 +82,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
-          description: ANNUAL_LEAVE_NOT_APPLICABLE
+          description: ANNUAL_LEAVE_NOT_APPLICABLE or LEAVE_BALANCE_YEAR_OUT_OF_RANGE
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -320,7 +322,11 @@ paths:
     get:
       tags: [Leave]
       summary: An employee's Cuti Tahunan ledger for one year (LEAVE-011)
-      description: Requires leave.configuration.manage or leave.balance.adjust. canAdjust says whether the caller may post a correction.
+      description: >-
+        Requires leave.configuration.manage or leave.balance.adjust. canAdjust says whether the
+        caller may post a correction. Reading posts missing rights and expiries, so only last, this
+        and next year are open (409 LEAVE_BALANCE_YEAR_OUT_OF_RANGE), and a record outside HCIS
+        management is refused (409).
       parameters:
         - { name: employeeId, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: year, in: query, required: false, schema: { type: integer, minimum: 2000, maximum: 2200 } }
@@ -349,9 +355,11 @@ paths:
       description: >-
         Requires leave.balance.adjust. One new ADJUSTMENT entry with the reason and the posting
         account; nothing existing is changed. Refused for the caller's own balance
-        (403 LEAVE_BALANCE_SELF_ADJUSTMENT), for a record outside HCIS management, and for someone
-        Cuti Tahunan does not apply to. A repeated idempotencyKey returns the first entry (200).
-        Audited as leave.balance.adjusted.
+        (403 LEAVE_BALANCE_SELF_ADJUSTMENT), for a record outside HCIS management, for someone
+        Cuti Tahunan does not apply to, and for a year other than last, this or next year
+        (409 LEAVE_BALANCE_YEAR_OUT_OF_RANGE). A repeated idempotencyKey returns the first entry
+        (200); the same key with other content or for another employee is 409
+        LEAVE_BALANCE_IDEMPOTENCY_CONFLICT. Audited as leave.balance.adjusted.
       parameters:
         - { name: employeeId, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:

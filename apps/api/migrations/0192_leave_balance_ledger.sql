@@ -41,7 +41,9 @@ CREATE TABLE IF NOT EXISTS leave_balance_entries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   employee_id uuid NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
   policy_key text NOT NULL DEFAULT 'annual' CHECK (policy_key = 'annual'),
-  leave_year integer NOT NULL CHECK (leave_year BETWEEN 2000 AND 2200),
+  -- No range: the trigger copies the year of whatever start date a request carries, and a
+  -- request the old code accepted must not start failing here (review #460).
+  leave_year integer NOT NULL,
   period_key text NOT NULL
     CHECK (period_key IN ('JAN_MAR', 'APR_JUN', 'JUL_SEP', 'OCT_DEC', 'JAN_JUN', 'JUL_DEC')),
   quarter_key text NOT NULL CHECK (quarter_key IN ('JAN_MAR', 'APR_JUN', 'JUL_SEP', 'OCT_DEC')),

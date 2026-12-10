@@ -48,20 +48,22 @@ Setiap triwulan masuk tepat satu periode. Setengah tahun menjadi satu **semester
 
 `loadAnnualUsage` (pengajuan dan pratinjau pegawai), konversi ATT-004 (`annualUsageInPeriod`), dan pratinjau HC kini membaca pemakaian dari ledger: per triwulan, `−(OPENING + USAGE + USAGE_REVERSAL + ADJUSTMENT)`. ACCRUAL dan EXPIRY tidak ikut, karena kebijakan sudah tahu hak dan penutupan periode dari kalender. Hasilnya **sama persis** dengan jumlah lama dari `leave_requests` selama tidak ada penyesuaian (tes regresi membandingkan kueri lama dan ledger), dan penyesuaian HC kini benar-benar mengubah batas. Pemakaian bersih boleh negatif (HC mengkredit lebih dari yang dipakai); kebijakan tidak lagi menolak nilai negatif.
 
-Pada periode berjalan, `annualLeave.availableNowDays` (kebijakan) sama dengan `annualLedger.periods[current].balanceDays` (ledger). Pengecualian satu-satunya adalah §8 L4.
+Pada periode berjalan yang sudah dapat dipakai, `annualLeave.availableNowDays` (kebijakan) sama dengan `annualLedger.periods[current].balanceDays` (ledger). Dua keadaan membuat keduanya berbeda, dan keduanya disengaja: periode yang **berhak mulai di tengah periode** (ledger sudah memuat hak periodenya, kebijakan baru mengizinkan sejak tanggal berhak, jadi status `upcoming` menampilkan saldo tetapi tersedia 0), dan **semester yang batasnya dipotong sub-batas triwulan** untuk tanggal sebelum aturan semester berlaku (§8 L4). Batas pengajuan selalu dibaca kebijakan; ledger menjawab "berapa saldo dan mengapa".
 
 ## 4. Penyesuaian oleh HC
 
 `POST /admin/leave/employees/:employeeId/annual-ledger/adjustments` `{ year, periodKey, days, reason, idempotencyKey }`:
 
 - permission **`leave.balance.adjust`** (baru, migration 0192, hanya ke `human_capital_admin`; tidak masuk kompatibilitas Super Admin lama);
-- `days` bilangan bulat −12..12, bukan nol; `reason` 10–500 karakter; periode harus periode kuota tahun itu (§2.3); tahun paling jauh tahun depan;
+- `days` bilangan bulat −12..12, bukan nol; `reason` 10–500 karakter; periode harus periode kuota tahun itu (§2.3);
 - **tidak untuk saldo sendiri** (403 `LEAVE_BALANCE_SELF_ADJUSTMENT`), tidak untuk catatan di luar pengelolaan HCIS (409), tidak untuk orang yang tidak berhak Cuti Tahunan individual (409 `ANNUAL_LEAVE_NOT_APPLICABLE`);
 - mengunci baris pegawai seperti pengajuan Cuti Tahunan, sehingga penyesuaian dan pengajuan tidak saling menyalip;
-- `idempotencyKey` yang sama mengembalikan entri pertama (200); kunci sama dengan isi lain ditolak 409;
+- `idempotencyKey` yang sama mengembalikan entri pertama (200); kunci sama dengan isi lain, atau kunci yang sudah dipakai untuk pegawai lain, ditolak 409 `LEAVE_BALANCE_IDEMPOTENCY_CONFLICT`;
+- tahun hanya tahun lalu, tahun berjalan, atau tahun depan (409 `LEAVE_BALANCE_YEAR_OUT_OF_RANGE`, §8 L8) — berlaku juga untuk kedua `GET` ledger, karena membaca memposting hak dan kedaluwarsa;
+- kunci ledger pegawai diambil **sebelum** kunci baris pegawai, urutan yang sama dengan setiap pembacaan yang memposting, sehingga penyesuaian dan pembacaan tidak saling mengunci;
 - audit `leave.balance.adjusted` di `access_audit_events`: `entryId`, `year`, `periodKey`, `days`. Alasan tersimpan di entri, tidak di audit.
 
-`GET /admin/leave/employees/:employeeId/annual-ledger?year=` membaca ledger (permission `leave.configuration.manage` atau `leave.balance.adjust`) dan mengembalikan `canAdjust`. Layar: dialog pratinjau di Konfigurasi Cuti menampilkan tabel per periode, semua entri, dan formulir penyesuaian bila `canAdjust`.
+`GET /admin/leave/employees/:employeeId/annual-ledger?year=` membaca ledger (permission `leave.configuration.manage` atau `leave.balance.adjust`) dan mengembalikan `canAdjust`; catatan di luar pengelolaan HCIS ditolak 409 seperti pada penyesuaian. Layar: dialog pratinjau di Konfigurasi Cuti menampilkan tabel per periode, semua entri, dan formulir penyesuaian bila `canAdjust`.
 
 Pegawai: `GET /leave/me/annual/ledger?year=` dan `annualLedger` di `GET /leave/me/summary`; halaman Cuti menampilkan riwayat saldo.
 
@@ -94,6 +96,7 @@ Ledger memuat jumlah hari, tanggal, dan rujukan pengajuan; tidak ada NIK, rekeni
 | L5 | Hanya `human_capital_admin` memegang `leave.balance.adjust`; tidak ada persetujuan kedua | koreksi tercatat, beralasan, diaudit, dan tidak bisa untuk diri sendiri |
 | L6 | Alasan penyesuaian terlihat oleh pegawai bersangkutan | transparansi saldo; HC menulis alasan dengan itu dalam pikiran |
 | L7 | Penyesuaian periode yang sudah tutup langsung diimbangi EXPIRY (kredit hangus, debit mengurangi kedaluwarsa) | periode tutup tidak menyimpan saldo; koreksi tetap tercatat untuk jejak |
+| L8 | Ledger dibuka (dibaca dan dikoreksi) hanya untuk tahun lalu, tahun berjalan, dan tahun depan | membaca memposting hak dan kedaluwarsa; tahun lalu tetap terbuka untuk kedaluwarsa penutup dan koreksi terlambat (review #460) |
 
 ## 9. Di luar lingkup
 

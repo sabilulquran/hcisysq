@@ -20,10 +20,15 @@ import { LEAVE_BALANCE_READ_PERMISSIONS, LEAVE_BALANCE_ADJUST_PERMISSION } from 
 import { AUTH_COOKIE_NAME, AuthService, readCookie, type AuthPrincipal } from "../auth/service.js";
 import { OUTSIDE_HCIS_CODE, OUTSIDE_HCIS_MESSAGE } from "../employees/management-scope.js";
 import { ANNUAL_LEAVE_PERIOD_KEYS } from "./domain/annual-leave-policy.js";
-import { LEAVE_LEDGER_MAX_ADJUSTMENT_DAYS } from "./domain/annual-leave-ledger.js";
+import {
+  ANNUAL_LEDGER_YEAR_OUT_OF_RANGE,
+  isAnnualLedgerYearOpen,
+  LEAVE_LEDGER_MAX_ADJUSTMENT_DAYS,
+} from "./domain/annual-leave-ledger.js";
 import {
   LeaveLedgerAdjustmentError,
   loadAnnualLedgerEntries,
+  lockEmployeeLedger,
   postAnnualLedgerAdjustment,
   readAnnualLedgerBalance,
 } from "./balance-ledger-store.js";
@@ -120,10 +125,14 @@ export async function registerLeaveBalanceLedgerAdminRoutes(
     if (!employee) {
       return reply.status(404).send({ code: "EMPLOYEE_NOT_FOUND", message: "Pegawai tidak ditemukan." });
     }
+    // Reading posts rights and expiries, so a record HCIS does not manage is refused here as the
+    // correction is (review #460).
+    if (employee.outside) return reply.status(409).send({ code: OUTSIDE_HCIS_CODE, message: OUTSIDE_HCIS_MESSAGE });
     if (!employee.startedOn || employee.leaveEntitlementGroup !== "non_education") return notApplicable(reply);
 
     const today = jakartaToday();
     const year = query.data.year ?? Number(today.slice(0, 4));
+    if (!isAnnualLedgerYearOpen(year, today)) return reply.status(409).send(ANNUAL_LEDGER_YEAR_OUT_OF_RANGE);
     const balance = await readAnnualLedgerBalance(pool, {
       employeeId: employee.id,
       employmentStartedOn: employee.startedOn,
@@ -154,17 +163,18 @@ export async function registerLeaveBalanceLedgerAdminRoutes(
     }
 
     const today = jakartaToday();
-    if (body.data.year > Number(today.slice(0, 4)) + 1) {
-      return reply.status(409).send({
-        code: "LEAVE_BALANCE_YEAR_TOO_FAR",
-        message: "Penyesuaian hanya untuk tahun berjalan, tahun-tahun sebelumnya, atau tahun depan.",
-      });
+    if (!isAnnualLedgerYearOpen(body.data.year, today)) {
+      return reply.status(409).send(ANNUAL_LEDGER_YEAR_OUT_OF_RANGE);
     }
 
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      // The same row lock an annual submission takes, so the two never interleave.
+      // Lock order (review #460): the ledger lock first, as every posting read takes it, and only
+      // then the row lock an annual submission takes. The other way round, a read holding the
+      // ledger lock waits on this row for its foreign-key check while this waits on the ledger
+      // lock — a deadlock. Submissions never take the ledger lock, so they cannot join the cycle.
+      await lockEmployeeLedger(client, params.data.employeeId);
       const employee = await loadEmployee(params.data.employeeId, client, true);
       if (!employee) {
         await client.query("ROLLBACK");
@@ -235,6 +245,15 @@ export async function registerLeaveBalanceLedgerAdminRoutes(
       await client.query("ROLLBACK");
       if (error instanceof LeaveLedgerAdjustmentError) {
         return reply.status(error.statusCode).send({ code: error.code, message: error.message });
+      }
+      // The key is unique across employees; the replay check runs under one employee's lock, so
+      // the same key reused for another employee at the same moment surfaces here (review #460).
+      if ((error as { code?: string; constraint?: string }).code === "23505"
+          && (error as { constraint?: string }).constraint === "leave_balance_entries_idempotency_idx") {
+        return reply.status(409).send({
+          code: "LEAVE_BALANCE_IDEMPOTENCY_CONFLICT",
+          message: "Kunci idempotensi ini sudah dipakai untuk penyesuaian lain.",
+        });
       }
       throw error;
     } finally {

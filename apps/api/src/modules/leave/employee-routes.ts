@@ -72,6 +72,7 @@ import {
   loadAnnualLedgerUsage,
   readAnnualLedgerBalance,
 } from "./balance-ledger-store.js";
+import { ANNUAL_LEDGER_YEAR_OUT_OF_RANGE, isAnnualLedgerYearOpen } from "./domain/annual-leave-ledger.js";
 
 const annualRequestSchema = z.object({
   startOn: isoCalendarDate,
@@ -867,6 +868,10 @@ export async function registerEmployeeLeaveRoutes(
       }
       const today = jakartaToday();
       const year = query.data.year ?? yearOf(today);
+      if (!isAnnualLedgerYearOpen(year, today)) {
+        reply.header("Cache-Control", "no-store");
+        return reply.status(409).send(ANNUAL_LEDGER_YEAR_OUT_OF_RANGE);
+      }
       const balance = await readAnnualLedgerBalance(pool, {
         employeeId: employee.id,
         employmentStartedOn: employee.startedOn,

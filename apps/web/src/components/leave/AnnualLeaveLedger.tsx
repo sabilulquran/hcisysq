@@ -39,8 +39,13 @@ function AdjustmentForm({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  // One key per correction typed, so a double click or a retry posts it once.
+  // One key per correction as typed: a double click or a retry of the same content posts it once,
+  // and changing any field makes it a new correction with a new key (review #460).
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const edited = <T,>(set: (value: T) => void) => (value: T) => {
+    set(value);
+    setIdempotencyKey(crypto.randomUUID());
+  };
 
   const parsedDays = Number(days);
   const valid = Number.isInteger(parsedDays) && parsedDays !== 0 && Math.abs(parsedDays) <= 12 && reason.trim().length >= 10;
@@ -89,7 +94,7 @@ function AdjustmentForm({
           Periode
           <select
             value={periodKey}
-            onChange={(event) => setPeriodKey(event.target.value as AnnualLeavePeriodKey)}
+            onChange={(event) => edited(setPeriodKey)(event.target.value as AnnualLeavePeriodKey)}
             className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface-raised px-3 text-sm text-brand-heading"
           >
             {ledger.periods.map((period) => (
@@ -108,7 +113,7 @@ function AdjustmentForm({
             max={12}
             step={1}
             value={days}
-            onChange={(event) => setDays(event.target.value)}
+            onChange={(event) => edited(setDays)(event.target.value)}
             className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface-raised px-3 text-sm text-brand-heading"
           />
         </label>
@@ -117,7 +122,7 @@ function AdjustmentForm({
           <input
             value={reason}
             maxLength={500}
-            onChange={(event) => setReason(event.target.value)}
+            onChange={(event) => edited(setReason)(event.target.value)}
             className="mt-1 min-h-11 w-full rounded-xl border border-border bg-surface-raised px-3 text-sm text-brand-heading"
           />
         </label>
@@ -141,7 +146,14 @@ function AdjustmentForm({
   );
 }
 
-export function AnnualLeaveLedger({ employeeId }: { employeeId?: string }) {
+export function AnnualLeaveLedger({
+  employeeId,
+  onAdjusted,
+}: {
+  employeeId?: string;
+  /** Called after a correction is posted, for figures outside the ledger that it changes. */
+  onAdjusted?: () => void;
+}) {
   const [ledger, setLedger] = useState<AnnualLedgerResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -219,7 +231,14 @@ export function AnnualLeaveLedger({ employeeId }: { employeeId?: string }) {
       </details>
 
       {employeeId && ledger.canAdjust ? (
-        <AdjustmentForm employeeId={employeeId} ledger={ledger} onPosted={load} />
+        <AdjustmentForm
+          employeeId={employeeId}
+          ledger={ledger}
+          onPosted={() => {
+            load();
+            onAdjusted?.();
+          }}
+        />
       ) : null}
     </section>
   );

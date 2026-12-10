@@ -314,3 +314,19 @@ export function summarizeAnnualLedger(input: {
     periods,
   };
 }
+
+/**
+ * LEAVE-011 (DRAFT L8, review #460): the years the ledger is read and corrected in — last year,
+ * this year, next year. Reading a year posts its rights and expiries, so an open-ended `year`
+ * would let any reader write rows for decades nobody manages in HCIS. Last year stays open so its
+ * closing expiry is posted and a late correction can still be recorded.
+ */
+export function isAnnualLedgerYearOpen(year: number, today: string): boolean {
+  const current = Number(today.slice(0, 4));
+  return year >= current - 1 && year <= current + 1;
+}
+
+export const ANNUAL_LEDGER_YEAR_OUT_OF_RANGE = {
+  code: "LEAVE_BALANCE_YEAR_OUT_OF_RANGE",
+  message: "Ledger Cuti Tahunan hanya dibuka untuk tahun lalu, tahun berjalan, dan tahun depan.",
+} as const;

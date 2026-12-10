@@ -57,12 +57,30 @@ describe("PAY-005 finding links", () => {
   });
 
   it("names where the fix lives but offers no link the account would be refused", () => {
-    // Opening a period does not let one edit the employment record (employees.manage).
+    // Opening a period does not let one edit the employment record.
     const markup = render(TERM, ["payroll.periods.manage"]);
     expect(markup).toContain("Kepegawaian &amp; kontrak");
     expect(markup).not.toContain("Perbaiki");
-    expect(render(TERM, ["payroll.periods.manage", "employees.manage"])).toContain(
+    // Opening the employee page is not enough either: the term is written with employment.manage.
+    expect(render(TERM, ["payroll.periods.manage", "employees.manage"])).not.toContain("Perbaiki");
+    expect(render(TERM, ["payroll.periods.manage", "employees.manage", "employment.manage"])).toContain(
       `href="/admin/employees/${ROW.employeeId}?tab=kepegawaian"`,
     );
+  });
+
+  it("offers no profile link to someone the reference page opens for only through the loan register", () => {
+    expect(render(PTKP, ["payroll.loans.manage", "payroll.periods.manage"])).not.toContain("Perbaiki");
+  });
+
+  it("keeps two findings with one code apart", () => {
+    const twice: ReadinessFinding = { code: "POSITION_NOT_MAPPED", severity: "BLOCKING", message: "Jabatan.", fix: "PROFILE" };
+    const markup = renderToStaticMarkup(
+      <ul>
+        {[twice, twice].map((finding, index) => (
+          <ReadinessFindingItem key={`${finding.code}-${index}`} finding={finding} row={ROW} periodId={null} session={session([])} />
+        ))}
+      </ul>,
+    );
+    expect(markup.match(/Jabatan\./g)).toHaveLength(2);
   });
 });

@@ -460,12 +460,19 @@ function ProfilePanel() {
   // PAY-005: the readiness screen links here with ?employment=<id>, so that employee is
   // picked straight away instead of searched for again.
   useEffect(() => {
-    const employmentId = new URLSearchParams(window.location.search).get("employment");
-    if (!employmentId || !/^[0-9a-f-]{36}$/i.test(employmentId)) return;
+    const url = new URL(window.location.href);
+    const employmentId = url.searchParams.get("employment");
+    if (!employmentId) return;
+    // Used once: coming back to the tab later must not pick the linked employee again.
+    url.searchParams.delete("employment");
+    window.history.replaceState(null, "", url);
+    if (!/^[0-9a-f-]{36}$/i.test(employmentId)) return;
     let active = true;
     searchPayrollEmployments({ employmentId, pageSize: 1 })
       .then((outcome) => {
-        if (active && outcome.employments[0]) setPicked(outcome.employments[0]);
+        const linked = outcome.employments[0];
+        // Someone the operator picked meanwhile wins over the link.
+        if (active && linked) setPicked((current) => current ?? linked);
       })
       .catch((cause: unknown) => {
         if (active) setError(errorMessage(cause, "Pegawai dari tautan tidak dapat dimuat."));

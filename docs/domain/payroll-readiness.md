@@ -33,7 +33,7 @@ Tidak ada permission baru. Pemeriksaan dapat dibaca oleh pemegang salah satu per
 | `payroll.calculate` | HC | yang menjalankan perhitungan |
 | `payroll.inputs.manage` | HC | yang mengisi input periode |
 
-Direktur, Keuangan, pembaca laporan, dan Super Admin tidak membuka layar ini (R5). Tautan perbaikan hanya ditampilkan bila akun boleh membuka halaman tujuannya (`canAccessAdminPath`); misalnya temuan kepegawaian menautkan ke detail pegawai yang memerlukan `employees.manage`.
+Direktur, Keuangan, pembaca laporan, dan Super Admin tidak membuka layar ini (R5). Tautan perbaikan hanya ditampilkan bila akun boleh membuka halaman tujuannya (`canAccessAdminPath`) **dan** boleh menulis perbaikannya (`canFollowFix`): profil dan NIK `payroll.profiles.manage`, kepegawaian dan penempatan `employment.manage`, kebijakan `payroll.policies.manage`, input periode `payroll.inputs.manage`. Selain itu temuan tetap tampil dengan nama tempat perbaikannya, tanpa tautan.
 
 ## 3. Pemeriksaan
 
@@ -69,10 +69,12 @@ Kode yang ditandai *(mesin)* tidak ditulis ulang: mesin PAY-003 (`calculateEmplo
 | Kode | Tingkat | Kapan | Diperbaiki di |
 |---|---|---|---|
 | `TERM_LAPSED` | Menghalangi | tidak ada kategori pada tanggal gajian, kategori terakhir adalah kategori payroll yang sudah berakhir, dan kepegawaian masih terbuka | Kepegawaian & kontrak |
-| `SERVICE_END_UNRESOLVED` | Menghalangi | kepegawaian berakhir dengan tanggal `UNKNOWN` | Kepegawaian & kontrak |
+| `SERVICE_END_UNRESOLVED` | Menghalangi | kepegawaian berakhir dengan tanggal `UNKNOWN` dan kategorinya ikut perhitungan (blocker perhitungan sendiri) | Kepegawaian & kontrak |
 | `SERVICE_START_MISSING` | Menghalangi | TMT tidak tercatat | Kepegawaian & kontrak |
 | `SERVICE_NOT_STARTED` *(mesin)* | Menghalangi | TMT setelah tanggal gajian | Kepegawaian & kontrak |
+| `SERVICE_END_UNRESOLVED` | Peringatan | kepegawaian berakhir dengan tanggal `UNKNOWN` di luar perhitungan (kategori kosong, habis, atau belum diklasifikasikan); satu-satunya temuan baris itu. Baris impor baseline pegawai yang sudah keluar berbentuk begini dan masuk populasi setiap bulan, sehingga tidak boleh menahan periode | Kepegawaian & kontrak |
 | `TERM_UNCLASSIFIED` | Peringatan | kategori kosong atau `BELUM_DIKLASIFIKASIKAN` pada tanggal gajian | Kepegawaian & kontrak |
+| `STARTS_AFTER_PAY_DATE` | Peringatan | belum ada kategori yang berlaku sampai tanggal gajian dan masa kerja mulai sesudahnya (pegawai baru; ikut periode berikutnya) | Kepegawaian & kontrak |
 | `LEFT_BEFORE_PAY_DATE` | Peringatan | kontrak dan kepegawaian berakhir sebelum tanggal gajian (tidak ikut periode ini) | Kepegawaian & kontrak |
 | `CONTRACT_END_MISSING` | Peringatan | KONTRAK atau KONTRAK_HONORER tanpa tanggal berakhir (PKWT wajib berjangka) | Kepegawaian & kontrak |
 | `CONTRACT_ENDS_IN_PERIOD` | Peringatan | kontrak berakhir di dalam periode dan kepegawaian tidak berakhir bersamanya | Kepegawaian & kontrak |
@@ -92,8 +94,8 @@ Kode yang ditandai *(mesin)* tidak ditulis ulang: mesin PAY-003 (`calculateEmplo
 | `BANK_ACCOUNT_MISSING` | Menghalangi | nomor rekening atau nama pemilik kosong | Profil kompensasi |
 | `BANK_ACCOUNT_INVALID` | Menghalangi | nomor rekening bukan angka (spasi, titik, dan tanda hubung diperbolehkan) atau di luar 6–20 digit | Profil kompensasi |
 | `BANK_ACCOUNT_SHARED` | Menghalangi | digit rekening yang sama tercatat pada pegawai lain (blocker tingkat periode PAY-003 §5.4 yang belum diterapkan perhitungan) | Profil kompensasi |
-| `PTKP_MISSING` | Menghalangi | status PTKP kosong, kecuali pegawai dikecualikan dari laporan PPh21 | Profil kompensasi |
-| `PTKP_UNKNOWN` | Menghalangi | status PTKP tidak dikenali tabel TER (atau pola `TK/0..3`, `K/0..3` bila TER belum dimuat) | Profil kompensasi |
+| `PTKP_MISSING` | Menghalangi | tidak satu pun profil orang itu memuat status PTKP | Profil kompensasi |
+| `PTKP_UNKNOWN` | Menghalangi | status PTKP orang itu tidak dikenali tabel TER (atau pola `TK/0..3`, `K/0..3` bila TER belum dimuat) | Profil kompensasi |
 | `PTKP_CONFLICT` | Menghalangi | dua kepegawaian orang yang sama membawa PTKP berbeda | Profil kompensasi |
 | `BPJS_ACTIVE_DATE_MISSING` | Menghalangi | bergaji, segmen `PPU_YAYASAN` tanpa tanggal aktif (iuran diam-diam nol) | Profil kompensasi |
 | `PROFILE_UNIT_DIFFERS` | Peringatan | unit profil berbeda dari unit penempatan utama | Profil kompensasi |
@@ -109,6 +111,8 @@ Kode yang ditandai *(mesin)* tidak ditulis ulang: mesin PAY-003 (`calculateEmplo
 | `SPECIAL_QUALIFICATION_NEGATIVE` *(mesin)* | Peringatan | kualifikasi khusus negatif tanpa penyesuaian; diselesaikan dengan input periode | Input periode |
 
 Honorer dan pekerja lepas (KONTRAK_HONORER, LEPAS) dibayar per kehadiran dan per jam (PAY-003 §5.2), sehingga BPJS, jam mengajar, dan persentase kinerja tidak diperiksa untuk mereka.
+
+PTKP dinilai **per orang**, sama dengan laporan PPh21 (`pph21.ts`): status boleh tercatat di profil kepegawaian mana pun milik orang itu; pengecualian PPh21 pada salah satu profilnya mengecualikan orang itu (PTKP dan NIK tidak diperiksa); dan bila TER harian pegawai tidak tetap (P10, PAY-003 §7.5) menyala dan semua kepegawaian berbayarnya honorer/lepas, PTKP tidak diperlukan.
 
 Pesan temuan tidak memuat nominal, nomor rekening, NIK, atau nilai PTKP.
 
@@ -126,6 +130,7 @@ Pesan temuan tidak memuat nominal, nomor rekening, NIK, atau nilai PTKP.
 | R5 | Pembaca: `payroll.periods.manage`, `payroll.profiles.manage`, `payroll.calculate`, `payroll.inputs.manage` | yang membuka periode dan yang memperbaiki datanya; layar memuat nama dan NIP tetapi tidak memuat angka |
 | R6 | Daftar per pegawai tidak dipaginasi (§8) | dibatasi jumlah pegawai satu bulan, seperti PAY-003 §7.1 |
 | R7 | Audit pada setiap pemeriksaan gerbang dan setiap ekspor CSV; membaca layar tidak diaudit | sama dengan pola laporan PAY-003; gerbang adalah keputusan, ekspor membawa data keluar |
+| R8 | Aturan yang hanya dimiliki PAY-005 (PTKP, rekening ganda/tidak sah, BPJS PPU tanpa tanggal, kontrak habis) diperiksa sekali saat periode dibuka, tidak diulang saat hitung, ajukan, atau sahkan; halaman periode `COLLECTING`/`CALCULATED` menautkan "periksa ulang" | menggerbang ajukan dan sahkan mengubah alur PAY-003 di luar tugas ini; perubahan profil sesudah dibuka tetap terlihat di layar ini. Menjadikan aturan itu blocker perhitungan adalah tindak lanjut terpisah |
 
 Asumsi lain (`DRAFT`):
 

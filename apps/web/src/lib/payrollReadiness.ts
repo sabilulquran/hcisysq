@@ -2,7 +2,9 @@
 // PAY-003 calculation reads. The server decides every finding, its severity and whether
 // the period may be opened; the screen only shows the answer and where to fix it.
 
+import { canAccessAdminPath, hasPermission } from "@/lib/authorization";
 import { PayrollApiError } from "@/lib/payroll";
+import type { AuthSession } from "@/types/hcis";
 
 export type ReadinessSeverity = "BLOCKING" | "WARNING";
 export type ReadinessStatus = "BLOCKING" | "WARNING" | "READY";
@@ -140,6 +142,26 @@ export function fixHref(
     case "PERIOD_INPUT":
       return periodId ? `/admin/payroll/${encodeURIComponent(periodId)}` : null;
   }
+}
+
+/**
+ * What writes each fix, beyond opening its page: the reference page opens for the
+ * loan register too, and the PPh21 page for readers who cannot record a NIK.
+ */
+const FIX_WRITE_PERMISSIONS: Record<ReadinessFixTarget, readonly string[]> = {
+  PROFILE: ["payroll.profiles.manage"],
+  EMPLOYMENT: ["employment.manage"],
+  PLACEMENT: ["employment.manage"],
+  TAX_IDENTITY: ["payroll.profiles.manage"],
+  POLICY: ["payroll.policies.manage"],
+  PERIOD_INPUT: ["payroll.inputs.manage"],
+};
+
+/** Whether to offer the fix link at all: a link the account cannot act on only leads to a refusal. */
+export function canFollowFix(session: AuthSession | null, fix: ReadinessFixTarget, href: string | null): href is string {
+  if (href === null) return false;
+  if (!canAccessAdminPath(session, href.split("?")[0]!)) return false;
+  return FIX_WRITE_PERMISSIONS[fix].some((permission) => hasPermission(session, permission));
 }
 
 /** The month a fresh visit checks: the current one, as YYYY-MM. */

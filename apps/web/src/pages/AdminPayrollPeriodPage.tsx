@@ -277,6 +277,13 @@ export function AdminPayrollPeriodPage() {
             <a href={readinessHref} className="font-medium text-primary underline">Periksa kesiapan data</a>
           </p>
         ) : null}
+        {period.kind !== "THR" && (period.state === "COLLECTING" || period.state === "CALCULATED") && canOpenReadiness ? (
+          <p className="text-sm text-muted-foreground">
+            Data pegawai diperiksa saat periode dibuka. Bila profil atau kepegawaian diubah sesudahnya,{" "}
+            <a href={readinessHref} className="font-medium text-primary underline">periksa ulang kesiapan data</a>{" "}
+            sebelum mengajukan.
+          </p>
+        ) : null}
         {notice ? (
           <p role="status" className="rounded-md border border-emerald-500/40 bg-emerald-500/5 p-3 text-sm text-emerald-700 dark:text-emerald-400">
             {notice}

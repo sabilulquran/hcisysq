@@ -153,7 +153,7 @@ function input(employments: ReadinessEmploymentFacts[], overrides: Partial<Readi
   return {
     period: PERIOD,
     policy: { ok: true, policy: POLICY, performanceLinkOn: false },
-    pph21: { settingsValid: true, employerBorne: false, terPolicy: TER },
+    pph21: { settingsValid: true, employerBorne: false, nonPermanentDaily: false, terPolicy: TER },
     employments,
     employeesWithoutEmployment: [],
     ...overrides,
@@ -237,6 +237,29 @@ describe("PAY-005 readiness: the population follows the calculation", () => {
   it("blocks an end date nobody resolved", () => {
     expect(codesOf(employee({ facts: { endBasis: "UNKNOWN" } })).blocking).toContain("SERVICE_END_UNRESOLVED");
   });
+
+  it("only warns about an unresolved end outside the calculation, so a departed baseline row never holds a period", () => {
+    // The EMP-005 baseline import gives a departed employee with no end date
+    // end_basis UNKNOWN and no ended_on, so the row falls in every month's population.
+    for (const facts of [
+      { termCategory: "BELUM_DIKLASIFIKASIKAN", latestTermCategory: "BELUM_DIKLASIFIKASIKAN" },
+      { termCategory: null, latestTermCategory: "KONTRAK", latestTermEffectiveTo: "2026-06-30" },
+      { termCategory: null, latestTermCategory: null },
+    ]) {
+      const { blocking, warning, report } = codesOf(employee({ facts: { ...facts, endBasis: "UNKNOWN" } }));
+      expect(blocking).toEqual([]);
+      expect(warning).toEqual(["SERVICE_END_UNRESOLVED"]);
+      expect(report.canOpen).toBe(true);
+    }
+  });
+
+  it("names a new hire who starts after the pay date instead of calling the term missing", () => {
+    const { blocking, warning } = codesOf(
+      employee({ facts: { termCategory: null, latestTermCategory: null, serviceStartDate: "2027-01-28" } }),
+    );
+    expect(blocking).toEqual([]);
+    expect(warning).toEqual(["STARTS_AFTER_PAY_DATE"]);
+  });
 });
 
 describe("PAY-005 readiness: blocking findings", () => {
@@ -272,12 +295,37 @@ describe("PAY-005 readiness: blocking findings", () => {
     expect(codesOf(employee({ profile: { ptkpStatus: null } })).blocking).toEqual(["PTKP_MISSING"]);
     expect(codesOf(employee({ profile: { ptkpStatus: "K/3" } })).blocking).toEqual(["PTKP_UNKNOWN"]);
     // Without a TER table the standard TK/K 0-3 statuses are accepted.
-    expect(codesOf(employee({ profile: { ptkpStatus: "k / 3" } }), { pph21: { settingsValid: true, employerBorne: false, terPolicy: null } }).blocking).toEqual([]);
+    expect(codesOf(employee({ profile: { ptkpStatus: "k / 3" } }), { pph21: { settingsValid: true, employerBorne: false, nonPermanentDaily: false, terPolicy: null } }).blocking).toEqual([]);
 
     const first = employee({ profile: { ptkpStatus: "TK/0" } });
     const second = employee({ facts: { employeeId: first.employeeId }, profile: { ptkpStatus: "K/1" } });
     const report = assessPayrollReadiness(input([first, second]));
     expect(report.rows.every((row) => row.findings.some((finding) => finding.code === "PTKP_CONFLICT"))).toBe(true);
+  });
+
+  it("judges PTKP per person, as the PPh21 report does", () => {
+    // The status may sit on either of a person's profiles.
+    const first = employee({ profile: { ptkpStatus: "TK/0" } });
+    const second = employee({ facts: { employeeId: first.employeeId }, profile: { ptkpStatus: null } });
+    const report = assessPayrollReadiness(input([first, second]));
+    expect(report.rows.flatMap((row) => row.findings.map((finding) => finding.code))).not.toContain("PTKP_MISSING");
+
+    // An exclusion on one profile excludes the person.
+    const excluded = employee({ profile: { ptkpStatus: null, pph21Excluded: true } });
+    const other = employee({ facts: { employeeId: excluded.employeeId }, profile: { ptkpStatus: null } });
+    const both = assessPayrollReadiness(input([excluded, other]));
+    expect(both.rows.flatMap((row) => row.findings.map((finding) => finding.code))).not.toContain("PTKP_MISSING");
+  });
+
+  it("asks no PTKP of an honorarium worker taxed on daily TER, but still of one with a salaried employment too", () => {
+    const daily = { pph21: { settingsValid: true, employerBorne: false, nonPermanentDaily: true, terPolicy: TER } };
+    const honorer = employee({ facts: { termCategory: "KONTRAK_HONORER", latestTermCategory: "KONTRAK_HONORER" }, profile: { ptkpStatus: null } });
+    expect(codesOf(honorer, daily).blocking).not.toContain("PTKP_MISSING");
+    expect(codesOf(honorer).blocking).toContain("PTKP_MISSING");
+
+    const salaried = employee({ facts: { employeeId: honorer.employeeId }, profile: { ptkpStatus: null } });
+    const mixed = assessPayrollReadiness(input([honorer, salaried], daily));
+    expect(mixed.rows.every((row) => row.findings.some((finding) => finding.code === "PTKP_MISSING"))).toBe(true);
   });
 
   it("skips PTKP and NIK for someone excluded from PPh21 reporting", () => {
@@ -304,7 +352,7 @@ describe("PAY-005 readiness: blocking findings", () => {
     const report = assessPayrollReadiness(
       input([employee()], {
         policy: { ok: false, problems: [{ policyKey: "SALARY_SCALE", code: "MISSING", message: "x" }] },
-        pph21: { settingsValid: false, employerBorne: true, terPolicy: null },
+        pph21: { settingsValid: false, employerBorne: true, nonPermanentDaily: false, terPolicy: null },
       }),
     );
     expect(report.periodFindings.map((finding) => [finding.code, finding.severity])).toEqual([
@@ -320,7 +368,7 @@ describe("PAY-005 readiness: blocking findings", () => {
 
 describe("PAY-005 readiness: warnings never block", () => {
   it("warns about a missing TER table only while PPh21 is not borne by the foundation", () => {
-    const report = assessPayrollReadiness(input([employee()], { pph21: { settingsValid: true, employerBorne: false, terPolicy: null } }));
+    const report = assessPayrollReadiness(input([employee()], { pph21: { settingsValid: true, employerBorne: false, nonPermanentDaily: false, terPolicy: null } }));
     expect(report.periodFindings.map((finding) => [finding.code, finding.severity])).toEqual([["PPH21_TER_MISSING", "WARNING"]]);
     expect(report.canOpen).toBe(true);
   });

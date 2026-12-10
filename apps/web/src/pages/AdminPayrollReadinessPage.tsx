@@ -4,13 +4,14 @@
 // period may be opened; this screen only shows the answer (AGENTS.md section 4).
 
 import { AlertTriangle, CheckCircle2, Download, ExternalLink, Loader2, RefreshCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AdminShell } from "@/layouts/AdminShell";
 import { getCurrentSession } from "@/lib/auth";
 import { canAccessAdminPath, hasPermission } from "@/lib/authorization";
 import { PayrollApiError } from "@/lib/payroll";
 import {
+  canFollowFix,
   currentMonth,
   FIX_TARGET_LABELS,
   fixHref,
@@ -83,8 +84,8 @@ export function ReadinessFindingItem({
   session: AuthSession | null;
 }) {
   const href = fixHref(finding.fix, row, periodId);
-  // A link the account may not open would only lead to a refusal, so it is not shown.
-  const reachable = href !== null && canAccessAdminPath(session, href.split("?")[0]!);
+  // A link the account may not open or act on would only lead to a refusal, so it is not shown.
+  const reachable = canFollowFix(session, finding.fix, href);
   return (
     <li className="flex flex-col gap-1 py-2 sm:flex-row sm:items-start sm:gap-3">
       <Badge status={finding.severity} />
@@ -96,7 +97,7 @@ export function ReadinessFindingItem({
       </div>
       {reachable ? (
         <a
-          href={href}
+          href={href!}
           className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-primary underline"
         >
           Perbaiki <ExternalLink className="h-3 w-3" aria-hidden />
@@ -141,19 +142,26 @@ export function AdminPayrollReadinessPage() {
     };
   }, []);
 
+  // Only the latest request may fill the screen: switching months quickly must not
+  // leave an earlier month's answer on display.
+  const latestRequest = useRef(0);
+
   const load = useCallback(async () => {
+    const request = ++latestRequest.current;
     setLoading(true);
     setError(null);
     try {
       const outcome = await getPayrollReadiness(target);
+      if (request !== latestRequest.current) return;
       setScope(outcome.scope);
       setReport(outcome.report);
     } catch (cause) {
+      if (request !== latestRequest.current) return;
       setScope(null);
       setReport(null);
       setError(cause instanceof PayrollApiError ? cause.message : "Pemeriksaan kesiapan data gagal dimuat.");
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, [target]);
 
@@ -291,8 +299,14 @@ export function AdminPayrollReadinessPage() {
               <section className="rounded-lg border bg-card p-4">
                 <h2 className="text-sm font-semibold">Temuan tingkat periode</h2>
                 <ul className="mt-2 divide-y">
-                  {report.periodFindings.map((finding) => (
-                    <ReadinessFindingItem key={finding.code} finding={finding} row={null} periodId={periodId} session={session} />
+                  {report.periodFindings.map((finding, index) => (
+                    <ReadinessFindingItem
+                      key={`${finding.code}-${index}`}
+                      finding={finding}
+                      row={null}
+                      periodId={periodId}
+                      session={session}
+                    />
                   ))}
                 </ul>
               </section>
@@ -420,9 +434,10 @@ export function AdminPayrollReadinessPage() {
                       </div>
                       {row.findings.length > 0 ? (
                         <ul className="mt-2 divide-y border-t">
-                          {row.findings.map((finding) => (
+                          {row.findings.map((finding, index) => (
                             <ReadinessFindingItem
-                              key={finding.code}
+                              // The engine can raise one code twice (functional and structural position).
+                              key={`${finding.code}-${index}`}
                               finding={finding}
                               row={row}
                               periodId={periodId}

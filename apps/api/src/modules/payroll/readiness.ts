@@ -18,7 +18,7 @@ import {
   type PayrollPolicy,
 } from "./engine.js";
 import { normalizePtkpStatus, type PolicyProblem, type Pph21TerPolicy } from "./policy.js";
-import { terCategoryFor } from "./pph21.js";
+import { NON_PERMANENT_TERM_CATEGORIES, terCategoryFor } from "./pph21.js";
 
 export type ReadinessSeverity = "BLOCKING" | "WARNING";
 
@@ -44,6 +44,7 @@ export type ReadinessCode =
   | "NO_EMPLOYMENT_RECORD"
   | "TERM_LAPSED"
   | "TERM_UNCLASSIFIED"
+  | "STARTS_AFTER_PAY_DATE"
   | "LEFT_BEFORE_PAY_DATE"
   | "SERVICE_START_MISSING"
   | "SERVICE_END_UNRESOLVED"
@@ -171,6 +172,11 @@ export type ReadinessInput = {
   pph21: {
     settingsValid: boolean;
     employerBorne: boolean;
+    /**
+     * P10 daily TER for non-permanent staff is switched on and its table is loaded
+     * (PPH21_SETTINGS nonPermanentDailyTer and daily): such a person needs no PTKP.
+     */
+    nonPermanentDaily: boolean;
     /** The PPH21_TER version on the pay date when it parses; null when absent or invalid. */
     terPolicy: Pph21TerPolicy | null;
   };
@@ -311,9 +317,22 @@ function termFindings(facts: ReadinessEmploymentFacts, payDate: string): Readine
   const findings: ReadinessFinding[] = [];
   const term = facts.termCategory;
   if (term === "MAGANG") return null;
+  if (term === null && facts.latestTermCategory === "MAGANG") return null;
+  // Ended on a date nobody resolved, and outside the calculation: the one finding is
+  // SERVICE_END_UNRESOLVED (employmentFindings), not a lapsed or unclassified term.
+  if (facts.endBasis === "UNKNOWN" && (term === null || !PAYROLL_TERMS.includes(term))) return findings;
   if (term === null) {
     const latest = facts.latestTermCategory;
-    if (latest === "MAGANG") return null;
+    if (latest === null && facts.serviceStartDate !== null && facts.serviceStartDate > payDate) {
+      findings.push(
+        warning(
+          "STARTS_AFTER_PAY_DATE",
+          "EMPLOYMENT",
+          `Mulai bekerja ${facts.serviceStartDate}, setelah tanggal gajian ${payDate}; pegawai ini ikut perhitungan mulai periode berikutnya.`,
+        ),
+      );
+      return findings;
+    }
     if (latest !== null && PAYROLL_TERMS.includes(latest) && facts.latestTermEffectiveTo !== null) {
       if (facts.serviceEndDate !== null && facts.serviceEndDate < payDate) {
         findings.push(
@@ -359,23 +378,30 @@ function employmentFindings(
   facts: ReadinessEmploymentFacts,
   input: ReadinessInput,
   sharedAccounts: ReadonlySet<string>,
-  ptkpConflicts: ReadonlySet<string>,
+  tax: PersonTax,
 ): { findings: ReadinessFinding[]; inPayroll: boolean } | null {
   const { payDate, periodStart, periodEnd } = input.period;
   const findings = termFindings(facts, payDate);
   if (findings === null) return null;
 
+  const inPayroll = facts.termCategory !== null && PAYROLL_TERMS.includes(facts.termCategory);
   if (facts.endBasis === "UNKNOWN") {
+    // Inside the calculation it is the calculation's own blocker; outside it the
+    // person is simply not paid, which HC should see but which does not block others.
     findings.push(
-      blocking(
-        "SERVICE_END_UNRESOLVED",
-        "EMPLOYMENT",
-        "Kepegawaian sudah berakhir tetapi tanggal akhirnya belum diresolusi; selesaikan di data kepegawaian.",
-      ),
+      inPayroll
+        ? blocking(
+            "SERVICE_END_UNRESOLVED",
+            "EMPLOYMENT",
+            "Kepegawaian sudah berakhir tetapi tanggal akhirnya belum diresolusi; perhitungan akan menolak pegawai ini. Selesaikan di data kepegawaian.",
+          )
+        : warning(
+            "SERVICE_END_UNRESOLVED",
+            "EMPLOYMENT",
+            "Kepegawaian sudah berakhir tetapi tanggal akhirnya belum diresolusi; pegawai ini tidak ikut perhitungan. Selesaikan di data kepegawaian.",
+          ),
     );
   }
-
-  const inPayroll = facts.termCategory !== null && PAYROLL_TERMS.includes(facts.termCategory);
   if (!inPayroll) return { findings, inPayroll };
 
   const term = facts.termCategory!;
@@ -471,22 +497,27 @@ function employmentFindings(
     findings.push(warning("BANK_NAME_MISSING", "PROFILE", "Nama bank belum terisi; daftar transfer Keuangan mencetaknya."));
   }
 
-  // PPh21 (PAY-003 section 7.2): an excluded person is not reported, so neither
-  // PTKP nor NIK is needed for them.
-  if (!profile.pph21Excluded) {
-    const status = profile.ptkpStatus?.trim() ?? "";
-    if (status.length === 0) {
-      findings.push(
-        blocking("PTKP_MISSING", "PROFILE", "Status PTKP belum terisi; PPh21 pegawai ini tidak dapat dihitung."),
-      );
-    } else if (!ptkpKnown(status, input.pph21.terPolicy)) {
-      findings.push(
-        blocking("PTKP_UNKNOWN", "PROFILE", "Status PTKP tidak dikenali tabel TER (contoh yang sah: TK/0, K/1)."),
-      );
-    } else if (ptkpConflicts.has(facts.employeeId)) {
-      findings.push(
-        blocking("PTKP_CONFLICT", "PROFILE", "Dua kepegawaian orang yang sama membawa status PTKP berbeda."),
-      );
+  // PPh21 (PAY-003 section 7.2) is judged per person, as pph21.ts buildPph21Report does:
+  // an exclusion on any of their profiles excludes the person, and the PTKP status is
+  // the one their profiles carry, wherever it is recorded. An excluded person is not
+  // reported, so neither PTKP nor NIK is needed for them; one taxed on daily TER (P10)
+  // needs no PTKP.
+  if (!tax.excluded.has(facts.employeeId)) {
+    const statuses = tax.statuses.get(facts.employeeId) ?? new Set<string>();
+    if (!tax.daily.has(facts.employeeId)) {
+      if (statuses.size === 0) {
+        findings.push(
+          blocking("PTKP_MISSING", "PROFILE", "Status PTKP belum terisi; PPh21 pegawai ini tidak dapat dihitung."),
+        );
+      } else if (statuses.size > 1) {
+        findings.push(
+          blocking("PTKP_CONFLICT", "PROFILE", "Dua kepegawaian orang yang sama membawa status PTKP berbeda."),
+        );
+      } else if (!ptkpKnown([...statuses][0]!, input.pph21.terPolicy)) {
+        findings.push(
+          blocking("PTKP_UNKNOWN", "PROFILE", "Status PTKP tidak dikenali tabel TER (contoh yang sah: TK/0, K/1)."),
+        );
+      }
     }
     if (!facts.hasNik) {
       findings.push(
@@ -575,30 +606,47 @@ function statusOf(findings: readonly ReadinessFinding[]): ReadinessStatus {
   return "READY";
 }
 
+/** PPh21 facts about a person, gathered across their paid employments. */
+type PersonTax = {
+  excluded: Set<string>;
+  /** Normalized PTKP statuses per employee. */
+  statuses: Map<string, Set<string>>;
+  daily: Set<string>;
+};
+
 const SEVERITY_ORDER: Record<ReadinessStatus, number> = { BLOCKING: 0, WARNING: 1, READY: 2 };
 
 export function assessPayrollReadiness(input: ReadinessInput): ReadinessReport {
   // Accounts and PTKP statuses are judged across people, so they are gathered first.
   const accountOwners = new Map<string, Set<string>>();
-  const ptkpByEmployee = new Map<string, Set<string>>();
+  const tax: PersonTax = { excluded: new Set(), statuses: new Map(), daily: new Set() };
+  const permanentPeople = new Set<string>();
+  const paidPeople = new Set<string>();
   for (const facts of input.employments) {
-    if (facts.termCategory === null || !PAYROLL_TERMS.includes(facts.termCategory) || !facts.profile) continue;
+    if (facts.termCategory === null || !PAYROLL_TERMS.includes(facts.termCategory)) continue;
+    paidPeople.add(facts.employeeId);
+    if (!NON_PERMANENT_TERM_CATEGORIES.includes(facts.termCategory)) permanentPeople.add(facts.employeeId);
+    if (!facts.profile) continue;
     const digits = facts.profile.bankAccountNumber ? accountDigits(facts.profile.bankAccountNumber) : null;
     if (digits) {
       accountOwners.set(digits, (accountOwners.get(digits) ?? new Set()).add(facts.employeeId));
     }
+    if (facts.profile.pph21Excluded) tax.excluded.add(facts.employeeId);
     const ptkp = facts.profile.ptkpStatus?.trim();
-    if (ptkp && !facts.profile.pph21Excluded) {
-      ptkpByEmployee.set(facts.employeeId, (ptkpByEmployee.get(facts.employeeId) ?? new Set()).add(normalizePtkpStatus(ptkp)));
+    if (ptkp) {
+      tax.statuses.set(facts.employeeId, (tax.statuses.get(facts.employeeId) ?? new Set()).add(normalizePtkpStatus(ptkp)));
     }
+  }
+  // P10: daily TER only when every paid employment of the person is non-permanent.
+  if (input.pph21.nonPermanentDaily) {
+    for (const employeeId of paidPeople) if (!permanentPeople.has(employeeId)) tax.daily.add(employeeId);
   }
   // One person with two employments may keep one account; two people may not.
   const sharedAccounts = new Set([...accountOwners].filter(([, owners]) => owners.size > 1).map(([digits]) => digits));
-  const ptkpConflicts = new Set([...ptkpByEmployee].filter(([, statuses]) => statuses.size > 1).map(([id]) => id));
 
   const rows: ReadinessRow[] = [];
   for (const facts of input.employments) {
-    const assessed = employmentFindings(facts, input, sharedAccounts, ptkpConflicts);
+    const assessed = employmentFindings(facts, input, sharedAccounts, tax);
     if (!assessed) continue;
     rows.push({
       employmentId: facts.employmentId,

@@ -4,7 +4,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PayrollApiError } from "@/lib/payroll";
-import { currentMonth, fixHref, getPayrollReadiness, payrollReadinessCsvUrl } from "@/lib/payrollReadiness";
+import { canFollowFix, currentMonth, fixHref, getPayrollReadiness, payrollReadinessCsvUrl } from "@/lib/payrollReadiness";
+import type { AuthSession } from "@/types/hcis";
+
+function session(permissions: string[]): AuthSession {
+  return {
+    principal: { id: "synthetic", email: "synthetic@example.invalid", principalType: "EMPLOYEE" },
+    expiresAt: "2099-01-01T00:00:00Z",
+    authorization: { organizationPermissions: permissions },
+  };
+}
 
 const ROW = {
   employeeId: "70000000-0000-4000-8000-000000000001",
@@ -43,6 +52,25 @@ describe("PAY-005 fix links", () => {
     expect(fixHref("EMPLOYMENT", { employeeId: ROW.employeeId, employmentId: null }, null)).toBe(
       `/admin/employees/${ROW.employeeId}?tab=kepegawaian`,
     );
+  });
+});
+
+describe("PAY-005 fix link permissions", () => {
+  it("offers the NIK link only to someone who may record a NIK", () => {
+    const href = fixHref("TAX_IDENTITY", ROW, null);
+    // payroll.calculate opens the PPh21 page but cannot write the tax identity.
+    expect(canFollowFix(session(["payroll.calculate"]), "TAX_IDENTITY", href)).toBe(false);
+    expect(canFollowFix(session(["payroll.calculate", "payroll.profiles.manage"]), "TAX_IDENTITY", href)).toBe(true);
+  });
+
+  it("offers the policy link only to the policy owner", () => {
+    const href = fixHref("POLICY", null, null);
+    expect(canFollowFix(session(["payroll.profiles.manage"]), "POLICY", href)).toBe(false);
+    expect(canFollowFix(session(["payroll.policies.manage"]), "POLICY", href)).toBe(true);
+  });
+
+  it("offers nothing when there is no page", () => {
+    expect(canFollowFix(session(["payroll.inputs.manage", "payroll.periods.manage"]), "PERIOD_INPUT", null)).toBe(false);
   });
 });
 

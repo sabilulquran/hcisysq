@@ -78,6 +78,8 @@ async function loadPolicyFacts(pool: Pool, payDate: string): Promise<Pick<Readin
     pph21: {
       settingsValid: settings === null || settings.ok,
       employerBorne: settings?.ok === true && settings.settings.employerBorne,
+      nonPermanentDaily:
+        settings?.ok === true && settings.settings.nonPermanentDailyTer && settings.settings.daily !== null,
       terPolicy: ter?.ok ? ter.policy : null,
     },
   };

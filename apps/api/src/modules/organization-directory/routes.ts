@@ -69,8 +69,15 @@ export async function registerOrganizationDirectoryRoutes(
   const verifyMachineToken = exportEnabled
     ? overrides.verifyMachineToken ?? configuredVerifier(config)
     : null;
+  /**
+   * KERJA-IMPL-002 §7.1. Bawaannya mati, dan harus tetap mati sampai rilis SQ Hub yang
+   * menerima medan `whatsappNumber` hidup di production: skema pembacanya `.strict()`, jadi
+   * memancarkannya lebih awal menolak seluruh snapshot dan menghentikan sinkronisasi
+   * Direktori untuk setiap aplikasi.
+   */
+  const publishWhatsapp = config.HCIS_DIRECTORY_PUBLISH_WHATSAPP === "1";
   const loadSnapshot = overrides.loadSnapshot
-    ?? ((asOf: string) => loadOrganizationDirectorySnapshot(pool, asOf));
+    ?? ((asOf: string) => loadOrganizationDirectorySnapshot(pool, asOf, { publishWhatsapp }));
 
   app.get("/internal/v1/organization-directory/snapshot", async (request, reply) => {
     reply.header("Cache-Control", "no-store");

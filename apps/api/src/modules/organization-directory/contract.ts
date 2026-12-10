@@ -45,6 +45,21 @@ export const organizationDirectoryPersonSchema = z.object({
   structuralPositionIds: z.array(positionId),
   primaryStructuralPositionId: positionId.nullable(),
   identityRefs: z.array(organizationDirectoryIdentityRefSchema),
+  /**
+   * KERJA-IMPL-002 §7.1 (keputusan owner 10 Desember 2026): nomor WhatsApp pegawai, supaya
+   * aplikasi yang mengirim pesan tidak perlu menyimpan buku nomornya sendiri. HCIS tetap
+   * pemiliknya. Hanya dipancarkan ketika HCIS_DIRECTORY_PUBLISH_WHATSAPP=1.
+   *
+   * Sengaja TIDAK dikunci ke E.164 di sini, dan jangan dirapikan jadi regex. Skema ini
+   * `.strict()` dan dipakai juga oleh pembacanya: satu medan yang gagal menolak SELURUH
+   * snapshot, bukan satu orang. Satu pegawai bernomor luar negeri akan menghentikan Direktori
+   * untuk setiap aplikasi, fakta organisasi ikut berhenti segar. Produsen di sini sudah
+   * menormalkan lewat normalizeWhatsAppNumber() dan memancarkan null bila tidak sah;
+   * pemakailah yang memeriksa bentuknya lagi dan melewati orangnya.
+   *
+   * Opsional, bukan wajib: snapshot dari HCIS yang belum memancarkannya harus tetap sah.
+   */
+  whatsappNumber: z.string().trim().max(40).nullable().optional(),
 }).strict();
 
 export const organizationDirectorySnapshotSchema = z.object({

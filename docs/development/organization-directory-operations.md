@@ -24,6 +24,14 @@ ORG_DIRECTORY_REQUIRED_SCOPE=organization-directory.read
 
 Only the issuer is a URL. Allowed clients is a comma-separated allowlist when more than one environment-specific machine client is intentionally authorized.
 
+One further variable is optional and **stays at `0` in production for now**:
+
+```text
+HCIS_DIRECTORY_PUBLISH_WHATSAPP=0
+```
+
+It publishes each active person's WhatsApp number in the snapshot (KERJA-IMPL-002 §7.1, owner decision 10 December 2026, `docs/domain/organization-directory-publishing.md`). Turn it on **only after** the SQ Hub release that accepts the `whatsappNumber` field is live in production. SQ Hub validates the snapshot with a strict schema, so publishing the field before that release rejects every snapshot and stops Directory synchronisation for every consumer — organization facts included, not just the number. Rolling back is a restart with the variable at `0`; nothing is stored on the HCIS side.
+
 No client secret is required by HCIS for verification. The caller obtains its own client-credentials token from Keycloak; HCIS verifies the signed JWT using public JWKS.
 
 The production Compose file passes these variables from `infra/.env.vps` to the API container. Recreate only the API after changing them, then verify the effective container environment by key/presence without printing secrets. The public HCIS reverse proxy must route `/internal/v1/organization-directory/*` to the API unchanged; the ordinary SPA fallback returns HTML 200 and cannot serve the snapshot contract. Confirm the disabled route returns JSON 503 before enabling export, and confirm an unauthenticated request returns 401 after enabling it.

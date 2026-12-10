@@ -874,6 +874,65 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PayrollError' }
 
+  /payroll/readiness:
+    get:
+      tags: [Payroll]
+      operationId: getPayrollReadiness
+      summary: Check whether every employee of a monthly period has the data the calculation reads
+      description: >-
+        PAY-005 (docs/domain/payroll-readiness.md). Exactly one of month or periodId.
+        With month, the REGULAR period of that month for the default legal entity is
+        used when it exists; otherwise the month's first and last day and the default
+        pay date (the 25th). Findings are BLOCKING (the period cannot be opened) or
+        WARNING, each with the place it is fixed; they carry no amount, account
+        number, NIK or PTKP value. Not paginated (ENG-LIST-001 exception, PAY-005
+        section 8). Requires payroll.periods.manage, payroll.profiles.manage,
+        payroll.calculate or payroll.inputs.manage. Reading is not recorded;
+        format=csv (kesiapan-payroll-YYYY-MM.csv, UTF-8 BOM, CRLF) is recorded as
+        payroll.readiness.exported with the row count only.
+      parameters:
+        - name: month
+          in: query
+          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+        - name: periodId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: format
+          in: query
+          schema: { type: string, enum: [json, csv], default: json }
+      responses:
+        '200':
+          description: The scope checked and the report, as JSON or as a CSV attachment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scope, report]
+                properties:
+                  scope:
+                    type: object
+                    required: [periodId, periodState, periodMonth, legalEntityKey, periodStart, periodEnd, payDate]
+                    properties:
+                      periodId: { type: [string, 'null'], format: uuid }
+                      periodState: { type: [string, 'null'] }
+                      periodMonth: { type: string, format: date }
+                      legalEntityKey: { type: [string, 'null'], format: uuid }
+                      periodStart: { type: string, format: date }
+                      periodEnd: { type: string, format: date }
+                      payDate: { type: string, format: date }
+                  report: { $ref: '#/components/schemas/PayrollReadinessReport' }
+            text/csv:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/PayrollBadRequest' }
+        '401': { $ref: '#/components/responses/PayrollUnauthenticated' }
+        '403': { $ref: '#/components/responses/PayrollForbidden' }
+        '404': { $ref: '#/components/responses/PayrollNotFound' }
+        '409':
+          description: PAYROLL_READINESS_NOT_APPLICABLE for a THR period (PAY-005 R2).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayrollError' }
+
   /payroll/periods/{periodId}/transitions:
     post:
       tags: [Payroll]
@@ -905,6 +964,12 @@ paths:
         PAYROLL_THR_AVERAGE_WAGE_STALE when a salary period one of its
         system-averaged honorarium rows read has been reopened since the
         calculation (the director returns the period and it is recalculated).
+        PAY-005: start_collecting on a REGULAR period first runs the readiness check
+        (GET /payroll/readiness), records payroll.period.readiness_checked, and is
+        refused with PAYROLL_READINESS_BLOCKED while any blocking finding stands;
+        the body then carries counts only (readiness.blockingEmployees,
+        blockingFindings, periodBlockingFindings, warningFindings). THR periods,
+        return and approve_reopen are not checked.
       parameters:
         - name: periodId
           in: path
@@ -961,6 +1026,71 @@ paths:
 
 components:
   schemas:
+    PayrollReadinessFinding:
+      type: object
+      required: [code, severity, message, fix]
+      properties:
+        code: { type: string, description: 'PAY-005 section 3.2, e.g. PROFILE_MISSING, PTKP_MISSING, TERM_LAPSED' }
+        severity: { type: string, enum: [BLOCKING, WARNING] }
+        message: { type: string }
+        fix: { type: string, enum: [PROFILE, EMPLOYMENT, PLACEMENT, TAX_IDENTITY, POLICY, PERIOD_INPUT] }
+    PayrollReadinessReport:
+      type: object
+      required: [period, canOpen, periodFindings, summary, units, rows]
+      properties:
+        period:
+          type: object
+          required: [periodStart, periodEnd, payDate]
+          properties:
+            periodStart: { type: string, format: date }
+            periodEnd: { type: string, format: date }
+            payDate: { type: string, format: date }
+        canOpen: { type: boolean, description: False while any blocking finding stands. }
+        periodFindings:
+          type: array
+          items: { $ref: '#/components/schemas/PayrollReadinessFinding' }
+        summary:
+          type: object
+          required: [employeeCount, inPayrollCount, ready, blocking, warningOnly, blockingFindings, warningFindings, byCode]
+          properties:
+            employeeCount: { type: integer }
+            inPayrollCount: { type: integer }
+            ready: { type: integer }
+            blocking: { type: integer }
+            warningOnly: { type: integer }
+            blockingFindings: { type: integer }
+            warningFindings: { type: integer }
+            byCode: { type: object, additionalProperties: { type: integer } }
+        units:
+          type: array
+          items:
+            type: object
+            required: [unitId, unitName, employeeCount, ready, blocking, warningOnly]
+            properties:
+              unitId: { type: [string, 'null'], format: uuid }
+              unitName: { type: [string, 'null'] }
+              employeeCount: { type: integer }
+              ready: { type: integer }
+              blocking: { type: integer }
+              warningOnly: { type: integer }
+        rows:
+          type: array
+          items:
+            type: object
+            required: [employmentId, employeeId, employeeNumber, fullName, unitId, unitName, termCategory, inPayroll, status, findings]
+            properties:
+              employmentId: { type: [string, 'null'], format: uuid }
+              employeeId: { type: string, format: uuid }
+              employeeNumber: { type: string }
+              fullName: { type: string }
+              unitId: { type: [string, 'null'], format: uuid }
+              unitName: { type: [string, 'null'] }
+              termCategory: { type: [string, 'null'] }
+              inPayroll: { type: boolean }
+              status: { type: string, enum: [BLOCKING, WARNING, READY] }
+              findings:
+                type: array
+                items: { $ref: '#/components/schemas/PayrollReadinessFinding' }
     PayrollError:
       type: object
       required: [code, message]
@@ -973,6 +1103,8 @@ components:
             - PAYROLL_REASON_REQUIRED
             - PAYROLL_SELF_APPROVAL
             - PAYROLL_BLOCKERS_PRESENT
+            - PAYROLL_READINESS_BLOCKED
+            - PAYROLL_READINESS_NOT_APPLICABLE
             - PAYROLL_CALCULATION_STALE
             - PAYROLL_REOPEN_STATE_MISSING
             - PAYROLL_LOAN_BALANCE_CHANGED

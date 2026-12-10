@@ -328,6 +328,8 @@ Tiga blocker terakhir bersifat **tingkat periode**, bukan per pegawai, sehingga 
 
 Peringatan (tidak memblokir, wajib ditinjau): selisih per komponen dibanding periode lalu di atas ambang §10 butir 6, pegawai baru/keluar, input manual bernilai besar.
 
+Blocker yang berasal dari data induk (profil, kepegawaian, kebijakan) juga diperiksa **sebelum** periode bulanan dibuka oleh PAY-005 (`payroll-readiness.md`), bersama data yang tidak memblokir mesin tetapi membuat angka salah (PTKP kosong, BPJS PPU tanpa tanggal aktif, rekening ganda). PAY-005 tidak mengubah rumus atau blocker di atas.
+
 ### 5.5 Sambungan penilaian kinerja PERF-001 (dibangun 2026-11-17, sakelar default MATI)
 
 Kontrak: `docs/domain/performance-review.md` §11. Implementasi: `apps/api/src/modules/payroll/performance-link.ts` (fungsi murni pemetaan) dan `calculation.ts` (pemilihan penilaian). PAY-001/PAY-002 tetap jalur slip resmi; sambungan ini hanya mengubah hasil PAY-003.
@@ -376,7 +378,7 @@ DRAFT → COLLECTING → CALCULATED → SUBMITTED → APPROVED → PAYMENT_CONFI
 | Transisi | Aktor | Precondition | Audit event |
 |---|---|---|---|
 | buat periode | HC | belum ada periode untuk bulan itu | `payroll.period.created` |
-| mulai kumpulkan input | HC | DRAFT | `payroll.period.collecting` |
+| mulai kumpulkan input | HC | DRAFT; periode bulanan lolos pemeriksaan kesiapan data PAY-005 (`payroll-readiness.md`) | `payroll.period.readiness_checked`, `payroll.period.collecting` |
 | hitung / hitung ulang | HC | COLLECTING atau CALCULATED | `payroll.period.calculated` (jumlah pegawai, total, blocker) |
 | ajukan | HC (`payroll.submit`) | CALCULATED, tanpa blocker, hasil terbaru | `payroll.period.submitted` |
 | kembalikan | Direktur | SUBMITTED, alasan wajib, tujuan COLLECTING | `payroll.period.returned` |

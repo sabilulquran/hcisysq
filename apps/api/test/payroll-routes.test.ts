@@ -167,9 +167,12 @@ function createPool(
     payslipLayout?: unknown;
     /** The totals the period's current slips state; absent means no slip is drafted yet. */
     draftedSlips?: { slipCount: number; gross: string; deductions: string; employerBlock: boolean };
+    /** PAY-005: one employment without a compensation profile, which blocks opening. */
+    readinessBlocked?: boolean;
   } = {},
 ) {
   const audits: string[] = [];
+  const auditPayloads: Array<{ action: string; payload: unknown }> = [];
   const updates: string[] = [];
   const inputWrites: Array<{ employmentId: string; inputKey: string; value: unknown }> = [];
   const deletes: string[] = [];
@@ -198,6 +201,41 @@ function createPool(
       return { rows: keys.map((permissionKey) => ({ permissionKey })), rowCount: keys.length };
     }
     if (/^\s*(BEGIN|COMMIT|ROLLBACK)/.test(sql)) return { rows: [], rowCount: 0 };
+    // PAY-005 readiness (readiness-store.ts). Answered before the calculation's own
+    // employment and profile branches below, whose queries these resemble.
+    if (sql.includes('AS "latestTermCategory"')) {
+      if (!options.readinessBlocked) return { rows: [], rowCount: 0 };
+      return {
+        rows: [{
+          employmentId: EMPLOYMENT_ID,
+          employeeId: "70000000-0000-4000-8000-000000000001",
+          employeeNumber: "UJI-0001",
+          fullName: "Pegawai Uji",
+          employeeUnitId: null,
+          staffType: null,
+          serviceStartDate: "2016-07-01",
+          serviceEndDate: null,
+          endBasis: null,
+          termCategory: "TETAP",
+          termEffectiveTo: null,
+          latestTermCategory: "TETAP",
+          latestTermEffectiveTo: null,
+        }],
+        rowCount: 1,
+      };
+    }
+    if (sql.includes('AS "effectiveFrom", bank_name AS "bankName"')) {
+      return { rows: [], rowCount: 0 };
+    }
+    if (sql.includes("FROM employment_placements p")
+        || sql.includes("FROM payroll_tax_identities")
+        || sql.includes("emp.management_scope = 'MANAGED'")
+        || sql.includes("FROM organizational_units WHERE id = ANY")) {
+      return { rows: [], rowCount: 0 };
+    }
+    if (sql.includes("FROM payroll_periods") && sql.includes("period_kind = 'REGULAR'")) {
+      return { rows: [], rowCount: 0 };
+    }
     // LOAN-001 Package 2 (employee-loan-link.ts): no LOAN-001 loan is mirrored in
     // these periods, so there is nothing to propose, settle or reverse.
     if (sql.includes("origin = 'PROPOSED'")
@@ -466,12 +504,13 @@ function createPool(
     }
     if (sql.includes("INSERT INTO payroll_audit_events")) {
       audits.push(String(values?.[2] ?? ""));
+      auditPayloads.push({ action: String(values?.[2] ?? ""), payload: JSON.parse(String(values?.[5] ?? "{}")) });
       return { rows: [], rowCount: 1 };
     }
     throw new Error(`Unexpected SQL in payroll routes test: ${sql}`);
   });
   const pool = { query, connect: async () => ({ query, release: () => undefined }) } as unknown as Pool;
-  return { pool, audits, updates, transitions, inputWrites, deletes };
+  return { pool, audits, auditPayloads, updates, transitions, inputWrites, deletes };
 }
 
 async function call(
@@ -486,14 +525,16 @@ async function call(
     hasPreviousPeriod?: boolean;
     payslipLayout?: unknown;
     draftedSlips?: { slipCount: number; gross: string; deductions: string; employerBlock: boolean };
+    readinessBlocked?: boolean;
   } = {},
 ) {
-  const { pool, audits, updates, transitions, inputWrites, deletes } = createPool(persona, options.period ?? {}, {
+  const { pool, audits, auditPayloads, updates, transitions, inputWrites, deletes } = createPool(persona, options.period ?? {}, {
     ...(options.versionRace === undefined ? {} : { versionRace: options.versionRace }),
     ...(options.policyComplete === undefined ? {} : { policyComplete: options.policyComplete }),
     ...(options.hasPreviousPeriod === undefined ? {} : { hasPreviousPeriod: options.hasPreviousPeriod }),
     ...(options.payslipLayout === undefined ? {} : { payslipLayout: options.payslipLayout }),
     ...(options.draftedSlips === undefined ? {} : { draftedSlips: options.draftedSlips }),
+    ...(options.readinessBlocked === undefined ? {} : { readinessBlocked: options.readinessBlocked }),
   });
   const app = Fastify({ logger: false });
   await registerPayrollRoutes(app, pool, config);
@@ -504,7 +545,7 @@ async function call(
     ...(options.payload ? { payload: options.payload } : {}),
   });
   await app.close();
-  return { response, audits, updates, transitions, inputWrites, deletes };
+  return { response, audits, auditPayloads, updates, transitions, inputWrites, deletes };
 }
 
 const READ_ROUTES = ["/payroll/periods", `/payroll/periods/${PERIOD_ID}`];
@@ -823,7 +864,60 @@ describe("PAY-003 transitions", () => {
     });
     expect(response.statusCode).toBe(200);
     expect(response.json().period.state).toBe("COLLECTING");
+    // PAY-005: the readiness check runs first and is recorded either way.
+    expect(audits).toEqual(["payroll.period.readiness_checked", "payroll.period.collecting"]);
+  });
+
+  it("refuses to open a monthly period while an employee has a blocking data finding (PAY-005 R1)", async () => {
+    const { response, audits, auditPayloads, updates, transitions } = await call(
+      "hc",
+      "POST",
+      `/payroll/periods/${PERIOD_ID}/transitions`,
+      { ...transition("start_collecting"), period: { state: "DRAFT" }, readinessBlocked: true },
+    );
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      code: "PAYROLL_READINESS_BLOCKED",
+      readiness: { blockingEmployees: 1, periodBlockingFindings: 0 },
+    });
+    expect(updates).toEqual([]);
+    expect(transitions).toEqual([]);
+    expect(audits).toEqual(["payroll.period.readiness_checked"]);
+    // Counts and codes only: no name, NIP or account reaches the audit (PAY-003 section 8).
+    const payload = auditPayloads[0]?.payload as Record<string, unknown>;
+    expect(payload).toMatchObject({ can_open: false, blocking_employee_count: 1, finding_codes: { PROFILE_MISSING: 1 } });
+    expect(JSON.stringify(payload)).not.toContain("Pegawai Uji");
+    expect(JSON.stringify(payload)).not.toContain("UJI-0001");
+  });
+
+  it("does not run the readiness gate for an actor who may not open the period", async () => {
+    const { response, audits } = await call("director", "POST", `/payroll/periods/${PERIOD_ID}/transitions`, {
+      ...transition("start_collecting"),
+      period: { state: "DRAFT" },
+      readinessBlocked: true,
+    });
+    expect(response.statusCode).toBe(403);
+    expect(audits).toEqual([]);
+  });
+
+  it("does not gate a THR period, whose population is not the month's (PAY-005 R2)", async () => {
+    const { response, audits } = await call("hc", "POST", `/payroll/periods/${PERIOD_ID}/transitions`, {
+      ...transition("start_collecting"),
+      period: { state: "DRAFT", kind: "THR" },
+      readinessBlocked: true,
+    });
+    expect(response.statusCode).toBe(200);
     expect(audits).toEqual(["payroll.period.collecting"]);
+  });
+
+  it("does not gate a period returned to collecting by the director", async () => {
+    const { response, audits } = await call("director", "POST", `/payroll/periods/${PERIOD_ID}/transitions`, {
+      ...transition("return", "Data belum lengkap"),
+      period: { state: "SUBMITTED", resultCount: 1, lastCalculatedAt: "2026-09-20T00:00:00.000Z" },
+      readinessBlocked: true,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(audits).not.toContain("payroll.period.readiness_checked");
   });
 
   it("refuses a transition the actor has no permission for", async () => {
@@ -1622,5 +1716,83 @@ describe("PAY-003 variance", () => {
   it("keeps it from report readers until the period is approved", async () => {
     const { response } = await call("director", "GET", url, { period: { state: "CALCULATED" } });
     expect(response.statusCode).toBe(409);
+  });
+});
+
+describe("PAY-005 readiness route", () => {
+  it.each(["hc", "module_admin"] as const)("lets %s run the check for a month without a period", async (persona) => {
+    const { response, audits } = await call(persona, "GET", "/payroll/readiness?month=2027-01");
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    const body = response.json();
+    expect(body.scope).toMatchObject({
+      periodId: null,
+      periodMonth: "2027-01-01",
+      periodStart: "2027-01-01",
+      periodEnd: "2027-01-31",
+      payDate: "2027-01-25",
+    });
+    expect(body.report.canOpen).toBe(true);
+    // Reading is not recorded; exporting is.
+    expect(audits).toEqual([]);
+  });
+
+  it.each(["director", "finance", "approver_only", "report_only", "employee", "super_admin", "board"] as const)(
+    "refuses %s",
+    async (persona) => {
+      const { response } = await call(persona, "GET", "/payroll/readiness?month=2027-01");
+      expect(response.statusCode).toBe(403);
+    },
+  );
+
+  it("refuses an anonymous caller", async () => {
+    expect((await call("anonymous", "GET", "/payroll/readiness?month=2027-01")).response.statusCode).toBe(401);
+  });
+
+  it.each(["", "?month=2027-13", `?month=2027-01&periodId=${PERIOD_ID}`, "?periodId=bukan-uuid"])(
+    "refuses the query %s",
+    async (query) => {
+      expect((await call("hc", "GET", `/payroll/readiness${query}`)).response.statusCode).toBe(400);
+    },
+  );
+
+  it("uses the period's own dates when asked for a period", async () => {
+    const { response } = await call("hc", "GET", `/payroll/readiness?periodId=${PERIOD_ID}`, {
+      period: { state: "DRAFT" },
+      readinessBlocked: true,
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.scope).toMatchObject({ periodId: PERIOD_ID, periodState: "DRAFT", payDate: "2026-09-25" });
+    expect(body.report.canOpen).toBe(false);
+    expect(body.report.rows[0]).toMatchObject({
+      employeeNumber: "UJI-0001",
+      status: "BLOCKING",
+      findings: expect.arrayContaining([
+        expect.objectContaining({ code: "PROFILE_MISSING", severity: "BLOCKING", fix: "PROFILE" }),
+      ]),
+    });
+  });
+
+  it("refuses a THR period", async () => {
+    const { response } = await call("hc", "GET", `/payroll/readiness?periodId=${PERIOD_ID}`, {
+      period: { state: "DRAFT", kind: "THR" },
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().code).toBe("PAYROLL_READINESS_NOT_APPLICABLE");
+  });
+
+  it("exports CSV with a byte order mark and records the export", async () => {
+    const { response, audits, auditPayloads } = await call("hc", "GET", "/payroll/readiness?month=2026-09&format=csv", {
+      readinessBlocked: true,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toContain("text/csv");
+    expect(response.headers["content-disposition"]).toContain("kesiapan-payroll-2026-09.csv");
+    expect(response.body.startsWith("\uFEFF")).toBe(true);
+    expect(response.body).toContain("\r\n");
+    expect(response.body).toContain("PROFILE_MISSING");
+    expect(audits).toEqual(["payroll.readiness.exported"]);
+    expect(auditPayloads[0]?.payload).toEqual({ pay_date: "2026-09-25", row_count: 1 });
   });
 });

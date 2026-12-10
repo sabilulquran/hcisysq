@@ -102,9 +102,13 @@ export function openPayrollPolicyVersion(body: {
 }
 
 /** ENG-LIST-001: a picker over employees searches, it never lists everyone. */
-export function searchPayrollEmployments(query: { q?: string; page?: number; pageSize?: number } = {}) {
+export function searchPayrollEmployments(
+  query: { q?: string; employmentId?: string; page?: number; pageSize?: number } = {},
+) {
   const params = new URLSearchParams();
   if (query.q) params.set("q", query.q);
+  // PAY-005: the readiness screen links to one employment's profiles.
+  if (query.employmentId) params.set("employmentId", query.employmentId);
   params.set("page", String(query.page ?? 1));
   params.set("pageSize", String(query.pageSize ?? 25));
   return request<{

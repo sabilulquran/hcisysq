@@ -116,6 +116,12 @@ export function AdminPayrollPage() {
             <a href="/admin/payroll/reference" className="font-medium text-primary underline">data acuan payroll</a>.
           </p>
         ) : null}
+        {canAccessAdminPath(session, "/admin/payroll/readiness") ? (
+          <p className="text-sm text-muted-foreground">
+            Periode bulanan baru dapat dibuka bila data pegawai lengkap; periksa lebih dulu di{" "}
+            <a href="/admin/payroll/readiness" className="font-medium text-primary underline">Kesiapan Data Payroll</a>.
+          </p>
+        ) : null}
         {error ? (
           <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />

@@ -366,3 +366,28 @@ describe("RPT-001 Laporan HR", () => {
     expect(html).not.toContain('href="/admin/reports"');
   });
 });
+
+describe("PAY-005 payroll readiness screen", () => {
+  it("opens to the API's readers, the people who open a period or fix what it reads", () => {
+    for (const permission of ["payroll.periods.manage", "payroll.profiles.manage", "payroll.calculate", "payroll.inputs.manage"]) {
+      expect(canAccessAdminPath(session("EMPLOYEE", [permission]), "/admin/payroll/readiness")).toBe(true);
+    }
+  });
+
+  it("stays closed to approvers, report readers and finance", () => {
+    for (const permission of [
+      "payroll.approve", "payroll.reports.read.organization", "payroll.results.read.organization",
+      "payroll.loans.manage", "payroll.transfers.read.organization",
+    ]) {
+      expect(canAccessAdminPath(session("EMPLOYEE", [permission]), "/admin/payroll/readiness")).toBe(false);
+    }
+  });
+
+  it("is listed in the menu for someone who keeps the compensation profiles", () => {
+    const markup = renderToStaticMarkup(
+      <AdminNavigation active="payroll-readiness" session={session("EMPLOYEE", ["payroll.profiles.manage"])} compact={false} />,
+    );
+    expect(markup).toContain('href="/admin/payroll/readiness"');
+    expect(markup).toContain("Kesiapan Data Payroll");
+  });
+});

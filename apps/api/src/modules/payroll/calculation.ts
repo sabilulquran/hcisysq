@@ -78,7 +78,7 @@ const SERVICE_END_UNRESOLVED: PayrollBlocker = {
  * hour. LEPAS is treated as an honorarium worker (`DRAFT`, agent default
  * 2026-10-27): daily workers are paid per attendance and per teaching hour.
  */
-const CATEGORY_BY_TERM: Readonly<Record<string, EmploymentCategory>> = {
+export const CATEGORY_BY_TERM: Readonly<Record<string, EmploymentCategory>> = {
   TETAP: "PERMANENT",
   PERCOBAAN: "PROBATION",
   KONTRAK: "SALARIED_CONTRACT",
@@ -95,7 +95,7 @@ const PERFORMANCE_TERM_CATEGORIES = new Set(
     .map(([term]) => term),
 );
 
-type EmploymentRow = {
+export type EmploymentRow = {
   employmentId: string;
   employeeId: string;
   serviceStartDate: string | null;
@@ -104,7 +104,7 @@ type EmploymentRow = {
   endBasis: string | null;
 };
 
-type ProfileRow = {
+export type ProfileRow = {
   id: string;
   employmentId: string;
   education: string | null;
@@ -211,7 +211,11 @@ const WORKING_STATES = ["COLLECTING", "CALCULATED"];
 
 const toNumber = (value: string | null): number | null => (value === null ? null : Number(value));
 
-function profileOf(employment: EmploymentRow, profile: ProfileRow | undefined): CompensationProfile | null {
+/**
+ * The profile as the engine sees it. Exported for the PAY-005 readiness check, which runs the
+ * engine on exactly this shape so the check and the calculation agree on what blocks.
+ */
+export function profileOf(employment: EmploymentRow, profile: ProfileRow | undefined): CompensationProfile | null {
   if (!profile || employment.serviceStartDate === null) return null;
   const category = employment.termCategory ? CATEGORY_BY_TERM[employment.termCategory] : undefined;
   if (!category) return null;

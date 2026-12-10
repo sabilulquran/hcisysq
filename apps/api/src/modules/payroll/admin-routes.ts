@@ -39,7 +39,12 @@ const pageQuery = {
 
 const loanQuery = z.object({ employeeId: z.string().uuid().optional(), ...pageQuery });
 
-const employmentQuery = z.object({ q: z.string().trim().max(120).optional(), ...pageQuery });
+const employmentQuery = z.object({
+  q: z.string().trim().max(120).optional(),
+  // PAY-005: the readiness screen links straight to one employment's profiles.
+  employmentId: z.string().uuid().optional(),
+  ...pageQuery,
+});
 
 const loanDeductionsBody = z.object({
   // An amount of 0 removes this period's instalment for that loan, so finance
@@ -181,6 +186,7 @@ export async function registerPayrollAdminRoutes(app: FastifyInstance, pool: Poo
     }
     const { employments, total } = await listPayrollEmployments(pool, {
       q: query.data.q ?? null,
+      employmentId: query.data.employmentId ?? null,
       page: query.data.page,
       pageSize: query.data.pageSize,
     });

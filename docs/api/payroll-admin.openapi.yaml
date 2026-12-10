@@ -103,6 +103,10 @@ paths:
           in: query
           description: Matches the employee's name or number, case-insensitively.
           schema: { type: string, maxLength: 120 }
+        - name: employmentId
+          in: query
+          description: PAY-005 deep link from the readiness screen; narrows the result to that one employment.
+          schema: { type: string, format: uuid }
         - name: page
           in: query
           schema: { type: integer, minimum: 1, default: 1 }

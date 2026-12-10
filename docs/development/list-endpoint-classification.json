@@ -1334,6 +1334,11 @@
       "list": "single"
     },
     {
+      "url": "/payroll/readiness",
+      "list": "export",
+      "reason": "PAY-005: kesiapan data satu bulan gaji (satu baris per pegawai), dibatasi jumlah pegawai legal entity; ringkasan dan status buka periode dihitung atas seluruh populasi; ekspor CSV."
+    },
+    {
       "url": "/payroll/periods/:periodId/results",
       "list": "bounded",
       "reason": "Hasil satu periode payroll, dibatasi jumlah pegawai aktif."

@@ -214,6 +214,8 @@ Current primary membership and structural position fields are resolved only for 
 
 An OIDC identity reference is projected only from an existing HCIS employee-account identity mapping. Missing mapping remains missing; email/NIP must never be used to guess `sub`.
 
+Revision note — 10 December 2026: `phone` moved from an absolute exclusion to an exclusion with one named exception (`whatsappNumber`), by owner decision. Specification v1 stays ACCEPTED; nothing else in the contract changed, and `schemaVersion` stays `hcis-organization-directory.v1` because the field is optional.
+
 ### Privacy exclusions
 
 Never export:
@@ -325,6 +327,7 @@ Secrets remain in environment/secret management. The producer itself has no clie
 ## Tests required
 
 Implementation must cover:
+- `whatsappNumber`: switch off → the field is absent from the payload and the version hash is unchanged; switch on → the number is normalised to E.164; an unreadable number → `null`, never raw text; an inactive person → `null` even when `employees.phone` is filled; and the switch itself reaching the producer from configuration, through the route (the single privacy guard on this path);
 - disabled export;
 - missing/invalid bearer token;
 - wrong audience/issuer;

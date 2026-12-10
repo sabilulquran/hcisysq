@@ -292,7 +292,12 @@ export function buildOrganizationDirectorySnapshot(input: {
 export async function loadOrganizationDirectorySnapshot(
   pool: Pool,
   asOf: string,
-  options: { publishWhatsapp?: boolean } = {},
+  /**
+   * KERJA-IMPL-002 §7.1. Wajib dan tanpa nilai bawaan, bukan opsional: nilai bawaan di sini
+   * adalah cabang yang tidak pernah dijalankan siapa pun, jadi tidak ada uji yang bisa
+   * menjaganya, padahal ini satu-satunya penjaga data pribadi di jalur ini.
+   */
+  options: { publishWhatsapp: boolean },
 ): Promise<OrganizationDirectorySnapshot> {
   const repository = new PostgresOrganizationRepository(pool);
   const snapshot = await repository.loadEffectiveSnapshot(asOf);
@@ -335,6 +340,6 @@ export async function loadOrganizationDirectorySnapshot(
     employees: employees.rows,
     identities: identities.rows,
     asOf,
-    publishWhatsapp: options.publishWhatsapp ?? false,
+    publishWhatsapp: options.publishWhatsapp,
   });
 }

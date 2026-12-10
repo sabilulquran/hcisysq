@@ -50,12 +50,14 @@ export const organizationDirectoryPersonSchema = z.object({
    * aplikasi yang mengirim pesan tidak perlu menyimpan buku nomornya sendiri. HCIS tetap
    * pemiliknya. Hanya dipancarkan ketika HCIS_DIRECTORY_PUBLISH_WHATSAPP=1.
    *
-   * Sengaja TIDAK dikunci ke E.164 di sini, dan jangan dirapikan jadi regex. Skema ini
-   * `.strict()` dan dipakai juga oleh pembacanya: satu medan yang gagal menolak SELURUH
-   * snapshot, bukan satu orang. Satu pegawai bernomor luar negeri akan menghentikan Direktori
-   * untuk setiap aplikasi, fakta organisasi ikut berhenti segar. Produsen di sini sudah
-   * menormalkan lewat normalizeWhatsAppNumber() dan memancarkan null bila tidak sah;
-   * pemakailah yang memeriksa bentuknya lagi dan melewati orangnya.
+   * Sengaja TIDAK dikunci ke E.164 di sini, dan jangan dirapikan jadi regex. Produsen di repo
+   * ini memang tidak akan pernah memancarkan bentuk lain — normalizeWhatsAppNumber() sudah
+   * mengembalikan null untuk apa pun yang bukan nomor Indonesia. Yang dijaga kelonggaran ini
+   * adalah pembacanya: skema ini `.strict()` dan dipakai juga di sisi SQ Hub, di mana satu
+   * medan yang gagal menolak SELURUH snapshot, bukan satu orang. Begitu HCIS suatu hari
+   * memancarkan nomor luar negeri, atau sebuah versi yang lebih longgar berbicara dengan
+   * pembaca lama, kegagalannya harus seukuran satu orang kehilangan satu pesan — bukan setiap
+   * aplikasi kehilangan Direktori dan fakta organisasinya ikut basi.
    *
    * Opsional, bukan wajib: snapshot dari HCIS yang belum memancarkannya harus tetap sah.
    */

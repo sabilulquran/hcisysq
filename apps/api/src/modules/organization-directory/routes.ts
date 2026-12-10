@@ -23,7 +23,10 @@ const querySchema = z.object({
 
 export interface OrganizationDirectoryRouteOverrides {
   verifyMachineToken?: VerifyOrganizationDirectoryMachineToken;
-  loadSnapshot?: (asOf: string) => Promise<OrganizationDirectorySnapshot>;
+  loadSnapshot?: (
+    asOf: string,
+    options: { publishWhatsapp: boolean },
+  ) => Promise<OrganizationDirectorySnapshot>;
 }
 
 function configuredVerifier(config: ApiConfig): VerifyOrganizationDirectoryMachineToken {
@@ -46,6 +49,21 @@ function configuredVerifier(config: ApiConfig): VerifyOrganizationDirectoryMachi
     allowedClients,
     requiredScope: config.ORG_DIRECTORY_REQUIRED_SCOPE,
   });
+}
+
+/**
+ * KERJA-IMPL-002 §7.1: cakupan nomor, untuk log. Hanya menghitung orang yang aktif, karena
+ * hanya mereka yang bisa punya nomor. Tidak pernah mengembalikan nomornya sendiri.
+ */
+function nomorTerbaca(snapshot: OrganizationDirectorySnapshot): { ada: number; kosong: number } {
+  let ada = 0;
+  let kosong = 0;
+  for (const person of snapshot.people) {
+    if (!person.active) continue;
+    if (person.whatsappNumber) ada += 1;
+    else kosong += 1;
+  }
+  return { ada, kosong };
 }
 
 async function authenticate(
@@ -76,8 +94,7 @@ export async function registerOrganizationDirectoryRoutes(
    * Direktori untuk setiap aplikasi.
    */
   const publishWhatsapp = config.HCIS_DIRECTORY_PUBLISH_WHATSAPP === "1";
-  const loadSnapshot = overrides.loadSnapshot
-    ?? ((asOf: string) => loadOrganizationDirectorySnapshot(pool, asOf, { publishWhatsapp }));
+  const loadSnapshot = overrides.loadSnapshot ?? loadOrganizationDirectorySnapshot.bind(null, pool);
 
   app.get("/internal/v1/organization-directory/snapshot", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
@@ -120,13 +137,21 @@ export async function registerOrganizationDirectoryRoutes(
     }
 
     try {
-      const snapshot = await loadSnapshot(parsed.data.asOf);
+      const snapshot = await loadSnapshot(parsed.data.asOf, { publishWhatsapp });
       request.log.info({
         clientId: principal.clientId,
         asOf: snapshot.asOf,
         sourceSnapshotId: snapshot.source.snapshotId,
         version: snapshot.version,
         counts: snapshot.counts,
+        /**
+         * §7.1: berapa orang aktif yang punya nomor terbaca dan berapa yang tidak, supaya
+         * operator yang menyalakan sakelarnya bisa melihat cakupannya tanpa membaca muatan
+         * yang berisi data pribadi. Angka, tidak pernah nomornya. Sengaja di luar `counts`:
+         * objek itu `.strict()` di sisi pembaca, jadi kunci tambahan di sana justru akan
+         * menolak seluruh snapshot.
+         */
+        ...(publishWhatsapp ? { whatsapp: nomorTerbaca(snapshot) } : {}),
       }, "organization directory snapshot exported");
       return reply.send(snapshot);
     } catch (error) {

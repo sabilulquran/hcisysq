@@ -30,7 +30,11 @@ One further variable is optional and **stays at `0` in production for now**:
 HCIS_DIRECTORY_PUBLISH_WHATSAPP=0
 ```
 
-It publishes each active person's WhatsApp number in the snapshot (KERJA-IMPL-002 §7.1, owner decision 10 December 2026, `docs/domain/organization-directory-publishing.md`). Turn it on **only after** the SQ Hub release that accepts the `whatsappNumber` field is live in production. SQ Hub validates the snapshot with a strict schema, so publishing the field before that release rejects every snapshot and stops Directory synchronisation for every consumer — organization facts included, not just the number. Rolling back is a restart with the variable at `0`; nothing is stored on the HCIS side.
+It publishes each active person's WhatsApp number in the snapshot (KERJA-IMPL-002 §7.1, owner decision 10 December 2026, `docs/domain/organization-directory-publishing.md`). Turn it on **only after** the SQ Hub release that accepts the `whatsappNumber` field is live in production. SQ Hub validates the snapshot with a strict schema, so publishing the field before that release rejects every snapshot and stops Directory synchronisation for every consumer — organization facts included, not just the number.
+
+Where to set it, and how to roll it back: production environment lives in `/srv/hcis/shared/final.env` on Mi8VPS, read by the launcher (OPS-MI8-REL-001, `docs/development/mi8vps-hcis-release.md`) — **not** in `infra/.env.vps`, and not in a container; that Docker path was removed on 2026-11-04 and must not be rebuilt (AGENTS.md §2). Rolling back is the same edit with `0` and a restart of the API process. Nothing is stored on the HCIS side, so there is no data to undo.
+
+After switching it on, the export log line carries a `whatsapp: { ada, kosong }` count of active people with and without a readable number — numbers only, never a number itself. Use it to check coverage instead of reading the payload, which carries personal data. A high `kosong` usually means `employees.phone` holds something `normalizeWhatsAppNumber()` cannot read (an imported value with unusual dashes, a landline, two numbers in one cell), not that the switch is broken.
 
 No client secret is required by HCIS for verification. The caller obtains its own client-credentials token from Keycloak; HCIS verifies the signed JWT using public JWKS.
 

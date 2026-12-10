@@ -80,6 +80,23 @@ function documentTerms(document: DecisionDocumentRef): string {
   ].join("|");
 }
 
+const MONTHS = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+
+/** `2027-03-01` → `1 Maret 2027`, as the rest of the dialog shows dates. */
+function longDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return `${day} ${MONTHS[(month ?? 1) - 1]} ${year}`;
+}
+
+/** Case and spacing only: an import that re-types a name the same way is not a change. */
+function sameName(left: string | null, right: string | null): boolean {
+  const normal = (name: string | null) => (name === null ? null : name.trim().replace(/\s+/g, " ").toLowerCase());
+  return normal(left) === normal(right);
+}
+
 function byRecording(left: { id: string; recordedAt: string }, right: { id: string; recordedAt: string }): number {
   return left.recordedAt === right.recordedAt ? left.id.localeCompare(right.id) : left.recordedAt.localeCompare(right.recordedAt);
 }
@@ -129,7 +146,7 @@ function referenceChange(
   current: { id: string; name: string | null } | null,
 ): ActionBasisChange | null {
   // A different id means a different request, not a change in the data; the request decides.
-  if (!previewed || !current || previewed.id !== current.id || previewed.name === current.name) return null;
+  if (!previewed || !current || previewed.id !== current.id || sameName(previewed.name, current.name)) return null;
   if (current.name === null) {
     return {
       code: codes.removed,
@@ -166,7 +183,9 @@ export function diffActionBasis(
   if (newAction || !sameEmployments(previewed.employments, current.employments)) {
     const recorded = newAction
       ? actionsAfter(history, previewed.latestActionId).map((action) =>
-          action.effectiveOn ? `${ACTION_LABEL[action.actionType]} per ${action.effectiveOn}` : ACTION_LABEL[action.actionType],
+          action.effectiveOn
+            ? `${ACTION_LABEL[action.actionType]} per ${longDate(action.effectiveOn)}`
+            : ACTION_LABEL[action.actionType],
         )
       : [];
     changes.push({

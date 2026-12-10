@@ -82,7 +82,7 @@ describe("EMP-015 action basis", () => {
   it("names an action another HC officer recorded in between", () => {
     const changes = diffActionBasis(basis(), basis({ transfer: true, version: 4 }), history({ transfer: true, version: 4 }));
     expect(changes).toEqual([
-      { code: "EMPLOYMENT_CHANGED", message: "Riwayat kepegawaian berubah sejak pratinjau: Mutasi per 2027-03-01." },
+      { code: "EMPLOYMENT_CHANGED", message: "Riwayat kepegawaian berubah sejak pratinjau: Mutasi per 1 Maret 2027." },
     ]);
   });
 
@@ -107,6 +107,10 @@ describe("EMP-015 action basis", () => {
       { code: "UNIT_REMOVED", message: "Unit tujuan SDIT Contoh sudah tidak ada." },
       { code: "POSITION_REMOVED", message: "Jabatan tujuan Wali Kelas sudah tidak ada." },
     ]);
+  });
+
+  it("does not count a name re-typed with other case or spacing as a change", () => {
+    expect(diffActionBasis(basis(), basis({ unitName: "  SDIT   contoh ", positionName: "WALI KELAS" }), history())).toEqual([]);
   });
 
   it("names a basis document corrected in between", () => {

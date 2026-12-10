@@ -231,9 +231,11 @@ export function EmploymentActionDialog({
   // UX-FLOW-001: each step opens at the top of the dialog, and so does an error.
   const scroller = useRef<HTMLDivElement>(null);
   const onReview = preview !== null;
+  // EMP-015: also when a save fails as stale and when a reactivated preview arrives, so the list
+  // of changes and the new summary are what HC sees, not the button they had scrolled down to.
   useEffect(() => {
     scroller.current?.scrollTo?.({ top: 0 });
-  }, [onReview, error]);
+  }, [onReview, error, stale, preview]);
 
   // ORG-011: read as of the day this action takes effect, because that is the date the API
   // validates the code against.
@@ -365,7 +367,10 @@ export function EmploymentActionDialog({
       onRecorded(`${what}${when}.`);
     } catch (cause) {
       if (cause instanceof EmploymentActionStaleError) setStale(cause.changes);
-      else setError(failureMessage(cause));
+      // The same change, caught by the write itself in the moment after the comparison.
+      else if (cause instanceof EmploymentApiError && cause.code === "EMPLOYMENT_VERSION_CONFLICT") {
+        setStale([{ code: "EMPLOYMENT_CHANGED", message: "Riwayat kepegawaian berubah saat tindakan ini disimpan." }]);
+      } else setError(failureMessage(cause));
     } finally {
       setBusy(false);
     }
@@ -648,7 +653,7 @@ export function ActionReview({
         </p>
       ) : null}
 
-      {needsAcknowledgement ? (
+      {needsAcknowledgement && !stale ? (
         <div className="mt-3 rounded-xl border border-warning-line bg-warning-soft p-3 text-sm text-warning-ink">
           <ul className="list-disc space-y-1 pl-5">
             {preview.warnings.map((warning) => (

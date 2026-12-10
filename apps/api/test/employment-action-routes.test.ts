@@ -113,6 +113,10 @@ interface PoolOptions {
   employeeStatus?: string;
   /** EMP-015: the destination unit's current name. */
   unitName?: string;
+  /** EMP-015: the destination position's current name. */
+  positionName?: string;
+  /** EMP-015: the employment's version as history reads it (another action bumps it). */
+  employmentVersion?: number;
   /** ORG-011: the catalog rows the job_classifications lookup should answer with. */
   classifications?: Array<{ code: string; family: string }>;
 }
@@ -162,7 +166,7 @@ function createPool(persona: Persona, options: PoolOptions = {}) {
     }
     if (sql.includes("FROM positions WHERE id = $1")) {
       const known = options.unknownReference !== "position";
-      return { rows: known ? [{ "?column?": 1 }] : [], rowCount: known ? 1 : 0 };
+      return { rows: known ? [{ "?column?": 1, name: options.positionName ?? "Wali Kelas" }] : [], rowCount: known ? 1 : 0 };
     }
     if (/SELECT id, management_scope .* FROM employees WHERE id = \$1/s.test(sql)) {
       if (options.employeeRemoved) return { rows: [], rowCount: 0 };
@@ -188,7 +192,7 @@ function createPool(persona: Persona, options: PoolOptions = {}) {
         rows: [{
           id: EMPLOYMENT_ID, employeeId: EMPLOYEE_ID, legalEntityKey: null, staffType: "PENDIDIK",
           startedOn: "2026-07-01", startBasis: "RECORDED", serviceStartOn: "2026-07-01", endedOn: null,
-          endBasis: null, endPrecision: null, endReason: null, voided: false, version: 3,
+          endBasis: null, endPrecision: null, endReason: null, voided: false, version: options.employmentVersion ?? 3,
         }],
         rowCount: 1,
       };
@@ -825,13 +829,46 @@ describe("EMP-015 an action fails when its data changed after the preview", () =
     ]);
   });
 
-  it("fails the action when another action was recorded since the preview", async () => {
-    const basis = await previewedBasis({ storedVersion: 3 });
-    const { response } = await call("hc", RECORD_URL, {
-      payload: { ...TRANSFER, basis: { ...basis, employments: [{ id: EMPLOYMENT_ID, version: 2 }] } },
+  it("fails the action when the employment changed on the server since the preview", async () => {
+    const basis = await previewedBasis();
+    const { response, writes } = await call("hc", RECORD_URL, {
+      employmentVersion: 4,
+      storedVersion: 4,
+      payload: { ...TRANSFER, basis },
     });
     expect(response.statusCode).toBe(409);
-    expect(response.json().changes.map((change: { code: string }) => change.code)).toEqual(["EMPLOYMENT_CHANGED"]);
+    expect(response.json().changes).toEqual([
+      { code: "EMPLOYMENT_CHANGED", message: "Riwayat kepegawaian berubah sejak pratinjau." },
+    ]);
+    expect(writes).toEqual(["INSERT audit"]);
+  });
+
+  it("fails the action when the destination position was renamed, but not for case or spacing", async () => {
+    const withPosition = { ...TRANSFER, placement: { ...TRANSFER.placement, positionId: POSITION_ID } };
+    const preview = await call("hc", PREVIEW_URL, { payload: withPosition });
+    const basis = preview.response.json().basis;
+    expect(basis.position).toEqual({ id: POSITION_ID, name: "Wali Kelas" });
+
+    const renamed = await call("hc", RECORD_URL, { positionName: "Koordinator Kelas", payload: { ...withPosition, basis } });
+    expect(renamed.response.statusCode).toBe(409);
+    expect(renamed.response.json().changes).toEqual([
+      { code: "POSITION_CHANGED", message: "Jabatan tujuan berubah nama dari Wali Kelas menjadi Koordinator Kelas." },
+    ]);
+
+    const retyped = await call("hc", RECORD_URL, { positionName: "WALI  kelas", payload: { ...withPosition, basis } });
+    expect(retyped.response.statusCode, retyped.response.body).toBe(201);
+  });
+
+  it("refuses an action on the actor's own record as such, even with a stale basis", async () => {
+    const basis = await previewedBasis();
+    const { response, writes } = await call("hc", RECORD_URL, {
+      actorEmployeeId: EMPLOYEE_ID,
+      employeeStatus: "resigned",
+      payload: { ...TRANSFER, basis },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json().code).toBe("EMPLOYMENT_SELF_ACTION_FORBIDDEN");
+    expect(writes).toEqual([]);
   });
 
   it("reactivating means previewing again: the new basis records", async () => {

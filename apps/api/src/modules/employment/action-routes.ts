@@ -96,8 +96,10 @@ const actionBasisBody = z.object({
   employeeStatus: z.string().max(40).nullable(),
   employments: z.array(z.object({ id: z.string().uuid(), version: z.number().int().min(0) }).strict()).max(50),
   latestActionId: z.string().uuid().nullable(),
-  unit: z.object({ id: z.string().uuid(), name: z.string().max(300).nullable() }).strict().nullable(),
-  position: z.object({ id: z.string().uuid(), name: z.string().max(300).nullable() }).strict().nullable(),
+  // Names are not capped here: the server's own basis carries whatever the unit table holds, and
+  // the request body limit bounds them anyway.
+  unit: z.object({ id: z.string().uuid(), name: z.string().nullable() }).strict().nullable(),
+  position: z.object({ id: z.string().uuid(), name: z.string().nullable() }).strict().nullable(),
   documents: z.array(z.object({ id: z.string().uuid(), terms: z.string().max(400).nullable() }).strict()).max(10),
 }).strict();
 
@@ -436,8 +438,12 @@ export async function registerEmploymentActionRoutes(app: FastifyInstance, pool:
     const requestedDocumentIds = body.data.documentIds ?? [];
     const documents = await loadDecisionDocumentRefs(pool, requestedDocumentIds);
 
+    // The planner refuses an action on the actor's own record (403); it is asked here, once, so
+    // that refusal wins over EMP-015's comparison below and the audit names the right one.
+    const actor = await actorEmployeeId(session.principal);
+
     // EMP-015: what this action is read against. A record request that brings the basis its
-    // preview showed is refused when any of it changed, before anything else is checked, so HC is
+    // preview showed is refused when any of it changed, before the action is planned, so HC is
     // told what changed instead of meeting whatever refusal the new data happens to cause.
     const basis = buildActionBasis({
       employeeStatus: employee.rows[0].status ?? null,
@@ -447,17 +453,22 @@ export async function registerEmploymentActionRoutes(app: FastifyInstance, pool:
       documentIds: requestedDocumentIds,
       documents,
     });
-    if (mode === "record" && body.data.basis) {
+    if (mode === "record" && body.data.basis && actor !== params.data.employeeId) {
       const changes = diffActionBasis(body.data.basis, basis, history);
       if (changes.length > 0) {
-        await audit(pool, {
-          actorAccountId: session.principal.id,
-          action: "employment.action.stale_refused",
-          entityType: "employee",
-          entityId: params.data.employeeId,
-          employeeId: params.data.employeeId,
-          payload: { actionType: body.data.actionType, changes: changes.map((change) => change.code) },
-        });
+        try {
+          await audit(pool, {
+            actorAccountId: session.principal.id,
+            action: "employment.action.stale_refused",
+            entityType: "employee",
+            entityId: params.data.employeeId,
+            employeeId: params.data.employeeId,
+            payload: { actionType: body.data.actionType, changes: changes.map((change) => change.code) },
+          });
+        } catch (error) {
+          // The refusal stands without its audit row; HC still has to be told what changed.
+          request.log.error({ err: error }, "employment.action.stale_refused audit failed");
+        }
         await send(reply, 409, {
           code: "EMPLOYMENT_ACTION_STALE",
           message: "Gagal dicatat: data yang dirujuk tindakan ini berubah sejak pratinjau. Aktifkan ulang untuk memakai data terbaru.",
@@ -505,7 +516,7 @@ export async function registerEmploymentActionRoutes(app: FastifyInstance, pool:
     try {
       const plan = planEmploymentAction(history, toActionInput(body.data, documents), policy, {
         today,
-        actorEmployeeId: await actorEmployeeId(session.principal),
+        actorEmployeeId: actor,
         canCorrect: session.canCorrect,
         mode,
         newId: randomUUID,

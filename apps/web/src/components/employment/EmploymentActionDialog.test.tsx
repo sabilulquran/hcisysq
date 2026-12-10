@@ -256,5 +256,7 @@ describe("UX-FLOW-001 one step per screen in the action dialog", () => {
     expect(html).toContain("Pratinjau lama");
     expect(html).toContain("Ubah data");
     expect(html).not.toContain(">Simpan<");
+    // The old warnings cannot be acknowledged any more: the new preview brings its own.
+    expect(html).not.toContain("Saya sudah memeriksa");
   });
 });

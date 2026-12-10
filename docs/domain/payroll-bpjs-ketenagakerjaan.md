@@ -15,7 +15,7 @@ Di luar cakupan:
 
 - honorer dan pekerja lepas (`KONTRAK_HONORER`, `LEPAS`), B3;
 - Jaminan Kehilangan Pekerjaan (JKP): iurannya diambil dari rekomposisi JKK dan dibayar pemerintah, tidak menambah biaya yayasan maupun potongan pegawai (PP 6/2025);
-- THR: `thr.ts` menghitung sendiri dan tidak membaca kebijakan ini;
+- THR: angka THR tidak berubah karena THR hanya memakai komponen upah. Kebijakan yang berlaku tetap ikut terbaca saat periode THR dihitung: id versinya tercatat di `policy_version_ids` hasil THR, dan versi yang rusak menolak perhitungan THR juga (gagal tertutup, sama dengan kebijakan lain);
 - pelaporan ke SIPP BPJS Ketenagakerjaan dan pembayaran iuran.
 
 ## 2. Dasar hukum dan tarif
@@ -60,6 +60,7 @@ Pajak: iuran JKK dan JKM yang dibayar pemberi kerja adalah penghasilan pegawai (
 
 - `riskClass`: `SANGAT_RENDAH`, `RENDAH`, `SEDANG`, `TINGGI`, `SANGAT_TINGGI` (lima kelompok PP 44/2015). `rate` tetap diisi angka agar tarif yang dipakai tercatat di versi, bukan diturunkan diam-diam dari kelas.
 - Setiap tarif 0..0,2; `wageCap` bilangan bulat positif; `wageFloor` boleh `null`.
+- Kunci yang salah tulis (misalnya `wagefloor`) ditolak, tidak dibaca sebagai kosong.
 - Saat `enabled: true` keempat program wajib ada. `{ "source": "...", "enabled": false }` cukup untuk mematikan.
 - Versi yang rusak atau ganda menggagalkan perhitungan (`PAYROLL_POLICY_MISSING`), tidak diam-diam kembali ke tanpa iuran.
 - Batas upah JP berubah tiap 1 Maret: buka versi baru bertanggal 1 Maret; versi lama tertutup sehari sebelumnya (PAY-003 §3).
@@ -72,6 +73,8 @@ Dua kolom baru di `payroll_compensation_profiles`, ikut aturan bawa-maju profil 
 |---|---|
 | `bpjs_tk_active_from date NULL` | Tanggal mulai kepesertaan. `NULL` = bukan peserta (keadaan semua profil setelah migrasi). |
 | `bpjs_tk_pension_active boolean NOT NULL DEFAULT true` | Ikut JP. `false` untuk peserta yang tidak wajib JP (misalnya sudah mencapai usia pensiun). |
+
+Pemuatan awal (PAY-003-MIG) menerima `bpjsTkActiveFrom` dan `bpjsTkPensionActive`; berkas yang tidak menyebutnya membawa kepesertaan yang berlaku pada tanggal itu, sehingga pemuatan tidak pernah mengakhiri kepesertaan diam-diam.
 
 Di layar "Referensi Payroll", formulir profil punya pilihan BPJS Ketenagakerjaan (tetap / mulai ikut pada tanggal / berhenti) dan JP (tetap / ikut / tidak ikut).
 
@@ -115,8 +118,8 @@ Contoh fiktif (upah Rp3.000.000, SANGAT_RENDAH, ikut JP): JHT_EE 60.000; JP_EE 3
 |---|---|---|
 | B1 | Sakelar = versi kebijakan `BPJS_KETENAGAKERJAAN`. Tanpa versi, atau `enabled: false`, hasil, `policy_version_ids`, PPh21, dan slip sama persis dengan sebelumnya. | Pola `PERFORMANCE_PERCENT`/`PPH21_SETTINGS`: berlaku-efektif dan teraudit. Tes regresi mematok angka enam kasus pegawai dari `main`. |
 | B2 | Kepesertaan per profil (`bpjs_tk_active_from`, `bpjs_tk_pension_active`), bukan per unit atau jenis hubungan kerja. | Status peserta per orang berbeda-beda; profil sudah berlaku-efektif. |
-| B3 | Honorer dan pekerja lepas tidak dihitung di v1. | Upahnya dari kehadiran dan jam; kepesertaan BPJS TK bukan penerima upah mereka belum diputuskan. |
-| B4 | Iuran pegawai dipotong penuh, di luar faktor bayar (masa kerja awal 80% atau prorata). | Yayasan menyetor iuran sebulan penuh; faktor bayar tidak mengurangi kewajiban iuran. |
+| B3 | Honorer dan pekerja lepas tidak dihitung di v1. Tanggal mulai kepesertaan pada profil mereka diabaikan tanpa peringatan; jangan mengisinya sampai owner memutuskan. | Upahnya dari kehadiran dan jam; kepesertaan BPJS TK bukan penerima upah mereka belum diputuskan. |
+| B4 | Iuran pegawai dipotong penuh, di luar faktor bayar (masa kerja awal 80% atau prorata). Bila faktor sangat kecil (keluar di hari pertama bulan) dan ada potongan lain, nilai dibayar bisa negatif: perhitungan memblokir `NEGATIVE_PAYABLE` seperti biasa. HC menyelesaikannya per kasus: menunda cicilan kasbon/pinjaman bulan itu, atau mengakhiri kepesertaan sebelum bulan itu bila iuran bulan itu memang tidak dilaporkan. | Yayasan menyetor iuran sebulan penuh; faktor bayar tidak mengurangi kewajiban iuran. |
 | B5 | Upah = gaji pokok + tunjangan tetap (daftar BPJS Kesehatan), tanpa batas bawah/atas BPJS Kesehatan; `wageFloor` opsional (misalnya UMK). | Definisi upah PP 44/2015; daftar tunjangan tetap tidak digandakan. |
 | B6 | JKK dan JKM bagian yayasan masuk bruto PPh21 masa dan 1721-A1 baris 5, tanpa sakelar terpisah. JHT_ER dan JP_ER bukan penghasilan. | PMK 168/2023; berlaku hanya bila B1 menyala, sehingga masa yang sudah disahkan tidak bergeser. |
 | B7 | JHT_EE dan JP_EE selalu mengurangi penghasilan neto tahunan. | Pengurang wajib; tidak boleh bergantung pada konfigurasi. |

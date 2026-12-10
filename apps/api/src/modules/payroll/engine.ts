@@ -758,6 +758,10 @@ function computePermanent(input: EmployeePayrollInput): EmployeePayrollResult {
   const bpjsActive = bpjsIsActive(profile, payDate);
   const extraFamilyMembers = deriveExtraFamilyMembers(profile, policy);
   const bpjsBase = bpjsActive ? bpjsContributionBase(lines, policy) : 0;
+  // PAY-006 B5: the BPJS Ketenagakerjaan wage is read off the same lines as the BPJS Kesehatan
+  // base, before any line below exists, so the two "same list" wages can never drift apart.
+  const tkPolicy = policy.bpjsKetenagakerjaan ?? null;
+  const tkWage = tkPolicy && bpjsTkIsActive(profile, payDate) ? bpjsTkWage(lines, policy) : null;
   const bpjsContribution = bpjsActive
     ? roundRupiah(bpjsBase * policy.bpjsKesehatan.contributionRate)
     : 0;
@@ -790,10 +794,8 @@ function computePermanent(input: EmployeePayrollInput): EmployeePayrollResult {
 
   // PAY-006: only while a BPJS_KETENAGAKERJAAN version is in force and the profile is a
   // participant on the pay date; otherwise not one line is added (B1, B2).
-  const tkPolicy = policy.bpjsKetenagakerjaan ?? null;
-  if (tkPolicy && bpjsTkIsActive(profile, payDate)) {
-    const wage = bpjsTkWage(lines, policy);
-    lines.push(...bpjsTkLines(wage, tkPolicy, profile.bpjsTk?.pensionActive !== false));
+  if (tkPolicy && tkWage !== null) {
+    lines.push(...bpjsTkLines(tkWage, tkPolicy, profile.bpjsTk?.pensionActive !== false));
   }
 
   return finalize({ input, lines, blockers, bpjsBase, extraFamilyMembers, payFactorApplies: true });

@@ -365,6 +365,13 @@ describe("PAY-006 policy", () => {
     expect(validatePolicyPayload("BPJS_KETENAGAKERJAAN", { ...payload, jkm: { rate: 0.3 } }).ok).toBe(false);
   });
 
+  it("refuses a misspelt key instead of reading it as absent", () => {
+    expect(validatePolicyPayload("BPJS_KETENAGAKERJAAN", { ...payload, wagefloor: 3_000_000 }).ok).toBe(false);
+    expect(
+      validatePolicyPayload("BPJS_KETENAGAKERJAAN", { ...payload, jp: { ...payload.jp, wage_cap: 1 } }).ok,
+    ).toBe(false);
+  });
+
   const statutory = [
     { id: "v-scale", policyKey: "SALARY_SCALE", payload: { scale: { S1: [2_000_000] } } },
     { id: "v-mult", policyKey: "BASIC_MULTIPLIER", payload: { units: {}, knownUnitRefs: [], workPatterns: {} } },

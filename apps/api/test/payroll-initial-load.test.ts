@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { calculateEmployeePayroll, EMPTY_PERIOD_INPUTS, type PayrollPolicy } from "../src/modules/payroll/engine.js";
 import {
+  bpjsTkMembershipFor,
   canonicalJson,
   parseInitialLoadFile,
   PAYROLL_REF_NAMESPACE,
@@ -101,6 +102,45 @@ describe("profileMatches", () => {
     const desired = { ...stored, teachingHoursPerWeek: 24, annualPerformanceRate: 1, monthlyPerformanceRate: 0.75 };
     expect(profileMatches(stored as never, desired as never)).toBe(true);
     expect(profileMatches(stored as never, { ...desired, childCount: 1 } as never)).toBe(false);
+  });
+
+  it("sees a change of BPJS Ketenagakerjaan membership (PAY-006)", () => {
+    const member = { ...stored, bpjsTkActiveFrom: "2026-03-01", bpjsTkPensionActive: true };
+    expect(profileMatches(member as never, { ...member } as never)).toBe(true);
+    expect(profileMatches(member as never, { ...member, bpjsTkActiveFrom: null } as never)).toBe(false);
+    expect(profileMatches(member as never, { ...member, bpjsTkPensionActive: false } as never)).toBe(false);
+  });
+});
+
+describe("bpjsTkMembershipFor (PAY-006)", () => {
+  const EMPLOYMENT = "00000000-0000-4000-8000-000000000001";
+  const existing = [
+    { employmentId: EMPLOYMENT, effectiveFrom: "2026-01-01", bpjsTkActiveFrom: null, bpjsTkPensionActive: true },
+    { employmentId: EMPLOYMENT, effectiveFrom: "2026-03-01", bpjsTkActiveFrom: "2026-03-01", bpjsTkPensionActive: false },
+  ];
+
+  it("carries the membership in force when the file says nothing about it", () => {
+    expect(bpjsTkMembershipFor({ effectiveFrom: "2026-07-01" }, existing, EMPLOYMENT)).toEqual({
+      bpjsTkActiveFrom: "2026-03-01",
+      bpjsTkPensionActive: false,
+    });
+    expect(bpjsTkMembershipFor({ effectiveFrom: "2026-02-01" }, existing, EMPLOYMENT)).toEqual({
+      bpjsTkActiveFrom: null,
+      bpjsTkPensionActive: true,
+    });
+    expect(bpjsTkMembershipFor({ effectiveFrom: "2026-07-01" }, [], EMPLOYMENT)).toEqual({
+      bpjsTkActiveFrom: null,
+      bpjsTkPensionActive: true,
+    });
+  });
+
+  it("takes what the file sets, including an end of membership", () => {
+    expect(
+      bpjsTkMembershipFor({ effectiveFrom: "2026-07-01", bpjsTkActiveFrom: null }, existing, EMPLOYMENT),
+    ).toEqual({ bpjsTkActiveFrom: null, bpjsTkPensionActive: false });
+    expect(
+      bpjsTkMembershipFor({ effectiveFrom: "2026-07-01", bpjsTkPensionActive: true }, existing, EMPLOYMENT),
+    ).toEqual({ bpjsTkActiveFrom: "2026-03-01", bpjsTkPensionActive: true });
   });
 });
 

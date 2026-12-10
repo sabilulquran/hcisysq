@@ -143,14 +143,17 @@ const BPJS_KETENAGAKERJAAN_SCHEMA = z
   .object({
     source: z.string().trim().min(3).max(500),
     enabled: z.boolean().default(true),
-    jht: z.object({ employerRate: contributionRate, employeeRate: contributionRate }).optional(),
-    jkk: z.object({ riskClass: z.enum(JKK_RISK_CLASSES), rate: contributionRate }).optional(),
-    jkm: z.object({ rate: contributionRate }).optional(),
+    jht: z.object({ employerRate: contributionRate, employeeRate: contributionRate }).strict().optional(),
+    jkk: z.object({ riskClass: z.enum(JKK_RISK_CLASSES), rate: contributionRate }).strict().optional(),
+    jkm: z.object({ rate: contributionRate }).strict().optional(),
     jp: z
       .object({ employerRate: contributionRate, employeeRate: contributionRate, wageCap: rupiah.positive() })
+      .strict()
       .optional(),
     wageFloor: rupiah.nonnegative().nullable().default(null),
   })
+  // Strict: a misspelt key (wagefloor, wage_cap) is refused rather than read as absent.
+  .strict()
   .superRefine((value, ctx) => {
     if (!value.enabled) return;
     for (const program of ["jht", "jkk", "jkm", "jp"] as const) {

@@ -144,7 +144,7 @@ Actor `loans.manage`, bukan pemilik pinjaman (D-14). Precondition `APPROVED` dan
 
 Dalam satu transaksi: tolak approver pinjaman itu (D-14), validasi D-09 (`LOAN_DISBURSED_IN_FUTURE`, `LOAN_DISBURSED_BEFORE_APPROVAL`, `LOAN_FIRST_DUE_TOO_EARLY`, `LOAN_FIRST_DUE_TOO_LATE`), buat jadwal D-07 (`tenorMonths` baris), pinjaman → `DISBURSED`, audit `loan.disbursed`, notifikasi pegawai. Status lain: 409 `LOAN_NOT_DISBURSABLE`.
 
-*Catatan 2026-12-10 (`DRAFT`, amandemen ADR-0003 A5).* Saat aplikasi Keuangan R3 menyala, pencairan datang dari Keuangan lewat API atas nama orang yang membayar, dengan `reference` berisi nomor voucher Keuangan. D-09 dan D-14 tetap diperiksa di sini terhadap orang itu, dan aksi cairkan manual dimatikan sakelar. Pembayaran tunai/transfer §5.6 mengikuti pola yang sama mulai Keuangan R2.
+*Catatan 2026-12-10 (`DRAFT`, amandemen ADR-0003 A5).* Saat aplikasi Keuangan R3 menyala, pencairan dibayar dari Keuangan. Sebelum voucher dibayar, Keuangan memanggil pemeriksaan tanpa menulis di sini untuk orang yang akan membayar: D-14 terhadap orang itu, D-09 terhadap tanggal, status `APPROVED`, dan pegawai `active`. Setelah uang keluar, pencairan dicatat lewat API atas nama orang itu dengan `reference` berisi nomor voucher Keuangan, dan pemeriksaan yang sama dijalankan lagi. Aksi cairkan manual dimatikan sakelar. Pembayaran tunai/transfer §5.6 mengikuti pola yang sama mulai Keuangan R2, dan koreksi D-12 atas pembayaran bersumber Keuangan hanya dimulai dari Keuangan.
 
 ### 5.6 Pembayaran dan pelunasan
 

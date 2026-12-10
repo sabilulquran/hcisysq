@@ -394,7 +394,7 @@ DRAFT → COLLECTING → CALCULATED → SUBMITTED → APPROVED → PAYMENT_CONFI
 
 Aturan:
 
-- **Konfirmasi bayar dari aplikasi Keuangan** (`DRAFT`, amandemen ADR-0003 2026-12-10 A2). Saat Keuangan R3 menyala, transisi "konfirmasi bayar" datang dari Keuangan atas nama orang yang membayar, dan aksi manualnya dimatikan sakelar. Sampai itu tabel di atas berlaku tanpa perubahan.
+- **Konfirmasi bayar dari aplikasi Keuangan** (`DRAFT`, amandemen ADR-0003 2026-12-10 A2). Saat Keuangan R3 menyala, transisi "konfirmasi bayar" datang dari Keuangan atas nama orang yang membayar. HCIS tetap memeriksa bahwa akun HCIS orang itu memegang `payroll.payments.confirm` dan bahwa versi ringkasan cocok, lalu aksi manualnya dimatikan sakelar. Sampai itu tabel di atas berlaku tanpa perubahan.
 - Satu periode per bulan per legal entity; operasi bersifat idempoten (mengulang aksi tidak menggandakan hasil).
 - APPROVED mengunci snapshot input, versi kebijakan, dan baris hasil. Hasil revisi menyimpan lineage ke versi sebelumnya.
 - Slip yang sudah dipublikasikan tidak diubah (PAYSLIP-001). Koreksi setelah publikasi memakai slip revisi yang membawa baris penanda `Status: Revisi` pada slip itu sendiri; slip lama ditandai `superseded_by_id` dan tidak lagi muncul di daftar slip pegawai, tetapi tetap tersimpan. Mekanismenya §10 butir 8.

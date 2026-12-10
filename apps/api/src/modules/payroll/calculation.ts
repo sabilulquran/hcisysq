@@ -130,6 +130,9 @@ export type ProfileRow = {
   bankAccountName: string | null;
   ptkpStatus: string | null;
   pph21Excluded: boolean | null;
+  /** PAY-006. Optional: readers that never pay BPJS Ketenagakerjaan (readiness, THR) omit them. */
+  bpjsTkActiveFrom?: string | null;
+  bpjsTkPensionActive?: boolean;
 };
 
 type InputRow = {
@@ -269,6 +272,11 @@ export function profileOf(employment: EmploymentRow, profile: ProfileRow | undef
     },
     bankAccountNumber: profile.bankAccountNumber,
     bankAccountName: profile.bankAccountName,
+    // PAY-006: present only when the row says someone takes part, so the profile of everyone
+    // else is the very object it was before.
+    ...(profile.bpjsTkActiveFrom
+      ? { bpjsTk: { activeFrom: profile.bpjsTkActiveFrom, pensionActive: profile.bpjsTkPensionActive !== false } }
+      : {}),
   };
 }
 
@@ -601,7 +609,9 @@ export async function calculatePeriod(
               to_char(bpjs_active_from, 'YYYY-MM-DD') AS "bpjsActiveFrom",
               bpjs_extra_family_override AS "bpjsExtraFamilyOverride",
               bank_account_number AS "bankAccountNumber", bank_account_name AS "bankAccountName",
-              ptkp_status AS "ptkpStatus", pph21_report_excluded AS "pph21Excluded"
+              ptkp_status AS "ptkpStatus", pph21_report_excluded AS "pph21Excluded",
+              to_char(bpjs_tk_active_from, 'YYYY-MM-DD') AS "bpjsTkActiveFrom",
+              bpjs_tk_pension_active AS "bpjsTkPensionActive"
        FROM payroll_compensation_profiles
        WHERE employment_id = ANY($1::uuid[])
          AND effective_from <= $2::date
@@ -967,6 +977,8 @@ export async function calculatePeriod(
         termCategory: employment.termCategory,
         earnings: result.lines.filter((line) => line.category === "EARNING").map((line) => ({ code: line.code, amount: line.amount })),
         deductions: result.lines.filter((line) => line.category === "DEDUCTION").map((line) => ({ code: line.code, amount: line.amount })),
+        // PAY-006: JKK and JKM the yayasan pays are taxable income (pph21.ts employerRiskPremium).
+        employerCosts: result.lines.filter((line) => line.category === "EMPLOYER_COST").map((line) => ({ code: line.code, amount: line.amount })),
         attendanceDays: employmentInputs.contractAttendanceDays,
       });
       resultByEmployment.set(employment.employmentId, { result, row: resultRows[resultRows.length - 1]!, resultId });

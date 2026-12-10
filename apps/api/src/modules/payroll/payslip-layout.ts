@@ -22,6 +22,8 @@ export const HEALTH_ALLOWANCE_COMPONENT = "BPJS_KES_ALLOW";
 export const HEALTH_CONTRIBUTION_COMPONENT = "BPJS_KES";
 /** PPh21 the yayasan bears (section 7.5), an EMPLOYER_COST line. */
 export const EMPLOYER_PPH21_COMPONENT = "PPH21_EMPLOYER";
+/** PAY-006: the yayasan's BPJS Ketenagakerjaan share (JHT, JKK, JKM, JP), EMPLOYER_COST lines. */
+export const EMPLOYER_BPJS_TK_COMPONENTS: readonly string[] = ["BPJS_TK_JHT_ER", "BPJS_TK_JKK", "BPJS_TK_JKM", "BPJS_TK_JP_ER"];
 
 export type LayoutLine = { componentCode: string; category: string; amount: string | number };
 
@@ -42,6 +44,11 @@ export function employerBorneHealthContribution(lines: readonly LayoutLine[]): b
   return allowance > 0n && allowance === contribution ? allowance : 0n;
 }
 
+/** PAY-006: what the yayasan pays to BPJS Ketenagakerjaan for one result, all four programmes summed. */
+export function employerBorneBpjsTk(lines: readonly LayoutLine[]): bigint {
+  return EMPLOYER_BPJS_TK_COMPONENTS.reduce((total, code) => total + sumOf(lines, code, "EMPLOYER_COST"), 0n);
+}
+
 /** PPh21 the yayasan bears on one result; negative on a final masa pajak that returns over-withheld TER. */
 export function employerBornePph21(lines: readonly LayoutLine[]): bigint {
   return sumOf(lines, EMPLOYER_PPH21_COMPONENT, "EMPLOYER_COST");
@@ -57,6 +64,8 @@ export type PayslipPresentation<Line extends LayoutLine> = {
   deductionTotal: bigint;
   /** The block "Ditanggung yayasan"; both 0 on the earlier layout. */
   employerHealthContribution: bigint;
+  /** PAY-006: the yayasan's BPJS Ketenagakerjaan share; 0 on the earlier layout. */
+  employerBpjsTk: bigint;
   employerPph21: bigint;
 };
 
@@ -82,6 +91,7 @@ export function presentPayslip<Line extends LayoutLine>(
     gross: BigInt(result.gross) - pair,
     deductionTotal: BigInt(result.deductions) - pair,
     employerHealthContribution: pair,
+    employerBpjsTk: layout.employerBlock ? employerBorneBpjsTk(lines) : 0n,
     employerPph21: layout.employerBlock ? employerBornePph21(lines) : 0n,
   };
 }

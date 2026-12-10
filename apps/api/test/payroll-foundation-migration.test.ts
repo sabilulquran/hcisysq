@@ -97,7 +97,10 @@ describe.skipIf(!allowed)("0069 payroll foundation migration", () => {
       );
       expect(rows.map((row) => row.code)).toEqual([
         "ADJUST_DEDUCT", "ADJUST_EARN", "ARREARS", "BASIC", "BPJS_KES", "BPJS_KES_ALLOW",
-        "BPJS_KES_EXTRA", "CHILD", "CHILD_EDU", "FUNC", "LOAN", "OTHER_INCOME", "OVERTIME",
+        "BPJS_KES_EXTRA",
+        // PAY-006, migration 0190.
+        "BPJS_TK_JHT_EE", "BPJS_TK_JHT_ER", "BPJS_TK_JKK", "BPJS_TK_JKM", "BPJS_TK_JP_EE", "BPJS_TK_JP_ER",
+        "CHILD", "CHILD_EDU", "FUNC", "LOAN", "OTHER_INCOME", "OVERTIME",
         "PERF", "PJ_MEDIA", "POS", "PPH21_EMPLOYER", "REIMBURSE", "SPECIAL_QUAL", "SPOUSE", "TEACH_FEE",
         "TEACH_OVER", "TEACH_SHORT", "THR", "TRANSPORT",
       ]);
@@ -193,6 +196,19 @@ describe.skipIf(!allowed)("0069 payroll foundation migration", () => {
       );
     });
 
+    it("accepts the BPJS_KETENAGAKERJAAN key (migration 0190, PAY-006) and opens no version of it", async () => {
+      const { rows } = await client.query<{ count: string }>(
+        "SELECT count(*)::text AS count FROM payroll_policy_versions WHERE policy_key = 'BPJS_KETENAGAKERJAAN'",
+      );
+      // B1: the switch stays off until someone opens a version.
+      expect(Number(rows[0]!.count)).toBe(0);
+      await client.query(
+        `INSERT INTO payroll_policy_versions(id, policy_key, effective_from, effective_to, payload, source)
+         VALUES ($1, 'BPJS_KETENAGAKERJAAN', DATE '2010-01-01', DATE '2010-12-31', $2::jsonb, 'uji sintetis')`,
+        [randomUUID(), JSON.stringify({ source: "uji sintetis", enabled: false })],
+      );
+    });
+
     it("supersedes the first THR version from the owner decision date (migration 0167, T5)", async () => {
       const { rows } = await client.query<{
         effectiveFrom: string;
@@ -258,6 +274,20 @@ describe.skipIf(!allowed)("0069 payroll foundation migration", () => {
         [randomUUID(), employmentId],
         "23514",
       );
+    });
+
+    it("leaves every profile outside BPJS Ketenagakerjaan, with JP on, until HC says otherwise (migration 0190)", async () => {
+      const id = randomUUID();
+      await client.query(
+        `INSERT INTO payroll_compensation_profiles(id, employment_id, effective_from) VALUES ($1, $2, DATE '2026-01-01')`,
+        [id, employmentId],
+      );
+      const { rows } = await client.query<{ activeFrom: string | null; pension: boolean }>(
+        `SELECT bpjs_tk_active_from AS "activeFrom", bpjs_tk_pension_active AS pension
+         FROM payroll_compensation_profiles WHERE id = $1`,
+        [id],
+      );
+      expect(rows).toEqual([{ activeFrom: null, pension: true }]);
     });
 
     it("refuses an active BPJS date on an unregistered segment", async () => {

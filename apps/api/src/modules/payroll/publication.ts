@@ -27,6 +27,9 @@ import { findPayslipLayout } from "./policy-store.js";
 import { formatRupiah } from "./reports.js";
 import { LATEST_RESULTS_OF_PERIOD, writeAudit } from "./store.js";
 
+/** PAY-006 B8: the block line of the yayasan's BPJS Ketenagakerjaan share. */
+export const EMPLOYER_BPJS_TK_LABEL = "Iuran BPJS Ketenagakerjaan ditanggung yayasan";
+
 /** Drafting is only sensible while the period is paid and not reopened. */
 const DRAFTABLE_STATES = ["PAYMENT_CONFIRMED", "PUBLISHED"];
 
@@ -138,6 +141,15 @@ export function buildPayslipLines(
     payslip.push({
       label: nameOf(HEALTH_CONTRIBUTION_COMPONENT, "Iuran BPJS Kesehatan"),
       value: formatRupiah(shown.employerHealthContribution.toString()),
+      section: "employer",
+    });
+  }
+  if (shown.employerBpjsTk !== 0n) {
+    // PAY-006 B8: one line for the four programmes, so the block stays short; the label is fixed
+    // because it sums four catalog components.
+    payslip.push({
+      label: EMPLOYER_BPJS_TK_LABEL,
+      value: formatRupiah(shown.employerBpjsTk.toString()),
       section: "employer",
     });
   }

@@ -189,6 +189,32 @@ describe.skipIf(!allowed)("PAY-003 reference data against PostgreSQL", () => {
       expect(Number(later.annualPerformanceRate)).toBe(1.1);
     });
 
+    it("keeps BPJS Ketenagakerjaan membership across profiles until HC ends it (PAY-006)", async () => {
+      const first = await openCompensationProfile(pool, profile("2026-01-01"), actorAccountId);
+      expect(first).toMatchObject({ bpjsTkActiveFrom: null, bpjsTkPensionActive: true });
+
+      const joined = await openCompensationProfile(
+        pool,
+        { employmentId, effectiveFrom: "2026-03-01", bpjsTkActiveFrom: "2026-03-01", bpjsTkPensionActive: false },
+        actorAccountId,
+      );
+      expect(joined).toMatchObject({ bpjsTkActiveFrom: "2026-03-01", bpjsTkPensionActive: false });
+
+      const later = await openCompensationProfile(
+        pool,
+        { employmentId, effectiveFrom: "2026-07-01", bankName: "BSI" },
+        actorAccountId,
+      );
+      expect(later).toMatchObject({ bpjsTkActiveFrom: "2026-03-01", bpjsTkPensionActive: false });
+
+      const left = await openCompensationProfile(
+        pool,
+        { employmentId, effectiveFrom: "2026-10-01", bpjsTkActiveFrom: null },
+        actorAccountId,
+      );
+      expect(left).toMatchObject({ bpjsTkActiveFrom: null, bpjsTkPensionActive: false });
+    });
+
     it("clears a field the new profile sends as null, which is a decision", async () => {
       await openCompensationProfile(
         pool,

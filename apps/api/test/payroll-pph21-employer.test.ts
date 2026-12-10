@@ -308,7 +308,7 @@ describe("employer cost summary", () => {
         { componentCode: "BPJS_KES_ALLOW", amount: "1500000" },
         { componentCode: "PPH21_EMPLOYER", amount: "255000" },
       ]),
-    ).toEqual({ bpjsKesehatan: "1500000", pph21: "255000", total: "1755000" });
-    expect(employerCostSummary([])).toEqual({ bpjsKesehatan: "0", pph21: "0", total: "0" });
+    ).toEqual({ bpjsKesehatan: "1500000", bpjsKetenagakerjaan: "0", pph21: "255000", total: "1755000" });
+    expect(employerCostSummary([])).toEqual({ bpjsKesehatan: "0", bpjsKetenagakerjaan: "0", pph21: "0", total: "0" });
   });
 });

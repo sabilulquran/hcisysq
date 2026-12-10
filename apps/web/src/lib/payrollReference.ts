@@ -42,6 +42,10 @@ export interface PayrollCompensationProfile {
   annualPerformanceRate: string | null;
   monthlyPerformanceRate: string | null;
   bpjsSegment: string;
+  /** PAY-006: BPJS Ketenagakerjaan participant from this date; null is not a participant. */
+  bpjsTkActiveFrom?: string | null;
+  /** PAY-006: false leaves Jaminan Pensiun out (past pension age, or not enrolled). */
+  bpjsTkPensionActive?: boolean;
   ptkpStatus: string | null;
   /** PAY-003 section 5.3: kept out of the PPh21 report while this profile applies. */
   pph21ReportExcluded: boolean;
@@ -181,6 +185,31 @@ const POLICY_LABELS: Record<string, string> = {
 /** The policy key as an operator reads it; an unknown key is shown as it is. */
 export function policyLabel(policyKey: string): string {
   return POLICY_LABELS[policyKey] ?? policyKey;
+}
+
+/**
+ * PAY-006: the BPJS Ketenagakerjaan part of a new profile. "carry" sends nothing, so the server
+ * carries the participation in force; "join" needs a date; "stop" clears it on purpose.
+ */
+export type BpjsTkChoice = "carry" | "join" | "stop";
+export type BpjsTkPensionChoice = "carry" | "on" | "off";
+
+export function bpjsTkProfileFields(
+  choice: BpjsTkChoice,
+  activeFrom: string,
+  pension: BpjsTkPensionChoice,
+): { ok: true; fields: Record<string, unknown> } | { ok: false; message: string } {
+  const fields: Record<string, unknown> = {};
+  if (choice === "join") {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(activeFrom)) {
+      return { ok: false, message: "Isi tanggal mulai kepesertaan BPJS Ketenagakerjaan." };
+    }
+    fields.bpjsTkActiveFrom = activeFrom;
+  } else if (choice === "stop") {
+    fields.bpjsTkActiveFrom = null;
+  }
+  if (pension !== "carry") fields.bpjsTkPensionActive = pension === "on";
+  return { ok: true, fields };
 }
 
 /**

@@ -19,7 +19,7 @@ Termasuk:
 Di luar cakupan:
 
 - **rumus perhitungan**: PAY-005 tidak mengubah satu pun rumus PAY-003. Pemeriksaan yang berasal dari mesin memanggil mesin apa adanya (§3.2);
-- **iuran BPJS Ketenagakerjaan**: pekerjaan terpisah;
+- **iuran BPJS Ketenagakerjaan**: dibangun terpisah sebagai PAY-006 (`payroll-bpjs-ketenagakerjaan.md`); kepesertaan kosong bukan temuan kesiapan;
 - **periode THR** (R2);
 - penyimpanan hasil pemeriksaan (R4).
 

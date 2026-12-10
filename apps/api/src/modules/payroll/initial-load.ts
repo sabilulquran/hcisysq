@@ -127,6 +127,7 @@ const profileRow = profileBody
     nip: z.string().trim().min(1).max(64),
     effectiveFrom: realDate,
     bpjsActiveFrom: realDate.nullable().optional(),
+    bpjsTkActiveFrom: realDate.nullable().optional(),
     unit: label,
     functional: label,
     structural: label,
@@ -391,6 +392,8 @@ const PROFILE_FIELDS: Array<{ key: keyof CompensationProfileRow & keyof NewCompe
   { key: "pph21ReportExcluded", kind: "bool" },
   { key: "pph21ReportExclusionReason", kind: "text" },
   { key: "pjMediaRatePerContent", kind: "int" },
+  { key: "bpjsTkActiveFrom", kind: "text" },
+  { key: "bpjsTkPensionActive", kind: "bool" },
   { key: "bankName", kind: "text" },
   { key: "bankAccountNumber", kind: "text" },
   { key: "bankAccountName", kind: "text" },
@@ -427,6 +430,25 @@ export function pph21ExclusionFor(
   return inForce?.pph21ReportExcluded
     ? { pph21ReportExcluded: true, pph21ReportExclusionReason: inForce.pph21ReportExclusionReason }
     : { pph21ReportExcluded: false, pph21ReportExclusionReason: null };
+}
+
+/**
+ * PAY-006: BPJS Ketenagakerjaan membership, the same way. A file that says nothing about it
+ * carries what is in force on that date, so a load never quietly ends a membership HC set;
+ * a file that sets either field sets both, the other one carried.
+ */
+export function bpjsTkMembershipFor(
+  data: { effectiveFrom: string; bpjsTkActiveFrom?: string | null | undefined; bpjsTkPensionActive?: boolean | undefined },
+  existing: ReadonlyArray<Pick<CompensationProfileRow, "employmentId" | "effectiveFrom" | "bpjsTkActiveFrom" | "bpjsTkPensionActive">>,
+  employmentId: string,
+): { bpjsTkActiveFrom: string | null; bpjsTkPensionActive: boolean } {
+  const inForce = existing
+    .filter((item) => item.employmentId === employmentId && item.effectiveFrom <= data.effectiveFrom)
+    .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+  return {
+    bpjsTkActiveFrom: data.bpjsTkActiveFrom !== undefined ? data.bpjsTkActiveFrom : (inForce?.bpjsTkActiveFrom ?? null),
+    bpjsTkPensionActive: data.bpjsTkPensionActive ?? inForce?.bpjsTkPensionActive ?? true,
+  };
 }
 
 export function profileMatches(existing: CompensationProfileRow, desired: NewCompensationProfile): boolean {
@@ -736,6 +758,7 @@ async function buildPlan(client: PoolClient, file: InitialLoadFile, actorAccount
       // force on that date rather than resetting it to "reported": legacy has no
       // such column, and a load must not quietly undo an exclusion HC set.
       ...pph21ExclusionFor(data, existingProfiles.rows, employment.employmentId),
+      ...bpjsTkMembershipFor(data, existingProfiles.rows, employment.employmentId),
       pjMediaRatePerContent: data.pjMediaRatePerContent ?? null,
       bankName: data.bankName ?? null,
       bankAccountNumber: data.bankAccountNumber ?? null,

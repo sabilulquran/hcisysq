@@ -392,6 +392,13 @@ export function AdminPayrollPeriodPage() {
                     <dt className="text-muted-foreground">BPJS Kesehatan ditanggung yayasan</dt>
                     <dd className="font-medium">{formatRupiah(report.employerCostSummary.bpjsKesehatan)}</dd>
                   </div>
+                  {report.employerCostSummary.bpjsKetenagakerjaan &&
+                  report.employerCostSummary.bpjsKetenagakerjaan !== "0" ? (
+                    <div>
+                      <dt className="text-muted-foreground">BPJS Ketenagakerjaan ditanggung yayasan</dt>
+                      <dd className="font-medium">{formatRupiah(report.employerCostSummary.bpjsKetenagakerjaan)}</dd>
+                    </div>
+                  ) : null}
                   <div>
                     <dt className="text-muted-foreground">PPh21 ditanggung yayasan</dt>
                     <dd className="font-medium">{formatRupiah(report.employerCostSummary.pph21)}</dd>

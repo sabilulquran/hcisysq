@@ -21,6 +21,7 @@
 import type { Pool } from "pg";
 
 import { quoteCsvCell } from "../../lib/csv.js";
+import { BPJS_TK_EMPLOYER_CODES } from "./engine.js";
 import { HEALTH_ALLOWANCE_COMPONENT, HEALTH_CONTRIBUTION_COMPONENT } from "./payslip-layout.js";
 import type { Pph21Report, Pph21Row, Pph21SourceRow } from "./pph21.js";
 import { findPayslipLayout } from "./policy-store.js";
@@ -82,8 +83,9 @@ export type PeriodReport = {
    * What the yayasan pays on top of net pay (section 7, "ringkasan biaya yayasan"):
    * the BPJS Kesehatan contribution it funds through BPJS_KES_ALLOW, and PPh21 it
    * bears (PPH21_EMPLOYER, only when PPH21_SETTINGS.employerBorne is on, section 7.5).
+   * PAY-006: the yayasan's BPJS Ketenagakerjaan share (JHT, JKK, JKM, JP), "0" without it.
    */
-  employerCostSummary: { bpjsKesehatan: string; pph21: string; total: string };
+  employerCostSummary: { bpjsKesehatan: string; bpjsKetenagakerjaan: string; pph21: string; total: string };
   /**
    * "Total pendapatan" and "Total potongan" as the payslips of this period state
    * them (section 7.6). `totals.gross` and `totals.deductions` are the
@@ -162,8 +164,14 @@ export function employerCostSummary(
 ): PeriodReport["employerCostSummary"] {
   const amount = (code: string) => BigInt(byComponent.find((row) => row.componentCode === code)?.amount ?? "0");
   const bpjsKesehatan = amount("BPJS_KES_ALLOW");
+  const bpjsKetenagakerjaan = BPJS_TK_EMPLOYER_CODES.reduce((total, code) => total + amount(code), 0n);
   const pph21 = amount("PPH21_EMPLOYER");
-  return { bpjsKesehatan: String(bpjsKesehatan), pph21: String(pph21), total: String(bpjsKesehatan + pph21) };
+  return {
+    bpjsKesehatan: String(bpjsKesehatan),
+    bpjsKetenagakerjaan: String(bpjsKetenagakerjaan),
+    pph21: String(pph21),
+    total: String(bpjsKesehatan + bpjsKetenagakerjaan + pph21),
+  };
 }
 
 export async function buildPeriodReport(pool: Pool, periodId: string): Promise<PeriodReport> {
@@ -549,10 +557,11 @@ export async function previousPeriodId(pool: Pool, periodId: string): Promise<st
  * masa pajak).
  */
 export async function loadPph21SourceRows(pool: Pick<Pool, "query">, periodId: string, employeeId?: string): Promise<Pph21SourceRow[]> {
-  const { rows } = await pool.query<Omit<Pph21SourceRow, "payFactor" | "earnings" | "deductions"> & {
+  const { rows } = await pool.query<Omit<Pph21SourceRow, "payFactor" | "earnings" | "deductions" | "employerCosts"> & {
     payFactor: string;
     earnings: Array<{ code: string; amount: string | number }>;
     deductions: Array<{ code: string; amount: string | number }>;
+    employerCosts: Array<{ code: string; amount: string | number }>;
   }>(
     `SELECT latest.employment_id AS "employmentId",
             emp.id AS "employeeId",
@@ -594,6 +603,12 @@ export async function loadPph21SourceRows(pool: Pick<Pool, "query">, periodId: s
               FROM payroll_result_lines l
               WHERE l.result_id = latest.id AND l.category = 'DEDUCTION'
             ), '[]'::jsonb) AS deductions,
+            -- PAY-006: JKK and JKM among these are taxable premiums (pph21.ts employerRiskPremium).
+            coalesce((
+              SELECT jsonb_agg(jsonb_build_object('code', l.component_code, 'amount', l.amount::text))
+              FROM payroll_result_lines l
+              WHERE l.result_id = latest.id AND l.category = 'EMPLOYER_COST'
+            ), '[]'::jsonb) AS "employerCosts",
             -- The attendance the calculation itself used (its input snapshot), so
             -- daily TER divides by the days that were paid, not today's inputs.
             (latest.input_snapshot -> 'inputs' ->> 'contractAttendanceDays')::numeric::float8 AS "attendanceDays"
@@ -611,6 +626,7 @@ export async function loadPph21SourceRows(pool: Pick<Pool, "query">, periodId: s
     payFactor: Number(row.payFactor),
     earnings: row.earnings.map((line) => ({ code: line.code, amount: Number(line.amount) })),
     deductions: (row.deductions ?? []).map((line) => ({ code: line.code, amount: Number(line.amount) })),
+    employerCosts: (row.employerCosts ?? []).map((line) => ({ code: line.code, amount: Number(line.amount) })),
   }));
 }
 
@@ -763,6 +779,10 @@ export function pph21RowNote(row: Pph21Row): string {
     notes.push(
       `Bruto termasuk iuran BPJS Kesehatan yang dibayar yayasan ${formatRupiah(row.employerHealthPremium)}`,
     );
+  }
+  // PAY-006 B6: JKK and JKM the yayasan pays are part of the gross.
+  if (row.employerRiskPremium > 0) {
+    notes.push(`Bruto termasuk iuran JKK dan JKM yang dibayar yayasan ${formatRupiah(row.employerRiskPremium)}`);
   }
   if (row.flags.includes("MIXED_TERMS")) {
     notes.push("Pegawai ini juga memiliki employment tetap bulan ini; seluruh bruto memakai TER bulanan 21-100-01");

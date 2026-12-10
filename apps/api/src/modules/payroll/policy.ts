@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 
-import type { EducationLevel, PayrollPolicy } from "./engine.js";
+import type { BpjsKetenagakerjaanPolicy, EducationLevel, PayrollPolicy } from "./engine.js";
 
 export const POLICY_KEYS = [
   "SALARY_SCALE",
@@ -28,7 +28,7 @@ export const POLICY_KEYS = [
  * absence must not refuse a calculation the way a missing BPJS policy does
  * (specification section 10 item 6).
  */
-export const OPTIONAL_POLICY_KEYS = ["VARIANCE_THRESHOLD", "PERFORMANCE_PERCENT"] as const;
+export const OPTIONAL_POLICY_KEYS = ["VARIANCE_THRESHOLD", "PERFORMANCE_PERCENT", "BPJS_KETENAGAKERJAAN"] as const;
 
 export const DEFAULT_VARIANCE_THRESHOLD = { relative: 0.1, absolute: 50_000, manualInput: 1_000_000 };
 
@@ -125,6 +125,67 @@ const PERFORMANCE_PERCENT_SCHEMA = z
   });
 
 export type PerformancePercentPolicy = z.infer<typeof PERFORMANCE_PERCENT_SCHEMA>;
+
+/** PAY-006: the JKK risk groups of PP 44/2015 (annex I), from very low to very high. */
+export const JKK_RISK_CLASSES = ["SANGAT_RENDAH", "RENDAH", "SEDANG", "TINGGI", "SANGAT_TINGGI"] as const;
+
+/** A contribution rate: a share of the wage, never above 20%. */
+const contributionRate = z.number().min(0).max(0.2);
+
+/**
+ * PAY-006 BPJS Ketenagakerjaan (docs/domain/payroll-bpjs-ketenagakerjaan.md). The version is the
+ * switch, like PERFORMANCE_PERCENT: no version in force on the pay date, or `enabled: false`, and
+ * the calculation writes no BPJS Ketenagakerjaan line at all. Every rate, the JKK risk class and
+ * the JP wage cap come from the row the process owner loads from PP 44/2015, PP 45/2015,
+ * PP 46/2015 and the yearly JP cap notice; none is written in code.
+ */
+const BPJS_KETENAGAKERJAAN_SCHEMA = z
+  .object({
+    source: z.string().trim().min(3).max(500),
+    enabled: z.boolean().default(true),
+    jht: z.object({ employerRate: contributionRate, employeeRate: contributionRate }).strict().optional(),
+    jkk: z.object({ riskClass: z.enum(JKK_RISK_CLASSES), rate: contributionRate }).strict().optional(),
+    jkm: z.object({ rate: contributionRate }).strict().optional(),
+    jp: z
+      .object({ employerRate: contributionRate, employeeRate: contributionRate, wageCap: rupiah.positive() })
+      .strict()
+      .optional(),
+    wageFloor: rupiah.nonnegative().nullable().default(null),
+  })
+  // Strict: a misspelt key (wagefloor, wage_cap) is refused rather than read as absent.
+  .strict()
+  .superRefine((value, ctx) => {
+    if (!value.enabled) return;
+    for (const program of ["jht", "jkk", "jkm", "jp"] as const) {
+      if (value[program] === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [program],
+          message: "wajib diisi selama BPJS Ketenagakerjaan aktif",
+        });
+      }
+    }
+  });
+
+export type BpjsKetenagakerjaanPayload = z.infer<typeof BPJS_KETENAGAKERJAAN_SCHEMA>;
+
+/** Reads a stored BPJS_KETENAGAKERJAAN payload: the engine policy when on, null when switched off. */
+export function parseBpjsKetenagakerjaanPolicy(
+  payload: unknown,
+): { ok: true; policy: BpjsKetenagakerjaanPolicy | null } | { ok: false; message: string } {
+  const result = BPJS_KETENAGAKERJAAN_SCHEMA.safeParse(payload);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    const where = issue && issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
+    return { ok: false, message: `${where}${issue?.message ?? "bentuk kebijakan tidak sesuai"}` };
+  }
+  const value = result.data;
+  if (!value.enabled) return { ok: true, policy: null };
+  return {
+    ok: true,
+    policy: { jht: value.jht!, jkk: value.jkk!, jkm: value.jkm!, jp: value.jp!, wageFloor: value.wageFloor },
+  };
+}
 
 const PPH21_TER_SCHEMA = z.object({
   // The legal reference the table was copied from, kept inside the payload so
@@ -418,6 +479,8 @@ const PAYLOAD_SCHEMAS = {
   EARLY_SERVICE: z.object({ months: z.number().int().min(0), netRate: rate }),
   VARIANCE_THRESHOLD: z.object({ relative: rate, absolute: rupiah, manualInput: rupiah }),
   PERFORMANCE_PERCENT: PERFORMANCE_PERCENT_SCHEMA,
+  // PAY-006: read by the monthly calculation; absent or switched off, nothing changes.
+  BPJS_KETENAGAKERJAAN: BPJS_KETENAGAKERJAAN_SCHEMA,
   // Not read by the engine: the PPh21 report reads it (reports.ts, pph21.ts).
   PPH21_TER: PPH21_TER_SCHEMA,
   // Read by the annual calculation and the 1721-A1 (pph21-annual.ts).
@@ -579,6 +642,44 @@ export function resolvePolicy(rows: readonly PolicyVersionRow[]): PolicyResoluti
     }
   }
 
+  // PAY-006: optional and fail-closed like PERFORMANCE_PERCENT. A version that cannot be read
+  // refuses the calculation, because dropping BPJS Ketenagakerjaan silently would underpay the
+  // fund while HC believes it is deducted. Switched off, nothing is added to versionIds, so the
+  // period stores exactly what it stored before.
+  let bpjsKetenagakerjaan: BpjsKetenagakerjaanPolicy | null = null;
+  const tkRows = byKey.get("BPJS_KETENAGAKERJAAN") ?? [];
+  if (tkRows.length > 1) {
+    return {
+      ok: false,
+      problems: [
+        {
+          policyKey: "BPJS_KETENAGAKERJAAN",
+          code: "DUPLICATE",
+          message: "Lebih dari satu versi kebijakan BPJS_KETENAGAKERJAAN berlaku pada tanggal periode ini.",
+        },
+      ],
+    };
+  }
+  if (tkRows[0]) {
+    const tkParsed = parseBpjsKetenagakerjaanPolicy(tkRows[0].payload);
+    if (!tkParsed.ok) {
+      return {
+        ok: false,
+        problems: [
+          {
+            policyKey: "BPJS_KETENAGAKERJAAN",
+            code: "INVALID",
+            message: `Isi kebijakan BPJS_KETENAGAKERJAAN tidak sesuai bentuk yang dibutuhkan: ${tkParsed.message}.`,
+          },
+        ],
+      };
+    }
+    if (tkParsed.policy) {
+      bpjsKetenagakerjaan = tkParsed.policy;
+      versionIds.push(tkRows[0].id);
+    }
+  }
+
   const policy: PayrollPolicy = {
     salaryScale: scale.scale as Partial<Record<EducationLevel, readonly number[]>>,
     unitBasicMultipliers: multiplier.units,
@@ -596,6 +697,8 @@ export function resolvePolicy(rows: readonly PolicyVersionRow[]): PolicyResoluti
     },
     contract,
     earlyService,
+    // Present only when switched on, so a policy without it is the very object it was before.
+    ...(bpjsKetenagakerjaan ? { bpjsKetenagakerjaan } : {}),
   };
 
   return { ok: true, policy, versionIds, variance, performancePercent };

@@ -291,9 +291,12 @@ export async function checkPayrollReadiness(pool: Pool, scope: ReadinessScope): 
 
 /**
  * PAY-005 R8: the employments the period pays by today's data against those its last
- * calculation run holds. A difference means someone joined or left after the calculation (a
- * contract extended, a hire or an end recorded late), which neither a stored blocker nor the
- * input fingerprint shows: submitting would leave a person unpaid or pay one who has gone.
+ * calculation run holds. A difference means someone joined or left the population after the
+ * calculation (a contract extended, a hire recorded late, an end before the period recorded
+ * late), which neither a stored blocker nor the input fingerprint shows: submitting would leave
+ * a person unpaid or pay one who has gone. It does not see a change inside an employment that
+ * stays in the population (an end in the middle of the period, another term category, an edited
+ * profile): that needs the master data the calculation read, which results do not store yet.
  */
 export async function populationDrift(
   pool: Pool | PoolClient,

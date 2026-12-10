@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import type { Pool, QueryResultRow } from "pg";
 
+import { normalizeWhatsAppNumber } from "../meetings/whatsapp.js";
 import type { OrganizationSnapshot } from "../organization/domain.js";
 import { jakartaBusinessDate } from "../organization/jakarta-date.js";
 import { PostgresOrganizationRepository } from "../organization/repository.js";
@@ -23,6 +24,12 @@ interface EmployeeDirectoryRow extends QueryResultRow {
   startedOn: string | Date | null;
   endedOn: string | Date | null;
   removedAt: Date | null;
+  /**
+   * KERJA-IMPL-002 §7.1. Nomor telepon mentah dari employees.phone, dinormalkan di sini.
+   * Wajib, bukan opsional, supaya pemanggil baru tidak bisa lupa dan diam-diam memancarkan
+   * snapshot tanpa nomor ketika sakelarnya hidup.
+   */
+  phone: string | null;
   /**
    * EMP-005 S2B §8.7. A record marked "di luar pengelolaan HCIS" is published
    * like a removed one: still identifiable, never active. Required rather
@@ -117,8 +124,15 @@ export function buildOrganizationDirectorySnapshot(input: {
   identities: EmployeeIdentityRow[];
   asOf: string;
   generatedAt?: string;
+  /**
+   * KERJA-IMPL-002 §7.1. Bawaannya mati. Saat mati medan `whatsappNumber` tidak dipancarkan
+   * sama sekali (bukan null), sehingga muatan dan version hash-nya sama persis dengan
+   * sebelum medan ini ada — pembaca Hub yang belum menerimanya tidak melihat perubahan.
+   */
+  publishWhatsapp?: boolean;
 }): OrganizationDirectorySnapshot {
   const { snapshot, asOf } = input;
+  const publishWhatsapp = input.publishWhatsapp ?? false;
   if (snapshot.changeSet.status !== "PUBLISHED" || snapshot.changeSet.effectiveOn > asOf) {
     throw new OrganizationDirectoryContractError("Only an effective PUBLISHED snapshot can be exported.");
   }
@@ -215,13 +229,15 @@ export function buildOrganizationDirectorySnapshot(input: {
       .sort((left, right) =>
         left.issuer.localeCompare(right.issuer) || left.subject.localeCompare(right.subject));
 
+    const active = employee.status === "active"
+      && employee.removedAt === null
+      && employee.managementScope === "MANAGED";
+
     return {
       id: personExternalId(employee.id),
       employeeNumber: employee.employeeNumber,
       displayName: employee.fullName,
-      active: employee.status === "active"
-        && employee.removedAt === null
-        && employee.managementScope === "MANAGED",
+      active,
       employmentStatus: employee.employmentStatus,
       startedOn: dateText(employee.startedOn),
       endedOn: dateText(employee.endedOn),
@@ -229,6 +245,13 @@ export function buildOrganizationDirectorySnapshot(input: {
       structuralPositionIds,
       primaryStructuralPositionId,
       identityRefs,
+      /**
+       * §7.1: hanya untuk orang yang aktif. Orang yang keluar tidak boleh menerima pesan
+       * kerja walau nomornya masih tercatat di HCIS.
+       */
+      ...(publishWhatsapp
+        ? { whatsappNumber: active ? normalizeWhatsAppNumber(employee.phone) : null }
+        : {}),
     };
   }).sort((left, right) => left.id.localeCompare(right.id));
 
@@ -269,6 +292,12 @@ export function buildOrganizationDirectorySnapshot(input: {
 export async function loadOrganizationDirectorySnapshot(
   pool: Pool,
   asOf: string,
+  /**
+   * KERJA-IMPL-002 §7.1. Wajib dan tanpa nilai bawaan, bukan opsional: nilai bawaan di sini
+   * adalah cabang yang tidak pernah dijalankan siapa pun, jadi tidak ada uji yang bisa
+   * menjaganya, padahal ini satu-satunya penjaga data pribadi di jalur ini.
+   */
+  options: { publishWhatsapp: boolean },
 ): Promise<OrganizationDirectorySnapshot> {
   const repository = new PostgresOrganizationRepository(pool);
   const snapshot = await repository.loadEffectiveSnapshot(asOf);
@@ -288,7 +317,8 @@ export async function loadOrganizationDirectorySnapshot(
          started_on AS "startedOn",
          ended_on AS "endedOn",
          removed_at AS "removedAt",
-         management_scope AS "managementScope"
+         management_scope AS "managementScope",
+         phone
        FROM employees
        ORDER BY id`,
     ),
@@ -310,5 +340,6 @@ export async function loadOrganizationDirectorySnapshot(
     employees: employees.rows,
     identities: identities.rows,
     asOf,
+    publishWhatsapp: options.publishWhatsapp,
   });
 }

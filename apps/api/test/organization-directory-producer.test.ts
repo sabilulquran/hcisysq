@@ -105,6 +105,7 @@ function employees() {
       endedOn: null,
       removedAt: null,
       managementScope: "MANAGED" as "MANAGED" | "OUTSIDE_HCIS",
+      phone: "0812-3456-7890",
     },
     {
       id: ids.employeeTwo,
@@ -116,6 +117,7 @@ function employees() {
       endedOn: null,
       removedAt: new Date("2026-09-20T00:00:00.000Z"),
       managementScope: "MANAGED" as "MANAGED" | "OUTSIDE_HCIS",
+      phone: "628129999888",
     },
   ];
 }
@@ -240,5 +242,81 @@ describe("ORG-006 producer snapshot", () => {
     expect(serialized).not.toContain(ids.rootRow);
     expect(serialized).not.toContain("PRIVATE-CODE");
     expect(serialized).not.toContain("Private acting/reporting reason");
+  });
+  describe("KERJA-IMPL-002 \u00a77.1 nomor WhatsApp", () => {
+    const base = {
+      snapshot: sourceSnapshot(),
+      identities: [],
+      asOf: "2026-09-24",
+      generatedAt: "2026-09-24T01:30:00.000Z",
+    };
+    const satu = `hcis:employee:${ids.employeeOne}`;
+    const build = (publishWhatsapp: boolean, rows = employees()) =>
+      buildOrganizationDirectorySnapshot({ ...base, employees: rows, publishWhatsapp });
+
+    it("tidak memancarkan medannya sama sekali selama sakelarnya mati", () => {
+      const mati = build(false);
+      const person = mati.people.find((item) => item.id === satu);
+      // Bukan null: medannya tidak ada, supaya muatannya sama persis dengan sebelum medan ini
+      // ada dan pembaca yang belum menerimanya tidak melihat perubahan apa pun.
+      expect(Object.keys(person ?? {})).not.toContain("whatsappNumber");
+      expect(JSON.stringify(mati)).not.toContain("812");
+      // Dan karena medannya tidak ada, version hash-nya pun tidak bergeser.
+      const tanpaSakelar = buildOrganizationDirectorySnapshot({ ...base, employees: employees() });
+      expect(mati.version).toBe(tanpaSakelar.version);
+    });
+
+    it("memancarkan E.164 ternormalisasi ketika sakelarnya hidup", () => {
+      const hidup = build(true);
+      const person = hidup.people.find((item) => item.id === satu);
+      // "0812-3456-7890" di employees.phone, tanda hubung dan nol di depan dirapikan.
+      expect(person?.whatsappNumber).toBe("+6281234567890");
+      // Medan baru mengubah isi orangnya, jadi version hash-nya memang harus bergeser.
+      expect(hidup.version).not.toBe(build(false).version);
+    });
+
+    it("menerima bentuk 62… dan 8… sebagai nomor yang sama", () => {
+      for (const ditulis of ["081234567890", "6281234567890", "81234567890", " +62 812 3456 7890 "]) {
+        const rows = employees();
+        rows[0] = { ...rows[0]!, phone: ditulis };
+        const person = build(true, rows).people.find((item) => item.id === satu);
+        expect(person?.whatsappNumber).toBe("+6281234567890");
+      }
+    });
+
+    it("nomor yang tidak terbaca menjadi null, bukan error dan bukan teks mentah", () => {
+      // Satu nomor yang salah tidak boleh menjatuhkan snapshot: itu akan menghentikan
+      // Direktori untuk setiap aplikasi, bukan hanya menghilangkan satu pesan.
+      for (const sampah of ["", "   ", "-", "ext. 204", "021-5551234", "+60123456789", "0812345", null]) {
+        const rows = employees();
+        rows[0] = { ...rows[0]!, phone: sampah };
+        const hasil = build(true, rows);
+        const person = hasil.people.find((item) => item.id === satu);
+        expect(person?.whatsappNumber).toBeNull();
+        expect(JSON.stringify(hasil)).not.toContain("5551234");
+        expect(JSON.stringify(hasil)).not.toContain("60123456789");
+      }
+    });
+
+    it("orang yang tidak aktif tidak punya nomor walau employees.phone terisi", () => {
+      // Pegawai dua nomornya terisi tapi removedAt-nya tidak null, jadi active === false.
+      const dua = build(true).people.find((item) => item.id === `hcis:employee:${ids.employeeTwo}`);
+      expect(dua?.active).toBe(false);
+      expect(dua?.whatsappNumber).toBeNull();
+      expect(JSON.stringify(build(true))).not.toContain("9999888");
+
+      // Dan itu berlaku untuk setiap jalan menuju tidak aktif, bukan hanya removedAt.
+      for (const tidakAktif of [
+        { status: "resigned" as const },
+        { managementScope: "OUTSIDE_HCIS" as const },
+        { removedAt: new Date("2026-09-01T00:00:00.000Z") },
+      ]) {
+        const rows = employees();
+        rows[0] = { ...rows[0]!, ...tidakAktif };
+        const person = build(true, rows).people.find((item) => item.id === satu);
+        expect(person?.active).toBe(false);
+        expect(person?.whatsappNumber).toBeNull();
+      }
+    });
   });
 });

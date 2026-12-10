@@ -41,6 +41,18 @@ const envSchema = z
       z.string().url().optional(),
     ),
     ORG_DIRECTORY_EXPORT_ENABLED: z.enum(["0", "1"]).default("0"),
+    /**
+     * KERJA-IMPL-002 §7.1 (keputusan owner 10 Desember 2026): memancarkan nomor WhatsApp
+     * pegawai di snapshot Organization Directory, supaya Kerja SQ bisa mengirim pengingat
+     * tanpa menyimpan buku nomornya sendiri. Namanya mengikuti spesifikasi lintas repository
+     * itu, bukan awalan ORG_DIRECTORY_ di sekitarnya.
+     *
+     * Bawaannya mati, dan hanya boleh dinyalakan setelah rilis SQ Hub yang menerima medan
+     * `whatsappNumber` hidup di production. Skema pembacanya `.strict()`: memancarkannya
+     * lebih awal menolak seluruh snapshot dan menghentikan sinkronisasi Direktori untuk
+     * setiap aplikasi, bukan hanya nomornya.
+     */
+    HCIS_DIRECTORY_PUBLISH_WHATSAPP: z.enum(["0", "1"]).default("0"),
     // REIMB-001 D-11 DRAFT: recording a reimbursement as paid through payroll. Stays off until the
     // owner makes PAY-003 the official payslip path (docs/domain/reimbursement.md §9).
     REIMBURSEMENT_PAYROLL_HANDOFF_ENABLED: z.enum(["0", "1"]).default("0"),

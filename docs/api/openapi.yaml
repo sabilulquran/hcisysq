@@ -4245,6 +4245,13 @@ components:
             properties:
               issuer: { type: string, format: uri }
               subject: { type: string, minLength: 1 }
+        # KERJA-IMPL-002 7.1 (keputusan owner 10 Desember 2026): nomor WhatsApp pegawai aktif,
+        # hanya hadir ketika HCIS_DIRECTORY_PUBLISH_WHATSAPP=1 — karena itu opsional, bukan
+        # required. Sengaja tanpa pattern E.164: medan yang gagal pada skema ketat ini menolak
+        # SELURUH snapshot, bukan satu orang, sehingga satu nomor ganjil akan menghentikan
+        # Direktori untuk setiap aplikasi. Bentuknya dijaga produsen dan pemakainya.
+        # Consumer Direktori tidak membacanya: SQ Hub membuangnya dari API baca mesinnya.
+        whatsappNumber: { type: [string, 'null'], maxLength: 40 }
 
     AdmsDevice:
       type: object

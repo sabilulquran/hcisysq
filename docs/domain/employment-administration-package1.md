@@ -559,12 +559,19 @@ menggabungkan. Ini pilihan sadar, bukan kelalaian.
 **Yang perlu diketahui pembaca berikutnya.** Hari ini `human_capital_admin` dipegang **tepat satu
 akun**, milik owner sendiri, jadi penggabungan ini melebarkan kewenangan satu orang dan tidak lebih.
 Itu berhenti benar begitu peran ini diberikan kepada orang kedua: izinnya ikut datang bersama bundel
-HC sehari-hari, tanpa pengumuman. Dua hal menggantikan peran sempit yang tidak jadi dibuat. Setiap
-tindakan mencatat `usedCorrectionAuthority` di payload audit `employment.action.recorded`, sehingga
-pencatatan yang benar-benar bersandar pada izin ini bisa didaftar terpisah dari pencatatan biasa
-(`warnings` tidak bisa menjawab itu — `BACKDATED` muncul juga untuk keterlambatan sehari yang masih
-di dalam jendela); dan penjaga aksi-atas-diri-sendiri tetap menolak petugas yang mencatat atas
-employment-nya sendiri.
+HC sehari-hari, tanpa pengumuman. Dua hal menggantikan peran sempit yang tidak jadi dibuat.
+
+Pertama, jejak audit. Izin ini membuka **empat** hal, semuanya di modul employment: `REVERSAL`,
+pencatatan mundur melebihi `backdatingWindowDays`, koreksi PK/SK yang sudah tertaut ke tindakan, dan
+penggantian berkas pindaian dokumen yang sudah terkunci. Dua yang pertama dicatat lewat
+`usedCorrectionAuthority` di payload audit `employment.action.recorded`, sehingga bisa didaftar
+terpisah dari pencatatan biasa — `warnings` tidak bisa menjawab itu, karena `BACKDATED` muncul juga
+untuk keterlambatan sehari yang masih di dalam jendela. Dua yang terakhir tidak memakai penanda itu,
+tetapi masing-masing menerbitkan peristiwa auditnya sendiri, jadi tidak ada pemakaian izin ini yang
+lolos tanpa jejak.
+
+Kedua, penjaga aksi-atas-diri-sendiri tetap menolak petugas yang mencatat atas employment-nya
+sendiri.
 
 **Izin aktor.** `--actor-account` adalah **atribusi, bukan gerbang autentikasi**: tidak ada sesi dan
 tidak ada MFA di belakangnya, jadi siapa pun yang bisa menjalankan perintah ini di server bisa memilih

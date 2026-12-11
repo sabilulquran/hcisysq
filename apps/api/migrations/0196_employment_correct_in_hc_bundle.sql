@@ -34,6 +34,9 @@
 -- Down: DELETE FROM role_permissions
 --       WHERE permission_key = 'employment.correct'
 --         AND role_id = (SELECT id FROM roles WHERE role_key = 'human_capital_admin');
+--       Also drop 'employment.correct' from HC_ADMIN_PERMISSIONS in
+--       apps/api/src/modules/auth/permissions.ts; the auth011 suite compares the two and will
+--       fail if only one side is reverted.
 INSERT INTO role_permissions (role_id, permission_key)
 SELECT role.id, 'employment.correct'
 FROM roles role

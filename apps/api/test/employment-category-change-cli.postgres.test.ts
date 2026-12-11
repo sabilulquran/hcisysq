@@ -75,9 +75,11 @@ describe.skipIf(!allowed)("EMP-005 category change from the CLI, against Postgre
        VALUES ($1, $2, 1, 'TETAP', '2022-07-01', $3)`,
       [randomUUID(), employmentId, baselineId],
     );
+    // FOUNDATION_BOARD, not SUPER_ADMIN: `accounts_check2` makes a Super Admin carry a full MFA
+    // secret, and the actor here only has to be a real account the audit row can point at.
     await client.query(
       `INSERT INTO accounts(id, email, principal_type, status, password_hash)
-       VALUES ($1, $2, 'SUPER_ADMIN', 'active', 'x')`,
+       VALUES ($1, $2, 'FOUNDATION_BOARD', 'active', 'x')`,
       [accountId, `s8-${accountId}@example.test`],
     );
     return { employeeId, employmentId, accountId };

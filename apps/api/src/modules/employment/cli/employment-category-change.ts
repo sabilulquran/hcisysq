@@ -1,23 +1,22 @@
-// EMP-005 §8.2, "Tindakan tanpa dokumen wajib": record a CATEGORY_CHANGE for ONE employee while
-// the rollout mode is still OFF or SHADOW, where the HTTP route refuses every action (§8.1).
+// EMP-005 §8.2: record a CATEGORY_CHANGE for ONE employee while the rollout mode is still OFF or
+// SHADOW, where the HTTP route refuses every action (§8.1).
 //
 // This exists for one reason: a category change decided by the owner has to reach payroll, and
-// payroll reads `employment_terms` whatever the rollout mode says. The HTTP route stays the only
-// path once the mode is AUTHORITATIVE, and this command refuses to run there.
+// payroll reads `employment_terms` whatever the rollout mode says. The route stays the only path
+// once the mode is AUTHORITATIVE, and this command refuses to run there.
 //
-// Decision D-08 (a Perjanjian Kerja or SK behind every contract action) is NOT relaxed here by
-// default: without --without-required-document the command fails exactly like the API, with
-// DECISION_DOCUMENT_REQUIRED. The flag is the owner's per-case exception, it needs --reason, and it
-// marks the row `required_document_waived` so every such action is findable in one query:
+// Decision D-08 is enforced here exactly as the API enforces it. The plan is built by
+// `planEmploymentAction` in `record` mode, so without a matching Perjanjian Kerja the command
+// fails with DECISION_DOCUMENT_REQUIRED, and a PK whose contract dates disagree with the new term
+// fails with PK_TERM_MISMATCH. Register the document first:
 //
-//   SELECT employee_id, action_type, effective_on, reason_note
-//   FROM employment_actions WHERE required_document_waived AND state = 'ACTIVE';
+//   npm --workspace @hcis/api run employment:decision-document -- --pk …
 //
-// Dry-run unless --apply. Prints counts, dates and codes only: no names or other personal data.
+// Dry-run unless --apply. Prints ids, dates and codes only: no names or other personal data.
 //
 //   npm --workspace @hcis/api run employment:category-change -- --employee <uuid>
-//       --category <CATEGORY> --effective YYYY-MM-DD [--term-end YYYY-MM-DD]
-//       --reason "<why>" [--without-required-document] [--acknowledge <CODE> ...]
+//       --category <KATEGORI> --effective YYYY-MM-DD [--term-end YYYY-MM-DD]
+//       --document <uuid dokumen> --reason "<alasan>" [--acknowledge <KODE> ...]
 //       [--actor-account <uuid>] [--apply]
 
 import { randomUUID } from "node:crypto";
@@ -33,56 +32,64 @@ import {
   type EmploymentCategory,
   type EmploymentWarningCode,
 } from "../domain/index.js";
-import { persistAction } from "../infrastructure/postgres-action-store.js";
+import { loadDecisionDocumentRefs, persistAction } from "../infrastructure/postgres-action-store.js";
 import { getRolloutMode, jakartaToday, loadHistories } from "../infrastructure/postgres-employment-store.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function parseArgs(argv: string[]) {
   const employeeIds: string[] = [];
+  const documentIds: string[] = [];
   const acknowledge: string[] = [];
   let category: string | null = null;
   let effectiveOn: string | null = null;
   let termEndOn: string | null = null;
+  let contractReference: string | null = null;
   let reason: string | null = null;
   let actorAccountId: string | null = null;
-  let withoutDocument = false;
   let apply = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--apply") apply = true;
-    else if (arg === "--without-required-document") withoutDocument = true;
     else if (arg === "--employee") employeeIds.push(argv[++index] ?? "");
+    else if (arg === "--document") documentIds.push(argv[++index] ?? "");
     else if (arg === "--acknowledge") acknowledge.push(argv[++index] ?? "");
     else if (arg === "--category") category = argv[++index] ?? "";
     else if (arg === "--effective") effectiveOn = argv[++index] ?? "";
     else if (arg === "--term-end") termEndOn = argv[++index] ?? "";
+    else if (arg === "--contract-reference") contractReference = argv[++index] ?? "";
     else if (arg === "--reason") reason = argv[++index] ?? "";
     else if (arg === "--actor-account") actorAccountId = argv[++index] ?? "";
     else throw new Error(`Argumen tidak dikenal: ${arg}`);
   }
-  // One employee at a time, on purpose: this is a per-case exception the owner approved, not a
-  // bulk tool. A list would make it one.
+  // One employee at a time, on purpose: this is a per-case path the owner approved while the
+  // screens are closed, not a bulk tool. A list would make it one.
   if (employeeIds.length !== 1) throw new Error("--employee harus diberikan tepat satu kali.");
   if (!UUID.test(employeeIds[0]!)) throw new Error("--employee harus berupa UUID pegawai.");
+  if (documentIds.length === 0) {
+    throw new Error(
+      "--document wajib: daftarkan Perjanjian Kerja-nya dulu dengan employment:decision-document.",
+    );
+  }
+  if (documentIds.some((id) => !UUID.test(id))) throw new Error("--document harus berupa UUID dokumen.");
   if (!category || !(EMPLOYMENT_CATEGORIES as readonly string[]).includes(category)) {
     throw new Error(`--category harus salah satu dari ${EMPLOYMENT_CATEGORIES.join(", ")}.`);
   }
   if (!effectiveOn || !isIsoDate(effectiveOn)) throw new Error("--effective harus berformat YYYY-MM-DD.");
   if (termEndOn !== null && !isIsoDate(termEndOn)) throw new Error("--term-end harus berformat YYYY-MM-DD.");
   if (!reason) throw new Error("--reason wajib diisi.");
-  if (withoutDocument && !reason) throw new Error("--without-required-document membutuhkan --reason.");
   if (actorAccountId !== null && !UUID.test(actorAccountId)) throw new Error("--actor-account harus berupa UUID akun.");
   if (apply && !actorAccountId) throw new Error("--apply membutuhkan --actor-account <uuid akun HCIS>.");
   return {
     employeeId: employeeIds[0]!,
+    documentIds,
     category: category as EmploymentCategory,
     effectiveOn,
     termEndOn,
+    contractReference,
     reason,
     acknowledge: acknowledge as EmploymentWarningCode[],
     actorAccountId,
-    withoutDocument,
     apply,
   };
 }
@@ -93,14 +100,18 @@ async function main(): Promise<number> {
   try {
     const { mode } = await getRolloutMode(pool);
     if (mode === "AUTHORITATIVE") {
-      throw new Error(
-        "Mode rollout AUTHORITATIVE: catat perubahan ini lewat layar kepegawaian, bukan CLI ini.",
-      );
+      throw new Error("Mode rollout AUTHORITATIVE: catat perubahan ini lewat layar kepegawaian, bukan CLI ini.");
     }
 
     const today = jakartaToday();
     const history = (await loadHistories(pool, [args.employeeId])).get(args.employeeId);
     if (!history) throw new Error("Pegawai ini tidak punya riwayat kepegawaian; tidak ada yang bisa diubah.");
+
+    // The planner decides whether these satisfy D-08; a document id that does not exist simply is
+    // not in the list, and the plan then fails with DECISION_DOCUMENT_REQUIRED like any other.
+    const documents = await loadDecisionDocumentRefs(pool, args.documentIds);
+    const missing = args.documentIds.filter((id) => !documents.some((document) => document.id === id));
+    if (missing.length > 0) throw new Error(`Dokumen tidak ditemukan: ${missing.join(", ")}`);
 
     const actorEmployeeId = args.actorAccountId
       ? ((
@@ -116,23 +127,17 @@ async function main(): Promise<number> {
       effectiveOn: args.effectiveOn,
       category: args.category,
       termEndOn: args.termEndOn,
-      contractReference: null,
+      contractReference: args.contractReference,
       reasonNote: args.reason,
-      documents: [],
+      documents,
     };
-    const base = {
-      today,
-      actorEmployeeId,
-      canCorrect: false,
-      newId: randomUUID,
-      waiveRequiredDocument: args.withoutDocument,
-    };
+    const base = { today, actorEmployeeId, canCorrect: false, newId: randomUUID };
 
-    // Preview first, only to learn which warnings the operator has to acknowledge; the real plan is
-    // always built in record mode, so a dry-run enforces every rule --apply would.
+    // Preview first, only to learn which warnings have to be acknowledged; the real plan is always
+    // built in record mode, so a clean dry-run means --apply will pass the same checks.
     const preview = planEmploymentAction(history, input, DEFAULT_EMPLOYMENT_POLICY, { ...base, mode: "preview" });
     const acknowledged = args.apply ? args.acknowledge : preview.warnings;
-    const plan = planEmploymentAction(history, input, DEFAULT_EMPLOYMENT_POLICY, {
+    const plan = planEmploymentAction(history, { ...input, acknowledgedWarnings: acknowledged }, DEFAULT_EMPLOYMENT_POLICY, {
       ...base,
       mode: "record",
       newId: () => preview.actionId,
@@ -146,22 +151,20 @@ async function main(): Promise<number> {
       termEndOn: args.termEndOn,
       categoryFrom: plan.previousSnapshot.category ?? null,
       categoryTo: args.category,
-      requiredDocumentWaived: plan.requiredDocumentWaived,
+      documentIds: plan.documentIds,
       warnings: plan.warnings,
       acknowledged,
     };
 
     if (!args.apply) {
       console.log(JSON.stringify(summary, null, 2));
-      if (plan.warnings.length > 0) {
-        console.log(
-          `Dry-run: tambahkan --apply, --actor-account, dan ${plan.warnings
-            .map((warning) => `--acknowledge ${warning}`)
-            .join(" ")} untuk menyimpan.`,
-        );
-      } else {
-        console.log("Dry-run: tidak ada data yang ditulis. Tambahkan --apply untuk menyimpan.");
-      }
+      console.log(
+        plan.warnings.length > 0
+          ? `Dry-run: tambahkan --apply, --actor-account, dan ${plan.warnings
+              .map((warning) => `--acknowledge ${warning}`)
+              .join(" ")} untuk menyimpan.`
+          : "Dry-run: tidak ada data yang ditulis. Tambahkan --apply untuk menyimpan.",
+      );
       return 0;
     }
 

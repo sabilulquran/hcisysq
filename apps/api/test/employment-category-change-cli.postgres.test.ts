@@ -1,8 +1,8 @@
-// EMP-005 §8.2 "Tindakan tanpa dokumen wajib" against real PostgreSQL: the one-employee CLI path
-// records a CATEGORY_CHANGE while the rollout mode is OFF and the required Perjanjian Kerja does
-// not exist. Two things have to hold, and neither is visible in the domain tests:
-//   - the row is marked `required_document_waived`, so the exception is findable in one query;
-//   - the `employees` row is left alone, because in OFF the EMP-004 import owns those columns.
+// EMP-005 §8.2 against real PostgreSQL: the OFF-mode CLI path for a category change. The point of
+// the path is that it opens the door without loosening the rules, so the test proves both halves:
+//   - D-08 still bites. No Perjanjian Kerja, or one whose dates disagree, and nothing is recorded.
+//   - With the document registered, the action lands, the term splits, the document is linked, and
+//     the `employees` row is left to the EMP-004 import, which owns it while the mode is OFF.
 // Only runs on the loopback CI database; every write is rolled back.
 
 import { randomUUID } from "node:crypto";
@@ -11,11 +11,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import {
   DEFAULT_EMPLOYMENT_POLICY as policy,
+  EmploymentDomainError,
   planEmploymentAction,
+  validateDecisionDocument,
   type ActionInput,
   type PlanningContext,
 } from "../src/modules/employment/domain/index.js";
-import { persistAction } from "../src/modules/employment/infrastructure/postgres-action-store.js";
+import { loadDecisionDocumentRefs, persistAction } from "../src/modules/employment/infrastructure/postgres-action-store.js";
+import { insertDecisionDocument } from "../src/modules/employment/infrastructure/postgres-decision-document-store.js";
 import { loadHistories } from "../src/modules/employment/infrastructure/postgres-employment-store.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -30,7 +33,7 @@ const MASTER_COLUMNS = `status, employment_status AS "employmentStatus", employm
   organizational_unit_id AS "unitId", position_id AS "positionId", functional_position AS "functionalPosition",
   structural_position AS "structuralPosition", started_on::text AS "startedOn", ended_on::text AS "endedOn"`;
 
-describe.skipIf(!allowed)("EMP-005 category change without its required document, against PostgreSQL", () => {
+describe.skipIf(!allowed)("EMP-005 category change from the CLI, against PostgreSQL", () => {
   let pool: Pool;
   let client: PoolClient;
 
@@ -80,56 +83,82 @@ describe.skipIf(!allowed)("EMP-005 category change without its required document
     return { employeeId, employmentId, accountId };
   }
 
-  function context(overrides: Partial<PlanningContext> = {}): PlanningContext {
-    return {
-      today: "2026-12-11",
-      actorEmployeeId: null,
-      canCorrect: false,
-      mode: "record",
-      newId: randomUUID,
-      waiveRequiredDocument: true,
-      ...overrides,
-    };
+  /** Registered the way the CLI registers it: same validation, same insert as the screen. */
+  async function registerPk(employeeId: string, accountId: string, from: string, to: string) {
+    const validation = validateDecisionDocument({
+      documentKind: "PERJANJIAN_KERJA",
+      documentNumber: `PK-S8-${randomUUID()}`,
+      signedOn: "2026-12-20",
+      pkType: "PK_BARU",
+      employeeId,
+      contractFrom: from,
+      contractTo: to,
+      category: "LEPAS",
+    });
+    if (!validation.ok) throw new Error(validation.failure.message);
+    return insertDecisionDocument(client, validation.value, accountId);
   }
 
-  const toLepas: ActionInput = {
+  function context(): PlanningContext {
+    return { today: "2026-12-11", actorEmployeeId: null, canCorrect: false, mode: "record", newId: randomUUID };
+  }
+
+  const toLepas = (documents: Awaited<ReturnType<typeof loadDecisionDocumentRefs>>): ActionInput => ({
     actionType: "CATEGORY_CHANGE",
     effectiveOn: "2027-01-01",
     category: "LEPAS",
     termEndOn: "2027-12-31",
-    documents: [],
-    reasonNote: "Keputusan owner; Perjanjian Kerja menyusul.",
-    acknowledgedWarnings: ["REQUIRED_DOCUMENT_WAIVED"],
-  };
+    documents,
+    reasonNote: "Keputusan owner; Perjanjian Kerja terdaftar.",
+  });
 
-  it("marks the action, writes the new term, and leaves the master row to the import", async () => {
+  function expectFailure(fn: () => unknown, code: string) {
+    try {
+      fn();
+    } catch (error) {
+      expect(error).toBeInstanceOf(EmploymentDomainError);
+      expect((error as EmploymentDomainError).code).toBe(code);
+      return;
+    }
+    throw new Error(`expected ${code}`);
+  }
+
+  it("refuses the change while no Perjanjian Kerja is registered (D-08)", async () => {
+    const { employeeId } = await permanentEmployee();
+    const history = (await loadHistories(client, [employeeId])).get(employeeId)!;
+    expectFailure(() => planEmploymentAction(history, toLepas([]), policy, context()), "DECISION_DOCUMENT_REQUIRED");
+  });
+
+  it("refuses a Perjanjian Kerja whose contract dates are not the term being recorded", async () => {
+    const { employeeId, accountId } = await permanentEmployee();
+    const wrong = await registerPk(employeeId, accountId, "2027-01-01", "2028-12-31");
+    const documents = await loadDecisionDocumentRefs(client, [wrong]);
+    const history = (await loadHistories(client, [employeeId])).get(employeeId)!;
+    expectFailure(() => planEmploymentAction(history, toLepas(documents), policy, context()), "PK_TERM_MISMATCH");
+  });
+
+  it("records the change against the registered document and leaves the master row to the import", async () => {
     const { employeeId, employmentId, accountId } = await permanentEmployee();
     const before = await client.query(`SELECT ${MASTER_COLUMNS} FROM employees WHERE id = $1`, [employeeId]);
 
+    const documentId = await registerPk(employeeId, accountId, "2027-01-01", "2027-12-31");
+    const documents = await loadDecisionDocumentRefs(client, [documentId]);
     const history = (await loadHistories(client, [employeeId])).get(employeeId)!;
-    const plan = planEmploymentAction(history, toLepas, policy, context());
+    const plan = planEmploymentAction(history, toLepas(documents), policy, context());
     const persisted = await persistAction(client, {
       plan,
       actorAccountId: accountId,
       idempotencyKey: `cli:category-change:${plan.actionId}`,
-      reasonNote: toLepas.reasonNote!,
-      acknowledgedWarnings: ["REQUIRED_DOCUMENT_WAIVED"],
+      reasonNote: "Keputusan owner; Perjanjian Kerja terdaftar.",
+      acknowledgedWarnings: [],
       today: "2026-12-11",
     });
 
-    // No projection in OFF: the EMP-004 import still owns those nine columns.
+    // No projection while the mode is OFF: those nine columns still belong to the import.
     expect(persisted.projection).toBeNull();
     const after = await client.query(`SELECT ${MASTER_COLUMNS} FROM employees WHERE id = $1`, [employeeId]);
     expect(after.rows[0]).toEqual(before.rows[0]);
     expect(after.rows[0].status).toBe("resigned");
-
-    const action = await client.query<{ waived: boolean; warnings: string[] }>(
-      `SELECT required_document_waived AS waived, acknowledged_warning_codes AS warnings
-       FROM employment_actions WHERE id = $1`,
-      [plan.actionId],
-    );
-    expect(action.rows[0]?.waived).toBe(true);
-    expect(action.rows[0]?.warnings).toContain("REQUIRED_DOCUMENT_WAIVED");
 
     const terms = await client.query<{ category: string; from: string; to: string | null }>(
       `SELECT category, effective_from::text AS from, effective_to::text AS to
@@ -141,40 +170,18 @@ describe.skipIf(!allowed)("EMP-005 category change without its required document
       { category: "LEPAS", from: "2027-01-01", to: "2027-12-31" },
     ]);
 
-    const audit = await client.query<{ payload: { requiredDocumentWaived: boolean; rolloutMode: string } }>(
+    const links = await client.query<{ documentId: string }>(
+      `SELECT document_id AS "documentId" FROM employment_action_documents WHERE action_id = $1`,
+      [plan.actionId],
+    );
+    expect(links.rows).toEqual([{ documentId }]);
+
+    const audit = await client.query<{ payload: { rolloutMode: string; documentCount: number } }>(
       `SELECT payload FROM employment_audit_events
        WHERE action = 'employment.action.recorded' AND entity_id = $1`,
       [plan.actionId],
     );
-    expect(audit.rows[0]?.payload.requiredDocumentWaived).toBe(true);
     expect(audit.rows[0]?.payload.rolloutMode).toBe("OFF");
-  });
-
-  it("finds every waived action in one query, and no ordinary action with it", async () => {
-    const { employeeId, accountId } = await permanentEmployee();
-    const history = (await loadHistories(client, [employeeId])).get(employeeId)!;
-    const plan = planEmploymentAction(history, toLepas, policy, context());
-    await persistAction(client, {
-      plan,
-      actorAccountId: accountId,
-      idempotencyKey: `cli:category-change:${plan.actionId}`,
-      reasonNote: toLepas.reasonNote!,
-      acknowledgedWarnings: ["REQUIRED_DOCUMENT_WAIVED"],
-      today: "2026-12-11",
-    });
-
-    const outstanding = await client.query<{ id: string; actionType: string }>(
-      `SELECT id, action_type AS "actionType" FROM employment_actions
-       WHERE required_document_waived AND state = 'ACTIVE' AND employee_id = $1`,
-      [employeeId],
-    );
-    expect(outstanding.rows).toEqual([{ id: plan.actionId, actionType: "CATEGORY_CHANGE" }]);
-
-    const baselineRows = await client.query<{ count: string }>(
-      `SELECT count(*)::text AS count FROM employment_actions
-       WHERE employee_id = $1 AND action_type = 'BASELINE' AND required_document_waived`,
-      [employeeId],
-    );
-    expect(baselineRows.rows[0]?.count).toBe("0");
+    expect(audit.rows[0]?.payload.documentCount).toBe(1);
   });
 });

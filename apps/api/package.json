@@ -16,6 +16,7 @@
     "employment:baseline": "node --env-file=.env.local --import tsx src/modules/employment/cli/employment-baseline.ts",
     "payroll:initial-load": "node --env-file=.env.local --import tsx src/modules/payroll/cli/payroll-initial-load.ts",
     "payroll:tax-identity-import": "node --env-file=.env.local --import tsx src/modules/payroll/cli/payroll-tax-identity-import.ts",
+    "employment:decision-document": "node --env-file=.env.local --import tsx src/modules/employment/cli/employment-decision-document.ts",
     "employment:category-change": "node --env-file=.env.local --import tsx src/modules/employment/cli/employment-category-change.ts",
     "employment:refresh-projection": "node --env-file=.env.local --import tsx src/modules/employment/cli/employment-refresh-projection.ts",
     "auth:break-glass": "node --env-file=.env.local --import tsx src/modules/auth/cli/break-glass.ts",

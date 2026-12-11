@@ -177,9 +177,7 @@ export type EmploymentWarningCode =
   | "BACKDATED"
   | "TERM_GAP"
   | "CONTRACT_DURATION_LONG"
-  | "PROBATION_DURATION_LONG"
-  /** D-08 document missing and the caller waived it on purpose (CLI only, OFF/SHADOW only). */
-  | "REQUIRED_DOCUMENT_WAIVED";
+  | "PROBATION_DURATION_LONG";
 
 export class EmploymentDomainError extends Error {
   constructor(

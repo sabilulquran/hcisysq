@@ -83,13 +83,6 @@ export interface PlanningContext {
   canCorrect: boolean;
   /** Preview skips "document required" and acknowledgement checks; record enforces them. */
   mode: "preview" | "record";
-  /**
-   * D-08 exception, owner-approved per case: record the action although the required Perjanjian
-   * Kerja or SK does not exist yet. The plan then carries `requiredDocumentWaived` and the
-   * `REQUIRED_DOCUMENT_WAIVED` warning, which record mode still makes the caller acknowledge.
-   * Only the one-employee CLI sets this; the API and the screens never do.
-   */
-  waiveRequiredDocument?: boolean;
   newId: () => string;
   /** Infrastructure check that a unit/position reference exists on the date. */
   isReferenceValid?: (unitRef: UnitRef, positionRef: PositionRef | null, date: IsoDate) => boolean;
@@ -127,8 +120,6 @@ export interface ActionPlan {
   rowChanges: RowChange[];
   documentIds: string[];
   warnings: EmploymentWarningCode[];
-  /** D-08 exception was used: the required decision document is still missing. */
-  requiredDocumentWaived: boolean;
   previousSnapshot: ActionSnapshot;
   newSnapshot: ActionSnapshot;
   /** Optimistic-concurrency token of the affected employment (null for HIRE). */
@@ -243,14 +234,12 @@ function addDurationWarnings(
   if (to >= addMonths(chainStart, policy.contractWarningMonths)) builder.warn("CONTRACT_DURATION_LONG");
 }
 
-/** Returns true when the required document is missing and the caller waived it (D-08 exception). */
 function validateDocuments(
   plan: { actionType: ActionType; employeeId: string; category?: EmploymentCategory; terminationReason?: EndReason; term?: { from: IsoDate; to: IsoDate | null; category: EmploymentCategory } },
   documents: DecisionDocumentRef[],
   policy: EmploymentPolicy,
   mode: PlanningContext["mode"],
-  waive = false,
-): boolean {
+) {
   const requirementContext: { category?: EmploymentCategory; terminationReason?: EndReason } = {};
   if (plan.category !== undefined) requirementContext.category = plan.category;
   if (plan.terminationReason !== undefined) requirementContext.terminationReason = plan.terminationReason;
@@ -261,7 +250,7 @@ function validateDocuments(
       fail("DECISION_DOCUMENT_EMPLOYEE_MISMATCH", "Perjanjian Kerja ini milik pegawai lain.");
     }
   }
-  if (!requirement) return false;
+  if (!requirement) return;
 
   const matching = documents.filter((document) => {
     if (document.kind !== requirement.kind) return false;
@@ -276,11 +265,8 @@ function validateDocuments(
     );
   }
   if (matching.length === 0) {
-    // The waiver covers "no document yet", never a wrong one: a document of the wrong kind has
-    // already failed above, and so has one whose contract dates disagree with the term below.
-    if (waive) return true;
     if (mode === "record") fail("DECISION_DOCUMENT_REQUIRED", "Tindakan ini membutuhkan dokumen dasar (Perjanjian Kerja atau SK).");
-    return false;
+    return;
   }
   if (requirement.kind === "PERJANJIAN_KERJA" && plan.term) {
     const term = plan.term;
@@ -289,7 +275,6 @@ function validateDocuments(
     );
     if (!pkMatches) fail("PK_TERM_MISMATCH", "Masa kontrak tidak sama dengan yang tertulis di Perjanjian Kerja.");
   }
-  return false;
 }
 
 function checkOrdering(history: EmploymentHistory, employmentId: string, actionType: ActionType, date: IsoDate) {
@@ -557,14 +542,7 @@ export function planEmploymentAction(
   }
 
   const documents = input.documents ?? [];
-  const requiredDocumentWaived = validateDocuments(
-    documentContext,
-    documents,
-    policy,
-    context.mode,
-    context.waiveRequiredDocument ?? false,
-  );
-  if (requiredDocumentWaived) builder.warn("REQUIRED_DOCUMENT_WAIVED");
+  validateDocuments(documentContext, documents, policy, context.mode);
 
   const acknowledged = input.acknowledgedWarnings ?? [];
   if (context.mode === "record" && builder.warnings.some((warning) => !acknowledged.includes(warning))) {
@@ -586,7 +564,6 @@ export function planEmploymentAction(
     rowChanges: builder.rowChanges,
     documentIds: documents.map((document) => document.id),
     warnings: builder.warnings,
-    requiredDocumentWaived,
     previousSnapshot,
     newSnapshot,
     expectedVersion: builder.newEmployment ? null : employment.version,
@@ -684,7 +661,6 @@ function planReversal(
     rowChanges,
     documentIds: [],
     warnings: [],
-    requiredDocumentWaived: false,
     previousSnapshot: {},
     newSnapshot: {},
     expectedVersion: employment?.version ?? null,

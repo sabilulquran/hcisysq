@@ -282,13 +282,13 @@ export async function persistAction(client: PoolClient, input: PersistActionInpu
   await client.query(
     `INSERT INTO employment_actions (id, employee_id, employment_id, action_type, effective_on, reason_code, reason_note,
        previous_snapshot, new_snapshot, row_changes, acknowledged_warning_codes, reverses_action_id, idempotency_key,
-       recorded_by_account_id, required_document_waived)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::text[], $12, $13, $14, $15)`,
+       recorded_by_account_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::text[], $12, $13, $14)`,
     [
       plan.actionId, plan.employeeId, plan.employmentId, plan.actionType, plan.effectiveOn, plan.reasonCode,
       input.reasonNote, JSON.stringify(plan.previousSnapshot), JSON.stringify(plan.newSnapshot),
       JSON.stringify(plan.rowChanges), [...input.acknowledgedWarnings], plan.reversesActionId, input.idempotencyKey,
-      input.actorAccountId, plan.requiredDocumentWaived,
+      input.actorAccountId,
     ],
   );
   await insertNewRows(client, plan);
@@ -337,7 +337,6 @@ export async function persistAction(client: PoolClient, input: PersistActionInpu
       warnings: plan.warnings,
       projectedStatus: projection?.status ?? null,
       deactivatedAccounts: deactivatedAccountIds.length,
-      requiredDocumentWaived: plan.requiredDocumentWaived,
       rolloutMode: mode,
     },
   });

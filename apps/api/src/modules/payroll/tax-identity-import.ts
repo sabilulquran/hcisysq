@@ -74,12 +74,11 @@ export type RowErrorCode =
   | "EMPLOYEE_NOT_FOUND"
   | "EMPLOYEE_REMOVED"
   | "EMPLOYEE_NOT_ACTIVE"
-  | "SELF_EDIT_FORBIDDEN"
   | "INVALID_NIK"
   | "INVALID_NPWP"
   | "VALUE_SHARED";
 
-export type RowWarningCode = "ALREADY_SET" | "CLEARS_VALUE";
+export type RowWarningCode = "ALREADY_SET" | "CLEARS_VALUE" | "SELF_EDIT";
 
 export type RowOutcome = "CREATE" | "UPDATE" | "UNCHANGED" | "ERROR";
 
@@ -111,6 +110,8 @@ export type TaxIdentityImportReport = {
 
 type RowWrite = {
   employeeId: string;
+  /** The row names the actor's own employee record. Carried into the audit event, not refused. */
+  selfEdit: boolean;
   /** Undefined = leave the column as it is; null = clear it. */
   nik?: { sealed: string | null; last4: string | null };
   npwp?: { sealed: string | null; last4: string | null };
@@ -136,7 +137,8 @@ async function buildPlan(
 ): Promise<Plan> {
   const plan: Plan = { actorProblems: [], actorChecked: false, rows: [] };
 
-  // Actor: the permission the route asks for, and the route's own-record rule.
+  // Actor: the permission the route asks for. Its own record is no longer refused here or in
+  // the route; it is marked, below and in the audit event.
   let actorEmployeeId: string | null = null;
   if (actorAccountId === null) {
     plan.actorProblems.push("ACTOR_REQUIRED");
@@ -231,10 +233,11 @@ async function buildPlan(
     if (!employee) row.errors.push("EMPLOYEE_NOT_FOUND");
     else if (employee.removed) row.errors.push("EMPLOYEE_REMOVED");
     else if (employee.status !== "active") row.errors.push("EMPLOYEE_NOT_ACTIVE");
-    // The same conflict of interest the route refuses (specification section 2).
-    if (actorEmployeeId !== null && actorEmployeeId === data.employeeId) row.errors.push("SELF_EDIT_FORBIDDEN");
+    // Recorded, not refused, exactly as the route now treats it (specification section 2).
+    const selfEdit = actorEmployeeId !== null && actorEmployeeId === data.employeeId;
+    if (selfEdit) row.warnings.push("SELF_EDIT");
 
-    const write: RowWrite = { employeeId: data.employeeId };
+    const write: RowWrite = { employeeId: data.employeeId, selfEdit };
     const onFile = existing.get(data.employeeId);
     for (const field of ["nik", "npwp"] as const) {
       const value = data[field];
@@ -380,6 +383,9 @@ export async function runTaxIdentityImport(
           cleared: (["nik", "npwp"] as const).filter((field) => write[field]?.sealed === null),
           source: file.source,
           bulk: true,
+          // Present on every event, true or false: an absent key would be ambiguous once older
+          // events, written before this field existed, sit in the same table.
+          self_edit: write.selfEdit,
         },
       });
       written.employees += 1;

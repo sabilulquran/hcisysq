@@ -697,8 +697,9 @@ paths:
       operationId: putPayrollTaxIdentity
       summary: Record or clear NIK and NPWP
       description: >-
-        Requires payroll.profiles.manage, never on the holder's own record
-        (PAYROLL_SELF_EDIT_FORBIDDEN). A field not sent is kept; null or empty
+        Requires payroll.profiles.manage. The holder's own record is allowed and
+        the audit event carries self_edit true; the compensation profile is
+        unchanged and still refuses its own. A field not sent is kept; null or empty
         clears it. NIK 16 digits, NPWP 15 or 16 digits; dots, dashes and spaces are
         ignored. Stored sealed (AES-256-GCM); the audit event
         payroll.tax_identity.updated names the fields, never the values.

@@ -25,7 +25,7 @@ Penulisan identitas pajak hanya punya satu implementasi: fungsi penyegelan di `t
 | `PUT /payroll/employees/:employeeId/tax-identity` | Satu pegawai, dari layar HC. |
 | `payroll:tax-identity-import` (CLI) | Satu roster, pemuatan pertama atau koreksi massal. |
 
-Keduanya menjalankan aturan yang sama: validasi bentuk nomor (`taxNumberProblem`), normalisasi titik dan strip (`normalizeTaxNumber`), penyegelan AES-256-GCM yang terikat ke `employee_id` dan nama kolomnya (`sealTaxIdentity`), larangan mengubah data sendiri, dan audit event `payroll.tax_identity.updated`. **Menulis `nik_sealed` dengan SQL mentah tidak pernah sah**: nilainya tidak tersegel, tidak terikat ke pegawainya, dan tidak teraudit.
+Keduanya menjalankan aturan yang sama: validasi bentuk nomor (`taxNumberProblem`), normalisasi titik dan strip (`normalizeTaxNumber`), penyegelan AES-256-GCM yang terikat ke `employee_id` dan nama kolomnya (`sealTaxIdentity`), penandaan perubahan atas data sendiri, dan audit event `payroll.tax_identity.updated`. **Menulis `nik_sealed` dengan SQL mentah tidak pernah sah**: nilainya tidak tersegel, tidak terikat ke pegawainya, dan tidak teraudit.
 
 ## 3. Aktor, permission, dan prasyarat
 
@@ -34,7 +34,9 @@ Keduanya menjalankan aturan yang sama: validasi bentuk nomor (`taxNumberProblem`
 | Operator (dijalankan agent/owner di server) | Menyiapkan berkas masukan di luar repository, menjalankan dry-run, lalu `--apply`, lalu menghapus berkasnya. |
 | Akun pelaku (`--actor-account`) | Akun HCIS yang tercatat pada kolom `updated_by_account_id` dan pada setiap audit event. Wajib. |
 
-Akun pelaku harus aktif dan memegang `payroll.profiles.manage`, permission yang sama dengan route. Aturan route "tidak mengubah data sendiri" berlaku: baris yang menunjuk pegawai milik akun pelaku ditolak (`SELF_EDIT_FORBIDDEN`), dan baris itu dimuat lewat run terpisah dengan akun pelaku lain.
+Akun pelaku harus aktif dan memegang `payroll.profiles.manage`, permission yang sama dengan route.
+
+**Data sendiri: dicatat, bukan ditolak** (keputusan owner 11 Desember 2026, asumsi `DRAFT`). Baris yang menunjuk pegawai milik akun pelaku diberi peringatan `SELF_EDIT`, dimuat seperti baris lain, dan audit event-nya membawa `self_edit: true`. Sebelumnya baris itu ditolak. Alasan perubahannya: NIK hanya menamai orangnya ke kantor pajak dan tidak mengubah angka apa pun, sementara satu-satunya akun pemegang `payroll.profiles.manage` jadi tidak bisa mencatat NIK-nya sendiri dan tidak ada orang lain yang bisa — penjagaan yang menghalangi pekerjaan tanpa melindungi uangnya. **Profil kompensasi tidak ikut berubah** dan tetap menolak data sendiri (`PAYROLL_OWN_RECORD`), karena di situlah besaran gaji ditentukan.
 
 `AUTH_ENCRYPTION_KEY` wajib ada di environment: tanpa kunci itu nomor tidak dapat disegel dan CLI berhenti sebelum menyentuh basis data.
 
@@ -64,7 +66,6 @@ Dry-run adalah default dan berjalan dalam transaksi `READ ONLY`. `--apply` adala
 | `EMPLOYEE_NOT_FOUND` | Tidak ada pegawai dengan UUID itu. |
 | `EMPLOYEE_REMOVED` | Pegawai sudah dihapus lunak (`removed_at` terisi). Barisnya ditolak walaupun `status`-nya masih `active`: pegawai itu di luar populasi payroll, jadi menyegel NIK-nya tidak akan pernah menghapus temuan kesiapan. |
 | `EMPLOYEE_NOT_ACTIVE` | Pegawai tidak berstatus `active`. Pemuatan ini hanya untuk pegawai aktif. |
-| `SELF_EDIT_FORBIDDEN` | Barisnya menunjuk pegawai milik akun pelaku. |
 | `INVALID_NIK` | Bukan 16 digit angka. |
 | `INVALID_NPWP` | Bukan 15 atau 16 digit angka. |
 | `VALUE_SHARED` | Satu nomor yang sama muncul pada dua pegawai berbeda dalam satu berkas. Pemeriksaan ini **hanya berlaku di dalam satu berkas**: nomor yang sudah tersegel di basis data tidak ikut dibandingkan, karena nilai tersegel tidak dapat dicari (AAD-nya mengikat ke pegawai dan kolomnya). Dua pemuatan terpisah karena itu masih bisa memasang nomor yang sama pada dua orang. |
@@ -73,6 +74,7 @@ Dry-run adalah default dan berjalan dalam transaksi `READ ONLY`. `--apply` adala
 |---|---|
 | `ALREADY_SET` | Kolomnya sudah terisi. Tanpa `--overwrite` baris itu dilewati: empat digit terakhir tidak membuktikan nomornya sama, jadi koreksi diserahkan ke HC. |
 | `CLEARS_VALUE` | Baris mengosongkan kolom. |
+| `SELF_EDIT` | Barisnya menunjuk pegawai milik akun pelaku. Dimuat seperti baris lain; audit event-nya membawa `self_edit: true`. |
 
 Galat pada satu baris menolak seluruh `--apply`; peringatan tidak.
 

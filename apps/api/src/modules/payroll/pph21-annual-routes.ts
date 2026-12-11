@@ -343,13 +343,13 @@ export async function registerPph21AnnualRoutes(app: FastifyInstance, pool: Pool
       return send(reply, 400, { code: "PAYROLL_INVALID_TAX_IDENTITY", message: "Isi NIK atau NPWP." });
     }
     const employeeId = params.data.employeeId;
-    // Same conflict-of-interest rule as the compensation profile (section 2).
-    if (actor.employeeId === employeeId) {
-      return send(reply, 403, {
-        code: "PAYROLL_SELF_EDIT_FORBIDDEN",
-        message: "Data pajak milik sendiri diisi oleh petugas lain.",
-      });
-    }
+    // Owner decision, 11 December 2026 (DRAFT): recorded, not refused. The compensation profile
+    // keeps its refusal, because that is what decides what someone is paid; a NIK only names the
+    // person to the tax office and changes no amount. Refusing it left the only account holding
+    // `payroll.profiles.manage` unable to record its own NIK at all, with nobody else to do it -
+    // a control that blocks the work without protecting the money. The audit event carries
+    // `self_edit`, so the pattern this rule was written to catch is still visible afterwards.
+    const selfEdit = actor.employeeId === employeeId;
     const exists = await pool.query("SELECT 1 FROM employees WHERE id = $1", [employeeId]);
     if (exists.rowCount === 0) {
       return send(reply, 404, { code: "EMPLOYEE_NOT_FOUND", message: "Pegawai tidak ditemukan." });
@@ -405,6 +405,9 @@ export async function registerPph21AnnualRoutes(app: FastifyInstance, pool: Pool
           employee_id: employeeId,
           fields: (["nik", "npwp"] as const).filter((field) => sealed[field] !== undefined),
           cleared: (["nik", "npwp"] as const).filter((field) => sealed[field]?.sealed === null),
+          // Present on every event, true or false: an absent key would be ambiguous once older
+          // events, written before this field existed, sit in the same table.
+          self_edit: selfEdit,
         },
       });
       await client.query("COMMIT");

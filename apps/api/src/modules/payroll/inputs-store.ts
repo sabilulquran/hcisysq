@@ -17,6 +17,10 @@ export const INPUT_KEYS = [
   "CONTRACT_TEACHING_HOURS",
   "CHILD_EDUCATION",
   "PJ_MEDIA",
+  // PAY-003 section 5.6: approved Pj. Media content in this period, for someone whose
+  // compensation profile carries a rate per content. The engine multiplies; nobody types the
+  // product. PJ_MEDIA stays for people who have no rate.
+  "PJ_MEDIA_CONTENT_COUNT",
   "ARREARS",
   "ADJUSTMENT",
   "PRORATION_FACTOR",

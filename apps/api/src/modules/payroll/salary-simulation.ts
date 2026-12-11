@@ -144,6 +144,9 @@ export const NOTE_CODES: ReadonlySet<string> = new Set([
   "BANK_ACCOUNT_MISSING",
   "LEAVING_WITHOUT_PRORATION",
   "LOAN_EXCEEDS_BALANCE",
+  // PAY-003 section 5.6: the monthly content count is a period input, so with the empty inputs
+  // a simulation runs on it is always missing. It leaves the standing salary known.
+  "PJ_MEDIA_COUNT_MISSING",
 ]);
 
 /** Deductions the yayasan pays on to BPJS on the employee's behalf, so part of its cost. */

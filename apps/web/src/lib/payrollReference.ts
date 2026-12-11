@@ -41,6 +41,8 @@ export interface PayrollCompensationProfile {
   specialQualificationTarget: string | null;
   annualPerformanceRate: string | null;
   monthlyPerformanceRate: string | null;
+  /** PAY-003 section 5.6: honorarium per approved Pj. Media content, whole rupiah. */
+  pjMediaRatePerContent: string | null;
   bpjsSegment: string;
   /** PAY-006: BPJS Ketenagakerjaan participant from this date; null is not a participant. */
   bpjsTkActiveFrom?: string | null;

@@ -447,6 +447,7 @@ function ProfilePanel() {
     education: "",
     workPattern: "",
     teachingHoursPerWeek: "",
+    pjMediaRatePerContent: "",
     spouseCount: "0",
     childCount: "0",
     registeredDependants: "0",
@@ -509,11 +510,12 @@ function ProfilePanel() {
   async function submit() {
     if (!picked) return;
     const teachingHours = wholeNumber(form.teachingHoursPerWeek);
+    const pjMediaRate = wholeNumber(form.pjMediaRatePerContent);
     const spouse = wholeNumber(form.spouseCount);
     const child = wholeNumber(form.childCount);
     const dependants = wholeNumber(form.registeredDependants);
-    if ([teachingHours, spouse, child, dependants].includes("invalid")) {
-      setError("Jam mengajar dan jumlah tanggungan harus bilangan bulat, atau dikosongkan.");
+    if ([teachingHours, pjMediaRate, spouse, child, dependants].includes("invalid")) {
+      setError("Jam mengajar, tarif per konten dan jumlah tanggungan harus bilangan bulat, atau dikosongkan.");
       return;
     }
     const pph21 = pph21ProfileFields(form.pph21Reporting, form.pph21ExclusionReason);
@@ -535,6 +537,9 @@ function ProfilePanel() {
         education: form.education || null,
         workPattern: form.workPattern || null,
         teachingHoursPerWeek: teachingHours,
+        // Left empty the rate is carried from the profile in force, like PTKP: clearing a rate
+        // takes typing 0, so nobody drops a per-content honorarium by not filling a field.
+        ...(pjMediaRate === null ? {} : { pjMediaRatePerContent: pjMediaRate }),
         spouseCount: spouse,
         childCount: child,
         registeredDependants: dependants,
@@ -569,8 +574,8 @@ function ProfilePanel() {
           Profil kompensasi menentukan pendidikan, pola kerja, tanggungan, segmen BPJS, dan rekening tujuan transfer.
           Tanpa profil yang berlaku pada tanggal gajian, perhitungan menolak pegawai itu dengan blocker PROFILE_MISSING.
           Profil baru tidak menghapus apa pun: isian yang tidak ada di formulir ini — unit, jabatan, nilai kinerja,
-          tarif Pj. Media — dibawa dari profil yang sedang berlaku, begitu juga status PTKP dan pelaporan PPh21 bila
-          dibiarkan kosong.
+          dibawa dari profil yang sedang berlaku, begitu juga status PTKP, tarif per konten Pj. Media dan
+          pelaporan PPh21 bila dibiarkan kosong.
         </p>
         <div className="mt-3">
           <EmploymentPicker label="Pegawai" picked={picked} onPick={setPicked} />
@@ -599,6 +604,10 @@ function ProfilePanel() {
                       BPJS {profile.bpjsSegment} · {profile.bankName ?? "bank belum diisi"}
                       {profile.bankAccountNumber ? " · rekening terisi" : " · rekening belum diisi"}
                       {" · PTKP "}{profile.ptkpStatus ?? "belum diisi"}
+                      {" · Pj. Media "}
+                      {profile.pjMediaRatePerContent && Number(profile.pjMediaRatePerContent) > 0
+                        ? `Rp${profile.pjMediaRatePerContent}/konten`
+                        : "tanpa tarif per konten"}
                       {" · BPJS TK "}
                       {profile.bpjsTkActiveFrom
                         ? `sejak ${profile.bpjsTkActiveFrom}${profile.bpjsTkPensionActive === false ? " tanpa JP" : ""}`
@@ -661,6 +670,20 @@ function ProfilePanel() {
                   onChange={(event) => setForm({ ...form, teachingHoursPerWeek: event.target.value })}
                   className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                 />
+              </label>
+              <label className="text-sm">
+                <span className="mb-1 block text-muted-foreground">Tarif per konten Pj. Media (rupiah, opsional)</span>
+                <input
+                  inputMode="numeric"
+                  value={form.pjMediaRatePerContent}
+                  onChange={(event) => setForm({ ...form, pjMediaRatePerContent: event.target.value })}
+                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                />
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  Diisi untuk pegawai yang dibayar per konten. Perhitungan mengalikannya dengan input periode
+                  “Jumlah konten Pj. Media”; insentif dalam rupiah tidak boleh diketik lagi untuk orang ini.
+                  Dikosongkan, tarif profil yang sedang berlaku dibawa; isi 0 untuk menghapusnya.
+                </span>
               </label>
               <label className="text-sm">
                 <span className="mb-1 block text-muted-foreground">Jumlah istri/suami</span>

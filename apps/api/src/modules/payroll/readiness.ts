@@ -70,6 +70,7 @@ export type ReadinessCode =
   | "BPJS_STARTS_AFTER_PAY_DATE"
   | "TEACHING_HOURS_MISSING"
   | "PERFORMANCE_RATE_MISSING"
+  | "PJ_MEDIA_COUNT_MISSING"
   // Raised by the engine itself, under the engine's own code.
   | "EDUCATION_NOT_MAPPED"
   | "MKG_OUT_OF_SCALE"
@@ -113,6 +114,11 @@ const ENGINE_BLOCKING: Partial<Record<PayrollBlockerCode, ReadinessFixTarget>> =
 const ENGINE_WARNING: Partial<Record<PayrollBlockerCode, ReadinessFixTarget>> = {
   LEAVING_WITHOUT_PRORATION: "PERIOD_INPUT",
   SPECIAL_QUALIFICATION_NEGATIVE: "PERIOD_INPUT",
+  // PAY-003 section 5.6: a rate per content on the profile and no count typed. Before the period
+  // exists there is no count to type, so it warns here and blocks inside the period. The other
+  // two Pj. Media blockers need a typed input, so they can never arise from the empty inputs
+  // this check runs on and need no entry.
+  PJ_MEDIA_COUNT_MISSING: "PERIOD_INPUT",
 };
 
 export type ReadinessProfileFacts = {

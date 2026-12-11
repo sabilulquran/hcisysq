@@ -111,8 +111,11 @@ Kode yang ditandai *(mesin)* tidak ditulis ulang: mesin PAY-003 (`calculateEmplo
 | `TAX_IDENTITY_MISSING` | Peringatan | NIK belum tercatat (dibutuhkan 1721-A1 dan e-Bupot, bukan perhitungan bulanan) | NIK/NPWP |
 | `LEAVING_WITHOUT_PRORATION` *(mesin)* | Peringatan | berhenti di tengah periode tanpa faktor prorata; diselesaikan dengan input periode | Input periode |
 | `SPECIAL_QUALIFICATION_NEGATIVE` *(mesin)* | Peringatan | kualifikasi khusus negatif tanpa penyesuaian; diselesaikan dengan input periode | Input periode |
+| `PJ_MEDIA_COUNT_MISSING` *(mesin)* | Peringatan | profil membawa tarif per konten Pj. Media; jumlah kontennya diisi per periode (PAY-003 §5.6). Di dalam periode kode yang sama **menghalangi** | Input periode |
 
-Honorer dan pekerja lepas (KONTRAK_HONORER, LEPAS) dibayar per kehadiran dan per jam (PAY-003 §5.2), sehingga BPJS, jam mengajar, dan persentase kinerja tidak diperiksa untuk mereka.
+Honorer dan pekerja lepas (KONTRAK_HONORER, LEPAS) dibayar per kehadiran dan per jam (PAY-003 §5.2), sehingga BPJS, jam mengajar, dan persentase kinerja tidak diperiksa untuk mereka. Tarif per konten Pj. Media diperiksa untuk siapa pun yang memilikinya, bergaji maupun tidak.
+
+Dua blocker Pj. Media lain (`PJ_MEDIA_INPUT_CONFLICT`, `PJ_MEDIA_RATE_MISSING`) hanya dapat timbul dari input periode yang sudah diketik, sedangkan pemeriksaan ini selalu berjalan dengan input kosong, jadi keduanya tidak pernah muncul di layar ini.
 
 PTKP dinilai **per orang**, sama dengan laporan PPh21 (`pph21.ts`): status boleh tercatat di profil kepegawaian mana pun milik orang itu; pengecualian PPh21 pada salah satu profilnya mengecualikan orang itu (PTKP dan NIK tidak diperiksa); dan bila TER harian pegawai tidak tetap (P10, PAY-003 §7.5) menyala dan semua kepegawaian berbayarnya honorer/lepas, PTKP tidak diperlukan.
 

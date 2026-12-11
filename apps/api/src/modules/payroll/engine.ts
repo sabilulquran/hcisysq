@@ -111,6 +111,13 @@ export type PayrollBlockerCode =
   | "POSITION_NOT_MAPPED"
   | "INPUT_INVALID"
   | "SPECIAL_QUALIFICATION_NEGATIVE"
+  // PAY-003 Pj. Media per content (payroll-calculation-v1.md section 5.6). The rate on the
+  // compensation profile decides which input pays: with a rate only the content count may be
+  // typed, without one only the rupiah amount. The wrong key is refused rather than guessed at,
+  // so no one is ever paid twice or paid a number nobody multiplied.
+  | "PJ_MEDIA_INPUT_CONFLICT"
+  | "PJ_MEDIA_RATE_MISSING"
+  | "PJ_MEDIA_COUNT_MISSING"
   | "PRORATION_FACTOR_INVALID"
   | "LEAVING_WITHOUT_PRORATION"
   | "NEGATIVE_NET"
@@ -253,6 +260,12 @@ export type CompensationProfile = {
   unitRef: string | null;
   /** Null when the employee is not subject to the teaching-hour rule. */
   teachingHoursPerWeek: number | null;
+  /**
+   * Honorarium per approved Pj. Media content, whole rupiah, for this person. Set, it is the
+   * only way PJ_MEDIA is paid: the period carries the count and the engine multiplies. Null or
+   * zero, the person has no per-content rate and the rupiah input is typed as before.
+   */
+  pjMediaRatePerContent: Rupiah | null;
   functionalPositionRef: string | null;
   structuralPositionRef: string | null;
   /** Target total for the special-qualification top-up; null when not applicable. */
@@ -286,7 +299,17 @@ export type PeriodInputs = {
   /** Remaining loan principal before this period's deduction. */
   loanOutstanding: Rupiah;
   arrears: Rupiah;
+  /**
+   * The rupiah figure typed for Pj. Media, for someone whose profile carries no rate per
+   * content. With a rate it must stay 0; typing both is PJ_MEDIA_INPUT_CONFLICT.
+   */
   pjMediaIncentive: Rupiah;
+  /**
+   * Approved Pj. Media content in this period. null is "nobody typed it", which is not the same
+   * as a typed zero: for someone who has a rate, the engine holds the period until the count is
+   * stated, rather than paying a silent Rp0.
+   */
+  pjMediaContentCount: number | null;
   otherIncome: Rupiah;
   /** Positive adds to pay, negative deducts. Requires a reason upstream. */
   adjustment: Rupiah;
@@ -356,6 +379,7 @@ export const EMPTY_PERIOD_INPUTS: Readonly<PeriodInputs> = Object.freeze({
   loanOutstanding: 0,
   arrears: 0,
   pjMediaIncentive: 0,
+  pjMediaContentCount: null,
   otherIncome: 0,
   adjustment: 0,
   prorationFactor: null,
@@ -668,6 +692,75 @@ function pushLine(lines: PayrollLine[], line: PayrollLine, renderZero = false): 
   if (line.amount !== 0 || renderZero) lines.push(line);
 }
 
+/**
+ * The Pj. Media earning line (payroll-calculation-v1.md section 5.6). The rate on the
+ * compensation profile decides which input pays, so the two paths can never both apply:
+ *
+ *   rate set  -> only the content count pays: amount = count x rate. The count must be stated,
+ *                and a typed 0 counts as stated. A rupiah figure alongside it is refused.
+ *   no rate   -> only the rupiah figure pays, as before. A content count on its own is refused,
+ *                because there is nothing to multiply it by.
+ *
+ * A refused combination pays nothing and blocks the period, rather than quietly picking one of
+ * two numbers the operator may have meant differently.
+ */
+function pjMediaLine(
+  profile: CompensationProfile,
+  inputs: PeriodInputs,
+): { line: PayrollLine; blockers: PayrollBlocker[] } {
+  // Normalized rather than read straight: a profile built before this field existed reads as
+  // undefined, and "no rate" has to mean the same thing however it is spelled.
+  const rate = profile.pjMediaRatePerContent ?? null;
+  const count = inputs.pjMediaContentCount ?? null;
+  const typed = inputs.pjMediaIncentive;
+  const blockers: PayrollBlocker[] = [];
+  const zero: PayrollLine = { code: "PJ_MEDIA", category: "EARNING", amount: 0 };
+
+  if (rate !== null && rate > 0) {
+    if (typed !== 0) {
+      blockers.push({
+        code: "PJ_MEDIA_INPUT_CONFLICT",
+        message:
+          `Profil membawa tarif Rp${rate} per konten Pj. Media, tetapi insentifnya juga diketik `
+          + "dalam rupiah. Hapus input PJ_MEDIA dan isi jumlah kontennya di PJ_MEDIA_CONTENT_COUNT.",
+      });
+      return { line: zero, blockers };
+    }
+    if (count === null) {
+      blockers.push({
+        code: "PJ_MEDIA_COUNT_MISSING",
+        message:
+          `Dibayar Rp${rate} per konten Pj. Media, tetapi jumlah konten periode ini belum diisi. `
+          + "Isi PJ_MEDIA_CONTENT_COUNT, termasuk 0 bila tidak ada konten yang disetujui.",
+      });
+      return { line: zero, blockers };
+    }
+    return {
+      line: {
+        code: "PJ_MEDIA",
+        category: "EARNING",
+        // Whole rupiah times a whole count is already whole; this only keeps binary floating
+        // point from leaving a fraction behind, as TRANSPORT and TEACH_FEE do.
+        amount: roundUpRupiah(count * rate),
+        ...(count > 0 ? { basis: `${count} konten x ${rate}` } : {}),
+      },
+      blockers,
+    };
+  }
+
+  if (count !== null) {
+    blockers.push({
+      code: "PJ_MEDIA_RATE_MISSING",
+      message:
+        `Jumlah konten Pj. Media terisi (${count}), tetapi profil kompensasi tidak membawa tarif per `
+        + "konten. Isi tarifnya pada profil, atau hapus jumlah konten dan ketik insentifnya dalam rupiah.",
+    });
+    return { line: zero, blockers };
+  }
+
+  return { line: { code: "PJ_MEDIA", category: "EARNING", amount: typed }, blockers };
+}
+
 function computePermanent(input: EmployeePayrollInput): EmployeePayrollResult {
   const { profile, inputs, policy, payDate } = input;
   const lines: PayrollLine[] = [];
@@ -771,7 +864,9 @@ function computePermanent(input: EmployeePayrollInput): EmployeePayrollResult {
 
   pushLine(lines, { code: "BPJS_KES_ALLOW", category: "EARNING", amount: bpjsContribution });
   pushLine(lines, { code: "ARREARS", category: "EARNING", amount: inputs.arrears });
-  pushLine(lines, { code: "PJ_MEDIA", category: "EARNING", amount: inputs.pjMediaIncentive });
+  const pjMedia = pjMediaLine(profile, inputs);
+  blockers.push(...pjMedia.blockers);
+  pushLine(lines, pjMedia.line);
   pushLine(lines, { code: "OTHER_INCOME", category: "EARNING", amount: inputs.otherIncome });
   if (inputs.adjustment > 0) {
     pushLine(lines, { code: "ADJUST_EARN", category: "EARNING", amount: inputs.adjustment });
@@ -802,8 +897,9 @@ function computePermanent(input: EmployeePayrollInput): EmployeePayrollResult {
 }
 
 function computeContract(input: EmployeePayrollInput): EmployeePayrollResult {
-  const { inputs, policy } = input;
+  const { profile, inputs, policy } = input;
   const lines: PayrollLine[] = [];
+  const blockers: PayrollBlocker[] = [];
 
   pushLine(lines, {
     code: "TRANSPORT",
@@ -818,7 +914,9 @@ function computeContract(input: EmployeePayrollInput): EmployeePayrollResult {
     ...(inputs.contractTeachingHours > 0 ? { basis: `${inputs.contractTeachingHours} jam` } : {}),
   });
   pushLine(lines, { code: "OTHER_INCOME", category: "EARNING", amount: inputs.otherIncome });
-  pushLine(lines, { code: "PJ_MEDIA", category: "EARNING", amount: inputs.pjMediaIncentive });
+  const pjMedia = pjMediaLine(profile, inputs);
+  blockers.push(...pjMedia.blockers);
+  pushLine(lines, pjMedia.line);
   if (inputs.adjustment > 0) {
     pushLine(lines, { code: "ADJUST_EARN", category: "EARNING", amount: inputs.adjustment });
   }
@@ -836,7 +934,7 @@ function computeContract(input: EmployeePayrollInput): EmployeePayrollResult {
   return finalize({
     input,
     lines,
-    blockers: [],
+    blockers,
     bpjsBase: 0,
     extraFamilyMembers: 0,
     payFactorApplies: false,
@@ -917,6 +1015,17 @@ function finalize(args: {
     if (value < 0 || !Number.isFinite(value)) {
       blockers.push({ code: "INPUT_INVALID", message: `Input ${name} bernilai tidak sah (${value}).` });
     }
+  }
+  // Not in the loop above: null is "nobody typed it", which is valid, and a count has to be a
+  // whole thing rather than merely non-negative.
+  if (
+    inputs.pjMediaContentCount !== null
+    && (!Number.isInteger(inputs.pjMediaContentCount) || inputs.pjMediaContentCount < 0)
+  ) {
+    blockers.push({
+      code: "INPUT_INVALID",
+      message: `Input jumlah konten Pj. Media bernilai tidak sah (${inputs.pjMediaContentCount}).`,
+    });
   }
   if (inputs.reimbursement !== undefined && !Number.isInteger(inputs.reimbursement)) {
     blockers.push({ code: "INPUT_INVALID", message: "Penggantian biaya harus rupiah bulat." });

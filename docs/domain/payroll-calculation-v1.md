@@ -140,7 +140,7 @@ Per employment, berlaku-efektif:
 - kepesertaan BPJS Kesehatan: segmen (`PPU_YAYASAN`, `PBI`, `MANDIRI`, `BELUM_TERDAFTAR`), tanggal aktif, jumlah anggota keluarga tambahan, referensi SK (D2). Anggota tambahan **diturunkan**, tidak diketik: `anggota_tambahan = max(0, tanggungan_terdaftar − (pasangan + min(anak, 3)))`, sesuai batas penanggungan pasangan + 3 anak pada iuran 5%. Nilai manual hanya boleh sebagai override dengan alasan dan selisihnya ditampilkan saat review;
 - status PTKP, dan **pengecualian pelaporan PPh21** (`pph21_report_excluded` + alasan wajib, migration 0147; §5.3);
 - rekening bank dan nama pemilik rekening;
-- tugas tambahan Pj. Media (placement `ADDITIONAL`, EMP-005) dengan tarif per konten.
+- **tarif honor per konten Pj. Media** (`pj_media_rate_per_content`, rupiah bulat, kosong = tidak dibayar per konten). Terisi, tarif inilah yang membayar: perhitungan mengalikannya dengan jumlah konten periode, dan insentif dalam rupiah tidak boleh lagi diketik untuk orang itu (§5.6). Tugas tambahan Pj. Media sendiri tercatat sebagai placement `ADDITIONAL` (EMP-005); tarifnya melekat pada profil kompensasi karena di situlah perhitungan membacanya.
 
 Jabatan fungsional dan struktural dibaca dari placement EMP-005 dan dipetakan ke tabel tunjangan lewat referensi stabil, bukan label teks.
 
@@ -202,7 +202,8 @@ DIBAYAR = NETTO                                                         (faktor_
 | Kehadiran PKWT (transport) | Hasil kehadiran ATT dalam jendela cutoff, hanya untuk `KONTRAK_HONORER` dan `LEPAS` | Definisi "hadir": §10 butir 4. Kontrak bergaji tidak mendapat transport (legacy tidak membayarnya). |
 | Jam mengajar PKWT | Input HC per periode | |
 | Potongan pendidikan anak | Impor/entri HC per periode (rincian SPP, katering/laundry, PPDB, buku, kegiatan) | Integrasi langsung sistem SPP di luar v1. Sambungan ke aplikasi Keuangan (R5): amandemen ADR-0003 2026-12-10 A4 (`DRAFT`). |
-| Insentif Pj. Media | Rekap periode: jumlah konten disetujui × tarif penugasan | Modul laporan konten di luar v1. |
+| Jumlah konten Pj. Media (`PJ_MEDIA_CONTENT_COUNT`) | Rekap periode: jumlah konten disetujui, diketik HC | Bilangan bulat ≥ 0, bukan rupiah. Perhitungan mengalikannya dengan tarif per konten pada profil (§5.6). Modul laporan konten di luar v1. |
+| Insentif Pj. Media dalam rupiah (`PJ_MEDIA`) | Input HC per periode | **Hanya untuk orang yang profilnya tidak punya tarif per konten.** Ada tarif, kunci ini ditolak (§5.6). |
 | Rapel | Input HC dengan alasan | |
 | Penyesuaian gaji | Input HC dengan alasan dan referensi keputusan | Wajib untuk kasus yang dulu memakai kualifikasi khusus negatif (D1). |
 | Prorata | Penyesuaian berwenang dengan alasan | |
@@ -220,7 +221,8 @@ Semua uang dalam **rupiah bulat** (integer); tidak ada satuan di bawah rupiah da
 |---|---|---|
 | Per baris komponen | `ROUNDUP` ke rupiah bulat (menjauhi nol) | `BASIC`, `TEACH_OVER`, `TEACH_SHORT`, `PERF`, `SPOUSE`, `CHILD`, `FUNC`, `POS`, `SPECIAL_QUAL`, `OVERTIME` |
 | Per baris komponen | `ROUND` setengah menjauhi nol | `BPJS_KES_ALLOW`, `BPJS_KES`, `BPJS_KES_EXTRA` |
-| Per baris komponen | tanpa pembulatan (input sudah bulat) | `ARREARS`, `PJ_MEDIA`, `TRANSPORT`, `TEACH_FEE`, `OTHER_INCOME`, `LOAN`, `CHILD_EDU`, `ADJUST_EARN`, `ADJUST_DEDUCT` |
+| Per baris komponen | `ROUNDUP` ke rupiah bulat (menjauhi nol) | `TRANSPORT`, `TEACH_FEE`, `PJ_MEDIA` bila dihitung dari tarif × jumlah konten |
+| Per baris komponen | tanpa pembulatan (input sudah bulat) | `ARREARS`, `PJ_MEDIA` bila diketik dalam rupiah, `OTHER_INCOME`, `LOAN`, `CHILD_EDU`, `ADJUST_EARN`, `ADJUST_DEDUCT` |
 | Dasar BPJS | `clamp` sebelum pembulatan iuran | §5.1 |
 | Total | dijumlahkan dari baris yang **sudah** dibulatkan; total tidak dibulatkan ulang | `BRUTO`, `POTONGAN`, `NETTO` |
 | Nilai dibayar | `ROUNDUP` setelah faktor prorata atau faktor masa kerja awal | `DIBAYAR` |
@@ -372,6 +374,30 @@ Siklus dihitung "sudah ditutup" bila berstatus `CLOSED` dan tanggal tutupnya (As
 | K5 | Kapan dinyalakan | Setelah owner menjadikan PAY-003 jalur slip resmi dan menyetujui K1 (PERF-001 §11 butir 6). Menyalakannya adalah perubahan kebijakan production yang dilaporkan. |
 
 Rollback: menutup versi `PERFORMANCE_PERCENT` (versi baru `{ "enabled": false }`; `byPredicate` boleh dihilangkan selama mati) mematikan sambungan untuk tanggal gajian berikutnya tanpa rilis; rollback skema di komentar `-- Down:` migrasi 0153.
+
+### 5.6 Insentif Pj. Media per konten
+
+Sampai 2026-12-11 kolom tarif per konten disimpan dan **tidak pernah dibaca perhitungan**: yang dibayar adalah jumlah rupiah yang diketik per periode lewat `PJ_MEDIA`, sehingga perkalian "jumlah konten × tarif" terjadi di luar HCIS dan tidak ada apa pun di dalam HCIS yang dapat memeriksanya. Sejak migration `0197` perkaliannya terjadi di dalam perhitungan.
+
+**Tarif pada profil menentukan jalurnya.** Hanya satu jalur yang berlaku untuk satu orang, sehingga tidak ada dua jalur yang bisa dibayar dua kali:
+
+| Profil | Kunci yang dipakai | Hasil |
+|---|---|---|
+| Tarif per konten > 0 | `PJ_MEDIA_CONTENT_COUNT` | `PJ_MEDIA = ROUNDUP(jumlah_konten × tarif)`, dengan `basis` berbunyi "`n` konten x `tarif`" di slip |
+| Tarif per konten > 0, tetapi `PJ_MEDIA` rupiah juga terisi | — | Blocker `PJ_MEDIA_INPUT_CONFLICT`; tidak ada yang dibayar |
+| Tarif per konten > 0, jumlah konten belum diisi sama sekali | — | Blocker `PJ_MEDIA_COUNT_MISSING`; diselesaikan dengan mengisi `0` bila memang tidak ada konten |
+| Tarif kosong atau 0 | `PJ_MEDIA` (rupiah) | Dibayar apa adanya, persis seperti sebelum `0197` |
+| Tarif kosong atau 0, tetapi jumlah konten terisi | — | Blocker `PJ_MEDIA_RATE_MISSING`; tidak ada tarif untuk mengalikannya |
+
+Alasan tiap keputusan:
+
+- **Jumlah konten jadi kunci masukan periode tersendiri**, sebaris dengan `CONTRACT_TEACHING_HOURS`, bukan penafsiran ulang `PJ_MEDIA`. Satu kunci dengan dua arti (rupiah untuk sebagian orang, cacahan untuk sebagian lain) adalah persis kekaburan yang hendak dihapus. Kunci lama tetap ada dan tetap berarti rupiah, untuk orang yang belum punya tarif.
+- **Mengisi kunci yang salah ditolak, bukan dipilih diam-diam.** Memenangkan salah satu angka berarti membayar angka yang mungkin bukan yang dimaksud operator, tanpa jejak; menolak membuat kesalahannya terlihat sebelum ada uang berpindah.
+- **Jumlah konten yang belum diisi menahan periode, dan `0` yang diketik tidak.** Untuk orang yang seluruh penghasilannya per konten, Rp0 yang muncul diam-diam adalah kesalahan tak terlihat yang sama, hanya ke arah sebaliknya. Mengetik `0` murah dan meninggalkan jejak.
+- **Pembulatan `ROUNDUP`** mengikuti `TRANSPORT` dan `TEACH_FEE`, yaitu komponen sejenis "tarif × cacahan". Tarif rupiah bulat dikali cacahan bulat memang sudah bulat, sehingga pembulatan di sini hanya menjaga agar sisa biner tidak menjadi pecahan rupiah.
+- **THR ikut.** Baris tetap berkode `PJ_MEDIA`, yang sudah ada di `THR.averageWageComponents` (`payroll-thr.md` H4), jadi honor per konten masuk dasar rata-rata upah THR tanpa versi kebijakan baru.
+
+**Kesiapan data (PAY-005).** Pemeriksaan kesiapan berjalan sebelum periode dibuka dan selalu dengan input periode kosong, jadi jumlah konten belum ada untuk diperiksa di sana. Yang muncul di layar "Kesiapan Data Payroll" adalah `PJ_MEDIA_COUNT_MISSING` sebagai **peringatan** dengan sasaran perbaikan `PERIOD_INPUT` — sama seperti `LEAVING_WITHOUT_PRORATION`: tidak dapat diselesaikan sebelum periodenya ada. Di dalam periode, kode yang sama menahan periode. Dua blocker lainnya hanya dapat timbul dari input yang diketik, sehingga tidak pernah muncul di layar kesiapan.
 
 ## 6. Lifecycle periode
 

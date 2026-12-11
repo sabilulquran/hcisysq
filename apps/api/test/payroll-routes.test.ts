@@ -1772,6 +1772,9 @@ describe("PAY-003 input rules on the period", () => {
     expect(rules.manual).not.toContain("CONTRACT_ATTENDANCE_DAYS");
     expect(rules.manual).toContain("ADJUSTMENT");
     expect(rules.manual).not.toContain("THR_AVERAGE_WAGE");
+    // PAY-003 section 5.6: the content count is typed per period, and needs no reason.
+    expect(rules.manual).toContain("PJ_MEDIA_CONTENT_COUNT");
+    expect(rules.reasonRequired).not.toContain("PJ_MEDIA_CONTENT_COUNT");
     expect(rules.reasonRequired).toEqual([
       "ADJUSTMENT", "ARREARS", "PRORATION_FACTOR", "FULL_PAY_DESPITE_LEAVING", "THR_AVERAGE_WAGE",
     ]);

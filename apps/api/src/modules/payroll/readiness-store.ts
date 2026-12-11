@@ -150,6 +150,7 @@ export async function loadReadinessInput(pool: Pool | PoolClient, scope: Readine
             special_qualification_target AS "specialQualificationTarget",
             annual_performance_rate AS "annualPerformanceRate",
             monthly_performance_rate AS "monthlyPerformanceRate",
+            pj_media_rate_per_content AS "pjMediaRatePerContent",
             bpjs_segment AS "bpjsSegment",
             to_char(bpjs_active_from, 'YYYY-MM-DD') AS "bpjsActiveFrom",
             bpjs_extra_family_override AS "bpjsExtraFamilyOverride",

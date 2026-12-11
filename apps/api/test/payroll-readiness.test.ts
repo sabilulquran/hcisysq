@@ -121,6 +121,7 @@ function employee(overrides: {
     functionalPositionRef: null,
     structuralPositionRef: null,
     teachingHoursPerWeek: null,
+    pjMediaRatePerContent: null,
     spouseCount: 0,
     childCount: 0,
     registeredDependants: 0,
@@ -414,6 +415,29 @@ describe("PAY-005 readiness: warnings never block", () => {
     );
     expect(blocking).toEqual([]);
     expect(warning).toEqual([]);
+  });
+
+  it("hands the engine the rate stored on the profile, which it used to ignore", () => {
+    const facts = employee({ engine: { pjMediaRatePerContent: "40000" } });
+    expect(facts.engineProfile?.pjMediaRatePerContent).toBe(40_000);
+    expect(employee().engineProfile?.pjMediaRatePerContent).toBeNull();
+  });
+
+  it("warns, before the period exists, about a rate per content with no count to type yet", () => {
+    // PAY-003 section 5.6: the count is a period input, so there is nothing to check here and
+    // nothing to fix yet either. It warns here and blocks inside the period.
+    const { blocking, warning } = codesOf(
+      employee({
+        facts: { termCategory: "LEPAS", staffType: "KEPENDIDIKAN" },
+        engine: { pjMediaRatePerContent: "40000" },
+      }),
+    );
+    expect(blocking).toEqual([]);
+    expect(warning).toEqual(["PJ_MEDIA_COUNT_MISSING"]);
+  });
+
+  it("says nothing about Pj. Media for someone with no rate per content", () => {
+    expect(codesOf(employee({ facts: { termCategory: "LEPAS" } })).warning).toEqual([]);
   });
 
   it("warns about a teacher without teaching hours and a senior without performance rates", () => {

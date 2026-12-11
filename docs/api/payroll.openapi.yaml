@@ -185,7 +185,9 @@ paths:
         sending the same batch twice leaves the same state. ADJUSTMENT, ARREARS,
         PRORATION_FACTOR, FULL_PAY_DESPITE_LEAVING and THR_AVERAGE_WAGE need a
         reason, and ADJUSTMENT and THR_AVERAGE_WAGE also need the decision they
-        rest on. Nobody may record inputs for their own employment.
+        rest on. The actor's own employment is allowed; the audit event
+        payroll.period.inputs_recorded carries self_edit_rows, how many rows of
+        the batch were theirs.
         THR_AVERAGE_WAGE (PAY-003-THR T5) is the average monthly wage of one
         honorarium or daily worker for a THR period, a positive whole rupiah; it
         is accepted on a THR period only (409 PAYROLL_INPUT_ONLY_FOR_THR on a
@@ -236,7 +238,7 @@ paths:
         '400': { $ref: '#/components/responses/PayrollBadRequest' }
         '401': { $ref: '#/components/responses/PayrollUnauthenticated' }
         '403':
-          description: No payroll.inputs.manage, or the row is the actor's own employment
+          description: No payroll.inputs.manage
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PayrollError' }
@@ -263,7 +265,8 @@ paths:
         earlier resolve wrote and attendance no longer supports is removed, so a
         cancelled overtime request stops being paid. A correction typed by hand is
         overwritten too, which is why this is an explicit action rather than part
-        of the calculation. The actor's own employment is left alone.
+        of the calculation. The actor's own employment is resolved like any other
+        and counted in ownCount.
       parameters:
         - name: periodId
           in: path
@@ -702,8 +705,8 @@ paths:
       summary: Record or clear NIK and NPWP
       description: >-
         Requires payroll.profiles.manage. The holder's own record is allowed and
-        the audit event carries self_edit true; the compensation profile is
-        unchanged and still refuses its own. A field not sent is kept; null or empty
+        the audit event carries self_edit true; no payroll route refuses the
+        actor's own record any more. A field not sent is kept; null or empty
         clears it. NIK 16 digits, NPWP 15 or 16 digits; dots, dashes and spaces are
         ignored. Stored sealed (AES-256-GCM); the audit event
         payroll.tax_identity.updated names the fields, never the values.

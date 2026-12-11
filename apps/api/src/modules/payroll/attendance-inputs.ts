@@ -193,7 +193,6 @@ export type AttendanceResolveOutcome = {
   attendanceCount: number;
   /** Rows an earlier resolve had written that attendance no longer supports. */
   clearedCount: number;
-  /** Rows left alone because they belong to the actor's own employment. */
   /**
    * Rows written for the actor's own employment. Owner decision, 11 December 2026 (DRAFT):
    * they are written like any other, not skipped; this counts them so the caller and the audit

@@ -327,6 +327,12 @@ export async function openCompensationProfile(
   pool: Pool,
   profile: NewCompensationProfile,
   actorAccountId: string,
+  /**
+   * The employment belongs to the actor. Owner decision, 11 December 2026 (DRAFT): recorded in
+   * the audit event, not refused. Required rather than defaulted, so a new caller has to decide
+   * what it is instead of silently reporting every write as someone else's.
+   */
+  selfEdit: boolean,
 ): Promise<CompensationProfileRow> {
   const client = await pool.connect();
   try {
@@ -421,7 +427,13 @@ export async function openCompensationProfile(
       // Whether the profile keeps the person out of the PPh21 report is a flag,
       // not a figure, and an auditor needs to see an exclusion appear. The
       // reason stays on the profile row.
-      payload: { effective_from: profile.effectiveFrom, pph21_report_excluded: pph21Excluded },
+      // self_edit is present on every event, true or false: an absent key would be ambiguous
+      // once older events, written before this field existed, sit in the same table.
+      payload: {
+        effective_from: profile.effectiveFrom,
+        pph21_report_excluded: pph21Excluded,
+        self_edit: selfEdit,
+      },
     });
 
     await client.query("COMMIT");

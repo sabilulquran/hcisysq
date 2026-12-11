@@ -216,13 +216,11 @@ export async function registerPayrollAdminRoutes(app: FastifyInstance, pool: Poo
       });
     }
 
-    const own = await ownEmploymentIds(pool, actor.accountId);
-    if (own.has(params.data.employmentId)) {
-      return send(reply, 403, {
-        code: "PAYROLL_OWN_RECORD",
-        message: "Anda tidak dapat mengubah profil kompensasi untuk diri sendiri.",
-      });
-    }
+    // Owner decision, 11 December 2026 (DRAFT): recorded, not refused, as for the tax identity.
+    // Recording period inputs for yourself is a separate rule and still refuses (payroll
+    // `routes.ts`, `attendance-inputs.ts`): an input lands in one run and moves money at once,
+    // while a profile change is dated, kept in history, and shows up in the audit event below.
+    const selfEdit = (await ownEmploymentIds(pool, actor.accountId)).has(params.data.employmentId);
 
     const settled = await settledPeriodConflict(pool, body.data.effectiveFrom);
     if (settled && !body.data.backdateReason) {
@@ -237,6 +235,7 @@ export async function registerPayrollAdminRoutes(app: FastifyInstance, pool: Poo
         pool,
         { ...body.data, employmentId: params.data.employmentId },
         actor.accountId,
+        selfEdit,
       );
       return send(reply, 201, { profile });
     } catch (error) {

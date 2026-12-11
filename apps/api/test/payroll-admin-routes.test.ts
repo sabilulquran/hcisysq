@@ -53,6 +53,8 @@ type Options = {
 
 function createPool(persona: Persona, options: Options = {}) {
   const audits: string[] = [];
+  /** The payload column of each audit insert, in the same order as `audits`. */
+  const auditPayloads: Array<Record<string, unknown>> = [];
   const writes: string[] = [];
   const closed: string[] = [];
   const query = vi.fn(async (sql: string, values?: unknown[]) => {
@@ -159,12 +161,14 @@ function createPool(persona: Persona, options: Options = {}) {
     }
     if (sql.includes("INSERT INTO payroll_audit_events")) {
       audits.push(String(values?.[2] ?? ""));
+      // writeAudit binds the payload as JSON text, so it has to be read back as text.
+      auditPayloads.push(JSON.parse(String(values?.[5] ?? "{}")) as Record<string, unknown>);
       return { rows: [], rowCount: 1 };
     }
     throw new Error(`Unexpected SQL in payroll admin routes test: ${sql}`);
   });
   const pool = { query, connect: async () => ({ query, release: () => undefined }) } as unknown as Pool;
-  return { pool, audits, writes, closed };
+  return { pool, audits, auditPayloads, writes, closed };
 }
 
 async function call(
@@ -173,7 +177,7 @@ async function call(
   url: string,
   options: Options & { payload?: object } = {},
 ) {
-  const { pool, audits, writes, closed } = createPool(persona, options);
+  const { pool, audits, auditPayloads, writes, closed } = createPool(persona, options);
   const app = Fastify({ logger: false });
   await registerPayrollAdminRoutes(app, pool, config);
   const response = await app.inject({
@@ -183,7 +187,7 @@ async function call(
     ...(options.payload ? { payload: options.payload } : {}),
   });
   await app.close();
-  return { response, audits, writes, closed };
+  return { response, audits, auditPayloads, writes, closed };
 }
 
 const VALID_POLICY = {
@@ -275,22 +279,27 @@ describe("PAY-003 compensation profiles", () => {
   const profile = { effectiveFrom: "2026-09-01", education: "S1", spouseCount: 1, childCount: 2 };
 
   it("opens a profile and closes the previous one", async () => {
-    const { response, writes, closed, audits } = await call("hc", "POST", url, { payload: profile });
+    const { response, writes, closed, audits, auditPayloads } = await call("hc", "POST", url, { payload: profile });
     expect(response.statusCode).toBe(201);
     expect(writes).toEqual(["profile"]);
     expect(closed).toHaveLength(1);
     expect(audits).toEqual(["payroll.profile.opened"]);
+    expect(auditPayloads[0]).toMatchObject({ self_edit: false });
   });
 
-  it("refuses a profile for the actor's own employment", async () => {
-    const { response } = await call(
+  // Owner decision, 11 December 2026 (DRAFT): opened, not refused. Recording period inputs for
+  // yourself is a separate rule and still refuses - see payroll-routes.
+  it("opens a profile for the actor's own employment and marks the audit event", async () => {
+    const { response, writes, audits, auditPayloads } = await call(
       "hc",
       "POST",
       `/payroll/employments/${OWN_EMPLOYMENT_ID}/compensation-profiles`,
       { payload: profile },
     );
-    expect(response.statusCode).toBe(403);
-    expect(response.json().code).toBe("PAYROLL_OWN_RECORD");
+    expect(response.statusCode).toBe(201);
+    expect(writes).toEqual(["profile"]);
+    expect(audits).toEqual(["payroll.profile.opened"]);
+    expect(auditPayloads[0]).toMatchObject({ self_edit: true });
   });
 
   it("refuses a profile that reaches back into a period already calculated", async () => {

@@ -137,7 +137,8 @@ async function buildPlan(
 ): Promise<Plan> {
   const plan: Plan = { actorProblems: [], actorChecked: false, rows: [] };
 
-  // Actor: the permission the route asks for, and the route's own-record rule.
+  // Actor: the permission the route asks for. Its own record is no longer refused here or in
+  // the route; it is marked, below and in the audit event.
   let actorEmployeeId: string | null = null;
   if (actorAccountId === null) {
     plan.actorProblems.push("ACTOR_REQUIRED");

@@ -42,8 +42,13 @@ describe.skipIf(!allowed)("EMP-005 category change from the CLI, against Postgre
   beforeEach(async () => {
     client = await pool.connect();
     await client.query("BEGIN");
-    // The CLI refuses AUTHORITATIVE; production has no row at all, which reads as OFF.
-    await client.query("DELETE FROM employment_rollout_settings WHERE id = 1");
+    // The CLI refuses AUTHORITATIVE. Production has no row at all, which getRolloutMode reads as
+    // OFF; setting the mode explicitly puts the CLI in the same state and, unlike deleting the
+    // singleton row, cannot make a sibling test file's concurrent UPDATE of it fail to serialize.
+    await client.query(
+      `INSERT INTO employment_rollout_settings (id, mode, reason) VALUES (1, 'OFF', 'Synthetic CLI test')
+       ON CONFLICT (id) DO UPDATE SET mode = EXCLUDED.mode`,
+    );
   });
   afterEach(async () => {
     await client.query("ROLLBACK");

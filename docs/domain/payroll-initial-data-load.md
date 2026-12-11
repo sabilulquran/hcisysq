@@ -27,7 +27,7 @@ Di luar cakupan: histori `PAYROLL` lama (tetap arsip PAY-001), input periode (le
 | Operator (Human Capital, dijalankan agent/owner di server) | Menyiapkan berkas masukan di luar repository, menjalankan dry-run, lalu `--apply`. |
 | Akun pelaku (`--actor-account`) | Akun HCIS yang tercatat sebagai pelaku pada setiap baris dan audit event. Wajib untuk `--apply`. |
 
-Akun pelaku harus aktif dan memegang permission yang sama dengan route HTTP untuk setiap bagian yang ada di berkas: `payroll.policies.manage` (kebijakan), `payroll.profiles.manage` (profil), `payroll.loans.manage` (kasbon). Bila tidak ada satu akun yang memegang ketiganya (di peran bawaan, kebijakan dan profil milik Kepala Human Capital, kasbon milik Keuangan), berkas dipecah per bagian dan dijalankan dengan akun pelaku masing-masing. Aturan route "tidak mengubah profil sendiri" juga berlaku: profil untuk employment milik akun pelaku ditolak (`OWN_RECORD`); profil itu dimuat lewat run terpisah dengan akun pelaku lain.
+Akun pelaku harus aktif dan memegang permission yang sama dengan route HTTP untuk setiap bagian yang ada di berkas: `payroll.policies.manage` (kebijakan), `payroll.profiles.manage` (profil), `payroll.loans.manage` (kasbon). Bila tidak ada satu akun yang memegang ketiganya (di peran bawaan, kebijakan dan profil milik Kepala Human Capital, kasbon milik Keuangan), berkas dipecah per bagian dan dijalankan dengan akun pelaku masing-masing. Profil untuk employment milik akun pelaku **dimuat seperti baris lain** sejak keputusan owner 11 Desember 2026 (asumsi `DRAFT`), sama seperti route-nya: barisnya diberi peringatan `OWN_RECORD`, bukan galat, dan audit event `payroll.profile.opened` membawa `self_edit: true`. Sebelumnya baris itu ditolak dan harus dimuat lewat run terpisah dengan akun pelaku lain — itulah sebabnya profil Kepala Human Capital tidak ikut termuat pada parallel run Oktober 2026.
 
 Prasyarat data: employment EMP-005 sudah ada untuk pegawai yang dimuat (baseline `employment:baseline --apply` sudah dijalankan). Tanpa employment, profil dilaporkan `EMPLOYMENT_MISSING` dan tidak ditulis.
 
@@ -206,7 +206,6 @@ Tidak ada yang ditebak. Setiap baris yang tidak dapat dicocokkan dilaporkan deng
 | `EMPLOYMENT_MISSING` | Pegawai ada, tetapi tidak punya employment EMP-005 yang berlaku pada tanggal profil. |
 | `EMPLOYMENT_AMBIGUOUS` | Lebih dari satu employment berlaku pada tanggal itu. |
 | `UNIT_UNKNOWN` | Nama unit tidak ada di `organizational_units`. |
-| `OWN_RECORD` | Profil untuk employment milik akun pelaku. |
 | `EXISTS_DIFFERENT` | Sudah ada versi/profil/kasbon pindahan dengan kunci yang sama tetapi isinya berbeda. Tidak ditimpa. |
 | `LATER_VERSION_EXISTS` | Sudah ada versi kebijakan atau profil yang berlaku setelah tanggal berkas. |
 | `SETTLED_PERIOD` | Ada periode `CALCULATED` ke atas yang tanggal gajiannya tidak sebelum tanggal berlaku. |
@@ -214,7 +213,7 @@ Tidak ada yang ditebak. Setiap baris yang tidak dapat dicocokkan dilaporkan deng
 | `VERSION_NOT_FROM_LOAD` | Versi pada tanggal yang sama tidak dibuka oleh pemuatan awal (tanpa penanda `[PAY-003-MIG]`); koreksi hanya lewat versi baru. |
 | `VERSION_IN_USE` | Versi pada tanggal yang sama sudah dipakai hasil perhitungan; koreksi hanya lewat versi baru. |
 
-Peringatan (baris tetap dapat ditulis): `TMT_DIFFERS`, `OUT_OF_PAYROLL_SCOPE` (kategori employment `MAGANG`/`BELUM_DIKLASIFIKASIKAN`), `UNIT_NOT_IN_POLICY` dan `POSITION_NOT_IN_POLICY` (referensi profil tidak dikenal kebijakan di berkas yang sama; periode akan terblokir `UNIT_NOT_MAPPED`/`POSITION_NOT_MAPPED`), `SUPERSEDES_VERSION` (baris akan menutup versi/profil terbuka yang lebih awal), `OPEN_LOAN_EXISTS` (pegawai sudah punya kasbon terbuka lain yang bukan kasbon pindahan).
+Peringatan (baris tetap dapat ditulis): `TMT_DIFFERS`, `OUT_OF_PAYROLL_SCOPE` (kategori employment `MAGANG`/`BELUM_DIKLASIFIKASIKAN`), `UNIT_NOT_IN_POLICY` dan `POSITION_NOT_IN_POLICY` (referensi profil tidak dikenal kebijakan di berkas yang sama; periode akan terblokir `UNIT_NOT_MAPPED`/`POSITION_NOT_MAPPED`), `SUPERSEDES_VERSION` (baris akan menutup versi/profil terbuka yang lebih awal), `OPEN_LOAN_EXISTS` (pegawai sudah punya kasbon terbuka lain yang bukan kasbon pindahan), `OWN_RECORD` (profil untuk employment milik akun pelaku; audit event-nya membawa `self_edit: true`).
 
 `INVALID` juga mencakup: tanggal yang tidak ada di kalender, jam mengajar dengan lebih dari 2 desimal atau persentase kinerja dengan lebih dari 4 desimal (kolom basis data akan membulatkannya), referensi di payload kebijakan yang setelah diselesaikan bukan uuid (simbol salah ketik), dan dua simbol yang jatuh ke uuid yang sama di satu tabel. Bagian berkas yang tidak dikenal (misalnya `loan` untuk `loans`) menolak seluruh berkas.
 

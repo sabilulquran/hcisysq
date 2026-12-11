@@ -194,7 +194,6 @@ export type ErrorCode =
   | "EMPLOYMENT_MISSING"
   | "EMPLOYMENT_AMBIGUOUS"
   | "UNIT_UNKNOWN"
-  | "OWN_RECORD"
   | "EXISTS_DIFFERENT"
   | "LATER_VERSION_EXISTS"
   | "SETTLED_PERIOD"
@@ -208,7 +207,8 @@ export type WarningCode =
   | "UNIT_NOT_IN_POLICY"
   | "POSITION_NOT_IN_POLICY"
   | "SUPERSEDES_VERSION"
-  | "OPEN_LOAN_EXISTS";
+  | "OPEN_LOAN_EXISTS"
+  | "OWN_RECORD";
 
 export type RowOutcome = "CREATE" | "CORRECT" | "UNCHANGED" | "ERROR";
 
@@ -782,7 +782,10 @@ async function buildPlan(client: PoolClient, file: InitialLoadFile, actorAccount
     if (desired.pph21ReportExcluded && (desired.pph21ReportExclusionReason ?? "").trim().length === 0) {
       row.errors.push("INVALID");
     }
-    if (ownEmployments.has(employment.employmentId)) row.errors.push("OWN_RECORD");
+    // Owner decision, 11 December 2026 (DRAFT): recorded, not refused, like the single-record
+    // route. Kept as a warning so the row is still visible in the plan; the audit event written
+    // by openCompensationProfile carries self_edit.
+    if (ownEmployments.has(employment.employmentId)) row.warnings.push("OWN_RECORD");
     if (await settled(data.effectiveFrom)) row.errors.push("SETTLED_PERIOD");
 
     const sameProfiles = existingProfiles.rows.filter((item) => item.employmentId === employment.employmentId);
@@ -1038,7 +1041,9 @@ export async function runInitialLoad(
         }
         for (const row of plan.profiles) {
           if (!row.write) continue;
-          await openCompensationProfile(pool, row.write, actorAccountId);
+          // The plan already decided this, against the same set of own employments; reading it
+          // back from the row keeps the two from drifting apart.
+          await openCompensationProfile(pool, row.write, actorAccountId, row.warnings.includes("OWN_RECORD"));
           written.profiles += 1;
         }
         for (const row of plan.loans) {

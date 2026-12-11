@@ -354,7 +354,11 @@ describe.skipIf(!allowed)("PAY-003-MIG initial load against PostgreSQL", () => {
     expect(issue("PRF-3")).toMatchObject({ outcome: "ERROR", errors: ["EMPLOYMENT_MISSING"] });
     expect(issue("PRF-4")).toMatchObject({ outcome: "ERROR", errors: ["EMPLOYEE_NOT_FOUND"] });
     expect(issue("PRF-5")).toMatchObject({ outcome: "ERROR", errors: ["DUPLICATE_ROW"] });
-    expect(issue("PRF-6")?.errors).toEqual(expect.arrayContaining(["UNIT_UNKNOWN", "OWN_RECORD"]));
+    // OWN_RECORD moved from error to warning (keputusan owner 11 Desember 2026, DRAFT): this row
+    // is still an error, but on UNIT_UNKNOWN alone.
+    expect(issue("PRF-6")?.errors).toEqual(expect.arrayContaining(["UNIT_UNKNOWN"]));
+    expect(issue("PRF-6")?.errors).not.toContain("OWN_RECORD");
+    expect(issue("PRF-6")?.warnings).toContain("OWN_RECORD");
     expect(issue("PRF-7")).toMatchObject({ outcome: "ERROR", errors: ["INVALID"] });
 
     expect(report.loans.create).toBe(1);

@@ -161,7 +161,8 @@ function createPool(persona: Persona, options: Options = {}) {
     }
     if (sql.includes("INSERT INTO payroll_audit_events")) {
       audits.push(String(values?.[2] ?? ""));
-      auditPayloads.push((values?.[5] ?? {}) as Record<string, unknown>);
+      // writeAudit binds the payload as JSON text, so it has to be read back as text.
+      auditPayloads.push(JSON.parse(String(values?.[5] ?? "{}")) as Record<string, unknown>);
       return { rows: [], rowCount: 1 };
     }
     throw new Error(`Unexpected SQL in payroll admin routes test: ${sql}`);

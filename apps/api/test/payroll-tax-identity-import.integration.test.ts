@@ -87,7 +87,10 @@ describe.skipIf(!allowed)("PAY-005 bulk tax-identity load against PostgreSQL", (
     // Still status 'active', but soft-removed: production holds such a row, and
     // it is outside the payroll population, so the load must refuse it.
     ids.removed = await newEmployee("RM");
-    await pool.query("UPDATE employees SET removed_at = now() WHERE id = $1", [ids.removed]);
+    await pool.query(
+      "UPDATE employees SET removed_at = now(), removal_reason = $2 WHERE id = $1",
+      [ids.removed, "Uji sintetis PAY-005: di luar populasi payroll"],
+    );
     ids.actor = await newEmployee("ACT");
     ids.weak = await newEmployee("WEAK");
     actorAccountId = await newAccount(ids.actor, ["payroll.profiles.manage"]);

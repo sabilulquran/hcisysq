@@ -215,6 +215,19 @@ const inputsBody = z.object({
             message: `Input ${input.inputKey} tidak boleh bernilai negatif.`,
           });
         }
+        // Mirrors payroll_period_inputs_pj_media_count_whole in migration 0197: a count of
+        // content is whole and not negative (payroll-calculation-v1.md section 5.6). Zero is
+        // allowed: it states that no content was approved this period.
+        if (
+          input.inputKey === "PJ_MEDIA_CONTENT_COUNT"
+          && !(Number.isSafeInteger(input.value) && input.value >= 0)
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [index, "value"],
+            message: "Jumlah konten Pj. Media harus bilangan bulat nol atau lebih.",
+          });
+        }
         // Mirrors payroll_period_inputs_thr_average_wage_whole in migration 0167: an average wage
         // is a positive whole rupiah (payroll-thr.md section 2.1 H8).
         if (input.inputKey === "THR_AVERAGE_WAGE" && !(Number.isSafeInteger(input.value) && input.value > 0)) {

@@ -189,6 +189,7 @@ export const NOTE_LABELS: Record<string, string> = {
   LEAVING_WITHOUT_PRORATION: "Berhenti di tengah periode",
   SPECIAL_QUALIFICATION_CAPPED: "Ditahan pada target kualifikasi khusus",
   LOAN_EXCEEDS_BALANCE: "Kasbon melebihi sisa",
+  PJ_MEDIA_COUNT_MISSING: "Jumlah konten Pj. Media diisi per periode",
 };
 
 /** Why an employee is not in the simulation, in words HC can act on. */

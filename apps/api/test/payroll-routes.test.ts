@@ -1284,6 +1284,29 @@ describe("PAY-003 period inputs", () => {
     expect(audits).toEqual(["payroll.period.inputs_recorded"]);
   });
 
+  // PAY-003 section 5.6: the count is a cacahan, mirrored from migration 0197 so the refusal is
+  // a 400 that names the field rather than a failed INSERT read back as a generic message.
+  it("refuses a Pj. Media content count that is not a whole number at or above zero", async () => {
+    for (const value of [2.5, -1]) {
+      const { response } = await call("hc", "PUT", `/payroll/periods/${PERIOD_ID}/inputs`, {
+        period: collecting,
+        payload: { inputs: [{ employmentId: EMPLOYMENT_ID, inputKey: "PJ_MEDIA_CONTENT_COUNT", value }] },
+      });
+      expect(response.statusCode).toBe(400);
+    }
+  });
+
+  it("accepts a whole Pj. Media content count, zero included", async () => {
+    for (const value of [0, 12]) {
+      const { response, inputWrites } = await call("hc", "PUT", `/payroll/periods/${PERIOD_ID}/inputs`, {
+        period: collecting,
+        payload: { inputs: [{ employmentId: EMPLOYMENT_ID, inputKey: "PJ_MEDIA_CONTENT_COUNT", value }] },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(inputWrites).toEqual([{ employmentId: EMPLOYMENT_ID, inputKey: "PJ_MEDIA_CONTENT_COUNT", value }]);
+    }
+  });
+
   it("refuses an actor without payroll.inputs.manage", async () => {
     for (const persona of ["director", "finance", "employee", "board"] as const) {
       const { response } = await call(persona, "PUT", `/payroll/periods/${PERIOD_ID}/inputs`, {

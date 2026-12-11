@@ -332,15 +332,30 @@ describe("tax identity", () => {
     expect(JSON.stringify(writes)).not.toContain(NIK);
     expect(writes[0]![2]).toBe("0001");
     expect(audits).toEqual([
-      { action: "payroll.tax_identity.updated", payload: { employee_id: EMPLOYEE_ID, fields: ["nik"], cleared: [] } },
+      {
+        action: "payroll.tax_identity.updated",
+        payload: { employee_id: EMPLOYEE_ID, fields: ["nik"], cleared: [], self_edit: false },
+      },
     ]);
   });
 
-  it("refuses a malformed number, an empty body, and the holder's own record", async () => {
+  it("refuses a malformed number and an empty body", async () => {
     expect((await call("hc", IDENTITY, { method: "PUT", body: { nik: "123" } })).response.statusCode).toBe(400);
     expect((await call("hc", IDENTITY, { method: "PUT", body: {} })).response.statusCode).toBe(400);
+  });
+
+  // Owner decision, 11 December 2026 (DRAFT): the holder's own record is recorded, not refused,
+  // and the audit event is what makes it visible afterwards. The compensation profile is
+  // unchanged and still refuses - see payroll-admin-routes.
+  it("records the holder's own record and marks the audit event", async () => {
     const own = await call("hc", IDENTITY, { method: "PUT", body: { nik: NIK }, linkedEmployeeId: EMPLOYEE_ID });
-    expect(own.response.statusCode).toBe(403);
-    expect(own.response.json().code).toBe("PAYROLL_SELF_EDIT_FORBIDDEN");
+    expect(own.response.statusCode).toBe(200);
+    expect(JSON.stringify(own.writes)).not.toContain(NIK);
+    expect(own.audits).toEqual([
+      {
+        action: "payroll.tax_identity.updated",
+        payload: { employee_id: EMPLOYEE_ID, fields: ["nik"], cleared: [], self_edit: true },
+      },
+    ]);
   });
 });

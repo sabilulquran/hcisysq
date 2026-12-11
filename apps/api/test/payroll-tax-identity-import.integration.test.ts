@@ -95,8 +95,8 @@ describe.skipIf(!allowed)("PAY-005 bulk tax-identity load against PostgreSQL", (
     ids.weak = await newEmployee("WEAK");
     actorAccountId = await newAccount(ids.actor, ["payroll.profiles.manage"]);
     weakAccountId = await newAccount(ids.weak, ["payroll.loans.manage"]);
-    // An operator who is also the subject of a row: the route refuses that, so
-    // this load must refuse it too.
+    // An operator who is also the subject of a row: the route records that and marks the audit
+    // event, so this load must do the same.
     selfActorAccountId = await newAccount(ids.a, ["payroll.profiles.manage"]);
   });
 
@@ -281,7 +281,7 @@ describe.skipIf(!allowed)("PAY-005 bulk tax-identity load against PostgreSQL", (
     expect(stored.rows[0]).toEqual({ nikLast4: NIK_A.slice(-4), npwpLast4: NPWP_A.slice(-4) });
   });
 
-  it("refuses an actor who is missing, lacks the permission, or is the subject of a row", async () => {
+  it("refuses an actor who is missing or lacks the permission", async () => {
     const none = await run([{ rowId: "r1", employeeId: ids.a, nik: NIK_A }], { actor: null });
     expect(none.actor.problems).toContain("ACTOR_REQUIRED");
 
@@ -291,11 +291,30 @@ describe.skipIf(!allowed)("PAY-005 bulk tax-identity load against PostgreSQL", (
     const unknown = await run([{ rowId: "r1", employeeId: ids.a, nik: NIK_A }], { actor: randomUUID() });
     expect(unknown.actor.problems).toContain("ACTOR_NOT_FOUND");
 
-    const own = await run([{ rowId: "r1", employeeId: ids.a, nik: NIK_A }], { actor: selfActorAccountId });
-    expect(row(own, "r1").errors).toContain("SELF_EDIT_FORBIDDEN");
-
     const { rowCount } = await pool.query("SELECT 1 FROM payroll_tax_identities WHERE employee_id = $1", [ids.a]);
     expect(rowCount).toBe(0);
+  });
+
+  // Owner decision, 11 December 2026 (DRAFT). The row is planned and written like any other; the
+  // warning and the audit event are what keep it visible.
+  it("warns on the actor's own row instead of refusing it, and marks the audit event", async () => {
+    const planned = await run([{ rowId: "r1", employeeId: ids.a, nik: NIK_A }], { actor: selfActorAccountId });
+    expect(row(planned, "r1").errors).toEqual([]);
+    expect(row(planned, "r1").warnings).toContain("SELF_EDIT");
+    expect(row(planned, "r1").outcome).toBe("CREATE");
+
+    const applied = await run([{ rowId: "r1", employeeId: ids.a, nik: NIK_A }], {
+      actor: selfActorAccountId,
+      apply: true,
+    });
+    expect(applied.written?.nik).toBe(1);
+
+    const audit = await pool.query<{ payload: Record<string, unknown> }>(
+      `SELECT payload FROM payroll_audit_events WHERE actor_account_id = $1`,
+      [selfActorAccountId],
+    );
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0]!.payload).toMatchObject({ employee_id: ids.a, self_edit: true });
   });
 
   it("clears a value when the row sends null", async () => {

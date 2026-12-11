@@ -173,6 +173,8 @@ function createPool(
     calculatedEmployments?: string[];
     /** PAY-005 R10: stored and current master-data digests of the last run; none by default. */
     masterRows?: Array<{ stored: unknown; employment: string | null; term: string | null; profile: string | null }>;
+    /** Attendance resolves rows for the actor's own employment rather than someone else's. */
+    attendanceIsOwn?: boolean;
   } = {},
 ) {
   const audits: string[] = [];
@@ -359,10 +361,12 @@ function createPool(
       return { rows: [], rowCount: 0 };
     }
     if (sql.includes("FROM attendance_overtime_requests")) {
-      return { rows: [{ employmentId: EMPLOYMENT_ID, minutes: "120" }], rowCount: 1 };
+      const id = options.attendanceIsOwn ? OWN_EMPLOYMENT_ID : EMPLOYMENT_ID;
+      return { rows: [{ employmentId: id, minutes: "120" }], rowCount: 1 };
     }
     if (sql.includes("attendance_result_versions")) {
-      return { rows: [{ employmentId: EMPLOYMENT_ID, days: "18" }], rowCount: 1 };
+      const id = options.attendanceIsOwn ? OWN_EMPLOYMENT_ID : EMPLOYMENT_ID;
+      return { rows: [{ employmentId: id, days: "18" }], rowCount: 1 };
     }
     if (sql.includes("FROM payroll_period_transitions")) {
       return { rows: transitions, rowCount: transitions.length };
@@ -542,6 +546,7 @@ async function call(
     readinessBlocked?: boolean;
     calculatedEmployments?: string[];
     masterRows?: Array<{ stored: unknown; employment: string | null; term: string | null; profile: string | null }>;
+    attendanceIsOwn?: boolean;
   } = {},
 ) {
   const { pool, audits, auditPayloads, updates, transitions, inputWrites, deletes } = createPool(persona, options.period ?? {}, {
@@ -553,6 +558,7 @@ async function call(
     ...(options.readinessBlocked === undefined ? {} : { readinessBlocked: options.readinessBlocked }),
     ...(options.calculatedEmployments === undefined ? {} : { calculatedEmployments: options.calculatedEmployments }),
     ...(options.masterRows === undefined ? {} : { masterRows: options.masterRows }),
+    ...(options.attendanceIsOwn === undefined ? {} : { attendanceIsOwn: options.attendanceIsOwn }),
   });
   const app = Fastify({ logger: false });
   await registerPayrollRoutes(app, pool, config);
@@ -796,7 +802,7 @@ describe("PAY-003-THR period (payroll-thr.md)", () => {
     expect(monthly.response.json().period.inputRules.manual).not.toContain("THR_AVERAGE_WAGE");
   });
 
-  it("keeps the average wage behind payroll.inputs.manage and away from the actor's own record", async () => {
+  it("keeps the average wage behind payroll.inputs.manage, the actor's own record included", async () => {
     const input = { inputKey: "THR_AVERAGE_WAGE", value: 1_250_000, reason: "uji", decisionReference: "uji" };
     const payload = { inputs: [{ employmentId: EMPLOYMENT_ID, ...input }] };
     const director = await call("director", "PUT", `/payroll/periods/${PERIOD_ID}/inputs`, {
@@ -806,13 +812,13 @@ describe("PAY-003-THR period (payroll-thr.md)", () => {
     expect(director.response.statusCode).toBe(403);
     expect(director.inputWrites).toEqual([]);
 
+    // Owner decision, 11 December 2026 (DRAFT): the actor's own row is recorded, not refused.
     const own = await call("hc", "PUT", `/payroll/periods/${PERIOD_ID}/inputs`, {
       period: { ...thr, state: "COLLECTING" },
       payload: { inputs: [{ employmentId: OWN_EMPLOYMENT_ID, ...input }] },
     });
-    expect(own.response.statusCode).toBe(403);
-    expect(own.response.json().code).toBe("PAYROLL_OWN_RECORD");
-    expect(own.inputWrites).toEqual([]);
+    expect(own.response.statusCode).toBe(200);
+    expect(own.inputWrites).toHaveLength(1);
   });
 
   it("refuses the attendance resolve on a THR period", async () => {
@@ -1317,13 +1323,19 @@ describe("PAY-003 period inputs", () => {
     }
   }, 20_000);
 
-  it("refuses an input recorded for the actor's own employment", async () => {
-    const { response } = await call("hc", "PUT", `/payroll/periods/${PERIOD_ID}/inputs`, {
+  // Owner decision, 11 December 2026 (DRAFT): recorded, not refused, and counted in the audit
+  // event so the pattern the old refusal was written to catch is still visible.
+  it("records an input for the actor's own employment and counts it in the audit event", async () => {
+    const { response, inputWrites, auditPayloads } = await call("hc", "PUT", `/payroll/periods/${PERIOD_ID}/inputs`, {
       period: collecting,
       payload: { inputs: [{ employmentId: OWN_EMPLOYMENT_ID, inputKey: "OTHER_INCOME", value: 5 }] },
     });
-    expect(response.statusCode).toBe(403);
-    expect(response.json().code).toBe("PAYROLL_OWN_RECORD");
+    expect(response.statusCode).toBe(200);
+    expect(inputWrites).toHaveLength(1);
+    expect(auditPayloads.at(-1)).toMatchObject({
+      action: "payroll.period.inputs_recorded",
+      payload: { self_edit_rows: 1 },
+    });
   });
 
   it("requires a reason for the inputs that change pay by hand", async () => {
@@ -1355,7 +1367,7 @@ describe("PAY-003 period inputs", () => {
   }, 20_000);
 
   it("removes one input and records that it went", async () => {
-    const { response, deletes, audits } = await call(
+    const { response, deletes, audits, auditPayloads } = await call(
       "hc",
       "DELETE",
       `/payroll/periods/${PERIOD_ID}/inputs/${EMPLOYMENT_ID}/OTHER_INCOME`,
@@ -1364,6 +1376,20 @@ describe("PAY-003 period inputs", () => {
     expect(response.statusCode).toBe(204);
     expect(deletes).toEqual([`${EMPLOYMENT_ID}:OTHER_INCOME`]);
     expect(audits).toEqual(["payroll.period.input_removed"]);
+    expect(auditPayloads.at(-1)?.payload).toMatchObject({ self_edit: false });
+  });
+
+  // The marker is on every removal, false included: see the owner decision of 11 December 2026.
+  it("removes the actor's own input and marks the audit event", async () => {
+    const { response, deletes, auditPayloads } = await call(
+      "hc",
+      "DELETE",
+      `/payroll/periods/${PERIOD_ID}/inputs/${OWN_EMPLOYMENT_ID}/OTHER_INCOME`,
+      { period: collecting },
+    );
+    expect(response.statusCode).toBe(204);
+    expect(deletes).toEqual([`${OWN_EMPLOYMENT_ID}:OTHER_INCOME`]);
+    expect(auditPayloads.at(-1)?.payload).toMatchObject({ self_edit: true });
   });
 
   it("refuses an input key it does not know", async () => {
@@ -1580,13 +1606,29 @@ describe("PAY-003 attendance-derived inputs", () => {
       overtimeCount: 1,
       attendanceCount: 1,
       clearedCount: 2,
-      skippedOwnCount: 0,
+      ownCount: 0,
     });
     expect(inputWrites).toEqual([
       { employmentId: EMPLOYMENT_ID, inputKey: "OVERTIME_HOURS", value: 2 },
       { employmentId: EMPLOYMENT_ID, inputKey: "CONTRACT_ATTENDANCE_DAYS", value: 18 },
     ]);
     expect(audits).toEqual(["payroll.period.attendance_resolved"]);
+  });
+
+  // Owner decision, 11 December 2026 (DRAFT): the actor's own rows are resolved like the rest
+  // and counted, where they used to be left out of the write altogether.
+  it("resolves the actor's own attendance rows and counts them", async () => {
+    const { response, inputWrites, auditPayloads } = await call("hc", "POST", url, {
+      period: { state: "COLLECTING" },
+      attendanceIsOwn: true,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ overtimeCount: 1, attendanceCount: 1, ownCount: 2 });
+    expect(inputWrites).toEqual([
+      { employmentId: OWN_EMPLOYMENT_ID, inputKey: "OVERTIME_HOURS", value: 2 },
+      { employmentId: OWN_EMPLOYMENT_ID, inputKey: "CONTRACT_ATTENDANCE_DAYS", value: 18 },
+    ]);
+    expect(auditPayloads.at(-1)?.payload).toMatchObject({ own_count: 2 });
   });
 
   it("clears what an earlier resolve wrote before writing again", async () => {

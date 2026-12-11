@@ -193,8 +193,12 @@ export type AttendanceResolveOutcome = {
   attendanceCount: number;
   /** Rows an earlier resolve had written that attendance no longer supports. */
   clearedCount: number;
-  /** Rows left alone because they belong to the actor's own employment. */
-  skippedOwnCount: number;
+  /**
+   * Rows written for the actor's own employment. Owner decision, 11 December 2026 (DRAFT):
+   * they are written like any other, not skipped; this counts them so the caller and the audit
+   * event can still see them. Before that decision the same field counted rows left out.
+   */
+  ownCount: number;
 };
 
 /**
@@ -208,14 +212,15 @@ export async function applyAttendanceInputs(
   actorAccountId: string,
 ): Promise<AttendanceResolveOutcome> {
   const resolved = await resolveAttendanceInputs(pool, window);
-  // Nobody records their own period inputs, this route included
-  // (specification section 2).
+  // Owner decision, 11 December 2026 (DRAFT): the actor's own rows are resolved like everyone
+  // else's. They are still counted, and the count goes into the audit event.
   const own = await ownEmploymentIds(pool, actorAccountId);
 
-  const overtime = resolved.overtime.filter((row) => !own.has(row.employmentId));
-  const attendanceDays = resolved.attendanceDays.filter((row) => !own.has(row.employmentId));
-  const skippedOwnCount =
-    resolved.overtime.length - overtime.length + (resolved.attendanceDays.length - attendanceDays.length);
+  const overtime = resolved.overtime;
+  const attendanceDays = resolved.attendanceDays;
+  const ownCount =
+    overtime.filter((row) => own.has(row.employmentId)).length
+    + attendanceDays.filter((row) => own.has(row.employmentId)).length;
 
   const rows = [
     ...overtime.map((row) => ({ employmentId: row.employmentId, inputKey: "OVERTIME_HOURS", value: row.hours })),
@@ -232,18 +237,15 @@ export async function applyAttendanceInputs(
 
     // Clear what this resolver wrote last time, keeping any MANUAL row for an
     // employment it is about to write again (the upsert replaces that one) and
-    // any MANUAL row it no longer touches at all.
+    // any MANUAL row it no longer touches at all. The actor's own employments
+    // are no longer held back from this sweep: they are resolved like the rest,
+    // so leaving their old ATTENDANCE rows behind would strand stale values.
     const cleared = await client.query(
       `DELETE FROM payroll_period_inputs
        WHERE period_id = $1
          AND origin = 'ATTENDANCE'
-         AND input_key = ANY($2::text[])
-         AND NOT (employment_id = ANY($3::uuid[]))`,
-      [
-        window.periodId,
-        ATTENDANCE_INPUT_KEYS,
-        own.size === 0 ? [] : [...own],
-      ],
+         AND input_key = ANY($2::text[])`,
+      [window.periodId, ATTENDANCE_INPUT_KEYS],
     );
 
     for (const row of rows) {
@@ -273,7 +275,7 @@ export async function applyAttendanceInputs(
         overtime_count: overtime.length,
         attendance_count: attendanceDays.length,
         cleared_count: cleared.rowCount ?? 0,
-        skipped_own_count: skippedOwnCount,
+        own_count: ownCount,
       },
     });
 
@@ -282,7 +284,7 @@ export async function applyAttendanceInputs(
       overtimeCount: overtime.length,
       attendanceCount: attendanceDays.length,
       clearedCount: cleared.rowCount ?? 0,
-      skippedOwnCount,
+      ownCount,
     };
   } catch (error) {
     await client.query("ROLLBACK");

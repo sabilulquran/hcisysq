@@ -472,7 +472,7 @@ describe.skipIf(!allowed)("PAY-003 attendance inputs against PostgreSQL", () => 
     await attendanceDay(contract.employeeId, "2026-09-01", true);
 
     const counts = await applyAttendanceInputs(pool, window(), actorAccountId);
-    expect(counts).toEqual({ overtimeCount: 1, attendanceCount: 1, clearedCount: 0, skippedOwnCount: 0 });
+    expect(counts).toEqual({ overtimeCount: 1, attendanceCount: 1, clearedCount: 0, ownCount: 0 });
 
     const inputs = await listInputs(pool, periodId);
     expect(inputs).toEqual(

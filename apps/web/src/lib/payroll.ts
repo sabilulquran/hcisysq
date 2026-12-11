@@ -383,7 +383,7 @@ export function resolvePayrollAttendanceInputs(periodId: string) {
     overtimeCount: number;
     attendanceCount: number;
     clearedCount: number;
-    skippedOwnCount: number;
+    ownCount: number;
   }>(`/api/payroll/periods/${encodeURIComponent(periodId)}/inputs/from-attendance`, {
     method: "POST",
   });

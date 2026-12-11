@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 import {
   DEFAULT_EMPLOYMENT_POLICY,
@@ -324,6 +324,8 @@ export interface BaselineReopenSummary {
   considered: number;
   /** Employments whose unresolved end was cleared. */
   reopened: number;
+  /** Of those, the ones that also got the PRIMARY placement an open baseline has. */
+  placementsOpened: number;
   /** Employees the baseline excluded (no employment): only the master status was corrected. */
   masterOnly: number;
   skipped: Partial<Record<BaselineReopenSkip, number>>;
@@ -376,6 +378,7 @@ export async function reopenBaseline(
       dryRun: !options.apply,
       considered: options.employeeIds.length,
       reopened: 0,
+      placementsOpened: 0,
       masterOnly: 0,
       skipped: {},
     };
@@ -392,11 +395,12 @@ export async function reopenBaseline(
       if (!employee) { skip("EMPLOYEE_NOT_FOUND"); continue; }
 
       const employments = await client.query<{
-        id: string; endBasis: string | null; endedOn: string | null; endPrecision: string | null;
-        endReason: string | null; actionTypes: string[];
+        id: string; startedOn: string | null; endBasis: string | null; endedOn: string | null;
+        endPrecision: string | null; endReason: string | null; actionTypes: string[]; openedByActionId: string;
       }>(
-        `SELECT e.id, e.end_basis AS "endBasis", e.ended_on::text AS "endedOn",
+        `SELECT e.id, e.started_on::text AS "startedOn", e.end_basis AS "endBasis", e.ended_on::text AS "endedOn",
                 e.end_precision AS "endPrecision", e.end_reason AS "endReason",
+                e.opened_by_action_id AS "openedByActionId",
                 array(SELECT a.action_type FROM employment_actions a WHERE a.employment_id = e.id) AS "actionTypes"
          FROM employments e
          WHERE e.employee_id = $1 AND e.voided_by_action_id IS NULL
@@ -461,6 +465,18 @@ export async function reopenBaseline(
          WHERE employment_id = $1 AND voided_by_action_id IS NULL AND effective_to IS NOT NULL`,
         [employment.id],
       );
+      // §8.2 step 3 runs only for an employment that is open, so an ended baseline
+      // never got a placement. Without one the projection below would read no unit
+      // and blank the master's unit and position columns, so the placement the
+      // baseline would have written is opened first, from those same columns.
+      const placementOpened = await openBaselinePlacement(client, {
+        employeeId,
+        employmentId: employment.id,
+        actionId: employment.openedByActionId,
+        startedOn: employment.startedOn,
+        today,
+      });
+      if (placementOpened) summary.placementsOpened += 1;
       const projection = await refreshProjection(client, employeeId, today);
       await audit(client, {
         actorAccountId: options.actorAccountId ?? null,
@@ -478,6 +494,7 @@ export async function reopenBaseline(
             endReason: employment.endReason,
           },
           to: { status: projection?.status ?? null, endedOn: null, endBasis: null },
+          placementOpened,
           reason,
           mode,
         },
@@ -493,4 +510,56 @@ export async function reopenBaseline(
   } finally {
     client.release();
   }
+}
+
+/**
+ * Opens the PRIMARY placement an open baseline employment has (spec §8.2 step 3),
+ * for an employment that was created ended and therefore never got one. Takes the
+ * unit, position and labels from the employee master, exactly as the baseline does,
+ * and dates it from the correction rather than claiming the seat was held since TMT.
+ * Returns false when the employment already has a placement, or when the master
+ * names no unit (a placement must point at one).
+ */
+async function openBaselinePlacement(
+  client: PoolClient,
+  input: { employeeId: string; employmentId: string; actionId: string; startedOn: string | null; today: string },
+): Promise<boolean> {
+  const existing = await client.query(
+    `SELECT 1 FROM employment_placements
+     WHERE employment_id = $1 AND kind = 'PRIMARY' AND voided_by_action_id IS NULL LIMIT 1`,
+    [input.employmentId],
+  );
+  if ((existing.rowCount ?? 0) > 0) return false;
+
+  const master = await client.query<{
+    unitId: string | null; positionId: string | null; positionName: string | null;
+    functionalLabel: string | null; structuralLabel: string | null;
+  }>(
+    `SELECT e.organizational_unit_id AS "unitId", e.position_id AS "positionId", p.name AS "positionName",
+            e.functional_position AS "functionalLabel", e.structural_position AS "structuralLabel"
+     FROM employees e LEFT JOIN positions p ON p.id = e.position_id
+     WHERE e.id = $1`,
+    [input.employeeId],
+  );
+  const row = master.rows[0];
+  if (!row?.unitId) return false;
+
+  const jobTitleLabel =
+    row.positionName?.trim() || row.structuralLabel?.trim() || row.functionalLabel?.trim() || "Jabatan belum diisi";
+  const effectiveFrom = input.startedOn && input.startedOn > input.today ? input.startedOn : input.today;
+  await client.query(
+    `INSERT INTO employment_placements (id, employment_id, kind, legacy_unit_id, legacy_position_id, job_title_label,
+       functional_label, structural_label, effective_from, effective_from_basis, opened_by_action_id)
+     VALUES ($1, $2, 'PRIMARY', $3, $4, $5, $6, $7, $8, 'BASELINE_ASSUMED', $9)`,
+    [randomUUID(), input.employmentId, row.unitId, row.positionId, jobTitleLabel,
+      row.functionalLabel, row.structuralLabel, effectiveFrom, input.actionId],
+  );
+  // Keep the BASELINE action's snapshot naming the placement it now opened.
+  await client.query(
+    `UPDATE employment_actions
+     SET new_snapshot = jsonb_set(new_snapshot, '{placement}', jsonb_build_object('jobTitleLabel', $2::text), true)
+     WHERE id = $1`,
+    [input.actionId, jobTitleLabel],
+  );
+  return true;
 }

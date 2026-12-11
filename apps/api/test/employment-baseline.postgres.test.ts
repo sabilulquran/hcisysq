@@ -224,7 +224,7 @@ describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
     const dry = await reopenBaseline(transactionPool, {
       apply: false, employeeIds: [resigned], reason: "Owner mengonfirmasi pegawai ini tidak pernah keluar",
     });
-    expect(dry).toMatchObject({ dryRun: true, considered: 1, reopened: 1, masterOnly: 0 });
+    expect(dry).toMatchObject({ dryRun: true, considered: 1, reopened: 1, masterOnly: 0, placementsOpened: 0 });
     const untouched = await client.query<{ endBasis: string | null; status: string }>(
       `SELECT e.end_basis AS "endBasis", emp.status FROM employments e JOIN employees emp ON emp.id = e.employee_id
        WHERE e.employee_id = $1`, [resigned],
@@ -234,7 +234,7 @@ describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
     const applied = await reopenBaseline(transactionPool, {
       apply: true, employeeIds: [resigned], reason: "Owner mengonfirmasi pegawai ini tidak pernah keluar", today: "2026-12-11",
     });
-    expect(applied).toMatchObject({ dryRun: false, reopened: 1, masterOnly: 0, skipped: {} });
+    expect(applied).toMatchObject({ dryRun: false, reopened: 1, masterOnly: 0, placementsOpened: 1, skipped: {} });
 
     const after = await client.query<{ id: string; endedOn: string | null; endBasis: string | null; endReason: string | null; endPrecision: string | null; status: string; employeeEndedOn: string | null }>(
       `SELECT e.id, e.ended_on::text AS "endedOn", e.end_basis AS "endBasis", e.end_reason AS "endReason",
@@ -248,12 +248,29 @@ describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
       status: "active", employeeEndedOn: null,
     }]);
 
+    // The baseline gives an ended employment no placement (section 8.2 step 3), so the
+    // projection above would have blanked the master's unit and position without one.
+    const placement = await client.query<{ unitId: string | null; label: string; basis: string; effectiveFrom: string }>(
+      `SELECT p.legacy_unit_id AS "unitId", p.job_title_label AS label, p.effective_from_basis AS basis,
+              p.effective_from::text AS "effectiveFrom"
+       FROM employment_placements p WHERE p.employment_id = $1 AND p.kind = 'PRIMARY'`,
+      [before.rows[0]!.id],
+    );
+    expect(placement.rows).toHaveLength(1);
+    expect(placement.rows[0]).toMatchObject({ label: "Staf TU", basis: "BASELINE_ASSUMED", effectiveFrom: "2026-12-11" });
+    const master = await client.query<{ unit: string | null; position: string | null }>(
+      `SELECT organizational_unit_id AS unit, position_id AS position FROM employees WHERE id = $1`, [resigned],
+    );
+    expect(master.rows[0]!.unit).toBe(placement.rows[0]!.unitId);
+    expect(master.rows[0]!.position).not.toBeNull();
+
     const audit = await client.query<{ payload: Record<string, unknown> }>(
       "SELECT payload FROM employment_audit_events WHERE action = 'employment.baseline.reopened' AND employee_id = $1", [resigned],
     );
     expect(audit.rows).toHaveLength(1);
     expect(audit.rows[0]!.payload).toMatchObject({
       employmentId: before.rows[0]!.id,
+      placementOpened: true,
       previous: { status: "resigned", endBasis: "UNKNOWN", endReason: "RESIGN", endedOn: null },
     });
     expect(JSON.stringify(audit.rows)).not.toMatch(/Sintetis|EMPS2/);

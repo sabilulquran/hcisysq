@@ -35,7 +35,17 @@ Package 1 sengaja kecil tetapi bernilai tinggi: **status/hubungan kerja + kontra
 | Approval workflow in-app (APR-001) untuk tindakan kepegawaian | Keputusan diambil di luar sistem dan dibuktikan oleh Perjanjian Kerja/SK; D-07 diterima (opsi A). | Setelah pilot |
 | Perpindahan lintas legal entity | ORG-007 masih discovery; ditolak fail-closed. | ORG-007 |
 | Staf BUMY (Badan Usaha Milik Yayasan) | Owner 2026-10-16: staf BUMY **tidak** dikelola di HCIS. Package 1 tidak membuat employment untuk mereka (§8.2). Baris BUMY yang sudah ada di `employees` **tidak dihapus**; ditandai "di luar pengelolaan HCIS" (§8.7). | — |
-| Pengurus Yayasan | Owner 2026-10-16: **bukan** status kepegawaian. Pengurus Yayasan tetap memakai principal `FOUNDATION_BOARD` yang sudah ada (akses Panel Organ Yayasan read-only, lihat `account-activation.md` dan MVP checkpoint). Package 1 tidak membuat employment untuk mereka; akun board tidak diubah. Baris master `employees` mereka **tidak dihapus**; ditandai "di luar pengelolaan HCIS" (§8.7). | — |
+| Pengurus Yayasan | Owner 2026-10-16: **bukan** status kepegawaian.
+
+**Catatan implementasi yang ikut diperbaiki.** `persistAction` dulu menyisipkan baris baru sebelum
+menerapkan perubahan baris, sehingga lima jenis tindakan tidak bisa dicatat sama sekali:
+`CONTRACT_EXTENSION` dan `CATEGORY_CHANGE` ditolak `employment_terms_no_overlap`, serta `TRANSFER`,
+`PROMOTION`, dan `DEMOTION` ditolak `employment_placements_one_primary`. Keduanya exclusion constraint
+yang *immediate*, bukan *deferrable*, jadi baris lama yang masih terbuka dan baris baru bertumpang
+tindih selama satu statement. Tidak pernah terlihat karena belum ada satu pun tindakan yang pernah
+dicatat, dan akan muncul pada hari pertama `AUTHORITATIVE` menyala. Urutannya sekarang dibalik.
+Sebaliknya, `planReversal` memang harus membalik urutan `rowChanges`-nya sendiri — VOID term baru
+berjalan sebelum SET yang membuka kembali term lama — jadi jangan "dirapikan" menyamai yang lain. Pengurus Yayasan tetap memakai principal `FOUNDATION_BOARD` yang sudah ada (akses Panel Organ Yayasan read-only, lihat `account-activation.md` dan MVP checkpoint). Package 1 tidak membuat employment untuk mereka; akun board tidak diubah. Baris master `employees` mereka **tidak dihapus**; ditandai "di luar pengelolaan HCIS" (§8.7). | — |
 
 ## 2. Specification IDs
 
@@ -450,6 +460,133 @@ Koreksi ini tidak mengubah kategori: perpindahan kategori (misalnya menjadi `LEP
 
 Rollback: kembalikan empat kolom akhir dari `previous` di audit dan batalkan placement yang disebut `placementOpenedId`, atau pulihkan backup sebelum perubahan. Pemakaian pertama (2026-12-11): empat pegawai yang workbook induknya keliru menandai `Keluar`; orang kelima tidak punya employment baseline (Pengurus Yayasan) dan diserahkan ke koreksi workbook.
 
+#### Perpindahan kategori sebelum AUTHORITATIVE (dua perintah, D-08 tetap berlaku)
+
+Mode `OFF` dan `SHADOW` menolak **semua** tindakan kepegawaian (§8.1), dan mode `OFF` juga menolak
+pendaftaran dokumen keputusan (`requireEnabled` hanya menutup `OFF`, jadi layar dokumennya sudah
+terbuka di `SHADOW`). Tetapi payroll membaca `employment_terms` apa pun modenya (`calculation.ts`), jadi
+perpindahan kategori yang sudah diputuskan tidak punya jalan sampai ke penggajian. `--reclassify`
+bukan jawabannya: itu menulis ulang term baseline seolah kategori barunya berlaku sejak awal masa
+kerja, padahal yang dimaksud perubahan bertanggal.
+
+Yang dibuka di sini adalah **jalur masuknya**, bukan aturannya. Keputusan D-08 tetap berlaku utuh:
+tanpa Perjanjian Kerja yang cocok, tindakannya gagal `DECISION_DOCUMENT_REQUIRED` persis seperti di
+API. Karena itu perintahnya dua, berurutan, dan masing-masing menolak mode yang layarnya sudah
+terbuka: pendaftaran dokumen hanya di `OFF`, pencatatan tindakan di `OFF` dan `SHADOW`.
+
+**1. Daftarkan Perjanjian Kerja-nya.**
+
+```
+employment:decision-document -- --pk --employee <uuid> --pk-type PK_BARU
+    --number "<nomor dokumen>" --signed-on YYYY-MM-DD
+    --contract-from YYYY-MM-DD --contract-to YYYY-MM-DD --category LEPAS
+    [--signatory "<pihak yayasan yang menandatangani>"]
+    [--external-reference "<di mana berkas aslinya>"] [--notes "<catatan>"]
+    [--previous-pk <uuid PK sebelumnya>] --actor-account <uuid> [--apply]
+```
+
+Hanya berjalan pada mode `OFF`; di `SHADOW` dan `AUTHORITATIVE` layar §13.5 sudah terbuka dan itu
+jalur yang lebih baik, karena layar ikut membawa berkas bertanda tangannya. Memakai
+`validateDecisionDocument` dan `insertDecisionDocument` yang sama dengan route, jadi
+dokumennya tidak bisa dibedakan dari yang didaftarkan HC lewat layar nanti — termasuk penolakan
+nomor ganda (`DECISION_DOCUMENT_NUMBER_TAKEN`). Perintah ini **tidak** melampirkan berkas: unggahan
+PDF bertanda tangan dilakukan di layar §13.5, yang ikut terbuka begitu mode meninggalkan `OFF`.
+Sampai itu, dokumen kertasnya yang menjadi arsip dan baris ini menunjuk ke sana lewat
+`--external-reference`.
+
+`--actor-account` wajib, juga untuk dry-run: rencananya bergantung pada apa yang boleh dilakukan
+aktor, jadi dry-run tanpa aktor menjawab pertanyaan yang tidak ditanyakan siapa pun.
+
+**2. Catat perpindahannya, merujuk dokumen itu.**
+
+```
+employment:category-change -- --employee <uuid> --category <KATEGORI> --effective YYYY-MM-DD
+    [--term-end YYYY-MM-DD] --document <uuid dokumen> --reason "<alasan>"
+    [--acknowledge <KODE> ...] [--contract-reference "<nomor kontrak>"]
+    [--idempotency-key "<kunci>"] --actor-account <uuid> [--apply]
+```
+
+- kunci idempotensi diturunkan dari pegawai, tanggal berlaku dan kategori, jadi menjalankan perintah
+  yang sama dua kali dikenali sebagai pengulangan dan ditolak dengan pesan yang menyebut id tindakan
+  yang sudah ada. Mencatat perpindahan yang sama lagi dengan sengaja — sesudah `REVERSAL`, misalnya —
+  memang sah, dan `--idempotency-key` dipakai untuk itu;
+- rencananya dibangun `planEmploymentAction` mode `record`, jadi seluruh aturan domain berlaku:
+  urutan tindakan, kategori yang sama ditolak, `LEPAS` wajib bertanggal akhir, term lama ditutup
+  pada hari sebelumnya, dan PK yang `contract_from`/`contract_to`/kategorinya tidak persis sama
+  dengan term baru ditolak `PK_TERM_MISMATCH`. Dry-run memakai rencana yang sama, jadi dry-run yang
+  bersih berarti `--apply` akan lolos;
+- `--document` wajib. Tanpanya perintah berhenti sebelum menyentuh database dan menunjuk ke perintah
+  pendaftaran dokumen;
+- menolak lebih dari satu `--employee`: ini jalur per kasus selama layarnya tertutup, bukan alat
+  massal, dan daftar akan menjadikannya alat massal;
+- peringatan apa pun yang muncul harus di-`--acknowledge` satu per satu, sama seperti centang di
+  dialog §13.3. Dry-run menyebutkan persis flag yang dibutuhkan.
+
+**Gerbang proyeksi.** `persistAction` menyegarkan proyeksi `employees` **hanya** pada mode
+`AUTHORITATIVE`. Di `OFF` dan `SHADOW` sembilan kolom itu milik impor EMP-004 (§8.1): menyegarkannya
+akan menulis nilai yang dikembalikan impor berikutnya, dan mengosongkan `organizational_unit_id`
+serta `position_id` pada employment yang belum punya placement. Route HTTP hanya hidup di
+`AUTHORITATIVE`, jadi perilakunya tidak berubah; inilah yang membuat kedua perintah di atas aman
+dijalankan sebelum cutover.
+
+**Yang dibutuhkan dari HC sebelum perintah pertama bisa dijalankan.** Semuanya ada di Perjanjian
+Kerja itu sendiri; tidak satu pun boleh ditebak:
+
+| Yang diminta | Flag | Keterangan |
+| --- | --- | --- |
+| Nomor dokumen | `--number` | nomor resmi PK; ditolak kalau sudah terpakai di tahun yang sama |
+| Tanggal tanda tangan | `--signed-on` | tanggal PK ditandatangani, bukan tanggal berlakunya |
+| Jenis PK | `--pk-type` | `PK_BARU` untuk hubungan kerja baru, `PK_PERPANJANGAN` untuk perpanjangan |
+| Masa berlaku | `--contract-from`, `--contract-to` | **harus persis sama** dengan term yang akan dicatat |
+| Status kepegawaian yang ditetapkan PK | `--category` | juga harus sama dengan `--category` tindakannya |
+| Pihak yayasan yang menandatangani | `--signatory` | nama jabatan penanda tangan |
+| Letak berkas aslinya | `--external-reference` | di mana PDF/kertasnya disimpan, sampai bisa diunggah di §13.5 |
+
+#### 9.1 `employment.correct` di dalam bundel HC (sejak 2026-12-11)
+
+Keputusan owner 11 Desember 2026, menggantikan separuh D-16. Alasannya ada dua. Pertama, penugasan
+terpisah yang dibayangkan D-16 tidak pernah dibuat, sehingga **tidak ada peran maupun akun** di
+production yang memegang `employment.correct`, dan apa pun yang membutuhkannya mustahil dikerjakan
+siapa pun. Kedua, pencatatan terlambat bukan kasus langka: Perjanjian Kerja yang ditandatangani Juli
+dan sampai ke HC bulan Desember adalah kejadian biasa, dan register tidak bisa mencatat tanggal
+kontrak yang sebenarnya tanpa izin itu — `PK_TERM_MISMATCH` mengikat term pada periode dokumennya,
+jadi tanggalnya tidak boleh dibulatkan ke hari ini.
+
+Rekomendasi yang diajukan adalah peran terpisah, dengan alasan kewenangan mencatat kontrak yang sudah
+berjalan layak dipegang lebih sedikit orang daripada kewenangan mencatat kontrak biasa. Owner memilih
+menggabungkan. Ini pilihan sadar, bukan kelalaian.
+
+**Yang perlu diketahui pembaca berikutnya.** Hari ini `human_capital_admin` dipegang **tepat satu
+akun**, milik owner sendiri, jadi penggabungan ini melebarkan kewenangan satu orang dan tidak lebih.
+Itu berhenti benar begitu peran ini diberikan kepada orang kedua: izinnya ikut datang bersama bundel
+HC sehari-hari, tanpa pengumuman. Dua hal menggantikan peran sempit yang tidak jadi dibuat.
+
+Pertama, jejak audit. Izin ini membuka **empat** hal, semuanya di modul employment: `REVERSAL`,
+pencatatan mundur melebihi `backdatingWindowDays`, koreksi PK/SK yang sudah tertaut ke tindakan, dan
+penggantian berkas pindaian dokumen yang sudah terkunci. Dua yang pertama dicatat lewat
+`usedCorrectionAuthority` di payload audit `employment.action.recorded`, sehingga bisa didaftar
+terpisah dari pencatatan biasa — `warnings` tidak bisa menjawab itu, karena `BACKDATED` muncul juga
+untuk keterlambatan sehari yang masih di dalam jendela. Dua yang terakhir tidak memakai penanda itu,
+tetapi masing-masing menerbitkan peristiwa auditnya sendiri, jadi tidak ada pemakaian izin ini yang
+lolos tanpa jejak.
+
+Kedua, penjaga aksi-atas-diri-sendiri tetap menolak petugas yang mencatat atas employment-nya
+sendiri.
+
+**Izin aktor.** `--actor-account` adalah **atribusi, bukan gerbang autentikasi**: tidak ada sesi dan
+tidak ada MFA di belakangnya, jadi siapa pun yang bisa menjalankan perintah ini di server bisa memilih
+akun mana pun. Yang ditegakkan adalah izin akun yang dipilih itu. Kedua perintah memuat izinnya lewat `resolveAuthorizationContext`
+yang sama dengan route, dan menolak tanpa `employment.manage`. Yang dibuka mode OFF adalah pintunya,
+bukan pemeriksaan izin di baliknya. Khusus perpindahan kategori: tindakan yang berlaku lebih dari
+`backdatingWindowDays` (31 hari) ke belakang tetap membutuhkan `employment.correct`, persis seperti
+di layar — pencatatan terlambat atas kontrak yang sudah berjalan karena itu bukan hak setiap petugas
+kepegawaian.
+
+Pemakaian pertama (2026-12-11): satu pegawai dipindahkan dari `TETAP` ke `LEPAS`. Asumsi `DRAFT`
+yang menunggu konfirmasi lewat PK: berlaku 2027-01-01, term berakhir 2027-12-31, kategori `LEPAS`.
+Tanggalnya dipilih supaya tidak ada perubahan surut — periode gaji Desember 2026 belum pernah
+dibuka. Selama PK-nya belum ada, tidak ada yang dicatat: alatnya siap, perpindahannya menunggu.
+
 ### 8.3 Data-quality review before AUTHORITATIVE
 
 HC reviews the consistency report in SHADOW: unknown start dates, unknown contract end dates, unmapped categories, status conflicts, employees without unit/position, and differences between `structural_label`/ORG-004 incumbency. HC fixes them by:
@@ -627,7 +764,7 @@ New permission keys (additive migration, assigned explicitly — never inferred 
 |---|---|---|
 | `employment.read` | Read employment, terms, placements, actions, SK metadata, consistency report for employees within the actor's existing employee-admin scope. | `human_capital_admin` |
 | `employment.manage` | Preview/record actions types `HIRE` … `TERMINATION`; create/edit unlinked SK records. | `human_capital_admin` |
-| `employment.correct` | `REVERSAL`, backdating beyond the window, PK/SK correction after link, baseline re-run per employee. | D-16 (accepted): senior HC officer only, granted as a separate explicit assignment — not part of the default `human_capital_admin` bundle. |
+| `employment.correct` | `REVERSAL`, backdating beyond the window, PK/SK correction after link, baseline re-run per employee. | **Part of the `human_capital_admin` bundle** since migration 0196 (owner decision, 11 December 2026), superseding the separate-assignment half of D-16. |
 | `access.accounts.temporary_reactivate` | Grant/revoke a time-boxed reactivation of an ended employee's HCIS account (§8.5.2). | `human_capital_admin` only (owner, 2026-10-16). Not granted to Super Admin. Requires an active account different from the target. |
 
 - Scope: verified in S2 — AUTH-011 permissions are effective only through **organization-scoped** role assignments (`scope_type = 'organization'`); unit-scoped assignments never satisfy an organization permission. So an `employment.*` holder acts on all employees; there is no unit-scoped employment administration in Package 1.
@@ -836,7 +973,7 @@ Status: **Accepted** = owner accepted (as proposed or as amended). D-01 to D-19 
 | D-13 | Backdating window before extra permission. | Accepted | 31 days. |
 | D-14 | Backfill EMP-001-removed employees. | Accepted | Yes, read-only. |
 | D-15 | Account on termination. | Accepted (changed) | **Automatic** deactivation of the HCIS login account when the employment ends; an admin may grant a time-boxed, audited temporary reactivation with a mandatory reason and expiry (§8.5). Auth change → extra review. Sub-items accepted: maximum 30 days; access limited to own payslips, own attendance history, own leave history; granted only by HC Admin with mandatory reason, audited, auto-expiring. |
-| D-16 | Holder of `employment.correct`. | Accepted | Senior HC officer only, separate assignment. |
+| D-16 | Holder of `employment.correct`. | **Superseded 2026-12-11** | Was: senior HC officer only, separate assignment. The separate assignment was never created, so no role and no account in production held the permission at all and nothing needing it could be done. Owner chose to bundle it into `human_capital_admin` (migration 0196) rather than create the senior role; the recommendation on the table was the separate role. See §9.1. |
 | D-17 | Employee sees own employment history. | Accepted | Yes, without reasons/internal notes. |
 | D-18 | Should a placement into a head seat also update ORG-004 incumbency automatically? | Accepted | No automatic ORG-004 seat update; mismatch warning and report only. |
 | D-19 | Workbook role after AUTHORITATIVE. | Accepted | New hires via **Mulai hubungan kerja**; workbook keeps identity/contact only; transitional baseline for new NIPs allowed. |

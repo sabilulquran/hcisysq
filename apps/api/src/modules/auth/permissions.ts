@@ -14,7 +14,11 @@ export const HC_ADMIN_PERMISSIONS = [
   "attendance.clarification.manage", "attendance.reports.read", "attendance.overtime.manage",
   "attendance.shift_swap.manage", "attendance.devices.read", "attendance.devices.configure",
   "attendance.devices.operate", "attendance.devices.export", "attendance.calculation.run",
-  "employment.read", "employment.manage",
+  // employment.correct joined the bundle by owner decision of 2026-12-11 (migration 0196,
+  // spec §9.1), superseding the separate-assignment half of D-16: the senior role D-16 imagined
+  // was never created, so the permission was held by nobody and reversals, corrections of a
+  // linked PK/SK, and late entries beyond the backdating window were impossible for everyone.
+  "employment.read", "employment.manage", "employment.correct",
   // DOC-002 D-13: migration 0102 grants documents.discipline.manage to human_capital_admin.
   "documents.read", "documents.manage", "documents.discipline.manage",
   // NOTIF-002: migration 0105 grants both to human_capital_admin.

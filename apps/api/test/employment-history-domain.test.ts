@@ -285,7 +285,20 @@ describe("EMP-005 contract extension, category change, termination", () => {
       acknowledgedWarnings: ["BACKDATED"],
     };
     expectFailure(() => planEmploymentAction(history, old, policy, context()), "EMPLOYMENT_BACKDATE_NOT_ALLOWED");
-    expect(planEmploymentAction(history, old, policy, context({ canCorrect: true })).warnings).toEqual(["BACKDATED"]);
+    const beyondWindow = planEmploymentAction(history, old, policy, context({ canCorrect: true }));
+    expect(beyondWindow.warnings).toEqual(["BACKDATED"]);
+    // The audit has to tell a late entry that needed employment.correct apart from an ordinary one,
+    // now that the permission rides along with the everyday HC bundle (§9.1). BACKDATED cannot:
+    // it fires for both. A TRANSFER dated inside the 31-day window needs no correction authority.
+    expect(beyondWindow.usedCorrectionAuthority).toBe(true);
+    const insideWindow = planEmploymentAction(
+      history,
+      { ...old, effectiveOn: "2027-05-20" },
+      policy,
+      context(),
+    );
+    expect(insideWindow.warnings).toEqual(["BACKDATED"]);
+    expect(insideWindow.usedCorrectionAuthority).toBe(false);
     expectFailure(
       () => planEmploymentAction(history, { ...old, reasonNote: null }, policy, context({ canCorrect: true })),
       "EMPLOYMENT_BACKDATE_REASON_REQUIRED",

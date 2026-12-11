@@ -362,13 +362,24 @@ describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
     ).rejects.toMatchObject({ code: "EMPLOYMENT_BASELINE_MODE_AUTHORITATIVE" });
   });
 
-  it("bundles employment.read and employment.manage for human_capital_admin but not employment.correct (D-16)", async () => {
+  // Migration 0196 added employment.correct to the bundle by owner decision of 2026-12-11,
+  // superseding the separate-assignment half of D-16 (spec §9.1). The separate senior role D-16
+  // imagined was never created, so the permission sat unheld and nothing needing it could be done.
+  it("bundles all three employment permissions for human_capital_admin, and gives them to no other role", async () => {
     const result = await client.query<{ permissionKey: string }>(
       `SELECT rp.permission_key AS "permissionKey" FROM role_permissions rp JOIN roles r ON r.id = rp.role_id
        WHERE r.role_key = 'human_capital_admin' AND rp.permission_key LIKE 'employment.%' ORDER BY 1`,
     );
-    expect(result.rows.map((row) => row.permissionKey)).toEqual(["employment.manage", "employment.read"]);
-    const all = await client.query("SELECT 1 FROM permissions WHERE permission_key = 'employment.correct'");
-    expect(all.rowCount).toBe(1);
+    expect(result.rows.map((row) => row.permissionKey)).toEqual([
+      "employment.correct",
+      "employment.manage",
+      "employment.read",
+    ]);
+    // The widening stops at this one role: that is what keeps the merge a narrow decision.
+    const others = await client.query<{ roleKey: string }>(
+      `SELECT DISTINCT r.role_key AS "roleKey" FROM role_permissions rp JOIN roles r ON r.id = rp.role_id
+       WHERE rp.permission_key LIKE 'employment.%' AND r.role_key <> 'human_capital_admin' ORDER BY 1`,
+    );
+    expect(others.rows.map((row) => row.roleKey)).toEqual([]);
   });
 });

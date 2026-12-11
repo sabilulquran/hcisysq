@@ -276,16 +276,20 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [overtimeCount, attendanceCount, clearedCount, skippedOwnCount, inputs]
+                required: [overtimeCount, attendanceCount, clearedCount, ownCount, inputs]
                 properties:
                   overtimeCount: { type: integer }
                   attendanceCount: { type: integer }
                   clearedCount:
                     type: integer
                     description: Rows an earlier resolve wrote that attendance no longer supports.
-                  skippedOwnCount:
+                  ownCount:
                     type: integer
-                    description: Rows left alone because they belong to the actor's own employment.
+                    description: >-
+                      Rows written that belong to the actor's own employment. They are resolved
+                      like any other row and counted here; the audit event carries the same
+                      number as own_count. Until 11 December 2026 this field was skippedOwnCount
+                      and those rows were left out instead.
                   inputs:
                     type: array
                     items: { $ref: '#/components/schemas/PayrollPeriodInput' }
@@ -1234,7 +1238,6 @@ components:
             - PAYROLL_INVALID_TRANSITION
             - PAYROLL_INVALID_INPUT
             - PAYROLL_DECISION_REQUIRED
-            - PAYROLL_OWN_RECORD
             - PAYROLL_INPUT_NOT_FOUND
             - PAYROLL_POLICY_MISSING
             - PAYROLL_NOT_APPROVED_YET

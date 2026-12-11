@@ -806,13 +806,13 @@ describe("PAY-003-THR period (payroll-thr.md)", () => {
     expect(director.response.statusCode).toBe(403);
     expect(director.inputWrites).toEqual([]);
 
+    // Owner decision, 11 December 2026 (DRAFT): the actor's own row is recorded, not refused.
     const own = await call("hc", "PUT", `/payroll/periods/${PERIOD_ID}/inputs`, {
       period: { ...thr, state: "COLLECTING" },
       payload: { inputs: [{ employmentId: OWN_EMPLOYMENT_ID, ...input }] },
     });
-    expect(own.response.statusCode).toBe(403);
-    expect(own.response.json().code).toBe("PAYROLL_OWN_RECORD");
-    expect(own.inputWrites).toEqual([]);
+    expect(own.response.statusCode).toBe(204);
+    expect(own.inputWrites).toHaveLength(1);
   });
 
   it("refuses the attendance resolve on a THR period", async () => {
@@ -1317,13 +1317,19 @@ describe("PAY-003 period inputs", () => {
     }
   }, 20_000);
 
-  it("refuses an input recorded for the actor's own employment", async () => {
-    const { response } = await call("hc", "PUT", `/payroll/periods/${PERIOD_ID}/inputs`, {
+  // Owner decision, 11 December 2026 (DRAFT): recorded, not refused, and counted in the audit
+  // event so the pattern the old refusal was written to catch is still visible.
+  it("records an input for the actor's own employment and counts it in the audit event", async () => {
+    const { response, inputWrites, auditPayloads } = await call("hc", "PUT", `/payroll/periods/${PERIOD_ID}/inputs`, {
       period: collecting,
       payload: { inputs: [{ employmentId: OWN_EMPLOYMENT_ID, inputKey: "OTHER_INCOME", value: 5 }] },
     });
-    expect(response.statusCode).toBe(403);
-    expect(response.json().code).toBe("PAYROLL_OWN_RECORD");
+    expect(response.statusCode).toBe(204);
+    expect(inputWrites).toHaveLength(1);
+    expect(auditPayloads.at(-1)).toMatchObject({
+      action: "payroll.period.inputs_recorded",
+      payload: { self_edit_rows: 1 },
+    });
   });
 
   it("requires a reason for the inputs that change pay by hand", async () => {
@@ -1580,7 +1586,7 @@ describe("PAY-003 attendance-derived inputs", () => {
       overtimeCount: 1,
       attendanceCount: 1,
       clearedCount: 2,
-      skippedOwnCount: 0,
+      ownCount: 0,
     });
     expect(inputWrites).toEqual([
       { employmentId: EMPLOYMENT_ID, inputKey: "OVERTIME_HOURS", value: 2 },

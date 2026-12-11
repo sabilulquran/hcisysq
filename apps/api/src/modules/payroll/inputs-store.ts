@@ -113,6 +113,12 @@ export async function saveInputs(
   periodId: string,
   writes: readonly PeriodInputWrite[],
   actorAccountId: string,
+  /**
+   * How many of these rows belong to the actor's own employment. Owner decision, 11 December
+   * 2026 (DRAFT): recorded in the audit event, not refused. Required rather than defaulted, so
+   * a new caller has to decide what it is instead of silently reporting every batch as clean.
+   */
+  selfEditRows: number,
 ): Promise<void> {
   const client = await pool.connect();
   try {
@@ -149,6 +155,9 @@ export async function saveInputs(
       payload: {
         row_count: writes.length,
         input_keys: [...new Set(writes.map((write) => write.inputKey))].sort(),
+        // Always present, zero included: an absent key would be ambiguous once older events,
+        // written before this field existed, sit in the same table.
+        self_edit_rows: selfEditRows,
       },
     });
     await client.query("COMMIT");
@@ -166,6 +175,8 @@ export async function deleteInput(
   employmentId: string,
   inputKey: InputKey,
   actorAccountId: string,
+  /** The row belongs to the actor's own employment. Recorded, not refused. */
+  selfEdit: boolean,
 ): Promise<boolean> {
   const client = await pool.connect();
   try {
@@ -184,7 +195,7 @@ export async function deleteInput(
       action: "payroll.period.input_removed",
       periodId,
       employmentId,
-      payload: { input_key: inputKey },
+      payload: { input_key: inputKey, self_edit: selfEdit },
     });
     await client.query("COMMIT");
     return true;
@@ -198,7 +209,8 @@ export async function deleteInput(
 
 /**
  * The employment rows that belong to the signed-in account's own employee
- * record. Nobody may record their own period inputs (specification section 2).
+ * record. Recording one's own period inputs is no longer refused (owner decision, 11 December
+ * 2026, DRAFT); this is what marks those rows in the audit event.
  */
 export async function ownEmploymentIds(pool: Pool, accountId: string): Promise<Set<string>> {
   const { rows } = await pool.query<{ id: string }>(

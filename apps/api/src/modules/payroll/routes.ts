@@ -746,16 +746,13 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
       });
     }
 
+    // Owner decision, 11 December 2026 (DRAFT): recorded, not refused, as for the compensation
+    // profile and the tax identity. The count goes into the audit event below.
     const own = await ownEmploymentIds(pool, actor.accountId);
-    if (body.data.inputs.some((input) => own.has(input.employmentId))) {
-      return send(reply, 403, {
-        code: "PAYROLL_OWN_RECORD",
-        message: "Anda tidak dapat mencatat input periode untuk diri sendiri.",
-      });
-    }
+    const selfEditRows = body.data.inputs.filter((input) => own.has(input.employmentId)).length;
 
     try {
-      await saveInputs(pool, period.id, body.data.inputs as PeriodInputWrite[], actor.accountId);
+      await saveInputs(pool, period.id, body.data.inputs as PeriodInputWrite[], actor.accountId, selfEditRows);
     } catch (error) {
       const code = (error as { code?: string }).code;
       // A check or foreign key the request violated is the caller's mistake, not
@@ -832,13 +829,8 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
         message: `Input hanya dapat diubah saat periode COLLECTING atau CALCULATED; periode ini ${period.state}.`,
       });
     }
-    const own = await ownEmploymentIds(pool, actor.accountId);
-    if (own.has(params.data.employmentId)) {
-      return send(reply, 403, {
-        code: "PAYROLL_OWN_RECORD",
-        message: "Anda tidak dapat mengubah input periode untuk diri sendiri.",
-      });
-    }
+    // Owner decision, 11 December 2026 (DRAFT): recorded, not refused; see the batch route above.
+    const selfEdit = (await ownEmploymentIds(pool, actor.accountId)).has(params.data.employmentId);
 
     const removed = await deleteInput(
       pool,
@@ -846,6 +838,7 @@ export async function registerPayrollRoutes(app: FastifyInstance, pool: Pool, co
       params.data.employmentId,
       params.data.inputKey,
       actor.accountId,
+      selfEdit,
     );
     if (!removed) {
       return send(reply, 404, { code: "PAYROLL_INPUT_NOT_FOUND", message: "Input tidak ditemukan." });

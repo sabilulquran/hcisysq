@@ -167,8 +167,10 @@ paths:
       operationId: openPayrollCompensationProfile
       summary: Open a compensation profile that applies from a date
       description: >-
-        Requires payroll.profiles.manage, and never for the actor's own
-        employment. The profile it supersedes is closed the day before.
+        Requires payroll.profiles.manage. The actor's own employment is allowed
+        and the audit event payroll.profile.opened carries self_edit true;
+        recording period inputs for yourself is a separate rule and still
+        refuses. The profile it supersedes is closed the day before.
       parameters:
         - name: employmentId
           in: path
@@ -341,7 +343,6 @@ components:
           type: string
           enum:
             - PAYROLL_FORBIDDEN
-            - PAYROLL_OWN_RECORD
             - PAYROLL_INVALID_QUERY
             - PAYROLL_INVALID_POLICY
             - PAYROLL_INVALID_PROFILE

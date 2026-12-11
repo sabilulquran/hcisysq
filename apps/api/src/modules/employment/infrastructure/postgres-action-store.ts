@@ -17,7 +17,7 @@ import {
   type RowTable,
 } from "../domain/index.js";
 import { deactivateAccountsForEndedEmployment } from "../../auth/employment-access.js";
-import { audit, loadHistories } from "./postgres-employment-store.js";
+import { audit, getRolloutMode, loadHistories } from "./postgres-employment-store.js";
 
 type Db = Pick<Pool, "query"> | PoolClient;
 
@@ -282,13 +282,13 @@ export async function persistAction(client: PoolClient, input: PersistActionInpu
   await client.query(
     `INSERT INTO employment_actions (id, employee_id, employment_id, action_type, effective_on, reason_code, reason_note,
        previous_snapshot, new_snapshot, row_changes, acknowledged_warning_codes, reverses_action_id, idempotency_key,
-       recorded_by_account_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::text[], $12, $13, $14)`,
+       recorded_by_account_id, required_document_waived)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::text[], $12, $13, $14, $15)`,
     [
       plan.actionId, plan.employeeId, plan.employmentId, plan.actionType, plan.effectiveOn, plan.reasonCode,
       input.reasonNote, JSON.stringify(plan.previousSnapshot), JSON.stringify(plan.newSnapshot),
       JSON.stringify(plan.rowChanges), [...input.acknowledgedWarnings], plan.reversesActionId, input.idempotencyKey,
-      input.actorAccountId,
+      input.actorAccountId, plan.requiredDocumentWaived,
     ],
   );
   await insertNewRows(client, plan);
@@ -315,7 +315,13 @@ export async function persistAction(client: PoolClient, input: PersistActionInpu
     });
   }
 
-  const projection = await refreshProjection(client, plan.employeeId, input.today);
+  // Spec §8.1: the `employees` projection is live only in AUTHORITATIVE. In OFF and SHADOW the
+  // EMP-004 import owns those nine columns, so refreshing here would write a value the next import
+  // reverts — and would clear unit and position for any employment without a placement. The HTTP
+  // routes already run only in AUTHORITATIVE, so this changes nothing for them; it is what lets the
+  // one-employee CLI persist an action in OFF without touching the master row.
+  const { mode } = await getRolloutMode(client);
+  const projection = mode === "AUTHORITATIVE" ? await refreshProjection(client, plan.employeeId, input.today) : null;
   const deactivatedAccountIds = await applyTerminationAccountEffect(client, plan, input.today);
   await audit(client, {
     actorAccountId: input.actorAccountId,
@@ -331,6 +337,8 @@ export async function persistAction(client: PoolClient, input: PersistActionInpu
       warnings: plan.warnings,
       projectedStatus: projection?.status ?? null,
       deactivatedAccounts: deactivatedAccountIds.length,
+      requiredDocumentWaived: plan.requiredDocumentWaived,
+      rolloutMode: mode,
     },
   });
   return { actionId: plan.actionId, projection, deactivatedAccountIds };

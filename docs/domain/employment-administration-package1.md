@@ -450,6 +450,74 @@ Koreksi ini tidak mengubah kategori: perpindahan kategori (misalnya menjadi `LEP
 
 Rollback: kembalikan empat kolom akhir dari `previous` di audit dan batalkan placement yang disebut `placementOpenedId`, atau pulihkan backup sebelum perubahan. Pemakaian pertama (2026-12-11): empat pegawai yang workbook induknya keliru menandai `Keluar`; orang kelima tidak punya employment baseline (Pengurus Yayasan) dan diserahkan ke koreksi workbook.
 
+#### Tindakan tanpa dokumen wajib (pengecualian D-08, satu pegawai)
+
+Keputusan D-08 mensyaratkan Perjanjian Kerja atau SK di balik setiap tindakan kontrak, dan API serta
+layar tetap menegakkannya tanpa pengecualian. Tetapi di mode `OFF` dan `SHADOW` tidak ada tindakan yang
+boleh dicatat sama sekali (§8.1), sementara payroll membaca `employment_terms` apa pun modenya. Jadi
+sebuah perpindahan kategori yang sudah diputuskan owner tidak punya jalan sampai ke penggajian, dan
+`--reclassify` bukan jawabannya: itu menulis ulang baseline seolah kategori barunya berlaku sejak awal,
+padahal yang dimaksud adalah perubahan bertanggal.
+
+`npm --workspace @hcis/api run employment:category-change --` menutup celah itu untuk **satu** pegawai:
+
+```
+employment:category-change -- --employee <uuid> --category <KATEGORI> --effective YYYY-MM-DD
+    [--term-end YYYY-MM-DD] --reason "<alasan>" [--without-required-document]
+    [--acknowledge <KODE> ...] [--actor-account <uuid>] [--apply]
+```
+
+- menolak mode `AUTHORITATIVE`: di sana layar kepegawaian adalah satu-satunya jalur;
+- menolak lebih dari satu `--employee`. Ini pengecualian per kasus yang disetujui owner, bukan alat
+  massal, dan daftar akan menjadikannya alat massal;
+- seluruh aturan domain tetap berlaku, karena rencananya dibangun oleh `planEmploymentAction` dalam mode
+  `record` — urutan tindakan, kategori yang sama ditolak, `LEPAS` tetap wajib bertanggal akhir, term lama
+  ditutup pada hari sebelumnya. Dry-run memakai rencana yang sama, jadi dry-run yang bersih berarti
+  `--apply` akan lolos;
+- **tanpa `--without-required-document`, perintah ini gagal persis seperti API**, dengan
+  `DECISION_DOCUMENT_REQUIRED`. Dengan flag itu — dan hanya dengan `--reason` — dokumen yang belum ada
+  dikesampingkan, rencananya membawa peringatan `REQUIRED_DOCUMENT_WAIVED` yang masih harus
+  di-`--acknowledge`, dan barisnya ditandai `employment_actions.required_document_waived`;
+- pengecualian itu hanya menutupi dokumen yang **belum ada**, tidak pernah dokumen yang salah: jenis
+  yang keliru tetap `DECISION_DOCUMENT_KIND_INVALID`, dan PK yang tanggal kontraknya tidak sama dengan
+  term tetap `PK_TERM_MISMATCH`;
+- `persistAction` menyegarkan proyeksi `employees` **hanya** pada mode `AUTHORITATIVE`. Di `OFF` dan
+  `SHADOW` sembilan kolom itu milik impor EMP-004, dan menyegarkannya akan menulis nilai yang
+  dikembalikan impor berikutnya — serta mengosongkan unit dan jabatan pada employment yang belum punya
+  placement. Route HTTP hanya hidup di `AUTHORITATIVE`, jadi ini tidak mengubah perilakunya.
+
+**Setiap baris bertanda adalah pekerjaan yang belum selesai.** Daftarnya diambil dalam satu query:
+
+```sql
+SELECT employee_id, action_type, effective_on, reason_note
+FROM employment_actions
+WHERE required_document_waived AND state = 'ACTIVE';
+```
+
+Jalur regularisasinya, begitu dokumen aslinya ada: HC mendaftarkan Perjanjian Kerja atau SK itu di
+**Kepegawaian → Perjanjian Kerja & SK** (§13.5) dengan `contract_from`, `contract_to` dan kategori yang
+**persis** sama dengan term yang dicatat — kalau tidak, penautannya ditolak `PK_TERM_MISMATCH` — lalu
+menautkannya ke tindakan itu (EMP-010). Penautan tidak menghapus tandanya; tanda itu catatan sejarah
+bahwa tindakannya pernah dicatat tanpa dokumen. Yang menutup pekerjaannya adalah adanya tautan dokumen.
+
+**Pemeriksaan saat cutover ke AUTHORITATIVE** (tambahan untuk §8.3): tidak boleh ada tindakan bertanda
+yang belum punya dokumen tertaut. Query-nya:
+
+```sql
+SELECT a.employee_id, a.action_type, a.effective_on
+FROM employment_actions a
+WHERE a.required_document_waived AND a.state = 'ACTIVE'
+  AND NOT EXISTS (SELECT 1 FROM employment_action_documents d WHERE d.action_id = a.id);
+```
+
+Kalau query itu mengembalikan baris, cutover menunggu HC melengkapinya; kalau tidak, sisa tandanya murni
+sejarah dan tidak menghalangi apa pun.
+
+Pemakaian pertama (2026-12-11): satu pegawai dipindahkan dari `TETAP` ke `LEPAS` berlaku 2027-01-01
+dengan term berakhir 2027-12-31, atas keputusan owner, dengan Perjanjian Kerja yang belum ada. Asumsi
+`DRAFT`: tanggal berlaku dan tanggal akhir term dipilih supaya tidak ada perubahan surut (periode gaji
+Desember 2026 belum pernah dibuka), dan PK-nya menyusul dari HC.
+
 ### 8.3 Data-quality review before AUTHORITATIVE
 
 HC reviews the consistency report in SHADOW: unknown start dates, unknown contract end dates, unmapped categories, status conflicts, employees without unit/position, and differences between `structural_label`/ORG-004 incumbency. HC fixes them by:

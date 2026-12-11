@@ -124,6 +124,14 @@ export interface ActionPlan {
   newSnapshot: ActionSnapshot;
   /** Optimistic-concurrency token of the affected employment (null for HIRE). */
   expectedVersion: number | null;
+  /**
+   * True when the action could only be planned because the actor holds `employment.correct`:
+   * a REVERSAL, or an effective date further back than `backdatingWindowDays`. Owner decision of
+   * 2026-12-11 put that permission in the everyday `human_capital_admin` bundle, so the audit trail
+   * has to say when it was actually leaned on — `warnings` carries BACKDATED for any late entry,
+   * including the ordinary ones well inside the window, and cannot answer that.
+   */
+  usedCorrectionAuthority: boolean;
 }
 
 type ActionGroup = "TERM" | "PLACEMENT" | "ALL";
@@ -332,9 +340,13 @@ export function planEmploymentAction(
   const reasonNote = input.reasonNote?.trim() ? input.reasonNote.trim() : null;
   const reasonCode = "reasonCode" in input && input.reasonCode ? input.reasonCode : null;
 
+  let usedCorrectionAuthority = false;
   if (date < context.today) {
-    if (daysBetween(date, context.today) > policy.backdatingWindowDays && !context.canCorrect) {
-      fail("EMPLOYMENT_BACKDATE_NOT_ALLOWED", "Tanggal terlalu jauh ke belakang; butuh kewenangan koreksi.");
+    if (daysBetween(date, context.today) > policy.backdatingWindowDays) {
+      if (!context.canCorrect) {
+        fail("EMPLOYMENT_BACKDATE_NOT_ALLOWED", "Tanggal terlalu jauh ke belakang; butuh kewenangan koreksi.");
+      }
+      usedCorrectionAuthority = true;
     }
     if (!reasonNote && !reasonCode) {
       fail("EMPLOYMENT_BACKDATE_REASON_REQUIRED", "Tindakan yang berlaku mundur wajib disertai alasan.");
@@ -567,6 +579,7 @@ export function planEmploymentAction(
     previousSnapshot,
     newSnapshot,
     expectedVersion: builder.newEmployment ? null : employment.version,
+    usedCorrectionAuthority,
   };
 }
 
@@ -664,6 +677,8 @@ function planReversal(
     previousSnapshot: {},
     newSnapshot: {},
     expectedVersion: employment?.version ?? null,
+    // A REVERSAL is refused outright without `employment.correct` (see the guard above).
+    usedCorrectionAuthority: true,
   };
 }
 

@@ -345,6 +345,9 @@ export async function persistAction(client: PoolClient, input: PersistActionInpu
       reasonCode: plan.reasonCode,
       documentCount: plan.documentIds.length,
       warnings: plan.warnings,
+      // Separates a late entry that needed `employment.correct` from an ordinary one inside the
+      // backdating window, which `warnings` alone cannot do.
+      usedCorrectionAuthority: plan.usedCorrectionAuthority,
       projectedStatus: projection?.status ?? null,
       deactivatedAccounts: deactivatedAccountIds.length,
       rolloutMode: mode,

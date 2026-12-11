@@ -542,6 +542,30 @@ Kerja itu sendiri; tidak satu pun boleh ditebak:
 | Pihak yayasan yang menandatangani | `--signatory` | nama jabatan penanda tangan |
 | Letak berkas aslinya | `--external-reference` | di mana PDF/kertasnya disimpan, sampai bisa diunggah di §13.5 |
 
+#### 9.1 `employment.correct` di dalam bundel HC (sejak 2026-12-11)
+
+Keputusan owner 11 Desember 2026, menggantikan separuh D-16. Alasannya ada dua. Pertama, penugasan
+terpisah yang dibayangkan D-16 tidak pernah dibuat, sehingga **tidak ada peran maupun akun** di
+production yang memegang `employment.correct`, dan apa pun yang membutuhkannya mustahil dikerjakan
+siapa pun. Kedua, pencatatan terlambat bukan kasus langka: Perjanjian Kerja yang ditandatangani Juli
+dan sampai ke HC bulan Desember adalah kejadian biasa, dan register tidak bisa mencatat tanggal
+kontrak yang sebenarnya tanpa izin itu — `PK_TERM_MISMATCH` mengikat term pada periode dokumennya,
+jadi tanggalnya tidak boleh dibulatkan ke hari ini.
+
+Rekomendasi yang diajukan adalah peran terpisah, dengan alasan kewenangan mencatat kontrak yang sudah
+berjalan layak dipegang lebih sedikit orang daripada kewenangan mencatat kontrak biasa. Owner memilih
+menggabungkan. Ini pilihan sadar, bukan kelalaian.
+
+**Yang perlu diketahui pembaca berikutnya.** Hari ini `human_capital_admin` dipegang **tepat satu
+akun**, milik owner sendiri, jadi penggabungan ini melebarkan kewenangan satu orang dan tidak lebih.
+Itu berhenti benar begitu peran ini diberikan kepada orang kedua: izinnya ikut datang bersama bundel
+HC sehari-hari, tanpa pengumuman. Dua hal menggantikan peran sempit yang tidak jadi dibuat. Setiap
+tindakan mencatat `usedCorrectionAuthority` di payload audit `employment.action.recorded`, sehingga
+pencatatan yang benar-benar bersandar pada izin ini bisa didaftar terpisah dari pencatatan biasa
+(`warnings` tidak bisa menjawab itu — `BACKDATED` muncul juga untuk keterlambatan sehari yang masih
+di dalam jendela); dan penjaga aksi-atas-diri-sendiri tetap menolak petugas yang mencatat atas
+employment-nya sendiri.
+
 **Izin aktor.** `--actor-account` adalah **atribusi, bukan gerbang autentikasi**: tidak ada sesi dan
 tidak ada MFA di belakangnya, jadi siapa pun yang bisa menjalankan perintah ini di server bisa memilih
 akun mana pun. Yang ditegakkan adalah izin akun yang dipilih itu. Kedua perintah memuat izinnya lewat `resolveAuthorizationContext`
@@ -733,7 +757,7 @@ New permission keys (additive migration, assigned explicitly — never inferred 
 |---|---|---|
 | `employment.read` | Read employment, terms, placements, actions, SK metadata, consistency report for employees within the actor's existing employee-admin scope. | `human_capital_admin` |
 | `employment.manage` | Preview/record actions types `HIRE` … `TERMINATION`; create/edit unlinked SK records. | `human_capital_admin` |
-| `employment.correct` | `REVERSAL`, backdating beyond the window, PK/SK correction after link, baseline re-run per employee. | D-16 (accepted): senior HC officer only, granted as a separate explicit assignment — not part of the default `human_capital_admin` bundle. |
+| `employment.correct` | `REVERSAL`, backdating beyond the window, PK/SK correction after link, baseline re-run per employee. | **Part of the `human_capital_admin` bundle** since migration 0196 (owner decision, 11 December 2026), superseding the separate-assignment half of D-16. |
 | `access.accounts.temporary_reactivate` | Grant/revoke a time-boxed reactivation of an ended employee's HCIS account (§8.5.2). | `human_capital_admin` only (owner, 2026-10-16). Not granted to Super Admin. Requires an active account different from the target. |
 
 - Scope: verified in S2 — AUTH-011 permissions are effective only through **organization-scoped** role assignments (`scope_type = 'organization'`); unit-scoped assignments never satisfy an organization permission. So an `employment.*` holder acts on all employees; there is no unit-scoped employment administration in Package 1.
@@ -942,7 +966,7 @@ Status: **Accepted** = owner accepted (as proposed or as amended). D-01 to D-19 
 | D-13 | Backdating window before extra permission. | Accepted | 31 days. |
 | D-14 | Backfill EMP-001-removed employees. | Accepted | Yes, read-only. |
 | D-15 | Account on termination. | Accepted (changed) | **Automatic** deactivation of the HCIS login account when the employment ends; an admin may grant a time-boxed, audited temporary reactivation with a mandatory reason and expiry (§8.5). Auth change → extra review. Sub-items accepted: maximum 30 days; access limited to own payslips, own attendance history, own leave history; granted only by HC Admin with mandatory reason, audited, auto-expiring. |
-| D-16 | Holder of `employment.correct`. | Accepted | Senior HC officer only, separate assignment. |
+| D-16 | Holder of `employment.correct`. | **Superseded 2026-12-11** | Was: senior HC officer only, separate assignment. The separate assignment was never created, so no role and no account in production held the permission at all and nothing needing it could be done. Owner chose to bundle it into `human_capital_admin` (migration 0196) rather than create the senior role; the recommendation on the table was the separate role. See §9.1. |
 | D-17 | Employee sees own employment history. | Accepted | Yes, without reasons/internal notes. |
 | D-18 | Should a placement into a head seat also update ORG-004 incumbency automatically? | Accepted | No automatic ORG-004 seat update; mismatch warning and report only. |
 | D-19 | Workbook role after AUTHORITATIVE. | Accepted | New hires via **Mulai hubungan kerja**; workbook keeps identity/contact only; transitional baseline for new NIPs allowed. |

@@ -36,7 +36,11 @@ import {
 } from "../domain/index.js";
 import { resolveAuthorizationContext } from "../../auth/permissions.js";
 import type { PrincipalType } from "../../auth/service.js";
-import { loadDecisionDocumentRefs, persistAction } from "../infrastructure/postgres-action-store.js";
+import {
+  findActionByIdempotencyKey,
+  loadDecisionDocumentRefs,
+  persistAction,
+} from "../infrastructure/postgres-action-store.js";
 import { getRolloutMode, jakartaToday, loadHistories } from "../infrastructure/postgres-employment-store.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,6 +53,7 @@ function parseArgs(argv: string[]) {
   let effectiveOn: string | null = null;
   let termEndOn: string | null = null;
   let contractReference: string | null = null;
+  let idempotencyKey: string | null = null;
   let reason: string | null = null;
   let actorAccountId: string | null = null;
   let apply = false;
@@ -62,6 +67,7 @@ function parseArgs(argv: string[]) {
     else if (arg === "--effective") effectiveOn = argv[++index] ?? "";
     else if (arg === "--term-end") termEndOn = argv[++index] ?? "";
     else if (arg === "--contract-reference") contractReference = argv[++index] ?? "";
+    else if (arg === "--idempotency-key") idempotencyKey = argv[++index] ?? "";
     else if (arg === "--reason") reason = argv[++index] ?? "";
     else if (arg === "--actor-account") actorAccountId = argv[++index] ?? "";
     else throw new Error(`Argumen tidak dikenal: ${arg}`);
@@ -94,6 +100,7 @@ function parseArgs(argv: string[]) {
     effectiveOn,
     termEndOn,
     contractReference,
+    idempotencyKey,
     reason,
     acknowledge: acknowledge as EmploymentWarningCode[],
     actorAccountId,
@@ -135,6 +142,10 @@ async function main(): Promise<number> {
       throw new Error("Mode rollout AUTHORITATIVE: catat perubahan ini lewat layar kepegawaian, bukan CLI ini.");
     }
 
+    // Before any employee data is read, as on the route: an actor who may not record this action
+    // should not get a history or a document list out of this command either.
+    const { actorEmployeeId, canCorrect } = await authorize(pool, args.actorAccountId);
+
     const today = jakartaToday();
     const history = (await loadHistories(pool, [args.employeeId])).get(args.employeeId);
     if (!history) throw new Error("Pegawai ini tidak punya riwayat kepegawaian; tidak ada yang bisa diubah.");
@@ -145,7 +156,19 @@ async function main(): Promise<number> {
     const missing = args.documentIds.filter((id) => !documents.some((document) => document.id === id));
     if (missing.length > 0) throw new Error(`Dokumen tidak ditemukan: ${missing.join(", ")}`);
 
-    const { actorEmployeeId, canCorrect } = await authorize(pool, args.actorAccountId);
+    // Derived from what the action IS, so running the same command twice is recognised as a replay
+    // instead of inserting a second, different action. Recording the same move again on purpose —
+    // after a REVERSAL, say — is legitimate, so `--idempotency-key` overrides it.
+    const idempotencyKey =
+      args.idempotencyKey ?? `cli:category-change:${args.employeeId}:${args.effectiveOn}:${args.category}`;
+    const replay = await findActionByIdempotencyKey(pool, idempotencyKey);
+    if (replay) {
+      throw new Error(
+        `Tindakan dengan kunci idempotensi ini sudah tercatat (id ${replay.id}). ` +
+          "Kalau perpindahan ini memang perlu dicatat ulang, misalnya sesudah REVERSAL, " +
+          "jalankan lagi dengan --idempotency-key yang berbeda.",
+      );
+    }
 
     const input = {
       actionType: "CATEGORY_CHANGE" as const,
@@ -200,9 +223,7 @@ async function main(): Promise<number> {
       const persisted = await persistAction(client, {
         plan,
         actorAccountId: args.actorAccountId!,
-        // Derived from what the action IS, not from a fresh id, so running the same command twice
-        // is caught as a replay instead of looking like a second, different action.
-        idempotencyKey: `cli:category-change:${args.employeeId}:${args.effectiveOn}:${args.category}`,
+        idempotencyKey,
         reasonNote: args.reason,
         acknowledgedWarnings: acknowledged,
         today,

@@ -35,7 +35,17 @@ Package 1 sengaja kecil tetapi bernilai tinggi: **status/hubungan kerja + kontra
 | Approval workflow in-app (APR-001) untuk tindakan kepegawaian | Keputusan diambil di luar sistem dan dibuktikan oleh Perjanjian Kerja/SK; D-07 diterima (opsi A). | Setelah pilot |
 | Perpindahan lintas legal entity | ORG-007 masih discovery; ditolak fail-closed. | ORG-007 |
 | Staf BUMY (Badan Usaha Milik Yayasan) | Owner 2026-10-16: staf BUMY **tidak** dikelola di HCIS. Package 1 tidak membuat employment untuk mereka (§8.2). Baris BUMY yang sudah ada di `employees` **tidak dihapus**; ditandai "di luar pengelolaan HCIS" (§8.7). | — |
-| Pengurus Yayasan | Owner 2026-10-16: **bukan** status kepegawaian. Pengurus Yayasan tetap memakai principal `FOUNDATION_BOARD` yang sudah ada (akses Panel Organ Yayasan read-only, lihat `account-activation.md` dan MVP checkpoint). Package 1 tidak membuat employment untuk mereka; akun board tidak diubah. Baris master `employees` mereka **tidak dihapus**; ditandai "di luar pengelolaan HCIS" (§8.7). | — |
+| Pengurus Yayasan | Owner 2026-10-16: **bukan** status kepegawaian.
+
+**Catatan implementasi yang ikut diperbaiki.** `persistAction` dulu menyisipkan baris baru sebelum
+menerapkan perubahan baris, sehingga lima jenis tindakan tidak bisa dicatat sama sekali:
+`CONTRACT_EXTENSION` dan `CATEGORY_CHANGE` ditolak `employment_terms_no_overlap`, serta `TRANSFER`,
+`PROMOTION`, dan `DEMOTION` ditolak `employment_placements_one_primary`. Keduanya exclusion constraint
+yang *immediate*, bukan *deferrable*, jadi baris lama yang masih terbuka dan baris baru bertumpang
+tindih selama satu statement. Tidak pernah terlihat karena belum ada satu pun tindakan yang pernah
+dicatat, dan akan muncul pada hari pertama `AUTHORITATIVE` menyala. Urutannya sekarang dibalik.
+Sebaliknya, `planReversal` memang harus membalik urutan `rowChanges`-nya sendiri — VOID term baru
+berjalan sebelum SET yang membuka kembali term lama — jadi jangan "dirapikan" menyamai yang lain. Pengurus Yayasan tetap memakai principal `FOUNDATION_BOARD` yang sudah ada (akses Panel Organ Yayasan read-only, lihat `account-activation.md` dan MVP checkpoint). Package 1 tidak membuat employment untuk mereka; akun board tidak diubah. Baris master `employees` mereka **tidak dihapus**; ditandai "di luar pengelolaan HCIS" (§8.7). | — |
 
 ## 2. Specification IDs
 
@@ -472,7 +482,7 @@ employment:decision-document -- --pk --employee <uuid> --pk-type PK_BARU
     --contract-from YYYY-MM-DD --contract-to YYYY-MM-DD --category LEPAS
     [--signatory "<pihak yayasan yang menandatangani>"]
     [--external-reference "<di mana berkas aslinya>"] [--notes "<catatan>"]
-    [--actor-account <uuid>] [--apply]
+    [--previous-pk <uuid PK sebelumnya>] --actor-account <uuid> [--apply]
 ```
 
 Hanya berjalan pada mode `OFF`; di `SHADOW` dan `AUTHORITATIVE` layar §13.5 sudah terbuka dan itu
@@ -480,17 +490,26 @@ jalur yang lebih baik, karena layar ikut membawa berkas bertanda tangannya. Mema
 `validateDecisionDocument` dan `insertDecisionDocument` yang sama dengan route, jadi
 dokumennya tidak bisa dibedakan dari yang didaftarkan HC lewat layar nanti — termasuk penolakan
 nomor ganda (`DECISION_DOCUMENT_NUMBER_TAKEN`). Perintah ini **tidak** melampirkan berkas: unggahan
-PDF bertanda tangan dilakukan di layar §13.5 setelah mode `AUTHORITATIVE`; sampai itu, dokumen
-kertasnya yang menjadi arsip dan baris ini menunjuk ke sana lewat `--external-reference`.
+PDF bertanda tangan dilakukan di layar §13.5, yang ikut terbuka begitu mode meninggalkan `OFF`.
+Sampai itu, dokumen kertasnya yang menjadi arsip dan baris ini menunjuk ke sana lewat
+`--external-reference`.
+
+`--actor-account` wajib, juga untuk dry-run: rencananya bergantung pada apa yang boleh dilakukan
+aktor, jadi dry-run tanpa aktor menjawab pertanyaan yang tidak ditanyakan siapa pun.
 
 **2. Catat perpindahannya, merujuk dokumen itu.**
 
 ```
 employment:category-change -- --employee <uuid> --category <KATEGORI> --effective YYYY-MM-DD
     [--term-end YYYY-MM-DD] --document <uuid dokumen> --reason "<alasan>"
-    [--acknowledge <KODE> ...] [--actor-account <uuid>] [--apply]
+    [--acknowledge <KODE> ...] [--contract-reference "<nomor kontrak>"]
+    [--idempotency-key "<kunci>"] --actor-account <uuid> [--apply]
 ```
 
+- kunci idempotensi diturunkan dari pegawai, tanggal berlaku dan kategori, jadi menjalankan perintah
+  yang sama dua kali dikenali sebagai pengulangan dan ditolak dengan pesan yang menyebut id tindakan
+  yang sudah ada. Mencatat perpindahan yang sama lagi dengan sengaja — sesudah `REVERSAL`, misalnya —
+  memang sah, dan `--idempotency-key` dipakai untuk itu;
 - rencananya dibangun `planEmploymentAction` mode `record`, jadi seluruh aturan domain berlaku:
   urutan tindakan, kategori yang sama ditolak, `LEPAS` wajib bertanggal akhir, term lama ditutup
   pada hari sebelumnya, dan PK yang `contract_from`/`contract_to`/kategorinya tidak persis sama
@@ -523,7 +542,9 @@ Kerja itu sendiri; tidak satu pun boleh ditebak:
 | Pihak yayasan yang menandatangani | `--signatory` | nama jabatan penanda tangan |
 | Letak berkas aslinya | `--external-reference` | di mana PDF/kertasnya disimpan, sampai bisa diunggah di §13.5 |
 
-**Izin aktor.** Kedua perintah memuat izin akun `--actor-account` lewat `resolveAuthorizationContext`
+**Izin aktor.** `--actor-account` adalah **atribusi, bukan gerbang autentikasi**: tidak ada sesi dan
+tidak ada MFA di belakangnya, jadi siapa pun yang bisa menjalankan perintah ini di server bisa memilih
+akun mana pun. Yang ditegakkan adalah izin akun yang dipilih itu. Kedua perintah memuat izinnya lewat `resolveAuthorizationContext`
 yang sama dengan route, dan menolak tanpa `employment.manage`. Yang dibuka mode OFF adalah pintunya,
 bukan pemeriksaan izin di baliknya. Khusus perpindahan kategori: tindakan yang berlaku lebih dari
 `backdatingWindowDays` (31 hari) ke belakang tetap membutuhkan `employment.correct`, persis seperti

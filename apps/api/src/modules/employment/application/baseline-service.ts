@@ -13,10 +13,12 @@ import {
   type EmploymentCategory,
   type EmploymentPolicy,
 } from "../domain/index.js";
+import { refreshProjection } from "../infrastructure/postgres-action-store.js";
 import {
   audit,
   getRolloutMode,
   insertBaseline,
+  jakartaToday,
   loadBaselineSources,
   loadHistories,
   purgeBaseline,
@@ -274,6 +276,211 @@ export async function reclassifyBaseline(
         entityId: employment.id,
         employeeId,
         payload: { employmentId: employment.id, termId: term.id, from: term.category, to: options.category, reason, mode },
+      });
+    }
+
+    if (options.apply) await client.query("COMMIT");
+    else await client.query("ROLLBACK");
+    return summary;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export class EmploymentBaselineReopenRefusedError extends Error {
+  constructor(
+    readonly code: "EMPLOYMENT_BASELINE_MODE_AUTHORITATIVE" | "EMPLOYMENT_BASELINE_REOPEN_REASON_REQUIRED",
+    message: string,
+  ) {
+    super(message);
+    this.name = "EmploymentBaselineReopenRefusedError";
+  }
+}
+
+export interface BaselineReopenOptions {
+  apply: boolean;
+  employeeIds: string[];
+  /** Why the master was wrong to say the employee had left; stored in the audit event. */
+  reason: string;
+  actorAccountId?: string | null;
+  /** Asia/Jakarta business date the projection is computed for. */
+  today?: string;
+}
+
+/** Why one selected employee was not corrected. Codes only, never data. */
+export type BaselineReopenSkip =
+  | "EMPLOYEE_NOT_FOUND"
+  | "MULTIPLE_EMPLOYMENTS"
+  | "HAS_REAL_ACTIONS"
+  | "END_RECORDED"
+  | "ALREADY_ACTIVE"
+  | "PAYROLL_RESULTS_EXIST";
+
+export interface BaselineReopenSummary {
+  dryRun: boolean;
+  considered: number;
+  /** Employments whose unresolved end was cleared. */
+  reopened: number;
+  /** Employees the baseline excluded (no employment): only the master status was corrected. */
+  masterOnly: number;
+  skipped: Partial<Record<BaselineReopenSkip, number>>;
+}
+
+/**
+ * Corrects a baseline that recorded an employee as having left when they had not
+ * (spec §8.2, "Koreksi akhir baseline yang keliru"). The master workbook's
+ * STATUS AKTIF drives both `employees.status` and the baseline's end, so a
+ * `--rerun` reads the same wrong source and produces the same wrong end; and a
+ * `--rerun` would purge the employment, which the database refuses once a payroll
+ * compensation profile points at it. This keeps the employment and its id and
+ * clears only an *unresolved* end (`end_basis = 'UNKNOWN'`), never a recorded one.
+ *
+ * Two shapes, both audited as `employment.baseline.reopened` with the values the
+ * correction replaced, so a targeted rollback needs no guesswork:
+ *  - the employee has one baseline-only employment: its end is cleared and the
+ *    nine legacy `employees` columns are re-projected from the history (§8.4);
+ *  - the baseline excluded the employee (BUMY, Pengurus Yayasan), so there is no
+ *    employment to project from: only `employees.status` / `ended_on` are corrected.
+ *
+ * Allowed only while the history is not authoritative (OFF or SHADOW). In
+ * AUTHORITATIVE a wrong end is undone with a `REVERSAL` of the action that set it.
+ */
+export async function reopenBaseline(
+  pool: Pool,
+  options: BaselineReopenOptions,
+): Promise<BaselineReopenSummary> {
+  const reason = options.reason.trim();
+  if (reason.length < 10) {
+    throw new EmploymentBaselineReopenRefusedError(
+      "EMPLOYMENT_BASELINE_REOPEN_REASON_REQUIRED",
+      "Alasan koreksi wajib diisi (minimal 10 karakter).",
+    );
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('employment-baseline'))");
+    const { mode } = await getRolloutMode(client);
+    if (mode === "AUTHORITATIVE") {
+      throw new EmploymentBaselineReopenRefusedError(
+        "EMPLOYMENT_BASELINE_MODE_AUTHORITATIVE",
+        "Koreksi baseline hanya boleh pada mode OFF atau SHADOW; batalkan akhir kepegawaian dengan tindakan REVERSAL.",
+      );
+    }
+
+    const today = options.today ?? jakartaToday();
+    const summary: BaselineReopenSummary = {
+      dryRun: !options.apply,
+      considered: options.employeeIds.length,
+      reopened: 0,
+      masterOnly: 0,
+      skipped: {},
+    };
+    const skip = (code: BaselineReopenSkip) => {
+      summary.skipped[code] = (summary.skipped[code] ?? 0) + 1;
+    };
+
+    for (const employeeId of options.employeeIds) {
+      const employees = await client.query<{ status: string; endedOn: string | null }>(
+        `SELECT status, ended_on::text AS "endedOn" FROM employees WHERE id = $1 FOR UPDATE`,
+        [employeeId],
+      );
+      const employee = employees.rows[0];
+      if (!employee) { skip("EMPLOYEE_NOT_FOUND"); continue; }
+
+      const employments = await client.query<{
+        id: string; endBasis: string | null; endedOn: string | null; endPrecision: string | null;
+        endReason: string | null; actionTypes: string[];
+      }>(
+        `SELECT e.id, e.end_basis AS "endBasis", e.ended_on::text AS "endedOn",
+                e.end_precision AS "endPrecision", e.end_reason AS "endReason",
+                array(SELECT a.action_type FROM employment_actions a WHERE a.employment_id = e.id) AS "actionTypes"
+         FROM employments e
+         WHERE e.employee_id = $1 AND e.voided_by_action_id IS NULL
+         FOR UPDATE`,
+        [employeeId],
+      );
+      if (employments.rows.length > 1) { skip("MULTIPLE_EMPLOYMENTS"); continue; }
+
+      // No employment: the baseline excluded this employee (BUMY, Pengurus Yayasan),
+      // so the master's own columns are the only record there is to correct.
+      if (employments.rows.length === 0) {
+        if (employee.status === "active" && employee.endedOn === null) { skip("ALREADY_ACTIVE"); continue; }
+        summary.masterOnly += 1;
+        if (!options.apply) continue;
+        await client.query(
+          "UPDATE employees SET status = 'active', ended_on = NULL, updated_at = now() WHERE id = $1",
+          [employeeId],
+        );
+        await audit(client, {
+          actorAccountId: options.actorAccountId ?? null,
+          action: "employment.baseline.reopened",
+          entityType: "employee",
+          entityId: employeeId,
+          employeeId,
+          payload: {
+            employmentId: null,
+            previous: { status: employee.status, endedOn: employee.endedOn },
+            to: { status: "active", endedOn: null },
+            reason,
+            mode,
+          },
+        });
+        continue;
+      }
+
+      const employment = employments.rows[0]!;
+      if (employment.actionTypes.length !== 1 || employment.actionTypes[0] !== "BASELINE") {
+        skip("HAS_REAL_ACTIONS");
+        continue;
+      }
+      // A recorded end is a fact somebody entered, not a baseline guess: it is
+      // undone with a real action, never cleared here.
+      if (employment.endBasis === "RECORDED") { skip("END_RECORDED"); continue; }
+      if (employment.endBasis === null) { skip("ALREADY_ACTIVE"); continue; }
+      // A stored payroll result was calculated against this employment's dates.
+      const paid = await client.query("SELECT 1 FROM payroll_results WHERE employment_id = $1 LIMIT 1", [employment.id]);
+      if ((paid.rowCount ?? 0) > 0) { skip("PAYROLL_RESULTS_EXIST"); continue; }
+
+      summary.reopened += 1;
+      if (!options.apply) continue;
+
+      await client.query(
+        `UPDATE employments
+         SET ended_on = NULL, end_basis = NULL, end_precision = NULL, end_reason = NULL
+         WHERE id = $1`,
+        [employment.id],
+      );
+      // The baseline wrote the term's end only for a RECORDED end, so an
+      // unresolved one leaves nothing to clear there; this keeps that true.
+      await client.query(
+        `UPDATE employment_terms SET effective_to = NULL
+         WHERE employment_id = $1 AND voided_by_action_id IS NULL AND effective_to IS NOT NULL`,
+        [employment.id],
+      );
+      const projection = await refreshProjection(client, employeeId, today);
+      await audit(client, {
+        actorAccountId: options.actorAccountId ?? null,
+        action: "employment.baseline.reopened",
+        entityType: "employment",
+        entityId: employment.id,
+        employeeId,
+        payload: {
+          employmentId: employment.id,
+          previous: {
+            status: employee.status,
+            endedOn: employment.endedOn,
+            endBasis: employment.endBasis,
+            endPrecision: employment.endPrecision,
+            endReason: employment.endReason,
+          },
+          to: { status: projection?.status ?? null, endedOn: null, endBasis: null },
+          reason,
+          mode,
+        },
       });
     }
 

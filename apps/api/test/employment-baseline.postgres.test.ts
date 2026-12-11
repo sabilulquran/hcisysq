@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { normalizeEmployeeImportRow } from "../src/modules/employees/domain/employee-import.js";
 import { PostgresEmployeeImportStore } from "../src/modules/employees/infrastructure/postgres-employee-import-store.js";
-import { reclassifyBaseline, runEmploymentBaseline } from "../src/modules/employment/application/baseline-service.js";
+import { reclassifyBaseline, reopenBaseline, runEmploymentBaseline } from "../src/modules/employment/application/baseline-service.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const allowed = (() => {
@@ -23,6 +23,10 @@ const ROWS = [
   { NIP: "EMPS2-0003", NAMA: "BUMY Sintetis", "STATUS AKTIF": "Aktif BUMY", "STATUS KEPEGAWAIAN": "Pegawai Kontrak", "JENIS KEPEGAWAIAN": "Tenaga Kependidikan", UNIT: "BUMY Sintetis", JABATAN: "Staf", TMT: "2024-01-01" },
   { NIP: "EMPS2-0004", NAMA: "Pengurus Sintetis", "STATUS AKTIF": "Aktif", "STATUS KEPEGAWAIAN": "Pengurus Yayasan", "JENIS KEPEGAWAIAN": "-", UNIT: "Yayasan Sintetis", JABATAN: "Pengurus", TMT: "2020-01-01" },
   { NIP: "EMPS2-0005", NAMA: "Keluar Sintetis", "STATUS AKTIF": "Tidak Aktif", "STATUS KEPEGAWAIAN": "Pegawai Kontrak", "JENIS KEPEGAWAIAN": "Tenaga Pendidik", UNIT: "SDIT Sintetis S2", JABATAN: "Guru", TMT: "2021-07-01", "TAHUN KELUAR (TTTT-BB)": "2024-06" },
+  // The production shape the reopen correction is for: the workbook says the employee
+  // left, names no month, and is wrong about it (EMP-005 section 8.2).
+  { NIP: "EMPS2-0006", NAMA: "Resign Sintetis", "STATUS AKTIF": "Keluar", "STATUS KEPEGAWAIAN": "Pegawai Tetap", "JENIS KEPEGAWAIAN": "Tenaga Kependidikan", UNIT: "SDIT Sintetis S2", JABATAN: "Staf TU", TMT: "2018-03-01" },
+  { NIP: "EMPS2-0007", NAMA: "Pengurus Keluar Sintetis", "STATUS AKTIF": "Keluar", "STATUS KEPEGAWAIAN": "Pengurus Yayasan", "JENIS KEPEGAWAIAN": "-", UNIT: "Yayasan Sintetis", JABATAN: "Pengurus", TMT: "2020-01-01" },
 ];
 
 describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
@@ -85,14 +89,14 @@ describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
        FROM employee_import_source_snapshots s JOIN employees e ON e.id = s.employee_id
        WHERE e.employee_number LIKE 'EMPS2-%' ORDER BY e.employee_number`,
     );
-    expect(snapshots.rows.map((row) => row.statusActive)).toEqual(["Aktif", "Aktif PKWT", "Aktif BUMY", "Aktif", "Tidak Aktif"]);
+    expect(snapshots.rows.map((row) => row.statusActive)).toEqual(["Aktif", "Aktif PKWT", "Aktif BUMY", "Aktif", "Tidak Aktif", "Keluar", "Keluar"]);
     const statuses = await client.query<{ status: string }>("SELECT status FROM employees WHERE employee_number = 'EMPS2-0003'");
     expect(statuses.rows[0]?.status).toBe("active");
   });
 
   it("dry-run writes nothing and reports counts only", async () => {
     const summary = await runEmploymentBaseline(transactionPool, { apply: false, cutoff: "2026-11-01", employeeIds });
-    expect(summary).toMatchObject({ dryRun: true, considered: 5, created: 3, excluded: { BUMY: 1, PENGURUS_YAYASAN: 1 } });
+    expect(summary).toMatchObject({ dryRun: true, considered: 7, created: 4, excluded: { BUMY: 1, PENGURUS_YAYASAN: 2 } });
     expect(JSON.stringify(summary)).not.toMatch(/Sintetis|EMPS2/);
     const rows = await client.query("SELECT 1 FROM employments WHERE employee_id = ANY($1::uuid[])", [employeeIds]);
     expect(rows.rowCount).toBe(0);
@@ -101,20 +105,22 @@ describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
   it("applies the baseline once, excludes BUMY and Pengurus Yayasan, and never changes accounts", async () => {
     const accountsBefore = await client.query("SELECT id, status FROM accounts ORDER BY id");
     const summary = await runEmploymentBaseline(transactionPool, { apply: true, cutoff: "2026-11-01", employeeIds });
-    expect(summary).toMatchObject({ dryRun: false, created: 3, skippedExisting: 0, excluded: { BUMY: 1, PENGURUS_YAYASAN: 1 } });
-    expect(summary.issueCounts).toMatchObject({ BASELINE_CONTRACT_END_UNKNOWN: 1, BASELINE_EXCLUDED_BUMY: 1, BASELINE_EXCLUDED_FOUNDATION_BOARD: 1 });
+    expect(summary).toMatchObject({ dryRun: false, created: 4, skippedExisting: 0, excluded: { BUMY: 1, PENGURUS_YAYASAN: 2 } });
+    expect(summary.issueCounts).toMatchObject({ BASELINE_CONTRACT_END_UNKNOWN: 1, BASELINE_EXCLUDED_BUMY: 1, BASELINE_EXCLUDED_FOUNDATION_BOARD: 2, BASELINE_END_UNKNOWN: 1 });
 
-    const employments = await client.query<{ employeeNumber: string; startedOn: string; endedOn: string | null; endPrecision: string | null; category: string }>(
+    const employments = await client.query<{ employeeNumber: string; startedOn: string; endedOn: string | null; endBasis: string | null; endPrecision: string | null; category: string }>(
       `SELECT e2.employee_number AS "employeeNumber", e.started_on::text AS "startedOn", e.ended_on::text AS "endedOn",
-              e.end_precision AS "endPrecision", t.category
+              e.end_basis AS "endBasis", e.end_precision AS "endPrecision", t.category
        FROM employments e JOIN employees e2 ON e2.id = e.employee_id JOIN employment_terms t ON t.employment_id = e.id
        WHERE e.employee_id = ANY($1::uuid[]) ORDER BY e2.employee_number`,
       [employeeIds],
     );
     expect(employments.rows).toEqual([
-      { employeeNumber: "EMPS2-0001", startedOn: "2019-07-15", endedOn: null, endPrecision: null, category: "TETAP" },
-      { employeeNumber: "EMPS2-0002", startedOn: "2025-01-02", endedOn: null, endPrecision: null, category: "KONTRAK_HONORER" },
-      { employeeNumber: "EMPS2-0005", startedOn: "2021-07-01", endedOn: "2024-06-30", endPrecision: "MONTH", category: "KONTRAK" },
+      { employeeNumber: "EMPS2-0001", startedOn: "2019-07-15", endedOn: null, endBasis: null, endPrecision: null, category: "TETAP" },
+      { employeeNumber: "EMPS2-0002", startedOn: "2025-01-02", endedOn: null, endBasis: null, endPrecision: null, category: "KONTRAK_HONORER" },
+      { employeeNumber: "EMPS2-0005", startedOn: "2021-07-01", endedOn: "2024-06-30", endBasis: "RECORDED", endPrecision: "MONTH", category: "KONTRAK" },
+      // Ended by the workbook without a month: not "active", and the end stays unresolved.
+      { employeeNumber: "EMPS2-0006", startedOn: "2018-03-01", endedOn: null, endBasis: "UNKNOWN", endPrecision: null, category: "TETAP" },
     ]);
     const placements = await client.query<{ effectiveFrom: string; basis: string }>(
       `SELECT p.effective_from::text AS "effectiveFrom", p.effective_from_basis AS basis
@@ -131,7 +137,7 @@ describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
        WHERE employee_id = ANY($1::uuid[]) OR (action = 'employment.baseline.run' AND employee_id IS NULL)`,
       [employeeIds],
     );
-    expect(audit.rows.filter((row) => row.action === "employment.baseline.created")).toHaveLength(3);
+    expect(audit.rows.filter((row) => row.action === "employment.baseline.created")).toHaveLength(4);
     for (const row of audit.rows.filter((entry) => entry.action === "employment.baseline.created")) {
       expect(Object.keys(row.payload).sort()).toEqual(["employmentId", "issueCodes", "sourceImportJobId"]);
     }
@@ -139,7 +145,7 @@ describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
     expect((await client.query("SELECT id, status FROM accounts ORDER BY id")).rows).toEqual(accountsBefore.rows);
 
     const again = await runEmploymentBaseline(transactionPool, { apply: true, cutoff: "2026-11-02", employeeIds });
-    expect(again).toMatchObject({ created: 0, skippedExisting: 3 });
+    expect(again).toMatchObject({ created: 0, skippedExisting: 4 });
   });
 
   it("re-runs the baseline for one employee by purging only baseline-only rows", async () => {
@@ -210,6 +216,98 @@ describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
     ).rejects.toMatchObject({ code: "EMPLOYMENT_BASELINE_RECLASSIFY_REASON_REQUIRED" });
   });
 
+  it("reopens a baseline ended by a wrong master status, keeping the employment id", async () => {
+    await runEmploymentBaseline(transactionPool, { apply: true, cutoff: "2026-11-01", employeeIds });
+    const resigned = employeeIds[5]!; // EMPS2-0006: "Keluar" with no month → end_basis UNKNOWN
+    const before = await client.query<{ id: string }>("SELECT id FROM employments WHERE employee_id = $1", [resigned]);
+
+    const dry = await reopenBaseline(transactionPool, {
+      apply: false, employeeIds: [resigned], reason: "Owner mengonfirmasi pegawai ini tidak pernah keluar",
+    });
+    expect(dry).toMatchObject({ dryRun: true, considered: 1, reopened: 1, masterOnly: 0 });
+    const untouched = await client.query<{ endBasis: string | null; status: string }>(
+      `SELECT e.end_basis AS "endBasis", emp.status FROM employments e JOIN employees emp ON emp.id = e.employee_id
+       WHERE e.employee_id = $1`, [resigned],
+    );
+    expect(untouched.rows[0]).toEqual({ endBasis: "UNKNOWN", status: "resigned" });
+
+    const applied = await reopenBaseline(transactionPool, {
+      apply: true, employeeIds: [resigned], reason: "Owner mengonfirmasi pegawai ini tidak pernah keluar", today: "2026-12-11",
+    });
+    expect(applied).toMatchObject({ dryRun: false, reopened: 1, masterOnly: 0, skipped: {} });
+
+    const after = await client.query<{ id: string; endedOn: string | null; endBasis: string | null; endReason: string | null; endPrecision: string | null; status: string; employeeEndedOn: string | null }>(
+      `SELECT e.id, e.ended_on::text AS "endedOn", e.end_basis AS "endBasis", e.end_reason AS "endReason",
+              e.end_precision AS "endPrecision", emp.status, emp.ended_on::text AS "employeeEndedOn"
+       FROM employments e JOIN employees emp ON emp.id = e.employee_id WHERE e.employee_id = $1`,
+      [resigned],
+    );
+    // The id is kept: a purge-and-recreate would break the rows that point at it.
+    expect(after.rows).toEqual([{
+      id: before.rows[0]!.id, endedOn: null, endBasis: null, endReason: null, endPrecision: null,
+      status: "active", employeeEndedOn: null,
+    }]);
+
+    const audit = await client.query<{ payload: Record<string, unknown> }>(
+      "SELECT payload FROM employment_audit_events WHERE action = 'employment.baseline.reopened' AND employee_id = $1", [resigned],
+    );
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0]!.payload).toMatchObject({
+      employmentId: before.rows[0]!.id,
+      previous: { status: "resigned", endBasis: "UNKNOWN", endReason: "RESIGN", endedOn: null },
+    });
+    expect(JSON.stringify(audit.rows)).not.toMatch(/Sintetis|EMPS2/);
+
+    const again = await reopenBaseline(transactionPool, {
+      apply: true, employeeIds: [resigned], reason: "Owner mengonfirmasi pegawai ini tidak pernah keluar",
+    });
+    expect(again).toMatchObject({ reopened: 0, skipped: { ALREADY_ACTIVE: 1 } });
+  });
+
+  it("corrects only the master status for an employee the baseline excluded", async () => {
+    await runEmploymentBaseline(transactionPool, { apply: true, cutoff: "2026-11-01", employeeIds });
+    const board = employeeIds[6]!; // EMPS2-0007: Pengurus Yayasan, so no employment exists
+    const summary = await reopenBaseline(transactionPool, {
+      apply: true, employeeIds: [board], reason: "Owner mengonfirmasi pengurus ini masih bekerja",
+    });
+    expect(summary).toMatchObject({ reopened: 0, masterOnly: 1, skipped: {} });
+    const after = await client.query<{ status: string; endedOn: string | null }>(
+      `SELECT status, ended_on::text AS "endedOn" FROM employees WHERE id = $1`, [board],
+    );
+    expect(after.rows[0]).toEqual({ status: "active", endedOn: null });
+    // The exclusion stands: correcting the master does not invent an employment.
+    expect((await client.query("SELECT 1 FROM employments WHERE employee_id = $1", [board])).rowCount).toBe(0);
+    const audit = await client.query<{ payload: Record<string, unknown> }>(
+      "SELECT payload FROM employment_audit_events WHERE action = 'employment.baseline.reopened' AND employee_id = $1", [board],
+    );
+    expect(audit.rows[0]!.payload).toMatchObject({ employmentId: null, previous: { status: "resigned" } });
+  });
+
+  it("does not reopen a recorded end, a real history, or without a reason", async () => {
+    await runEmploymentBaseline(transactionPool, { apply: true, cutoff: "2026-11-01", employeeIds });
+    // EMPS2-0005 left in a month the workbook names: a fact, undone with a real action.
+    const recorded = await reopenBaseline(transactionPool, {
+      apply: true, employeeIds: [employeeIds[4]!], reason: "Synthetic refusal of a recorded end",
+    });
+    expect(recorded).toMatchObject({ reopened: 0, skipped: { END_RECORDED: 1 } });
+
+    const resigned = employeeIds[5]!;
+    const employment = await client.query<{ id: string }>("SELECT id FROM employments WHERE employee_id = $1", [resigned]);
+    await client.query(
+      `INSERT INTO employment_actions (id, employee_id, employment_id, action_type, effective_on, new_snapshot)
+       VALUES ($1, $2, $3, 'PLACEMENT', DATE '2026-11-02', '{}'::jsonb)`,
+      [randomUUID(), resigned, employment.rows[0]!.id],
+    );
+    const real = await reopenBaseline(transactionPool, {
+      apply: true, employeeIds: [resigned], reason: "Synthetic refusal of a real history",
+    });
+    expect(real).toMatchObject({ reopened: 0, skipped: { HAS_REAL_ACTIONS: 1 } });
+
+    await expect(
+      reopenBaseline(transactionPool, { apply: true, employeeIds: [resigned], reason: " " }),
+    ).rejects.toMatchObject({ code: "EMPLOYMENT_BASELINE_REOPEN_REASON_REQUIRED" });
+  });
+
   it("refuses to run while the rollout mode is AUTHORITATIVE", async () => {
     await client.query(
       "INSERT INTO employment_rollout_settings (id, mode, reason) VALUES (1, 'AUTHORITATIVE', 'Synthetic refusal test') ON CONFLICT (id) DO UPDATE SET mode = EXCLUDED.mode",
@@ -217,6 +315,9 @@ describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
     await expect(runEmploymentBaseline(transactionPool, { apply: true, cutoff: "2026-11-01", employeeIds })).rejects.toMatchObject({
       code: "EMPLOYMENT_BASELINE_MODE_AUTHORITATIVE",
     });
+    await expect(
+      reopenBaseline(transactionPool, { apply: true, employeeIds, reason: "Synthetic refusal in AUTHORITATIVE" }),
+    ).rejects.toMatchObject({ code: "EMPLOYMENT_BASELINE_MODE_AUTHORITATIVE" });
   });
 
   it("bundles employment.read and employment.manage for human_capital_admin but not employment.correct (D-16)", async () => {

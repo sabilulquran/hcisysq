@@ -10,12 +10,19 @@
 //
 //   npm --workspace @hcis/api run employment:baseline -- --reclassify <CATEGORY>
 //       --reason "<why>" --employee <uuid> ... [--actor-account <uuid>] [--apply]
+//
+// Wrong baseline end (spec section 8.2, "Koreksi akhir baseline yang keliru"): the
+// master said the employee had left when they had not. Clears an unresolved end
+// (end_basis UNKNOWN) and re-projects the master; never touches a recorded end.
+//
+//   npm --workspace @hcis/api run employment:baseline -- --reopen
+//       --reason "<why>" --employee <uuid> ... [--actor-account <uuid>] [--apply]
 
 import { loadConfig } from "../../../config/env.js";
 import { createPool } from "../../../db/pool.js";
 import { EMPLOYMENT_CATEGORIES, isIsoDate, type EmploymentCategory } from "../domain/index.js";
 import { jakartaToday } from "../infrastructure/postgres-employment-store.js";
-import { reclassifyBaseline, runEmploymentBaseline } from "../application/baseline-service.js";
+import { reclassifyBaseline, reopenBaseline, runEmploymentBaseline } from "../application/baseline-service.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -25,6 +32,7 @@ function parseArgs(argv: string[]) {
   let rerun = false;
   let cutoff = jakartaToday();
   let reclassify: string | null = null;
+  let reopen = false;
   let reason: string | null = null;
   let actorAccountId: string | null = null;
   for (let index = 0; index < argv.length; index += 1) {
@@ -34,6 +42,7 @@ function parseArgs(argv: string[]) {
     else if (arg === "--cutoff") cutoff = argv[++index] ?? "";
     else if (arg === "--employee") employeeIds.push(argv[++index] ?? "");
     else if (arg === "--reclassify") reclassify = argv[++index] ?? "";
+    else if (arg === "--reopen") reopen = true;
     else if (arg === "--reason") reason = argv[++index] ?? "";
     else if (arg === "--actor-account") actorAccountId = argv[++index] ?? "";
     else throw new Error(`Argumen tidak dikenal: ${arg}`);
@@ -42,6 +51,13 @@ function parseArgs(argv: string[]) {
   if (employeeIds.some((id) => !UUID.test(id))) throw new Error("--employee harus berupa UUID pegawai.");
   if (actorAccountId !== null && !UUID.test(actorAccountId)) throw new Error("--actor-account harus berupa UUID akun.");
   if (rerun && employeeIds.length === 0) throw new Error("--rerun membutuhkan minimal satu --employee.");
+  if (reopen) {
+    if (rerun) throw new Error("--reopen tidak dapat digabung dengan --rerun.");
+    if (reclassify !== null) throw new Error("--reopen tidak dapat digabung dengan --reclassify.");
+    if (employeeIds.length === 0) throw new Error("--reopen membutuhkan minimal satu --employee.");
+    if (!reason) throw new Error("--reopen membutuhkan --reason.");
+    if (apply && !actorAccountId) throw new Error("--reopen --apply membutuhkan --actor-account <uuid akun HCIS>.");
+  }
   if (reclassify !== null) {
     if (rerun) throw new Error("--reclassify tidak dapat digabung dengan --rerun.");
     if (!(EMPLOYMENT_CATEGORIES as readonly string[]).includes(reclassify)) {
@@ -57,6 +73,7 @@ function parseArgs(argv: string[]) {
     cutoff,
     employeeIds,
     reclassify: reclassify as EmploymentCategory | null,
+    reopen,
     reason: reason ?? "",
     actorAccountId,
   };
@@ -67,7 +84,14 @@ const config = loadConfig();
 const pool = createPool(config.DATABASE_URL);
 
 try {
-  const summary = args.reclassify
+  const summary = args.reopen
+    ? await reopenBaseline(pool, {
+        apply: args.apply,
+        employeeIds: args.employeeIds,
+        reason: args.reason,
+        actorAccountId: args.actorAccountId,
+      })
+    : args.reclassify
     ? await reclassifyBaseline(pool, {
         apply: args.apply,
         employeeIds: args.employeeIds,

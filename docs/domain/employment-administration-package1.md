@@ -433,6 +433,20 @@ The command:
 
 Rollback: run the correction back to the previous category (the audit event names it), or restore the pre-change backup. First use (2026-11-04): the three `Aktif PKWT` employees, created as `KONTRAK` because production had no import snapshot for them, were corrected to `KONTRAK_HONORER`.
 
+**Koreksi akhir baseline yang keliru** (`--reopen --reason "<why>" --employee <uuid> … [--actor-account <uuid>] [--apply]`, ditambahkan 2026-12-11). STATUS AKTIF di workbook induk menentukan `employees.status` **dan** akhir baseline sekaligus. Ketika workbook keliru menyatakan seseorang keluar, `--rerun` membaca sumber yang sama dan menghasilkan akhir yang sama; `--rerun` juga memurnahkan employment, yang ditolak database begitu ada profil kompensasi payroll yang menunjuknya. Koreksi ini karena itu dilakukan di tempat:
+
+- hanya pada mode `OFF` atau `SHADOW` (pada `AUTHORITATIVE` akhir yang keliru dibatalkan dengan tindakan `REVERSAL`);
+- hanya menghapus akhir yang **belum terselesaikan** (`end_basis = 'UNKNOWN'`). `end_basis = 'RECORDED'` adalah fakta yang dicatat orang dan tidak pernah dihapus di sini (`END_RECORDED`);
+- hanya untuk employment yang satu-satunya tindakannya `BASELINE` (`HAS_REAL_ACTIONS` bila tidak), satu employment per pegawai (`MULTIPLE_EMPLOYMENTS`), dan selama employment itu belum punya hasil payroll (`PAYROLL_RESULTS_EXIST`);
+- dua bentuk: (a) pegawai punya employment baseline → `ended_on`, `end_basis`, `end_precision`, `end_reason` dikosongkan, `effective_to` term dikosongkan bila terisi, lalu sembilan kolom `employees` diproyeksikan ulang dari riwayat (§8.4) sehingga `status` kembali `active`; (b) pegawai yang dikecualikan baseline (BUMY, Pengurus Yayasan) sehingga tidak punya employment → hanya `employees.status` dan `employees.ended_on` yang dikoreksi, pengecualiannya tetap berlaku dan tidak ada employment yang dibuatkan;
+- pegawai yang sudah `active` tanpa akhir yang menggantung dilewati (`ALREADY_ACTIVE`), sehingga perintahnya idempoten;
+- butuh alasan (minimal 10 karakter, tanpa nama atau NIP) dan, dengan `--apply`, `--actor-account`; menulis `employment.baseline.reopened` per pegawai berisi nilai yang digantikan (`previous`), alasan, dan mode;
+- dry-run secara default, hanya angka, satu transaksi di bawah advisory lock baseline.
+
+Catatan: employment baseline yang berakhir tidak pernah mendapat placement (§8.2 langkah 3 hanya berjalan untuk employment yang terbuka), jadi sesudah koreksi ini employment tersebut masih tanpa placement sampai HC mencatatnya; PAY-005 melaporkannya sebagai peringatan `PLACEMENT_MISSING`, bukan penghalang. Koreksi ini juga tidak mengubah kategori: perpindahan kategori (misalnya menjadi `LEPAS`) adalah `CATEGORY_CHANGE` dengan tanggal berlaku, bukan koreksi data.
+
+Rollback: jalankan kembali nilai lama dari `previous` di audit (catat akhir itu lagi sebagai tindakan nyata), atau pulihkan backup sebelum perubahan. Pemakaian pertama (2026-12-11): lima pegawai yang workbook induknya keliru menandai `Keluar` — empat dengan employment baseline berakhir `UNKNOWN`, satu Pengurus Yayasan tanpa employment.
+
 ### 8.3 Data-quality review before AUTHORITATIVE
 
 HC reviews the consistency report in SHADOW: unknown start dates, unknown contract end dates, unmapped categories, status conflicts, employees without unit/position, and differences between `structural_label`/ORG-004 incumbency. HC fixes them by:

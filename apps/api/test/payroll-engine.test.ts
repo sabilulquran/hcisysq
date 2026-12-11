@@ -76,6 +76,7 @@ const PROFILE: CompensationProfile = {
   workPattern: null,
   unitRef: null,
   teachingHoursPerWeek: null,
+  pjMediaRatePerContent: null,
   functionalPositionRef: null,
   structuralPositionRef: null,
   specialQualificationTarget: null,
@@ -473,6 +474,94 @@ describe("PAY-003 contract employees", () => {
       loanOutstanding: 50_000,
     });
     expect(blockerCodes(result)).toContain("LOAN_EXCEEDS_BALANCE");
+  });
+});
+
+/**
+ * PAY-003 section 5.6. The rate per content has been stored on the compensation profile since
+ * 0069 and was never read: PJ_MEDIA paid whatever rupiah figure somebody typed, so the
+ * multiplication happened in a spreadsheet and nothing in HCIS could check it.
+ */
+describe("PAY-003 Pj. Media per content", () => {
+  const creator = { category: "HONORARIUM" as const, education: null, pjMediaRatePerContent: 40_000 };
+
+  it("multiplies the rate on the profile by the count typed for the period", () => {
+    const result = run(creator, { pjMediaContentCount: 12 });
+    expect(amountOf(result, "PJ_MEDIA")).toBe(480_000);
+    expect(result.gross).toBe(480_000);
+    expect(blockerCodes(result)).toEqual([]);
+  });
+
+  it("names the count and the rate on the line, so the slip shows the multiplication", () => {
+    const line = run(creator, { pjMediaContentCount: 12 }).lines.find((l) => l.code === "PJ_MEDIA");
+    expect(line?.basis).toBe("12 konten x 40000");
+  });
+
+  it("multiplies for a salaried employee who holds Pj. Media as an extra duty too", () => {
+    const result = run({ pjMediaRatePerContent: 30_000 }, { pjMediaContentCount: 7 });
+    expect(amountOf(result, "PJ_MEDIA")).toBe(210_000);
+    expect(blockerCodes(result)).not.toContain("PJ_MEDIA_COUNT_MISSING");
+  });
+
+  it("pays nothing and blocks nothing when a typed count is zero", () => {
+    const result = run(creator, { pjMediaContentCount: 0 });
+    expect(amountOf(result, "PJ_MEDIA")).toBe(0);
+    expect(result.lines.some((line) => line.code === "PJ_MEDIA")).toBe(false);
+    expect(blockerCodes(result)).toEqual([]);
+  });
+
+  it("holds the period when someone paid per content has no count typed at all", () => {
+    // A typed 0 and an untyped count are different statements: silently paying Rp0 to someone
+    // whose whole income is per content is the same invisible error, the other way round.
+    const result = run(creator);
+    expect(blockerCodes(result)).toContain("PJ_MEDIA_COUNT_MISSING");
+    expect(amountOf(result, "PJ_MEDIA")).toBe(0);
+  });
+
+  it("refuses a count for someone whose profile carries no rate", () => {
+    const result = run({ category: "HONORARIUM", education: null }, { pjMediaContentCount: 12 });
+    expect(blockerCodes(result)).toContain("PJ_MEDIA_RATE_MISSING");
+    expect(amountOf(result, "PJ_MEDIA")).toBe(0);
+  });
+
+  it("treats a rate of zero as no rate, and pays the rupiah figure as before", () => {
+    const result = run(
+      { category: "HONORARIUM", education: null, pjMediaRatePerContent: 0 },
+      { pjMediaIncentive: 120_000 },
+    );
+    expect(amountOf(result, "PJ_MEDIA")).toBe(120_000);
+    expect(blockerCodes(result)).toEqual([]);
+  });
+
+  it("refuses both inputs at once rather than paying one of them", () => {
+    const result = run(creator, { pjMediaContentCount: 12, pjMediaIncentive: 480_000 });
+    expect(blockerCodes(result)).toContain("PJ_MEDIA_INPUT_CONFLICT");
+    expect(amountOf(result, "PJ_MEDIA")).toBe(0);
+    expect(result.gross).toBe(0);
+  });
+
+  it("refuses a rupiah figure for someone who has a rate, even with no count", () => {
+    const result = run(creator, { pjMediaIncentive: 480_000 });
+    expect(blockerCodes(result)).toContain("PJ_MEDIA_INPUT_CONFLICT");
+    expect(amountOf(result, "PJ_MEDIA")).toBe(0);
+  });
+
+  it("keeps the rupiah path untouched for everyone without a rate", () => {
+    const result = run({ category: "HONORARIUM", education: null }, { pjMediaIncentive: 120_000 });
+    expect(amountOf(result, "PJ_MEDIA")).toBe(120_000);
+    expect(blockerCodes(result)).toEqual([]);
+  });
+
+  it("pays a whole rupiah: a whole rate times a whole count leaves no fraction", () => {
+    // 0.1-style binary noise cannot reach the amount, and the result is never rounded down.
+    const result = run({ ...creator, pjMediaRatePerContent: 33_333 }, { pjMediaContentCount: 3 });
+    expect(amountOf(result, "PJ_MEDIA")).toBe(99_999);
+    expect(Number.isInteger(amountOf(result, "PJ_MEDIA"))).toBe(true);
+  });
+
+  it("refuses a count that is not a whole thing", () => {
+    expect(blockerCodes(run(creator, { pjMediaContentCount: 2.5 }))).toContain("INPUT_INVALID");
+    expect(blockerCodes(run(creator, { pjMediaContentCount: -1 }))).toContain("INPUT_INVALID");
   });
 });
 

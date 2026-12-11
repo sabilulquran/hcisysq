@@ -1263,6 +1263,7 @@ components:
         - CONTRACT_TEACHING_HOURS
         - CHILD_EDUCATION
         - PJ_MEDIA
+        - PJ_MEDIA_CONTENT_COUNT
         - ARREARS
         - ADJUSTMENT
         - PRORATION_FACTOR

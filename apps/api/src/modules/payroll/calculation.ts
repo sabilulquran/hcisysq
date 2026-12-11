@@ -124,6 +124,8 @@ export type ProfileRow = {
   specialQualificationTarget: string | null;
   annualPerformanceRate: string | null;
   monthlyPerformanceRate: string | null;
+  /** Honorarium per approved Pj. Media content, whole rupiah; null when the person has none. */
+  pjMediaRatePerContent: string | null;
   bpjsSegment: string;
   bpjsActiveFrom: string | null;
   bpjsExtraFamilyOverride: number | null;
@@ -261,6 +263,9 @@ export function profileOf(employment: EmploymentRow, profile: ProfileRow | undef
     workPattern: profile.workPattern,
     unitRef: profile.unitRef,
     teachingHoursPerWeek: toNumber(profile.teachingHoursPerWeek),
+    // PAY-003 section 5.6: set, this is the only way PJ_MEDIA is paid, and the period carries
+    // the count instead of a rupiah figure somebody multiplied elsewhere.
+    pjMediaRatePerContent: toNumber(profile.pjMediaRatePerContent),
     functionalPositionRef: profile.functionalPositionRef,
     structuralPositionRef: profile.structuralPositionRef,
     specialQualificationTarget: toNumber(profile.specialQualificationTarget),
@@ -295,6 +300,9 @@ export function inputsOf(rows: readonly InputRow[]): PeriodInputs {
     childEducationDeduction: value("CHILD_EDUCATION") ?? 0,
     arrears: value("ARREARS") ?? 0,
     pjMediaIncentive: value("PJ_MEDIA") ?? 0,
+    // Deliberately not defaulted to 0: a missing row and a typed 0 mean different things to
+    // someone who is paid per content (engine.ts pjMediaLine).
+    pjMediaContentCount: value("PJ_MEDIA_CONTENT_COUNT"),
     otherIncome: value("OTHER_INCOME") ?? 0,
     adjustment: value("ADJUSTMENT") ?? 0,
     prorationFactor: value("PRORATION_FACTOR"),
@@ -617,6 +625,7 @@ export async function calculatePeriod(
               special_qualification_target AS "specialQualificationTarget",
               annual_performance_rate AS "annualPerformanceRate",
               monthly_performance_rate AS "monthlyPerformanceRate",
+              pj_media_rate_per_content AS "pjMediaRatePerContent",
               bpjs_segment AS "bpjsSegment",
               to_char(bpjs_active_from, 'YYYY-MM-DD') AS "bpjsActiveFrom",
               bpjs_extra_family_override AS "bpjsExtraFamilyOverride",
@@ -649,6 +658,7 @@ export async function calculatePeriod(
                   special_qualification_target AS "specialQualificationTarget",
                   annual_performance_rate AS "annualPerformanceRate",
                   monthly_performance_rate AS "monthlyPerformanceRate",
+                  pj_media_rate_per_content AS "pjMediaRatePerContent",
                   bpjs_segment AS "bpjsSegment",
                   to_char(bpjs_active_from, 'YYYY-MM-DD') AS "bpjsActiveFrom",
                   bpjs_extra_family_override AS "bpjsExtraFamilyOverride",

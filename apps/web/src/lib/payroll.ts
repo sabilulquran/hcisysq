@@ -280,6 +280,7 @@ export type PayrollInputKey =
   | "CONTRACT_TEACHING_HOURS"
   | "CHILD_EDUCATION"
   | "PJ_MEDIA"
+  | "PJ_MEDIA_CONTENT_COUNT"
   | "ARREARS"
   | "ADJUSTMENT"
   | "PRORATION_FACTOR"
@@ -609,7 +610,9 @@ const INPUT_LABELS: Record<PayrollInputKey, string> = {
   CONTRACT_ATTENDANCE_DAYS: "Hari hadir PKWT",
   CONTRACT_TEACHING_HOURS: "Jam mengajar PKWT",
   CHILD_EDUCATION: "Pendidikan anak",
-  PJ_MEDIA: "Konten Pj. Media",
+  // Rupiah, and said so: it is the path for someone whose profile carries no rate per content.
+  PJ_MEDIA: "Insentif Pj. Media (rupiah)",
+  PJ_MEDIA_CONTENT_COUNT: "Jumlah konten Pj. Media",
   ARREARS: "Rapel",
   ADJUSTMENT: "Penyesuaian",
   PRORATION_FACTOR: "Faktor prorata",
@@ -628,6 +631,7 @@ export function payrollInputLabel(key: PayrollInputKey): string {
 /** The keys whose value is an amount of rupiah; the rest are factors or counts. */
 const RUPIAH_INPUT_KEYS: readonly PayrollInputKey[] = [
   "CHILD_EDUCATION",
+  "PJ_MEDIA",
   "ARREARS",
   "ADJUSTMENT",
   "OTHER_INCOME",

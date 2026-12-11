@@ -36,6 +36,9 @@ const importRow = z
     nik: z.string().trim().max(40).nullable().optional(),
     npwp: z.string().trim().max(40).nullable().optional(),
   })
+  // Strict, so a misspelt field ("npw" for "npwp") is refused rather than
+  // silently loading half the row, as the initial load refuses a misspelt section.
+  .strict()
   .refine((row) => row.nik !== undefined || row.npwp !== undefined, "isi NIK atau NPWP");
 
 const importFile = z.object({
@@ -69,6 +72,7 @@ export type RowErrorCode =
   | "INVALID"
   | "DUPLICATE_ROW"
   | "EMPLOYEE_NOT_FOUND"
+  | "EMPLOYEE_REMOVED"
   | "EMPLOYEE_NOT_ACTIVE"
   | "SELF_EDIT_FORBIDDEN"
   | "INVALID_NIK"
@@ -173,13 +177,18 @@ async function buildPlan(
         .filter((id): id is string => id !== null && UUID.test(id)),
     ),
   ];
-  const employees = new Map<string, { status: string }>();
+  const employees = new Map<string, { status: string; removed: boolean }>();
   if (employeeIds.length > 0) {
-    const { rows } = await client.query<{ id: string; status: string }>(
-      `SELECT id, status FROM employees WHERE id = ANY($1::uuid[])`,
+    // removed_at is read, not filtered on, so a soft-removed employee is refused
+    // by name (EMPLOYEE_REMOVED) instead of silently looking like a typo in the
+    // id. A removed row is outside the payroll population, so it must never be
+    // sealed: the readiness screen would never clear for it either.
+    const { rows } = await client.query<{ id: string; status: string; removed: boolean }>(
+      `SELECT id, status, (removed_at IS NOT NULL) AS removed
+       FROM employees WHERE id = ANY($1::uuid[])`,
       [employeeIds],
     );
-    for (const row of rows) employees.set(row.id, { status: row.status });
+    for (const row of rows) employees.set(row.id, { status: row.status, removed: row.removed });
   }
   const existing = new Map<string, Existing>();
   if (employeeIds.length > 0) {
@@ -220,6 +229,7 @@ async function buildPlan(
 
     const employee = employees.get(data.employeeId);
     if (!employee) row.errors.push("EMPLOYEE_NOT_FOUND");
+    else if (employee.removed) row.errors.push("EMPLOYEE_REMOVED");
     else if (employee.status !== "active") row.errors.push("EMPLOYEE_NOT_ACTIVE");
     // The same conflict of interest the route refuses (specification section 2).
     if (actorEmployeeId !== null && actorEmployeeId === data.employeeId) row.errors.push("SELF_EDIT_FORBIDDEN");
@@ -325,7 +335,8 @@ export async function runTaxIdentityImport(
       return summary;
     }
     if (planHasErrors(summary)) {
-      await client.query("ROLLBACK");
+      // No ROLLBACK here: the catch below issues exactly one. Rolling back twice
+      // logs "there is no transaction in progress" on every refused import.
       throw new TaxIdentityImportRefused(
         "Impor ditolak: rencana memuat galat. Tidak ada data yang ditulis.",
         summary,

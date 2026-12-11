@@ -84,6 +84,10 @@ describe.skipIf(!allowed)("PAY-005 bulk tax-identity load against PostgreSQL", (
     ids.a = await newEmployee("A");
     ids.b = await newEmployee("B");
     ids.resigned = await newEmployee("R", "resigned");
+    // Still status 'active', but soft-removed: production holds such a row, and
+    // it is outside the payroll population, so the load must refuse it.
+    ids.removed = await newEmployee("RM");
+    await pool.query("UPDATE employees SET removed_at = now() WHERE id = $1", [ids.removed]);
     ids.actor = await newEmployee("ACT");
     ids.weak = await newEmployee("WEAK");
     actorAccountId = await newAccount(ids.actor, ["payroll.profiles.manage"]);
@@ -208,6 +212,28 @@ describe.skipIf(!allowed)("PAY-005 bulk tax-identity load against PostgreSQL", (
       { rowId: "p2", employeeId: ids.b, nik: NIK_A },
     ]);
     expect(row(shared, "p2").errors).toContain("VALUE_SHARED");
+  });
+
+  it("refuses a soft-removed employee even though the row still reads active", async () => {
+    const { rows } = await pool.query<{ status: string }>("SELECT status FROM employees WHERE id = $1", [
+      ids.removed,
+    ]);
+    expect(rows[0]?.status).toBe("active");
+    const report = await run([{ rowId: "removed", employeeId: ids.removed, nik: NIK_A }]);
+    expect(row(report, "removed").errors).toEqual(["EMPLOYEE_REMOVED"]);
+    await expect(
+      run([{ rowId: "removed", employeeId: ids.removed, nik: NIK_A }], { apply: true }),
+    ).rejects.toBeInstanceOf(TaxIdentityImportRefused);
+    const { rowCount } = await pool.query("SELECT 1 FROM payroll_tax_identities WHERE employee_id = $1", [
+      ids.removed,
+    ]);
+    expect(rowCount).toBe(0);
+  });
+
+  it("refuses a row with a misspelt field name rather than loading half of it", async () => {
+    const report = await run([{ rowId: "typo", employeeId: ids.a, npw: NPWP_A } as never]);
+    expect(row(report, "typo").errors).toEqual(["INVALID"]);
+    expect(JSON.stringify(report)).not.toContain(NPWP_A);
   });
 
   it("accepts a NIK written with dots and dashes", async () => {

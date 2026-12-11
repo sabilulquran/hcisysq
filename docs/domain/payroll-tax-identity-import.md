@@ -62,11 +62,12 @@ Dry-run adalah default dan berjalan dalam transaksi `READ ONLY`. `--apply` adala
 | `INVALID` | Baris tidak sesuai bentuk (mis. `employeeId` bukan UUID, atau tidak ada NIK maupun NPWP). |
 | `DUPLICATE_ROW` | Dua baris menunjuk pegawai yang sama. |
 | `EMPLOYEE_NOT_FOUND` | Tidak ada pegawai dengan UUID itu. |
+| `EMPLOYEE_REMOVED` | Pegawai sudah dihapus lunak (`removed_at` terisi). Barisnya ditolak walaupun `status`-nya masih `active`: pegawai itu di luar populasi payroll, jadi menyegel NIK-nya tidak akan pernah menghapus temuan kesiapan. |
 | `EMPLOYEE_NOT_ACTIVE` | Pegawai tidak berstatus `active`. Pemuatan ini hanya untuk pegawai aktif. |
 | `SELF_EDIT_FORBIDDEN` | Barisnya menunjuk pegawai milik akun pelaku. |
 | `INVALID_NIK` | Bukan 16 digit angka. |
 | `INVALID_NPWP` | Bukan 15 atau 16 digit angka. |
-| `VALUE_SHARED` | Satu nomor yang sama muncul pada dua pegawai berbeda dalam satu berkas. |
+| `VALUE_SHARED` | Satu nomor yang sama muncul pada dua pegawai berbeda dalam satu berkas. Pemeriksaan ini **hanya berlaku di dalam satu berkas**: nomor yang sudah tersegel di basis data tidak ikut dibandingkan, karena nilai tersegel tidak dapat dicari (AAD-nya mengikat ke pegawai dan kolomnya). Dua pemuatan terpisah karena itu masih bisa memasang nomor yang sama pada dua orang. |
 
 | Kode peringatan | Arti |
 |---|---|

@@ -13,7 +13,6 @@ import {
   type EmploymentCategory,
   type EmploymentPolicy,
 } from "../domain/index.js";
-import { refreshProjection } from "../infrastructure/postgres-action-store.js";
 import {
   audit,
   getRolloutMode,
@@ -306,17 +305,19 @@ export interface BaselineReopenOptions {
   /** Why the master was wrong to say the employee had left; stored in the audit event. */
   reason: string;
   actorAccountId?: string | null;
-  /** Asia/Jakarta business date the projection is computed for. */
+  /** Asia/Jakarta business date a newly opened placement starts from. */
   today?: string;
 }
 
 /** Why one selected employee was not corrected. Codes only, never data. */
 export type BaselineReopenSkip =
   | "EMPLOYEE_NOT_FOUND"
+  | "NO_BASELINE_EMPLOYMENT"
   | "MULTIPLE_EMPLOYMENTS"
   | "HAS_REAL_ACTIONS"
   | "END_RECORDED"
-  | "ALREADY_ACTIVE"
+  | "TERM_HAS_END"
+  | "ALREADY_OPEN"
   | "PAYROLL_RESULTS_EXIST";
 
 export interface BaselineReopenSummary {
@@ -326,8 +327,12 @@ export interface BaselineReopenSummary {
   reopened: number;
   /** Of those, the ones that also got the PRIMARY placement an open baseline has. */
   placementsOpened: number;
-  /** Employees the baseline excluded (no employment): only the master status was corrected. */
-  masterOnly: number;
+  /**
+   * Of those, the ones whose `employees` row still says the employee left. The
+   * command does not write that row (§8.1), so this is how many employees still
+   * need the source workbook corrected and re-imported.
+   */
+  masterStillEnded: number;
   skipped: Partial<Record<BaselineReopenSkip, number>>;
 }
 
@@ -340,12 +345,13 @@ export interface BaselineReopenSummary {
  * compensation profile points at it. This keeps the employment and its id and
  * clears only an *unresolved* end (`end_basis = 'UNKNOWN'`), never a recorded one.
  *
- * Two shapes, both audited as `employment.baseline.reopened` with the values the
- * correction replaced, so a targeted rollback needs no guesswork:
- *  - the employee has one baseline-only employment: its end is cleared and the
- *    nine legacy `employees` columns are re-projected from the history (§8.4);
- *  - the baseline excluded the employee (BUMY, Pengurus Yayasan), so there is no
- *    employment to project from: only `employees.status` / `ended_on` are corrected.
+ * It writes the employment record and nothing else. In `OFF` and `SHADOW` the
+ * nine legacy `employees` columns still belong to the EMP-004 import (§8.1), so
+ * correcting them here would both cross that boundary and be undone by the next
+ * import of the same wrong workbook. What opens the payroll period is the
+ * employment's own end (`calculation.ts`, `readiness-store.ts` read `employments`),
+ * and that is what this corrects; `masterStillEnded` counts the employees whose
+ * master row still has to be corrected at its source and re-imported.
  *
  * Allowed only while the history is not authoritative (OFF or SHADOW). In
  * AUTHORITATIVE a wrong end is undone with a `REVERSAL` of the action that set it.
@@ -379,7 +385,7 @@ export async function reopenBaseline(
       considered: options.employeeIds.length,
       reopened: 0,
       placementsOpened: 0,
-      masterOnly: 0,
+      masterStillEnded: 0,
       skipped: {},
     };
     const skip = (code: BaselineReopenSkip) => {
@@ -387,8 +393,9 @@ export async function reopenBaseline(
     };
 
     for (const employeeId of options.employeeIds) {
-      const employees = await client.query<{ status: string; endedOn: string | null }>(
-        `SELECT status, ended_on::text AS "endedOn" FROM employees WHERE id = $1 FOR UPDATE`,
+      // Read only: the import owns this row in OFF and SHADOW (§8.1).
+      const employees = await client.query<{ status: string }>(
+        `SELECT status FROM employees WHERE id = $1`,
         [employeeId],
       );
       const employee = employees.rows[0];
@@ -408,33 +415,10 @@ export async function reopenBaseline(
         [employeeId],
       );
       if (employments.rows.length > 1) { skip("MULTIPLE_EMPLOYMENTS"); continue; }
-
-      // No employment: the baseline excluded this employee (BUMY, Pengurus Yayasan),
-      // so the master's own columns are the only record there is to correct.
-      if (employments.rows.length === 0) {
-        if (employee.status === "active" && employee.endedOn === null) { skip("ALREADY_ACTIVE"); continue; }
-        summary.masterOnly += 1;
-        if (!options.apply) continue;
-        await client.query(
-          "UPDATE employees SET status = 'active', ended_on = NULL, updated_at = now() WHERE id = $1",
-          [employeeId],
-        );
-        await audit(client, {
-          actorAccountId: options.actorAccountId ?? null,
-          action: "employment.baseline.reopened",
-          entityType: "employee",
-          entityId: employeeId,
-          employeeId,
-          payload: {
-            employmentId: null,
-            previous: { status: employee.status, endedOn: employee.endedOn },
-            to: { status: "active", endedOn: null },
-            reason,
-            mode,
-          },
-        });
-        continue;
-      }
+      // The baseline excluded this employee (BUMY, Pengurus Yayasan) or never ran
+      // for them, so the record that says they left is the master row, which only
+      // a corrected workbook and a re-import may change (§8.1).
+      if (employments.rows.length === 0) { skip("NO_BASELINE_EMPLOYMENT"); continue; }
 
       const employment = employments.rows[0]!;
       if (employment.actionTypes.length !== 1 || employment.actionTypes[0] !== "BASELINE") {
@@ -444,12 +428,21 @@ export async function reopenBaseline(
       // A recorded end is a fact somebody entered, not a baseline guess: it is
       // undone with a real action, never cleared here.
       if (employment.endBasis === "RECORDED") { skip("END_RECORDED"); continue; }
-      if (employment.endBasis === null) { skip("ALREADY_ACTIVE"); continue; }
+      if (employment.endBasis === null) { skip("ALREADY_OPEN"); continue; }
+      // The baseline gives a term an end only for a RECORDED end, so one here means
+      // the data is not what this correction assumes: refuse rather than rewrite it.
+      const endedTerms = await client.query(
+        `SELECT 1 FROM employment_terms
+         WHERE employment_id = $1 AND voided_by_action_id IS NULL AND effective_to IS NOT NULL LIMIT 1`,
+        [employment.id],
+      );
+      if ((endedTerms.rowCount ?? 0) > 0) { skip("TERM_HAS_END"); continue; }
       // A stored payroll result was calculated against this employment's dates.
       const paid = await client.query("SELECT 1 FROM payroll_results WHERE employment_id = $1 LIMIT 1", [employment.id]);
       if ((paid.rowCount ?? 0) > 0) { skip("PAYROLL_RESULTS_EXIST"); continue; }
 
       summary.reopened += 1;
+      if (employee.status !== "active") summary.masterStillEnded += 1;
       if (!options.apply) continue;
 
       await client.query(
@@ -458,17 +451,10 @@ export async function reopenBaseline(
          WHERE id = $1`,
         [employment.id],
       );
-      // The baseline wrote the term's end only for a RECORDED end, so an
-      // unresolved one leaves nothing to clear there; this keeps that true.
-      await client.query(
-        `UPDATE employment_terms SET effective_to = NULL
-         WHERE employment_id = $1 AND voided_by_action_id IS NULL AND effective_to IS NOT NULL`,
-        [employment.id],
-      );
       // §8.2 step 3 runs only for an employment that is open, so an ended baseline
-      // never got a placement. Without one the projection below would read no unit
-      // and blank the master's unit and position columns, so the placement the
-      // baseline would have written is opened first, from those same columns.
+      // never got a placement. An open employment without one would show no unit
+      // anywhere the history is read, so the placement the baseline would have
+      // written is opened too, from the same master columns.
       const placementOpened = await openBaselinePlacement(client, {
         employeeId,
         employmentId: employment.id,
@@ -476,8 +462,7 @@ export async function reopenBaseline(
         startedOn: employment.startedOn,
         today,
       });
-      if (placementOpened) summary.placementsOpened += 1;
-      const projection = await refreshProjection(client, employeeId, today);
+      if (placementOpened !== null) summary.placementsOpened += 1;
       await audit(client, {
         actorAccountId: options.actorAccountId ?? null,
         action: "employment.baseline.reopened",
@@ -486,15 +471,18 @@ export async function reopenBaseline(
         employeeId,
         payload: {
           employmentId: employment.id,
+          // Everything the correction changed, as it stood before: the four end
+          // columns it cleared and the placement it opened. Nothing else is
+          // written, so this is the whole rollback.
           previous: {
-            status: employee.status,
             endedOn: employment.endedOn,
             endBasis: employment.endBasis,
             endPrecision: employment.endPrecision,
             endReason: employment.endReason,
           },
-          to: { status: projection?.status ?? null, endedOn: null, endBasis: null },
-          placementOpened,
+          placementOpenedId: placementOpened,
+          // Context, not a change: the master row is the import's and is left alone.
+          masterStatus: employee.status,
           reason,
           mode,
         },
@@ -517,19 +505,19 @@ export async function reopenBaseline(
  * for an employment that was created ended and therefore never got one. Takes the
  * unit, position and labels from the employee master, exactly as the baseline does,
  * and dates it from the correction rather than claiming the seat was held since TMT.
- * Returns false when the employment already has a placement, or when the master
- * names no unit (a placement must point at one).
+ * Returns the new placement's id, or null when the employment already has one or
+ * the master names no unit (a placement must point at one).
  */
 async function openBaselinePlacement(
   client: PoolClient,
   input: { employeeId: string; employmentId: string; actionId: string; startedOn: string | null; today: string },
-): Promise<boolean> {
+): Promise<string | null> {
   const existing = await client.query(
     `SELECT 1 FROM employment_placements
      WHERE employment_id = $1 AND kind = 'PRIMARY' AND voided_by_action_id IS NULL LIMIT 1`,
     [input.employmentId],
   );
-  if ((existing.rowCount ?? 0) > 0) return false;
+  if ((existing.rowCount ?? 0) > 0) return null;
 
   const master = await client.query<{
     unitId: string | null; positionId: string | null; positionName: string | null;
@@ -542,16 +530,17 @@ async function openBaselinePlacement(
     [input.employeeId],
   );
   const row = master.rows[0];
-  if (!row?.unitId) return false;
+  if (!row?.unitId) return null;
 
   const jobTitleLabel =
     row.positionName?.trim() || row.structuralLabel?.trim() || row.functionalLabel?.trim() || "Jabatan belum diisi";
   const effectiveFrom = input.startedOn && input.startedOn > input.today ? input.startedOn : input.today;
+  const placementId = randomUUID();
   await client.query(
     `INSERT INTO employment_placements (id, employment_id, kind, legacy_unit_id, legacy_position_id, job_title_label,
        functional_label, structural_label, effective_from, effective_from_basis, opened_by_action_id)
      VALUES ($1, $2, 'PRIMARY', $3, $4, $5, $6, $7, $8, 'BASELINE_ASSUMED', $9)`,
-    [randomUUID(), input.employmentId, row.unitId, row.positionId, jobTitleLabel,
+    [placementId, input.employmentId, row.unitId, row.positionId, jobTitleLabel,
       row.functionalLabel, row.structuralLabel, effectiveFrom, input.actionId],
   );
   // Keep the BASELINE action's snapshot naming the placement it now opened.
@@ -561,5 +550,5 @@ async function openBaselinePlacement(
      WHERE id = $1`,
     [input.actionId, jobTitleLabel],
   );
-  return true;
+  return placementId;
 }

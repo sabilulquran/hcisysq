@@ -13,7 +13,8 @@
 //
 // Wrong baseline end (spec section 8.2, "Koreksi akhir baseline yang keliru"): the
 // master said the employee had left when they had not. Clears an unresolved end
-// (end_basis UNKNOWN) and re-projects the master; never touches a recorded end.
+// (end_basis UNKNOWN) on the employment; never a recorded end, and never the
+// `employees` row, which the EMP-004 import still owns in OFF and SHADOW.
 //
 //   npm --workspace @hcis/api run employment:baseline -- --reopen
 //       --reason "<why>" --employee <uuid> ... [--actor-account <uuid>] [--apply]

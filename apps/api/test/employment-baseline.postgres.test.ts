@@ -216,91 +216,95 @@ describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
     ).rejects.toMatchObject({ code: "EMPLOYMENT_BASELINE_RECLASSIFY_REASON_REQUIRED" });
   });
 
-  it("reopens a baseline ended by a wrong master status, keeping the employment id", async () => {
+  it("clears an unresolved baseline end in place and leaves the master row to the import", async () => {
     await runEmploymentBaseline(transactionPool, { apply: true, cutoff: "2026-11-01", employeeIds });
     const resigned = employeeIds[5]!; // EMPS2-0006: "Keluar" with no month → end_basis UNKNOWN
     const before = await client.query<{ id: string }>("SELECT id FROM employments WHERE employee_id = $1", [resigned]);
+    const masterBefore = await client.query<Record<string, unknown>>(
+      `SELECT status, employment_status, employment_type, organizational_unit_id, position_id,
+              functional_position, structural_position, started_on, ended_on
+       FROM employees WHERE id = $1`, [resigned],
+    );
 
     const dry = await reopenBaseline(transactionPool, {
       apply: false, employeeIds: [resigned], reason: "Owner mengonfirmasi pegawai ini tidak pernah keluar",
     });
-    expect(dry).toMatchObject({ dryRun: true, considered: 1, reopened: 1, masterOnly: 0, placementsOpened: 0 });
-    const untouched = await client.query<{ endBasis: string | null; status: string }>(
-      `SELECT e.end_basis AS "endBasis", emp.status FROM employments e JOIN employees emp ON emp.id = e.employee_id
-       WHERE e.employee_id = $1`, [resigned],
+    expect(dry).toMatchObject({ dryRun: true, considered: 1, reopened: 1, placementsOpened: 0, masterStillEnded: 1 });
+    const untouched = await client.query<{ endBasis: string | null }>(
+      `SELECT end_basis AS "endBasis" FROM employments WHERE employee_id = $1`, [resigned],
     );
-    expect(untouched.rows[0]).toEqual({ endBasis: "UNKNOWN", status: "resigned" });
+    expect(untouched.rows[0]?.endBasis).toBe("UNKNOWN");
 
     const applied = await reopenBaseline(transactionPool, {
       apply: true, employeeIds: [resigned], reason: "Owner mengonfirmasi pegawai ini tidak pernah keluar", today: "2026-12-11",
     });
-    expect(applied).toMatchObject({ dryRun: false, reopened: 1, masterOnly: 0, placementsOpened: 1, skipped: {} });
+    expect(applied).toMatchObject({ dryRun: false, reopened: 1, placementsOpened: 1, masterStillEnded: 1, skipped: {} });
 
-    const after = await client.query<{ id: string; endedOn: string | null; endBasis: string | null; endReason: string | null; endPrecision: string | null; status: string; employeeEndedOn: string | null }>(
-      `SELECT e.id, e.ended_on::text AS "endedOn", e.end_basis AS "endBasis", e.end_reason AS "endReason",
-              e.end_precision AS "endPrecision", emp.status, emp.ended_on::text AS "employeeEndedOn"
-       FROM employments e JOIN employees emp ON emp.id = e.employee_id WHERE e.employee_id = $1`,
+    const after = await client.query<{ id: string; endedOn: string | null; endBasis: string | null; endReason: string | null; endPrecision: string | null }>(
+      `SELECT id, ended_on::text AS "endedOn", end_basis AS "endBasis", end_reason AS "endReason",
+              end_precision AS "endPrecision"
+       FROM employments WHERE employee_id = $1`,
       [resigned],
     );
     // The id is kept: a purge-and-recreate would break the rows that point at it.
     expect(after.rows).toEqual([{
       id: before.rows[0]!.id, endedOn: null, endBasis: null, endReason: null, endPrecision: null,
-      status: "active", employeeEndedOn: null,
     }]);
 
-    // The baseline gives an ended employment no placement (section 8.2 step 3), so the
-    // projection above would have blanked the master's unit and position without one.
-    const placement = await client.query<{ unitId: string | null; label: string; basis: string; effectiveFrom: string }>(
-      `SELECT p.legacy_unit_id AS "unitId", p.job_title_label AS label, p.effective_from_basis AS basis,
+    // §8.1: in OFF the nine columns are still the EMP-004 import's, so none moved —
+    // the correction the workbook needs is reported through masterStillEnded instead.
+    const masterAfter = await client.query<Record<string, unknown>>(
+      `SELECT status, employment_status, employment_type, organizational_unit_id, position_id,
+              functional_position, structural_position, started_on, ended_on
+       FROM employees WHERE id = $1`, [resigned],
+    );
+    expect(masterAfter.rows[0]).toEqual(masterBefore.rows[0]);
+    expect(masterAfter.rows[0]!.status).toBe("resigned");
+
+    // The baseline gives an ended employment no placement (section 8.2 step 3), so an
+    // open one without it would show no unit anywhere the history is read.
+    const placement = await client.query<{ id: string; unitId: string | null; label: string; basis: string; effectiveFrom: string }>(
+      `SELECT p.id, p.legacy_unit_id AS "unitId", p.job_title_label AS label, p.effective_from_basis AS basis,
               p.effective_from::text AS "effectiveFrom"
        FROM employment_placements p WHERE p.employment_id = $1 AND p.kind = 'PRIMARY'`,
       [before.rows[0]!.id],
     );
     expect(placement.rows).toHaveLength(1);
     expect(placement.rows[0]).toMatchObject({ label: "Staf TU", basis: "BASELINE_ASSUMED", effectiveFrom: "2026-12-11" });
-    const master = await client.query<{ unit: string | null; position: string | null }>(
-      `SELECT organizational_unit_id AS unit, position_id AS position FROM employees WHERE id = $1`, [resigned],
-    );
-    expect(master.rows[0]!.unit).toBe(placement.rows[0]!.unitId);
-    expect(master.rows[0]!.position).not.toBeNull();
+    expect(placement.rows[0]!.unitId).toBe(masterBefore.rows[0]!.organizational_unit_id);
 
     const audit = await client.query<{ payload: Record<string, unknown> }>(
       "SELECT payload FROM employment_audit_events WHERE action = 'employment.baseline.reopened' AND employee_id = $1", [resigned],
     );
     expect(audit.rows).toHaveLength(1);
+    // Everything the correction touched, as it stood: the whole rollback.
     expect(audit.rows[0]!.payload).toMatchObject({
       employmentId: before.rows[0]!.id,
-      placementOpened: true,
-      previous: { status: "resigned", endBasis: "UNKNOWN", endReason: "RESIGN", endedOn: null },
+      placementOpenedId: placement.rows[0]!.id,
+      masterStatus: "resigned",
+      previous: { endBasis: "UNKNOWN", endReason: "RESIGN", endedOn: null, endPrecision: null },
     });
     expect(JSON.stringify(audit.rows)).not.toMatch(/Sintetis|EMPS2/);
 
     const again = await reopenBaseline(transactionPool, {
       apply: true, employeeIds: [resigned], reason: "Owner mengonfirmasi pegawai ini tidak pernah keluar",
     });
-    expect(again).toMatchObject({ reopened: 0, skipped: { ALREADY_ACTIVE: 1 } });
+    expect(again).toMatchObject({ reopened: 0, skipped: { ALREADY_OPEN: 1 } });
   });
 
-  it("corrects only the master status for an employee the baseline excluded", async () => {
+  it("refuses an employee the baseline excluded: only a re-import may correct that row", async () => {
     await runEmploymentBaseline(transactionPool, { apply: true, cutoff: "2026-11-01", employeeIds });
     const board = employeeIds[6]!; // EMPS2-0007: Pengurus Yayasan, so no employment exists
     const summary = await reopenBaseline(transactionPool, {
       apply: true, employeeIds: [board], reason: "Owner mengonfirmasi pengurus ini masih bekerja",
     });
-    expect(summary).toMatchObject({ reopened: 0, masterOnly: 1, skipped: {} });
-    const after = await client.query<{ status: string; endedOn: string | null }>(
-      `SELECT status, ended_on::text AS "endedOn" FROM employees WHERE id = $1`, [board],
-    );
-    expect(after.rows[0]).toEqual({ status: "active", endedOn: null });
-    // The exclusion stands: correcting the master does not invent an employment.
+    expect(summary).toMatchObject({ reopened: 0, skipped: { NO_BASELINE_EMPLOYMENT: 1 } });
+    const after = await client.query<{ status: string }>("SELECT status FROM employees WHERE id = $1", [board]);
+    expect(after.rows[0]?.status).toBe("resigned");
     expect((await client.query("SELECT 1 FROM employments WHERE employee_id = $1", [board])).rowCount).toBe(0);
-    const audit = await client.query<{ payload: Record<string, unknown> }>(
-      "SELECT payload FROM employment_audit_events WHERE action = 'employment.baseline.reopened' AND employee_id = $1", [board],
-    );
-    expect(audit.rows[0]!.payload).toMatchObject({ employmentId: null, previous: { status: "resigned" } });
   });
 
-  it("does not reopen a recorded end, a real history, or without a reason", async () => {
+  it("does not reopen a recorded end, a real history, a second employment, or without a reason", async () => {
     await runEmploymentBaseline(transactionPool, { apply: true, cutoff: "2026-11-01", employeeIds });
     // EMPS2-0005 left in a month the workbook names: a fact, undone with a real action.
     const recorded = await reopenBaseline(transactionPool, {
@@ -319,6 +323,27 @@ describe.skipIf(!allowed)("EMP-005 S2 baseline on PostgreSQL", () => {
       apply: true, employeeIds: [resigned], reason: "Synthetic refusal of a real history",
     });
     expect(real).toMatchObject({ reopened: 0, skipped: { HAS_REAL_ACTIONS: 1 } });
+
+    // A second employment: which one the wrong end belongs to is not ours to pick.
+    const second = employeeIds[0]!;
+    const secondEmployment = randomUUID();
+    const secondAction = randomUUID();
+    await client.query(
+      `INSERT INTO employments (id, employee_id, staff_type, started_on, start_basis, service_start_on,
+         ended_on, end_basis, end_precision, end_reason, source, opened_by_action_id)
+       VALUES ($1, $2, 'KEPENDIDIKAN', DATE '2015-01-01', 'RECORDED', DATE '2015-01-01',
+         NULL, 'UNKNOWN', NULL, 'RESIGN', 'BASELINE_FROM_MASTER', $3)`,
+      [secondEmployment, second, secondAction],
+    );
+    await client.query(
+      `INSERT INTO employment_actions (id, employee_id, employment_id, action_type, effective_on, new_snapshot)
+       VALUES ($1, $2, $3, 'BASELINE', NULL, '{}'::jsonb)`,
+      [secondAction, second, secondEmployment],
+    );
+    const twice = await reopenBaseline(transactionPool, {
+      apply: true, employeeIds: [second], reason: "Synthetic refusal of two employments",
+    });
+    expect(twice).toMatchObject({ reopened: 0, skipped: { MULTIPLE_EMPLOYMENTS: 1 } });
 
     await expect(
       reopenBaseline(transactionPool, { apply: true, employeeIds: [resigned], reason: " " }),

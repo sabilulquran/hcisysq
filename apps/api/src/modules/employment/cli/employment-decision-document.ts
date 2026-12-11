@@ -1,9 +1,10 @@
-// EMP-006 §8.2: register a Perjanjian Kerja or Surat Keputusan while the rollout mode is still OFF
-// or SHADOW, where `/admin/decision-documents` refuses every write (§8.1).
+// EMP-006 §8.2: register a Perjanjian Kerja while the rollout mode is still OFF, the one mode where
+// `/admin/decision-documents` refuses every write (`requireEnabled` turns away OFF and nothing else,
+// so the screen is already open in SHADOW).
 //
-// The register is the gate in front of D-08: a contract action needs its document, and until the
-// mode is AUTHORITATIVE there is no screen to put one in. This command is that screen, for one
-// document at a time. It validates with the same `validateDecisionDocument` the route uses and
+// The register is the gate in front of D-08: a contract action needs its document, and while the
+// mode is OFF there is no screen to put one in. This command is that screen, for one document at a
+// time, and it steps aside as soon as the real screen works. It validates with the same `validateDecisionDocument` the route uses and
 // writes with the same `insertDecisionDocument`, so a document recorded here is indistinguishable
 // from one HC records later on the screen — including the duplicate-number check.
 //
@@ -16,7 +17,9 @@
 //       --employee <uuid> --pk-type PK_BARU --number "<nomor>" --signed-on YYYY-MM-DD
 //       --contract-from YYYY-MM-DD --contract-to YYYY-MM-DD --category LEPAS
 //       [--signatory "<pihak yayasan>"] [--external-reference "<lokasi berkas>"] [--notes "<catatan>"]
-//       [--actor-account <uuid>] [--apply]
+//       [--previous-pk <uuid>] --actor-account <uuid> [--apply]
+
+import type { Pool } from "pg";
 
 import { loadConfig } from "../../../config/env.js";
 import { createPool } from "../../../db/pool.js";
@@ -27,6 +30,8 @@ import {
   validateDecisionDocument,
   type DecisionDocumentInput,
 } from "../domain/index.js";
+import { resolveAuthorizationContext } from "../../auth/permissions.js";
+import type { PrincipalType } from "../../auth/service.js";
 import {
   DecisionDocumentNumberTaken,
   getDecisionDocument,
@@ -36,6 +41,12 @@ import { audit, getRolloutMode } from "../infrastructure/postgres-employment-sto
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Named so a mistyped flag is refused instead of being swallowed as an unknown field. */
+const TEXT_FLAGS = new Set([
+  "employee", "pk-type", "number", "signed-on", "contract-from", "contract-to", "category",
+  "signatory", "external-reference", "notes", "previous-pk", "actor-account",
+]);
+
 function parseArgs(argv: string[]) {
   const text = new Map<string, string>();
   let pk = false;
@@ -44,7 +55,7 @@ function parseArgs(argv: string[]) {
     const arg = argv[index] ?? "";
     if (arg === "--apply") apply = true;
     else if (arg === "--pk") pk = true;
-    else if (arg.startsWith("--")) text.set(arg.slice(2), argv[++index] ?? "");
+    else if (TEXT_FLAGS.has(arg.slice(2))) text.set(arg.slice(2), argv[++index] ?? "");
     else throw new Error(`Argumen tidak dikenal: ${arg}`);
   }
   // Only Perjanjian Kerja for now: that is what a category change needs. An SK has its own
@@ -65,8 +76,11 @@ function parseArgs(argv: string[]) {
     if (!isIsoDate(text.get(key) ?? "")) throw new Error(`--${key} harus berformat YYYY-MM-DD.`);
   }
   if (!(text.get("number") ?? "").trim()) throw new Error("--number wajib diisi dengan nomor dokumen.");
-  if (actorAccountId !== null && !UUID.test(actorAccountId)) throw new Error("--actor-account harus berupa UUID akun.");
-  if (apply && !actorAccountId) throw new Error("--apply membutuhkan --actor-account <uuid akun HCIS>.");
+  if (!actorAccountId || !UUID.test(actorAccountId)) {
+    throw new Error("--actor-account <uuid akun HCIS> wajib diisi, juga untuk dry-run.");
+  }
+  const previousPk = text.get("previous-pk") ?? null;
+  if (previousPk !== null && !UUID.test(previousPk)) throw new Error("--previous-pk harus berupa UUID dokumen.");
   const input: DecisionDocumentInput = {
     documentKind: "PERJANJIAN_KERJA",
     documentNumber: text.get("number")!,
@@ -79,9 +93,25 @@ function parseArgs(argv: string[]) {
     signatoryEmployerLabel: text.get("signatory") ?? null,
     externalReference: text.get("external-reference") ?? null,
     notes: text.get("notes") ?? null,
-    previousPkId: text.get("previous-pk") ?? null,
+    previousPkId: previousPk,
   };
   return { input, employeeId, actorAccountId, apply };
+}
+
+/** The same permission the register route demands (`decision-document-routes.ts`). */
+async function authorize(pool: Pool, actorAccountId: string): Promise<void> {
+  const account = (
+    await pool.query<{ id: string; email: string; principalType: PrincipalType; status: string }>(
+      `SELECT id, email, principal_type AS "principalType", status FROM accounts WHERE id = $1`,
+      [actorAccountId],
+    )
+  ).rows[0];
+  if (!account) throw new Error("Akun aktor tidak ditemukan.");
+  if (account.status !== "active") throw new Error("Akun aktor tidak aktif.");
+  const { organizationPermissions } = await resolveAuthorizationContext(pool, account);
+  if (!organizationPermissions.includes("employment.manage")) {
+    throw new Error("EMPLOYMENT_FORBIDDEN: akun aktor tidak memiliki izin employment.manage.");
+  }
 }
 
 async function main(): Promise<number> {
@@ -89,9 +119,13 @@ async function main(): Promise<number> {
   const pool = createPool(loadConfig().DATABASE_URL);
   try {
     const { mode } = await getRolloutMode(pool);
-    if (mode === "AUTHORITATIVE") {
-      throw new Error("Mode rollout AUTHORITATIVE: daftarkan dokumen lewat layar Perjanjian Kerja & SK, bukan CLI ini.");
+    // Only OFF: the register screen is already open in SHADOW and AUTHORITATIVE, and it is the
+    // better path there (it takes the signed file with it).
+    if (mode !== "OFF") {
+      throw new Error(`Mode rollout ${mode}: daftarkan dokumen lewat layar Perjanjian Kerja & SK, bukan CLI ini.`);
     }
+
+    await authorize(pool, args.actorAccountId);
 
     const validation = validateDecisionDocument(args.input);
     if (!validation.ok) {
@@ -100,8 +134,15 @@ async function main(): Promise<number> {
     const employee = await pool.query("SELECT id FROM employees WHERE id = $1", [args.employeeId]);
     if (!employee.rows[0]) throw new Error("Pegawai tidak ditemukan.");
     if (args.input.previousPkId) {
+      // Same three checks the route's validateReferences makes.
       const previous = await getDecisionDocument(pool, args.input.previousPkId);
       if (!previous) throw new Error("Perjanjian Kerja sebelumnya tidak ditemukan.");
+      if (previous.documentKind !== "PERJANJIAN_KERJA") {
+        throw new Error("--previous-pk harus menunjuk Perjanjian Kerja, bukan dokumen lain.");
+      }
+      if (previous.employeeId !== args.employeeId) {
+        throw new Error("Perjanjian Kerja sebelumnya milik pegawai lain.");
+      }
     }
 
     const summary = {

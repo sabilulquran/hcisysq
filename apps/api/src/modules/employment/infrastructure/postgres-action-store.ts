@@ -291,8 +291,14 @@ export async function persistAction(client: PoolClient, input: PersistActionInpu
       input.actorAccountId,
     ],
   );
-  await insertNewRows(client, plan);
+  // Changes to existing rows first, then the new rows. A CATEGORY_CHANGE closes the running term
+  // on the day before the new one starts, and `employment_terms_no_overlap` is an immediate (not
+  // deferrable) exclusion constraint, so inserting first makes the two terms overlap for the length
+  // of one statement and the insert is refused. The same holds for a placement a career move
+  // replaces. Nothing here depends on the other order: `applyRowChanges` skips OPEN and only ever
+  // touches rows that already existed before this action, never one this plan creates.
   await applyRowChanges(client, plan);
+  await insertNewRows(client, plan);
   if (!plan.newEmployment) {
     await client.query("UPDATE employments SET version = version + 1 WHERE id = $1", [plan.employmentId]);
   }
@@ -322,7 +328,11 @@ export async function persistAction(client: PoolClient, input: PersistActionInpu
   // one-employee CLI persist an action in OFF without touching the master row.
   const { mode } = await getRolloutMode(client);
   const projection = mode === "AUTHORITATIVE" ? await refreshProjection(client, plan.employeeId, input.today) : null;
-  const deactivatedAccountIds = await applyTerminationAccountEffect(client, plan, input.today);
+  // D-15 deactivation follows the same line: it is an effect of the live register, so it belongs to
+  // AUTHORITATIVE too. Today no caller can reach it from another mode, and the gate keeps it that
+  // way without depending on who calls.
+  const deactivatedAccountIds =
+    mode === "AUTHORITATIVE" ? await applyTerminationAccountEffect(client, plan, input.today) : [];
   await audit(client, {
     actorAccountId: input.actorAccountId,
     action: "employment.action.recorded",

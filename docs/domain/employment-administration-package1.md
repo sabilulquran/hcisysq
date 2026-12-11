@@ -452,16 +452,17 @@ Rollback: kembalikan empat kolom akhir dari `previous` di audit dan batalkan pla
 
 #### Perpindahan kategori sebelum AUTHORITATIVE (dua perintah, D-08 tetap berlaku)
 
-Mode `OFF` dan `SHADOW` menolak **semua** tindakan kepegawaian (§8.1), termasuk pendaftaran dokumen
-keputusan. Tetapi payroll membaca `employment_terms` apa pun modenya (`calculation.ts`), jadi
+Mode `OFF` dan `SHADOW` menolak **semua** tindakan kepegawaian (§8.1), dan mode `OFF` juga menolak
+pendaftaran dokumen keputusan (`requireEnabled` hanya menutup `OFF`, jadi layar dokumennya sudah
+terbuka di `SHADOW`). Tetapi payroll membaca `employment_terms` apa pun modenya (`calculation.ts`), jadi
 perpindahan kategori yang sudah diputuskan tidak punya jalan sampai ke penggajian. `--reclassify`
 bukan jawabannya: itu menulis ulang term baseline seolah kategori barunya berlaku sejak awal masa
 kerja, padahal yang dimaksud perubahan bertanggal.
 
 Yang dibuka di sini adalah **jalur masuknya**, bukan aturannya. Keputusan D-08 tetap berlaku utuh:
 tanpa Perjanjian Kerja yang cocok, tindakannya gagal `DECISION_DOCUMENT_REQUIRED` persis seperti di
-API. Karena itu perintahnya dua, berurutan, dan keduanya menolak mode `AUTHORITATIVE`, tempat layar
-adalah satu-satunya jalur.
+API. Karena itu perintahnya dua, berurutan, dan masing-masing menolak mode yang layarnya sudah
+terbuka: pendaftaran dokumen hanya di `OFF`, pencatatan tindakan di `OFF` dan `SHADOW`.
 
 **1. Daftarkan Perjanjian Kerja-nya.**
 
@@ -474,7 +475,9 @@ employment:decision-document -- --pk --employee <uuid> --pk-type PK_BARU
     [--actor-account <uuid>] [--apply]
 ```
 
-Memakai `validateDecisionDocument` dan `insertDecisionDocument` yang sama dengan route, jadi
+Hanya berjalan pada mode `OFF`; di `SHADOW` dan `AUTHORITATIVE` layar §13.5 sudah terbuka dan itu
+jalur yang lebih baik, karena layar ikut membawa berkas bertanda tangannya. Memakai
+`validateDecisionDocument` dan `insertDecisionDocument` yang sama dengan route, jadi
 dokumennya tidak bisa dibedakan dari yang didaftarkan HC lewat layar nanti — termasuk penolakan
 nomor ganda (`DECISION_DOCUMENT_NUMBER_TAKEN`). Perintah ini **tidak** melampirkan berkas: unggahan
 PDF bertanda tangan dilakukan di layar §13.5 setelah mode `AUTHORITATIVE`; sampai itu, dokumen
@@ -519,6 +522,13 @@ Kerja itu sendiri; tidak satu pun boleh ditebak:
 | Status kepegawaian yang ditetapkan PK | `--category` | juga harus sama dengan `--category` tindakannya |
 | Pihak yayasan yang menandatangani | `--signatory` | nama jabatan penanda tangan |
 | Letak berkas aslinya | `--external-reference` | di mana PDF/kertasnya disimpan, sampai bisa diunggah di §13.5 |
+
+**Izin aktor.** Kedua perintah memuat izin akun `--actor-account` lewat `resolveAuthorizationContext`
+yang sama dengan route, dan menolak tanpa `employment.manage`. Yang dibuka mode OFF adalah pintunya,
+bukan pemeriksaan izin di baliknya. Khusus perpindahan kategori: tindakan yang berlaku lebih dari
+`backdatingWindowDays` (31 hari) ke belakang tetap membutuhkan `employment.correct`, persis seperti
+di layar — pencatatan terlambat atas kontrak yang sudah berjalan karena itu bukan hak setiap petugas
+kepegawaian.
 
 Pemakaian pertama (2026-12-11): satu pegawai dipindahkan dari `TETAP` ke `LEPAS`. Asumsi `DRAFT`
 yang menunggu konfirmasi lewat PK: berlaku 2027-01-01, term berakhir 2027-12-31, kategori `LEPAS`.

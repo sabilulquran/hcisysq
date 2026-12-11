@@ -21,6 +21,8 @@
 
 import { randomUUID } from "node:crypto";
 
+import type { Pool } from "pg";
+
 import { loadConfig } from "../../../config/env.js";
 import { createPool } from "../../../db/pool.js";
 import {
@@ -32,6 +34,8 @@ import {
   type EmploymentCategory,
   type EmploymentWarningCode,
 } from "../domain/index.js";
+import { resolveAuthorizationContext } from "../../auth/permissions.js";
+import type { PrincipalType } from "../../auth/service.js";
 import { loadDecisionDocumentRefs, persistAction } from "../infrastructure/postgres-action-store.js";
 import { getRolloutMode, jakartaToday, loadHistories } from "../infrastructure/postgres-employment-store.js";
 
@@ -78,8 +82,11 @@ function parseArgs(argv: string[]) {
   if (!effectiveOn || !isIsoDate(effectiveOn)) throw new Error("--effective harus berformat YYYY-MM-DD.");
   if (termEndOn !== null && !isIsoDate(termEndOn)) throw new Error("--term-end harus berformat YYYY-MM-DD.");
   if (!reason) throw new Error("--reason wajib diisi.");
-  if (actorAccountId !== null && !UUID.test(actorAccountId)) throw new Error("--actor-account harus berupa UUID akun.");
-  if (apply && !actorAccountId) throw new Error("--apply membutuhkan --actor-account <uuid akun HCIS>.");
+  // Required even for a dry-run: the plan depends on what the actor is allowed to do, so a
+  // dry-run without one would answer a question nobody asked.
+  if (!actorAccountId || !UUID.test(actorAccountId)) {
+    throw new Error("--actor-account <uuid akun HCIS> wajib diisi, juga untuk dry-run.");
+  }
   return {
     employeeId: employeeIds[0]!,
     documentIds,
@@ -91,6 +98,31 @@ function parseArgs(argv: string[]) {
     acknowledge: acknowledge as EmploymentWarningCode[],
     actorAccountId,
     apply,
+  };
+}
+
+/**
+ * The same authorisation the route applies (`action-routes.ts authenticate`): the CLI opens the
+ * door the rollout mode closed, never the permission check behind it. A late entry beyond
+ * `backdatingWindowDays` still needs `employment.correct`, exactly as it would on the screen.
+ */
+async function authorize(pool: Pool, actorAccountId: string) {
+  const account = (
+    await pool.query<{ id: string; email: string; principalType: PrincipalType; status: string; employeeId: string | null }>(
+      `SELECT id, email, principal_type AS "principalType", status, employee_id AS "employeeId"
+       FROM accounts WHERE id = $1`,
+      [actorAccountId],
+    )
+  ).rows[0];
+  if (!account) throw new Error("Akun aktor tidak ditemukan.");
+  if (account.status !== "active") throw new Error("Akun aktor tidak aktif.");
+  const { organizationPermissions } = await resolveAuthorizationContext(pool, account);
+  if (!organizationPermissions.includes("employment.manage")) {
+    throw new Error("EMPLOYMENT_FORBIDDEN: akun aktor tidak memiliki izin employment.manage.");
+  }
+  return {
+    actorEmployeeId: account.employeeId,
+    canCorrect: organizationPermissions.includes("employment.correct"),
   };
 }
 
@@ -113,14 +145,7 @@ async function main(): Promise<number> {
     const missing = args.documentIds.filter((id) => !documents.some((document) => document.id === id));
     if (missing.length > 0) throw new Error(`Dokumen tidak ditemukan: ${missing.join(", ")}`);
 
-    const actorEmployeeId = args.actorAccountId
-      ? ((
-          await pool.query<{ employeeId: string | null }>(
-            `SELECT employee_id AS "employeeId" FROM accounts WHERE id = $1`,
-            [args.actorAccountId],
-          )
-        ).rows[0]?.employeeId ?? null)
-      : null;
+    const { actorEmployeeId, canCorrect } = await authorize(pool, args.actorAccountId);
 
     const input = {
       actionType: "CATEGORY_CHANGE" as const,
@@ -131,7 +156,7 @@ async function main(): Promise<number> {
       reasonNote: args.reason,
       documents,
     };
-    const base = { today, actorEmployeeId, canCorrect: false, newId: randomUUID };
+    const base = { today, actorEmployeeId, canCorrect, newId: randomUUID };
 
     // Preview first, only to learn which warnings have to be acknowledged; the real plan is always
     // built in record mode, so a clean dry-run means --apply will pass the same checks.
@@ -152,6 +177,7 @@ async function main(): Promise<number> {
       categoryFrom: plan.previousSnapshot.category ?? null,
       categoryTo: args.category,
       documentIds: plan.documentIds,
+      canCorrect,
       warnings: plan.warnings,
       acknowledged,
     };
@@ -174,7 +200,9 @@ async function main(): Promise<number> {
       const persisted = await persistAction(client, {
         plan,
         actorAccountId: args.actorAccountId!,
-        idempotencyKey: `cli:category-change:${plan.actionId}`,
+        // Derived from what the action IS, not from a fresh id, so running the same command twice
+        // is caught as a replay instead of looking like a second, different action.
+        idempotencyKey: `cli:category-change:${args.employeeId}:${args.effectiveOn}:${args.category}`,
         reasonNote: args.reason,
         acknowledgedWarnings: acknowledged,
         today,

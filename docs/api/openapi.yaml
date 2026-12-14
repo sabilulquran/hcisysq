@@ -4045,6 +4045,14 @@ paths:
         '409': { description: 'DOCUMENT_NOT_REVOCABLE: no such letter, or it is already revoked' }
 components:
   securitySchemes:
+    SessionBearer:
+      type: http
+      scheme: bearer
+      description: |
+        MOBILE-001: the opaque HCIS session token, for a client that holds no cookie jar (the
+        native app). It is the same server-side session as the browser cookie, with the same
+        permissions and the same immediate revocation; a session cookie on the request always
+        wins over this header. Distinct from the machine schemes below, which carry a JWT.
     StaffIdentityBearer:
       type: http
       scheme: bearer

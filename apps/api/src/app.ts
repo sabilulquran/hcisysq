@@ -25,6 +25,7 @@ import { registerWorkArrangementRoutes } from "./modules/attendance/work-arrange
 import { registerAttendanceWorkforceRoutes } from "./modules/attendance/workforce-routes.js";
 import { registerAccountActivationAdminRoutes } from "./modules/auth/admin-account-activation-routes.js";
 import { registerAccountActivationRoutes } from "./modules/auth/activation-routes.js";
+import { cookieHeaderWithBearerSession } from "./modules/auth/bearer-session.js";
 import { isCrossSiteMutation, publicOrigin } from "./modules/auth/csrf.js";
 import { registerChecklistRoutes } from "./modules/checklists/routes.js";
 import { registerChecklistRunner } from "./modules/checklists/runner.js";
@@ -158,6 +159,14 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
     for (const [name, value] of Object.entries(securityHeaders(config))) {
       if (!reply.hasHeader(name)) reply.header(name, value);
     }
+  });
+
+  // MOBILE-001 §2A.2: accept the session token from `Authorization: Bearer` for clients with no
+  // cookie jar (the native app), by presenting it to the rest of the API as the cookie it already
+  // reads. A real session cookie always wins; see bearer-session.ts for why CSRF is unaffected.
+  app.addHook("onRequest", async (request) => {
+    const cookieHeader = cookieHeaderWithBearerSession(request.headers);
+    if (cookieHeader !== undefined) request.headers.cookie = cookieHeader;
   });
 
   const appOrigin = publicOrigin(config);

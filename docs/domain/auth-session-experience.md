@@ -22,7 +22,9 @@ Tujuan pengguna:
 ## Precondition
 
 - HCIS berjalan pada `AUTH_MODE=oidc` untuk alur SQ Identity, atau pada local mode untuk compatibility path yang masih berlaku;
-- sesi aplikasi tetap memakai cookie server-side `hcis_session`;
+- sesi aplikasi tetap memakai sesi server-side `hcis_session`, yang dibawa sebagai cookie oleh
+  peramban dan sebagai `Authorization: Bearer` oleh klien tanpa cookie jar (aplikasi seluler,
+  MOBILE-001); keduanya sesi yang sama, dengan izin dan pencabutan yang sama;
 - Application Access tetap diperiksa pada pembuatan sesi baru sesuai `HUB-IMPL-003`, bukan pada setiap request aplikasi;
 - domain role/permission HCIS tetap ditentukan HCIS.
 

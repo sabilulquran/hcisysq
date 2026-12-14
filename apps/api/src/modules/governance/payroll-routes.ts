@@ -1,3 +1,4 @@
+import { authorizationHeaderCount } from "../auth/bearer-session.js";
 import { randomUUID } from "node:crypto";
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -90,14 +91,6 @@ function productionDependencies(config: ApiConfig): GovernancePayrollDependencie
       (config.GOVERNANCE_PAYROLL_ALLOWED_CLIENTS ?? "sq-organ").split(",").map((value) => value.trim()).filter(Boolean),
     ),
   };
-}
-
-function authorizationHeaderCount(request: FastifyRequest): number {
-  let count = 0;
-  for (let index = 0; index < request.raw.rawHeaders.length; index += 2) {
-    if (request.raw.rawHeaders[index]?.toLowerCase() === "authorization") count += 1;
-  }
-  return count;
 }
 
 export function registerGovernancePayrollRoutes(

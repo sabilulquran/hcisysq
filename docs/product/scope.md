@@ -217,7 +217,9 @@ The employee/admin UI may expose these accepted future capabilities as clearly m
 
 ## Outside initial scope
 
-- separate native mobile application;
+- separate native mobile application — still outside scope; the phone experience is
+  designed as an installed PWA over the existing employee screens, see
+  [`mobile-app-design.md`](mobile-app-design.md) (MOBILE-001, DRAFT);
 - general internal real-time chat;
 - full general ledger/accounting;
 - vendor-specific biometric device management without an adapter boundary;

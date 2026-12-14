@@ -31,31 +31,63 @@ setiap pagi adalah keberhasilan.
 Konsekuensinya satu hal lagi: **jangan tambah fitur baru untuk aplikasi ini.** Semua
 yang ada di R1 di bawah sudah ada di HCIS hari ini.
 
-## 2. Bentuk aplikasi: PWA yang dipasang, bukan native
+## 2. Bentuk aplikasi: native, diunduh dari toko aplikasi
 
-| Pilihan | Yang didapat | Yang dibayar | Nilai |
-| --- | --- | --- | --- |
-| **PWA terpasang** (rekomendasi) | Ikon di layar HP, layar penuh tanpa bilah alamat, notifikasi dorong, kamera dan GPS, pembaruan tanpa toko aplikasi | Di iOS harus "Add to Home Screen" dulu; tidak ada lokasi latar belakang | **Dipilih** |
-| React Native / Flutter | Satu basis kode untuk dua platform, akses perangkat penuh | Basis kode kedua yang harus dirawat seumur HCIS; semua tiga puluh layar ditulis ulang; rilis lewat toko aplikasi | Tidak |
-| Native Android + iOS | Terbaik di tiap platform | Dua basis kode. Tidak ada tim untuk itu | Tidak |
+**Keputusan owner, 14 Desember 2026: aplikasi native, bukan PWA.** Rancangan ini
+mengikuti keputusan itu. Usul awal PWA dan alasannya dicatat di §10 sebagai riwayat,
+bukan sebagai pilihan yang masih terbuka.
 
-Alasannya tiga.
+### 2.1 Teknologi: React Native dengan Expo
 
-**Pertama, layarnya sudah ada.** HCIS adalah React. PWA memakai layar yang sama, jadi
-pekerjaannya merapikan untuk layar kecil, bukan menulis ulang.
+| Pilihan | Nilai | Alasan |
+| --- | --- | --- |
+| **React Native + Expo** | **Dipilih** | Bahasa yang sama dengan HCIS (TypeScript), jadi satu orang bisa merawat keduanya. Tipe klien API dipakai bersama. Expo menyediakan kamera, lokasi, penyimpanan aman, notifikasi, sidik jari, dan **pembaruan OTA**: perbaikan JavaScript sampai ke HP tanpa menunggu tinjauan toko |
+| Flutter | Tidak | Lebih rapi dan konsisten, tapi Dart adalah bahasa kedua yang harus dirawat seumur HCIS |
+| Kotlin + Swift murni | Tidak | Dua basis kode. Tidak ada tim untuk itu |
 
-**Kedua, yang bisa dibeli native tidak dibutuhkan.** Yang benar-benar hanya bisa native
-adalah lokasi latar belakang dan pengenalan wajah. HCIS tidak memakai keduanya:
-`attendance-engine-mobile.md` menyatakan foto presensi ATT-006 adalah **evidence
-visual, bukan face recognition**, dan presensi selalu dimulai oleh pegawai yang membuka
-aplikasi — tidak ada pelacakan diam-diam, dan memang tidak boleh ada.
+Expo paket gratis mencakup 1.000 pengguna aktif bulanan untuk pembaruan OTA — 97 pegawai
+masuk dengan sangat longgar.
 
-**Ketiga, servernya satu ponsel.** Mi8 tidak punya ruang untuk jalur rilis kedua, dan
-yayasan tidak punya orang untuk merawatnya.
+### 2.2 Android dulu, iOS menyusul
 
-Satu hal yang harus diterima: **di iPhone, notifikasi baru hidup setelah situs
-ditambahkan ke Home Screen** (iOS 16.4 ke atas). Tab Safari biasa tidak bisa menerima
-notifikasi. Di Android tidak ada syarat itu.
+Android dirilis lebih dulu. iOS ditunda sampai ada yang benar-benar memerlukannya,
+karena biayanya berulang dan tinjauannya lambat.
+
+| | Android | iOS |
+| --- | --- | --- |
+| Biaya akun | USD 25, sekali | USD 99, **per tahun** |
+| Tinjauan toko | Otomatis, cepat | Manusia, berhari-hari |
+| Membangun aplikasi | Bisa dari mana saja | Butuh Mac, atau build awan Expo |
+
+### 2.3 Yang didapat dari native, dan itu nyata
+
+- Notifikasi dorong jalan di kedua platform tanpa syarat apa pun.
+- Antrean presensi tertunda **bertahan meski aplikasi ditutup** — penting di gerbang
+  dengan sinyal buruk.
+- Buka aplikasi dengan sidik jari atau wajah.
+- Ada di laci aplikasi, tidak hilang saat pegawai membersihkan data browser.
+- Kelak bisa: pengingat terjadwal, dan alarm saat tiba di lokasi.
+
+## 2A. Harga yang dibayar, supaya tidak jadi kejutan
+
+1. **Basis kode kedua, selamanya.** Web HCIS tetap hidup — sisi pengelola tidak akan
+   pindah ke HP. Jadi mulai sekarang ada dua antarmuka untuk satu sistem.
+2. **Jalur masuk baru di API, wajib, dan harus pertama.** HCIS hari ini hanya mengenal
+   sesi cookie browser; token `Bearer` di kode yang ada hanya untuk panggilan
+   antaraplikasi. Aplikasi native butuh OAuth2 Authorization Code + PKCE langsung ke
+   Akun SQ, dengan access token dan refresh token disimpan di penyimpanan aman
+   perangkat, dan API menerima `Authorization: Bearer` untuk rute pegawai. Ini
+   menyentuh autentikasi, jadi wajib lewat review independen.
+3. **Akun Play Store atas nama yayasan, bukan pribadi.** Akun pribadi yang dibuat
+   setelah 13 November 2023 wajib uji tertutup dengan 12 penguji selama 14 hari
+   berturut-turut sebelum boleh rilis publik. Akun organisasi tidak kena syarat itu,
+   tetapi perlu nomor D-U-N-S yang pengurusannya bisa sampai 30 hari. **Urus ini lebih
+   dulu**, karena ia jalur kritis yang paling panjang.
+4. **Versi lama akan tetap beredar.** Di web semua orang selalu di versi terbaru; di
+   native tidak. API harus punya ambang versi minimum yang memaksa pembaruan, kalau
+   tidak pegawai dengan aplikasi lama akan gagal diam-diam.
+5. **Rilis jadi lebih lambat.** Perbaikan JavaScript bisa lewat OTA, tapi apa pun yang
+   menyentuh kode native menunggu toko.
 
 ## 3. Cakupan: tiga lapis, dan satu daftar yang tidak ikut
 
@@ -111,45 +143,57 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
 
 ## 5. Hal teknis yang perlu diputuskan
 
-| Topik | Usulan | Catatan |
-| --- | --- | --- |
-| Masuk | Authorization Code + PKCE ke Akun SQ (Keycloak) | Remember Me realm staf sudah menyala sejak 11 Desember: 7 hari, idle 12 jam. Tanpa itu aplikasi minta login tiap hari |
-| Kunci layar | Belakangan: passkey/WebAuthn sebagai buka cepat | Jangan di R1 |
-| Notifikasi | Web Push (VAPID) | WhatsApp lewat Kirim SQ tetap jalur utama untuk yang tidak memasang. **Jangan bangun jalur notifikasi ketiga** |
-| Luring | Hanya cache baca (slip bulan terakhir, jadwal hari ini, kartu pegawai) + satu antrean presensi tertunda | Antreannya sudah ada: `getOutstandingClockAttempt` di `lib/mobileCapture` |
-| Pemasangan | Add to Home Screen dulu | Play Store lewat TWA (Bubblewrap, akun pengembang USD 25, Digital Asset Links) hanya bila terbukti perlu. iOS tidak lewat App Store |
-| Yang belum ada | `manifest.webmanifest`, service worker, set ikon | Hari ini `apps/web` tidak punya satu pun — hanya `favicon.png`. Ini pekerjaan nyata pertama |
+| Topik | Usulan |
+| --- | --- |
+| Masuk | OAuth2 Authorization Code + PKCE ke Akun SQ lewat peramban sistem (bukan WebView), token di penyimpanan aman perangkat |
+| Umur sesi | Refresh token panjang supaya pegawai tidak diminta masuk tiap hari; dicabut saat pegawai keluar kerja, mengikuti jalur offboarding yang sudah ada |
+| Kunci aplikasi | Sidik jari atau wajah perangkat sebagai buka cepat — di native ini murah, jadi masuk R1 |
+| Notifikasi | FCM untuk Android. WhatsApp lewat Kirim SQ tetap jalur yang dijamin sampai bagi yang belum memasang. **Jangan bangun jalur ketiga** |
+| Luring | Antrean presensi tertunda yang bertahan setelah aplikasi ditutup, plus cache baca (slip terakhir, jadwal hari ini, kartu pegawai) |
+| Pembaruan | OTA Expo untuk perbaikan JavaScript; toko hanya untuk perubahan native |
+| Versi minimum | Satu endpoint yang menyatakan versi terendah yang masih dilayani, dan layar "perbarui dulu" di aplikasi |
+| Kontrak API | `docs/api/openapi.yaml` sudah ada dan jadi acuan; rute pegawai yang dipakai R1 harus ditandai sebagai kontrak publik aplikasi |
 
 ## 6. Risiko yang diukur dulu, bukan ditebak
 
 1. **Sembilan puluh tujuh orang presensi di jam yang sama, di satu ponsel server.**
    Mi8 melayani sebelas layanan. Presensi membawa unggahan foto. Ukur dulu: ukuran foto
-   setelah kompresi, lonjakan 07:00, dan apa yang terjadi bila unggahan gagal separuh.
-2. **Kuota data pegawai.** Unduhan awal dan ukuran foto harus punya batas yang
-   disepakati, bukan apa pun yang dihasilkan kamera.
+   setelah kompresi, lonjakan 07.00, dan apa yang terjadi bila unggahan gagal separuh.
+2. **Kuota data pegawai.** Di native, unduhan pertama adalah berkas aplikasi puluhan MB
+   — sekali saja, tapi harus disebut saat sosialisasi. Ukuran foto presensi tetap perlu
+   batas yang disepakati.
 3. **Jam HP bisa salah atau diubah.** Model evidence HCIS sudah benar di sini — server
    yang menentukan waktu — tapi pesannya ke pegawai harus jelas.
 4. **Foto presensi adalah data pribadi.** Retensi dan siapa yang boleh melihatnya harus
    ditulis sebelum 97 orang mulai mengirim foto tiap hari.
+5. **Token di perangkat yang hilang.** Refresh token harus bisa dicabut dari sisi
+   pengelola, dan pencabutannya ikut jalur offboarding yang sudah ada.
 
 ## 7. Asumsi DRAFT
 
-- **M-01** Bentuknya PWA, bukan native. Dibatalkan hanya bila ada kebutuhan lokasi latar
-  belakang atau pengenalan wajah — keduanya hari ini ditolak desain.
-- **M-02** R1 enam fitur seperti §3.1, tidak lebih.
-- **M-03** Tidak masuk Play Store di R1.
-- **M-04** Notifikasi dorong hanya pelengkap; WhatsApp tetap jalur yang dijamin sampai.
-- **M-05** Tidak ada fitur baru yang dibuat untuk aplikasi ini; semuanya sudah ada.
+- **M-01** Aplikasi native, keputusan owner 14 Desember 2026. Bentuk PWA ditutup.
+- **M-02** React Native + Expo, bukan Flutter atau Kotlin/Swift murni.
+- **M-03** Android dirilis lebih dulu; iOS menunggu kebutuhan nyata.
+- **M-04** R1 enam fitur seperti §3.1, tidak lebih.
+- **M-05** Akun Play Store atas nama yayasan (organisasi), bukan pribadi.
+- **M-06** Notifikasi dorong hanya pelengkap; WhatsApp tetap jalur yang dijamin sampai.
+- **M-07** Tidak ada fitur baru yang dibuat untuk aplikasi ini; semuanya sudah ada di
+  HCIS hari ini.
 
-## 8. Langkah berikutnya
+## 8. Langkah berikutnya, berurutan
 
-1. Kepala HCM memutuskan §7, terutama M-02 (isi R1).
-2. Ukur yang di §6 butir 1 dan 2 di Mi8 sebelum spesifikasi ditulis.
-3. Tulis `MOBILE-IMPL-001` untuk R1 saja. Tidak ada kode sebelum itu.
+1. **Urus akun Play Store atas nama yayasan sekarang.** Nomor D-U-N-S bisa makan waktu
+   sampai 30 hari; ini jalur kritis terpanjang dan tidak bergantung pada kode apa pun.
+2. **Bangun jalur masuk token di API** (OAuth2 PKCE ke Akun SQ + `Bearer` untuk rute
+   pegawai). Ini menyentuh autentikasi, jadi lewat review independen. Tanpa ini tidak
+   ada aplikasi yang bisa dibuat.
+3. Ukur dua hal di §6 butir 1 dan 2 di Mi8.
+4. Kepala HCM memutuskan §7, terutama M-04 (isi R1).
+5. Tulis `MOBILE-IMPL-001` untuk R1 Android saja. Tidak ada kode sebelum itu.
 
 ## 9. Referensi yang dipakai
 
-Aplikasi HR seluler yang sebanding, dibaca 14 Desember 2026:
+Aplikasi HR seluler yang sebanding, dibaca 14 Desember 2026 — ketiganya native:
 
 - [GadjianKu](https://www.gadjian.com/en/features/hr-mobile-apps) — aplikasi pegawai
   terpisah dari sisi pengelola; isinya riwayat presensi, jadwal shift, saldo cuti,
@@ -159,13 +203,30 @@ Aplikasi HR seluler yang sebanding, dibaca 14 Desember 2026:
   — presensi, pengajuan cuti, ubah shift, reimbursement, slip gaji, persetujuan
   bertingkat. Lapis 2 dan 3 di sini mengikuti urutannya.
 - [BambooHR Mobile](https://www.bamboohr.com/platform/hr-data-and-reporting/mobile-app)
-  — contoh yang justru menguatkan §3.4: aplikasinya **tidak** memuat persetujuan,
-  penambahan pegawai, pelatihan, pengaturan, dan laporan. Perusahaan sebesar itu pun
-  memilih sebagian.
+  — contoh yang menguatkan §3.4: aplikasinya **tidak** memuat persetujuan, penambahan
+  pegawai, pelatihan, pengaturan, dan laporan. Perusahaan sebesar itu pun memilih
+  sebagian.
 
-Catatan teknis:
+Syarat distribusi dan alat:
 
-- [Web Push di iOS](https://firt.dev/notes/pwa-ios/) — hanya untuk situs yang sudah
-  ditambahkan ke Home Screen, iOS 16.4 ke atas; Background Sync tidak didukung.
-- [PWA ke Google Play lewat TWA](https://developers.google.com/codelabs/pwa-in-play) —
-  Bubblewrap, Digital Asset Links, dan syarat kualitas PWA.
+- [Syarat uji tertutup Google Play](https://support.google.com/googleplay/android-developer/answer/14151465)
+  — akun pribadi yang dibuat setelah 13 November 2023 wajib 12 penguji selama 14 hari
+  berturut-turut sebelum boleh rilis publik. Halaman itu membatasi syaratnya pada akun
+  pribadi dan tidak menyebut akun organisasi; **pembebasan untuk organisasi banyak
+  disebut panduan pihak ketiga tetapi tidak dinyatakan Google secara eksplisit**, jadi
+  pastikan sendiri saat mendaftar.
+- [Paket EAS Expo](https://docs.expo.dev/billing/plans/) — paket gratis mencakup
+  1.000 pengguna aktif bulanan untuk pembaruan OTA; 97 pegawai jauh di bawah itu.
+  Angka paket berbayar berubah-ubah, periksa halaman harganya saat dibutuhkan.
+
+## 10. Riwayat keputusan
+
+Draf pertama dokumen ini (14 Desember 2026, pagi) mengusulkan **PWA yang dipasang**,
+bukan native, dengan alasan: layarnya sudah ada sebagai React, dan yang hanya bisa
+dibeli native — lokasi latar belakang dan pengenalan wajah — justru ditolak desain
+presensi HCIS sendiri.
+
+Owner memutuskan native pada hari yang sama. Yang berubah karena itu: teknologi
+(§2.1), biaya dan jalur distribusi (§2A), jalur masuk token di API yang kini wajib
+(§2A butir 2), dan urutan langkah (§8). **Cakupan fiturnya tidak berubah** — enam
+fitur R1 di §3.1 sama persis seperti saat disepakati.

@@ -217,9 +217,10 @@ The employee/admin UI may expose these accepted future capabilities as clearly m
 
 ## Outside initial scope
 
-- separate native mobile application — still outside scope; the phone experience is
-  designed as an installed PWA over the existing employee screens, see
-  [`mobile-app-design.md`](mobile-app-design.md) (MOBILE-001, DRAFT);
+- separate native mobile application — **reopened by owner decision of 2026-12-14**:
+  an employee-only native app (React Native, Android first) over the existing HCIS
+  API, designed in [`mobile-app-design.md`](mobile-app-design.md) (MOBILE-001,
+  DRAFT). The administrator side stays web-only;
 - general internal real-time chat;
 - full general ledger/accounting;
 - vendor-specific biometric device management without an adapter boundary;

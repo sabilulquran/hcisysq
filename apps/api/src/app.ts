@@ -159,13 +159,16 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
     for (const [name, value] of Object.entries(securityHeaders(config))) {
       if (!reply.hasHeader(name)) reply.header(name, value);
     }
+    // MOBILE-001: a bearer request carries no Cookie at all, so a cache that keys private
+    // responses on the cookie alone would serve one person's answer to another.
+    if (!reply.hasHeader("Vary")) reply.header("Vary", "Authorization, Cookie");
   });
 
   // MOBILE-001 §2A.2: accept the session token from `Authorization: Bearer` for clients with no
   // cookie jar (the native app), by presenting it to the rest of the API as the cookie it already
   // reads. A real session cookie always wins; see bearer-session.ts for why CSRF is unaffected.
   app.addHook("onRequest", async (request) => {
-    const cookieHeader = cookieHeaderWithBearerSession(request.headers);
+    const cookieHeader = cookieHeaderWithBearerSession(request);
     if (cookieHeader !== undefined) request.headers.cookie = cookieHeader;
   });
 

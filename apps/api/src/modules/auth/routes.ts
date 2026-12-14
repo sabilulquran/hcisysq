@@ -9,6 +9,7 @@ import { LauncherService, type LauncherIdentity } from "./launcher.js";
 import { OidcProvider } from "./oidc-provider.js";
 import { OidcLoginService, TRANSACTION_TTL_MINUTES } from "./oidc-service.js";
 import { safeReturnTo } from "./return-to.js";
+import { readBearerSessionToken } from "./bearer-session.js";
 import {
   AUTH_COOKIE_NAME,
   AuthError,
@@ -243,6 +244,10 @@ export async function registerAuthRoutes(
     const token = readCookie(request.headers.cookie, AUTH_COOKIE_NAME);
     const idTokenHint = readOidcIdTokenCookie(request.headers.cookie);
     await auth.logout(token, requestContext(request));
+    // MOBILE-001: a request may carry both credentials (an in-app browser signs in beside the
+    // app's own session). Signing out ends both, or the app would stay signed in for its whole TTL.
+    const bearer = readBearerSessionToken(request);
+    if (bearer && bearer !== token) await auth.logout(bearer, requestContext(request));
     reply.header("Set-Cookie", [auth.clearSessionCookie(), auth.clearOidcIdTokenCookie()]);
 
     if (!oidcLogin) return reply.status(204).send();

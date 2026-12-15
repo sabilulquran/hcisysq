@@ -89,7 +89,8 @@ build (CI, linux/arm64) → preflight → upload → backup → migrate-dryrun �
 `scripts/mi8/release-mi8.sh <phase> --bundle <tar.gz> --sha <40-hex> [--apply --confirm RELEASE_<sha8>]`.
 Without `--apply` every phase is a dry run: read-only checks still run against the device and
 each mutating command is printed, not executed. `all` runs the phases in order and stops at the
-first failure.
+first failure. A migration that genuinely cannot wait for the next release runs the same phases
+one at a time, with `cutover` deferred (§4.12); there is no hand-run migration path.
 
 ### 4.1 build (off-device)
 
@@ -428,6 +429,77 @@ committed, logged or left on the workstation outside the session scratch area. T
 `pg_dump` of `sqcore_hcis` before any `--apply` (as in §4.4), and never run one during the 19 UTC
 backup hour.
 
+### 4.12 applying a migration outside a cutover
+
+Sometimes approved work is blocked by a migration that is in `main` but not yet in production: on
+2026-12-11 no role held `employment.correct` at all, so a correction HC was entitled to make could
+not be made by anyone (§9, OPS-CLOSE-001 §4). The normal answer is to release: a full release is the
+cheapest way to get a migration in, and waiting for the next one is almost always right. This section
+is for the case where it is not — the work is approved, it is genuinely blocked by the unapplied
+migration, and the next release is not close enough to wait for.
+
+**The path is not `node dist/db/migrate.js` by hand.** It is the phases of `release-mi8.sh` that this
+flow already has, run one at a time, with `cutover` left for the next release. Every phase takes the
+same lock and keeps the same gates, so nothing new has to be built or trusted:
+
+```sh
+./scripts/mi8/release-mi8.sh preflight       --bundle <tar.gz> --sha <40-hex>
+./scripts/mi8/release-mi8.sh upload          --bundle <tar.gz> --sha <40-hex> --apply --confirm RELEASE_<sha8>
+./scripts/mi8/release-mi8.sh backup          --bundle <tar.gz> --sha <40-hex> --apply --confirm RELEASE_<sha8>
+./scripts/mi8/release-mi8.sh migrate-dryrun  --bundle <tar.gz> --sha <40-hex> --apply --confirm RELEASE_<sha8>
+./scripts/mi8/release-mi8.sh migrate         --bundle <tar.gz> --sha <40-hex> --apply --confirm RELEASE_<sha8>
+./scripts/mi8/release-mi8.sh unlock          --bundle <tar.gz> --sha <40-hex> --apply --confirm RELEASE_<sha8>
+```
+
+The bundle is an ordinary CI bundle of `origin/main` (§4.1); `preflight` refuses any other SHA. The
+release directory stays uploaded and unused until a cutover carries it, and `candidate`, `cutover`
+and `verify` are not run here.
+
+Conditions, all of them already enforced by the script except where said otherwise:
+
+- **The pending list decides whether this path is open at all.** `preflight` prints the bundle
+  migrations that are not in `schema_migrations`, and `migrate` applies *that whole list*, not the
+  one file you came for. Read it before `upload`. If it holds migrations from other work that has not
+  been released, this path is closed: release the bundle normally instead, so those migrations arrive
+  with the build that expects them.
+- **The release lock** is taken by each `--apply` phase exactly as in a release (§4.10). Because
+  `verify` does not run, nothing releases the lock: run `unlock` when `migrate` is done, after
+  checking the `owner` file for a `kept=` line left by a Hub or app release (§4.10).
+- **A fresh backup of its own**, from the `backup` phase (§4.4): `pg_dump -Fc` to
+  `/srv/hcis/backups/pre-release/<name>-<stamp>.dump`, proven readable with `pg_restore --list`, its
+  sha256 written beside it. The daily 19 UTC set does not stand in for it. `migrate` refuses a marker
+  older than 6 hours.
+- **`migrate-dryrun` passes on that backup** (§4.5a): the rehearsal restores this dump into a copy and
+  runs the new release's `migrate.js` against it. `migrate` refuses unless `<name>.dryrun` equals
+  `<name>.marker`, so a backup taken afterwards needs a new rehearsal.
+- **Never in the 19 UTC hour** (02:00 WIB, the backup hour, OPS-MI8-BAK-001). `preflight` refuses it,
+  and `cutover` refuses it, but `migrate` itself does not check the clock: run `preflight` in the same
+  window and do not start a run that would reach `migrate` at 19 UTC.
+- **The schema change must be backward compatible with the running build**, the same rule as §4.2 —
+  and here it is load-bearing for longer, because the old build keeps serving until the next cutover,
+  which may be days rather than minutes.
+- **Write it up like a release**: a dated note under `docs/development/` with the contents listed in
+  §8, plus the pending list as `preflight` printed it, the reason the work could not wait, and the
+  explicit statement that `cutover` was deferred and to which release it went.
+
+**A permission migration takes effect at once.** Permissions are read from `role_permissions` on every
+request (`apps/api/src/modules/auth/permissions.ts`), not from the compiled `HC_ADMIN_PERMISSIONS`
+constant, so a migration that grants a permission key to a role widens authority in the running
+application the moment `migrate` finishes — there is no cutover to wait for. Such a migration is an
+authority change in production, not a schema change: it needs the independent review that
+authorization changes always need (AGENTS.md §8) *before* it is applied, and the write-up should name
+the roles and keys it moved. The §4.5 window applies here too and lasts longer: between `migrate` and
+the next cutover the old build sees a role holding a key its allowlist does not contain, so
+`canDelegateRole` refuses to grant or revoke that role until the build that knows the key is running.
+
+**A technical guard in `migrate.ts` was considered and not written.** The obvious one — refuse to run
+against the production database without a release-lock marker — would have to exempt `migrate-dryrun`
+(which runs the same `migrate.js` against a restored copy), local development, and restore/recovery
+work, and the exemption would be an environment variable, which is exactly what anyone taking the
+short cut would set. It would add a failure mode to the recovery path to deter a path that this
+section now makes unnecessary. The guard that holds is the one above: the backup, the rehearsal and
+the lock come free when the phases are used, and skipping them means deliberately not using them.
+
 ## 5. Traps in any Android-side script (OPS-MI8-REL-001 §5)
 
 Found on 2026-11-01 and 2026-11-02, in review and first runs of the AUTH-014 ignition scripts.
@@ -579,6 +651,14 @@ health results. Never record `final.env` values, tokens, cookies or employee dat
   (old-VPS SSH and amd64 GHCR publishing) were removed from the repository on 2026-11-04. A Mi8
   replacement for mobile-attendance activation or UAT account hygiene, if needed, is new work.
 - `migrate` runs before `cutover`, so a migration that grants a new permission key to an existing
-  role briefly blocks role assignment for that role in the old build (§4.5). A durable fix would
-  derive the role-assignment allowlist from the `permissions` table instead of a compiled constant;
-  that is an AUTH-011 change of its own.
+  role briefly blocks role assignment for that role in the old build (§4.5) — and for longer when the
+  migration is applied outside a cutover (§4.12). A durable fix would derive the role-assignment
+  allowlist from the `permissions` table instead of a compiled constant; that is an AUTH-011 change of
+  its own.
+- Applying a migration outside a release cutover has a documented path since 2026-12-15: the
+  `upload`/`backup`/`migrate-dryrun`/`migrate` phases run on their own, with `cutover` deferred
+  (§4.12). It was written after `0196_employment_correct_in_hc_bundle.sql` was applied to production
+  by hand on 2026-12-11 at 11:25:42 WIB, outside this flow and without a `migrate-dryrun` rehearsal
+  (`production-release-verification-2026-12-11-64cd2e34.md` finding 2, OPS-CLOSE-001 §4). A technical
+  guard in `apps/api/src/db/migrate.ts` was weighed against the legitimate callers (the rehearsal
+  itself, local development, restore work) and deliberately not written; the reasoning is in §4.12.

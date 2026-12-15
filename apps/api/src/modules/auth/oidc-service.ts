@@ -81,6 +81,7 @@ export class OidcLoginService {
   ): Promise<{
     session: AuthSessionResult;
     setCookie: string;
+    token: string;
     idToken: string | null;
     returnTo: string | null;
   }> {

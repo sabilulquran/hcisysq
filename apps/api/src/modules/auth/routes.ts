@@ -10,6 +10,7 @@ import { OidcProvider } from "./oidc-provider.js";
 import { OidcLoginService, TRANSACTION_TTL_MINUTES } from "./oidc-service.js";
 import { safeReturnTo } from "./return-to.js";
 import { readBearerSessionToken } from "./bearer-session.js";
+import { MobileHandoffStore } from "./mobile-handoff.js";
 import {
   AUTH_COOKIE_NAME,
   AuthError,
@@ -85,6 +86,8 @@ export async function registerAuthRoutes(
   let oidcLogin: OidcLoginService | null = null;
   // Local mode has no SQ Hub identity: the launcher always reports unavailable (current-app tile).
   let launcher = options.launcher ?? new LauncherService(null);
+  // MOBILE-002: one-time codes for the native app's sign-in, held in memory for two minutes.
+  const mobileHandoff = new MobileHandoffStore();
   if (config.AUTH_MODE === "oidc") {
     const oidcConfig = getOidcRuntimeConfig(config);
     const provider = new OidcProvider({
@@ -138,6 +141,63 @@ export async function registerAuthRoutes(
     }
   });
 
+  // MOBILE-002: the native app starts sign-in here. It is the very same OIDC transaction as the
+  // browser's; the only difference is a marker cookie, so the callback knows to hand the browser a
+  // one-time code instead of a session cookie.
+  app.get("/auth/mobile/start", async (_request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    if (!oidcLogin || !config.MOBILE_APP_REDIRECT_URI) {
+      return reply.status(404).send({
+        code: "MOBILE_LOGIN_DISABLED",
+        message: "Login aplikasi belum aktif pada environment ini.",
+      });
+    }
+
+    try {
+      const { url, stateHash } = await oidcLogin.begin(null);
+      reply.header("Set-Cookie", [
+        auth.buildOidcStateCookie(stateHash, TRANSACTION_TTL_MINUTES * 60),
+        auth.buildMobileFlowCookie(stateHash, TRANSACTION_TTL_MINUTES * 60),
+      ]);
+      return reply.redirect(url.href);
+    } catch {
+      return reply.status(503).send({
+        code: "IDENTITY_UNAVAILABLE",
+        message: "Akun SQ belum dapat dihubungi. Coba lagi.",
+      });
+    }
+  });
+
+  /**
+   * MOBILE-002: the app trades its one-time code for the session token, over its own connection.
+   * The code is what travelled in a redirect URL, so it dies here whatever the outcome.
+   */
+  app.post("/auth/mobile/exchange", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    if (!oidcLogin || !config.MOBILE_APP_REDIRECT_URI) {
+      return reply.status(404).send({
+        code: "MOBILE_LOGIN_DISABLED",
+        message: "Login aplikasi belum aktif pada environment ini.",
+      });
+    }
+
+    const { code } = (request.body ?? {}) as { code?: unknown };
+    const handoff = mobileHandoff.redeem(code);
+    const session = handoff ? await auth.getSession(handoff.token) : null;
+    if (!handoff || !session) {
+      return reply.status(401).send({
+        code: "HANDOFF_INVALID",
+        message: "Kode masuk sudah tidak berlaku. Ulangi masuk dari aplikasi.",
+      });
+    }
+
+    return reply.send({
+      token: handoff.token,
+      ...session,
+      authorization: await auth.getSessionAuthorization(session.principal),
+    });
+  });
+
   app.get("/auth/oidc/start", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     if (!oidcLogin) {
@@ -173,15 +233,31 @@ export async function registerAuthRoutes(
     const oidcConfig = getOidcRuntimeConfig(config);
     const callbackUrl = new URL(request.url, new URL(oidcConfig.redirectUri).origin);
     const state = callbackUrl.searchParams.get("state");
+    const stateHash = state ? oidcLogin.hashState(state) : null;
     // SEC-05: the per-state cookie is single-use; drop it whatever the outcome.
-    const clearState = state ? [auth.clearOidcStateCookie(oidcLogin.hashState(state))] : [];
+    const startedByApp = stateHash ? auth.hasMobileFlowCookie(request.headers.cookie, stateHash) : false;
+    // MOBILE-002: the marker is cleared with it, but only where one was set, so a browser sign-in
+    // carries exactly the headers it always has.
+    const clearState = stateHash
+      ? [auth.clearOidcStateCookie(stateHash), ...(startedByApp ? [auth.clearMobileFlowCookie(stateHash)] : [])]
+      : [];
 
     try {
       const result = await oidcLogin.complete(
         callbackUrl,
         requestContext(request),
-        (stateHash) => auth.hasOidcStateCookie(request.headers.cookie, stateHash),
+        (hash) => auth.hasOidcStateCookie(request.headers.cookie, hash),
       );
+
+      if (startedByApp && config.MOBILE_APP_REDIRECT_URI) {
+        // The browser is left holding nothing: this session belongs to the app alone, and what
+        // travels in the redirect is a code that dies on first use or within two minutes.
+        reply.header("Set-Cookie", clearState);
+        const target = new URL(config.MOBILE_APP_REDIRECT_URI);
+        target.searchParams.set("code", mobileHandoff.issue(result.token, result.session.expiresAt));
+        return reply.redirect(target.href);
+      }
+
       reply.header(
         "Set-Cookie",
         result.idToken
@@ -191,6 +267,11 @@ export async function registerAuthRoutes(
       return reply.redirect(result.returnTo ?? "/");
     } catch (error) {
       if (clearState.length > 0) reply.header("Set-Cookie", clearState);
+      if (startedByApp && config.MOBILE_APP_REDIRECT_URI) {
+        const target = new URL(config.MOBILE_APP_REDIRECT_URI);
+        target.searchParams.set("error", safeOidcFailureCategory(error));
+        return reply.redirect(target.href);
+      }
       return reply.redirect(`/?authError=${safeOidcFailureCategory(error)}`);
     }
   });

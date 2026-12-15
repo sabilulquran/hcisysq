@@ -145,7 +145,7 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
 
 | Topik | Usulan |
 | --- | --- |
-| Masuk | OAuth2 Authorization Code + PKCE ke Akun SQ lewat peramban sistem (bukan WebView), token di penyimpanan aman perangkat |
+| Masuk | **Sudah dibangun (MOBILE-002).** Sign-in berjalan di peramban sistem lewat alur OIDC yang sama dengan web; callback menyerahkan kode sekali pakai ke skema aplikasi, aplikasi menukarnya jadi token sesi lewat koneksinya sendiri, lalu menyimpannya di penyimpanan aman perangkat |
 | Umur sesi | Refresh token panjang supaya pegawai tidak diminta masuk tiap hari; dicabut saat pegawai keluar kerja, mengikuti jalur offboarding yang sudah ada |
 | Kunci aplikasi | Sidik jari atau wajah perangkat sebagai buka cepat — di native ini murah, jadi masuk R1 |
 | Notifikasi | FCM untuk Android. WhatsApp lewat Kirim SQ tetap jalur yang dijamin sampai bagi yang belum memasang. **Jangan bangun jalur ketiga** |
@@ -184,9 +184,10 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
 
 1. **Urus akun Play Store atas nama yayasan sekarang.** Nomor D-U-N-S bisa makan waktu
    sampai 30 hari; ini jalur kritis terpanjang dan tidak bergantung pada kode apa pun.
-2. **Bangun jalur masuk token di API** (OAuth2 PKCE ke Akun SQ + `Bearer` untuk rute
-   pegawai). Ini menyentuh autentikasi, jadi lewat review independen. Tanpa ini tidak
-   ada aplikasi yang bisa dibuat.
+2. ~~**Bangun jalur masuk token di API.**~~ **Selesai 14-15 Desember 2026:** API menerima
+   sesi lewat `Authorization: Bearer` (MOBILE-001, PR #477), dan serah terima sign-in dari
+   Akun SQ ke aplikasi sudah ada (MOBILE-002). Keduanya mati sampai
+   `MOBILE_APP_REDIRECT_URI` diisi di `final.env`.
 3. Ukur dua hal di §6 butir 1 dan 2 di Mi8.
 4. Kepala HCM memutuskan §7, terutama M-04 (isi R1).
 5. Tulis `MOBILE-IMPL-001` untuk R1 Android saja. Tidak ada kode sebelum itu.

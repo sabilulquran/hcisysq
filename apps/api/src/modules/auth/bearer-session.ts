@@ -75,6 +75,19 @@ const PREFIXED_CREDENTIAL_COOKIES = new Map<string, string>([
   [sessionCookieName(true), AUTH_COOKIE_NAME],
   [oidcIdTokenCookieName(true), OIDC_ID_TOKEN_COOKIE_NAME],
 ]);
+/**
+ * Any other spelling of a credential name: `__Secure-hcis_session`, `HCIS_SESSION`, and the like.
+ * No reader is keyed on these, so they authenticate nobody today — but `__Secure-` is not
+ * host-only, so a sibling SQ Suite application really can set one domain-wide, and the point of
+ * this change is that nobody should have to re-check 40-odd call sites to know that is harmless.
+ * They are dropped rather than passed through. Browsers match a cookie prefix case-insensitively,
+ * so the comparison is too.
+ */
+function isCredentialCookieVariant(name: string): boolean {
+  const lower = name.toLowerCase();
+  const bare = lower.replace(/^__(host|secure)-/, "");
+  return CANONICAL_CREDENTIAL_COOKIES.some((candidate) => bare === candidate.toLowerCase());
+}
 
 /**
  * SEC-11: with Secure cookies HCIS writes its credential cookies under `__Host-` names, which only
@@ -100,15 +113,16 @@ export function canonicalCookieHeader(cookieHeader: string, secure: boolean): st
     const separator = trimmed.indexOf("=");
     const name = (separator < 0 ? trimmed : trimmed.slice(0, separator)).trim();
 
-    if (CANONICAL_CREDENTIAL_COOKIES.includes(name)) {
-      changed = true;
-      continue;
-    }
-
     const bare = PREFIXED_CREDENTIAL_COOKIES.get(name);
     if (bare) {
       changed = true;
       kept.push(`${bare}=${separator < 0 ? "" : trimmed.slice(separator + 1).trim()}`);
+      continue;
+    }
+
+    // Everything else that names a credential — the bare name included — is dropped.
+    if (isCredentialCookieVariant(name)) {
+      changed = true;
       continue;
     }
 
@@ -136,8 +150,12 @@ export function cookieHeaderWithBearerSession(
   secure: boolean,
 ): string | undefined {
   const rawHeader = request.headers.cookie;
-  // A cookie header of an unexpected type is left untouched rather than dropping someone's cookies.
-  if (rawHeader !== undefined && typeof rawHeader !== "string") return undefined;
+  if (rawHeader !== undefined && typeof rawHeader !== "string") {
+    // Not reachable today — nginx proxies HTTP/1.1 and Node joins repeated Cookie headers into one
+    // string — but leaving an unexpected shape untouched would skip the SEC-11 drop above, so under
+    // Secure cookies it loses its cookies rather than keeping a credential nobody canonicalized.
+    return secure ? "" : undefined;
+  }
 
   const canonical = rawHeader === undefined ? undefined : canonicalCookieHeader(rawHeader, secure);
   const cookieHeader = canonical ?? rawHeader;

@@ -268,6 +268,22 @@ export class AuthService {
     if (row) await this.audit("auth.logout", context, row.accountId, row.email);
   }
 
+  /**
+   * SEC-11 transition: expire the unprefixed cookies every browser still holds from before this
+   * change. The server already refuses to read them, so they authenticate nobody — but they must
+   * still be deleted, or someone who signs out keeps a live session token and an ID token carrying
+   * their identity claims in the jar for the rest of the TTL, which is exactly what logout
+   * prevents. Sent alongside the real cookies on login, callback and logout, so a browser is tidy
+   * again after its first visit. Clearing them reopens nothing: the read path drops those names
+   * unconditionally. Removable once every live session predates nothing older than this release.
+   */
+  clearLegacyCookies(): string[] {
+    if (!this.secureCookies) return [];
+    return [AUTH_COOKIE_NAME, OIDC_ID_TOKEN_COOKIE_NAME].map(
+      (name) => `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`,
+    );
+  }
+
   clearSessionCookie(): string {
     const secure = this.secureCookies ? "; Secure" : "";
     return `${sessionCookieName(this.secureCookies)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;

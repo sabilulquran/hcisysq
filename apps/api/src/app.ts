@@ -196,7 +196,9 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   );
 
   // EMP-005 §8.5: the employment guard is registered before every route, so a
-  // plugin context added later cannot escape it.
+  // plugin context added later cannot escape it. It reads the session cookie in its own
+  // root-level onRequest hook, so it must stay BELOW the SEC-11 hook above, which is what
+  // canonicalizes that cookie — see auth-host-session-cookie.test.ts.
   await registerTemporaryReactivationRoutes(app, pool, config);
   await registerSystemRoutes(app, pool);
   await registerAdmsPhysicalParityDeviceRoutes(app, pool, config);

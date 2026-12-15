@@ -130,7 +130,8 @@ export async function registerAuthRoutes(
 
     try {
       const result = await auth.login(parsed.data, requestContext(request));
-      reply.header("Set-Cookie", result.setCookie);
+      // SEC-11: drop the pre-prefix cookies this browser may still hold, alongside the real one.
+      reply.header("Set-Cookie", [result.setCookie, ...auth.clearLegacyCookies()]);
       return reply.send({ ...result.session, authorization: await auth.getSessionAuthorization(result.session.principal) });
     } catch (error) {
       if (error instanceof AuthError) return sendAuthError(reply, error);
@@ -185,8 +186,8 @@ export async function registerAuthRoutes(
       reply.header(
         "Set-Cookie",
         result.idToken
-          ? [result.setCookie, auth.buildOidcIdTokenCookie(result.idToken), ...clearState]
-          : [result.setCookie, auth.clearOidcIdTokenCookie(), ...clearState],
+          ? [result.setCookie, auth.buildOidcIdTokenCookie(result.idToken), ...clearState, ...auth.clearLegacyCookies()]
+          : [result.setCookie, auth.clearOidcIdTokenCookie(), ...clearState, ...auth.clearLegacyCookies()],
       );
       return reply.redirect(result.returnTo ?? "/");
     } catch (error) {
@@ -248,7 +249,7 @@ export async function registerAuthRoutes(
     // app's own session). Signing out ends both, or the app would stay signed in for its whole TTL.
     const bearer = readBearerSessionToken(request);
     if (bearer && bearer !== token) await auth.logout(bearer, requestContext(request));
-    reply.header("Set-Cookie", [auth.clearSessionCookie(), auth.clearOidcIdTokenCookie()]);
+    reply.header("Set-Cookie", [auth.clearSessionCookie(), auth.clearOidcIdTokenCookie(), ...auth.clearLegacyCookies()]);
 
     if (!oidcLogin) return reply.status(204).send();
 

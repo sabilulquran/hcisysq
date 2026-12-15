@@ -187,6 +187,13 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
 2. **Bangun jalur masuk token di API** (OAuth2 PKCE ke Akun SQ + `Bearer` untuk rute
    pegawai). Ini menyentuh autentikasi, jadi lewat review independen. Tanpa ini tidak
    ada aplikasi yang bisa dibuat.
+
+   **Nama cookie berbeda antara lokal dan production (SEC-11).** Token sesi tidak pernah
+   ada di badan respons, jadi klien non-peramban hanya bisa mengambilnya dari `Set-Cookie`
+   pada `/auth/login` atau `/auth/callback`. Namanya `__Host-hcis_session` di production
+   dan `hcis_session` pada pengembangan lokal tanpa HTTPS. Klien yang dibangun dan diuji
+   lokal lalu membaca `hcis_session` saja akan **diam-diam kehilangan kredensial** di
+   production — tanpa galat, tanpa 4xx. Baca nama mana pun yang ada, jangan salah satu saja.
 3. Ukur dua hal di §6 butir 1 dan 2 di Mi8.
 4. Kepala HCM memutuskan §7, terutama M-04 (isi R1).
 5. Tulis `MOBILE-IMPL-001` untuk R1 Android saja. Tidak ada kode sebelum itu.

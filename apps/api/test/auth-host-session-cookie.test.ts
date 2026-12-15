@@ -107,6 +107,20 @@ describe("SEC-11 the session cookie HCIS writes", () => {
     expect(service(false).clearSessionCookie().startsWith(`${AUTH_COOKIE_NAME}=;`)).toBe(true);
     expect(service(false).clearOidcIdTokenCookie().startsWith(`${OIDC_ID_TOKEN_COOKIE_NAME}=;`)).toBe(true);
   });
+
+  // The server stops READING the bare names, but logout must still DELETE them, or signing out
+  // leaves a live session token and an identity-bearing ID token in the jar for the rest of the TTL.
+  it("expires the pre-SEC-11 cookies a browser still holds", () => {
+    const clears = new AuthService({} as unknown as Pool, encryptionKey, 8, true).clearLegacyCookies();
+    expect(clears).toEqual([
+      `${AUTH_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`,
+      `${OIDC_ID_TOKEN_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`,
+    ]);
+  });
+
+  it("has nothing legacy to clear in local development, where the bare name is still current", () => {
+    expect(new AuthService({} as unknown as Pool, encryptionKey, 8, false).clearLegacyCookies()).toEqual([]);
+  });
 });
 
 describe("SEC-11 canonicalCookieHeader", () => {
@@ -143,6 +157,23 @@ describe("SEC-11 canonicalCookieHeader", () => {
 
   it("does not touch the per-attempt OIDC state cookies, which are already prefixed", () => {
     expect(canonicalCookieHeader("__Host-hcis_oidc_state_abc=1", true)).toBeUndefined();
+  });
+
+  // `__Secure-` is NOT host-only, so a sibling application really can set one domain-wide. No
+  // reader is keyed on these names, but letting them through means someone has to re-check every
+  // call site to know that. They are dropped instead.
+  it.each([
+    "__Secure-hcis_session",
+    "__secure-hcis_session",
+    "__HOST-hcis_session",
+    "HCIS_SESSION",
+    "__Secure-hcis_oidc_id_token",
+  ])("drops %s, a credential name under another spelling", (name) => {
+    expect(canonicalCookieHeader(`theme=dark; ${name}=${PLANTED}`, true)).toBe("theme=dark");
+  });
+
+  it("still keeps a cookie that merely looks similar", () => {
+    expect(canonicalCookieHeader("hcis_session_backup=x; my_hcis_session=y", true)).toBeUndefined();
   });
 });
 
@@ -232,6 +263,21 @@ describe("SEC-11 end to end with Secure cookies", () => {
       headers: { cookie: `${AUTH_COOKIE_NAME}=${TOKEN}` },
     });
     expect(response.statusCode).toBe(401);
+    await app.close();
+  });
+
+  // Finding 1 of the SEC-11 security review: a browser that signs out must not keep the old cookies.
+  it("expires the pre-SEC-11 cookies on logout", async () => {
+    const app = await createApp(config, poolForSession());
+    const response = await app.inject({
+      method: "POST",
+      url: "/auth/logout",
+      headers: { cookie: `${PREFIXED_SESSION}=${TOKEN}` },
+    });
+    const setCookie = ([] as string[]).concat(response.headers["set-cookie"] as string | string[]);
+    expect(setCookie).toContain(`${AUTH_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`);
+    expect(setCookie).toContain(`${OIDC_ID_TOKEN_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`);
+    expect(setCookie.some((value) => value.startsWith(`${PREFIXED_SESSION}=;`))).toBe(true);
     await app.close();
   });
 

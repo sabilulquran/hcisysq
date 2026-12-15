@@ -145,7 +145,7 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
 
 | Topik | Usulan |
 | --- | --- |
-| Masuk | **Sudah dibangun (MOBILE-002).** Sign-in berjalan di peramban sistem lewat alur OIDC yang sama dengan web; callback menyerahkan kode sekali pakai ke skema aplikasi, aplikasi menukarnya jadi token sesi lewat koneksinya sendiri, lalu menyimpannya di penyimpanan aman perangkat |
+| Masuk | **Sudah dibangun (MOBILE-002).** Sign-in berjalan di peramban sistem lewat alur OIDC yang sama dengan web; callback menyerahkan kode sekali pakai ke skema aplikasi, aplikasi menukarnya jadi token sesi lewat koneksinya sendiri, lalu menyimpannya di penyimpanan aman perangkat. Kode terikat PKCE, jadi aplikasi penyadap tidak bisa menukarnya — tapi lihat M-09 untuk aplikasi jahat yang memulai alurnya sendiri |
 | Keluar | Sesi HCIS dicabut, tapi sesi Akun SQ di peramban sistem **belum** ikut berakhir: ID token tidak pernah sampai ke aplikasi, jadi RP-initiated logout tidak bisa dipanggil. Di perangkat bersama, "keluar" lalu "masuk" lagi berhasil tanpa kredensial. Harus ditutup sebelum rilis ke pengguna (lihat M-08) |
 | Umur sesi | Refresh token panjang supaya pegawai tidak diminta masuk tiap hari; dicabut saat pegawai keluar kerja, mengikuti jalur offboarding yang sudah ada |
 | Kunci aplikasi | Sidik jari atau wajah perangkat sebagai buka cepat — di native ini murah, jadi masuk R1 |
@@ -190,10 +190,28 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
    Akun SQ ke aplikasi sudah ada (MOBILE-002). Keduanya mati sampai
    `MOBILE_APP_REDIRECT_URI` diisi di `final.env`.
 
-   Celah yang masih terbuka dari MOBILE-002, harus ditutup sebelum aplikasi dipakai pegawai:
-   **M-08 (DRAFT)** — logout aplikasi belum mengakhiri sesi Akun SQ, karena ID token tidak
-   diserahkan ke aplikasi. Perbaikannya: simpan ID token bersama entri serah terima dan
-   kembalikan di `/auth/mobile/exchange`, lalu terima `id_token_hint` dari aplikasi saat logout.
+   Tiga hal yang masih terbuka dari MOBILE-002, semuanya harus diputuskan **sebelum
+   `MOBILE_APP_REDIRECT_URI` diisi di production**, bukan sebelum merge — tanpa kunci itu kedua
+   rute menjawab 404:
+
+   - **M-08 (DRAFT)** — logout aplikasi belum mengakhiri sesi Akun SQ, karena ID token tidak
+     diserahkan ke aplikasi. Di perangkat bersama, "keluar" lalu "masuk" lagi berhasil tanpa
+     kredensial. Perbaikannya: simpan ID token bersama entri serah terima dan kembalikan di
+     `/auth/mobile/exchange`, lalu terima `id_token_hint` dari aplikasi saat logout.
+   - **M-09 (DRAFT)** — skema aplikasi tidak dimiliki siapa pun, jadi PKCE menutup penyadapan
+     tapi tidak menutup aplikasi jahat yang **memulai** alurnya sendiri dengan tantangannya
+     sendiri. Bila sesi Akun SQ korban masih hidup di peramban sistem, alurnya selesai tanpa
+     interaksi (korban hanya melihat jendela peramban berkedip). Yang benar-benar menutup:
+     Android App Links / iOS Universal Links, yaitu target `https` yang diverifikasi lewat
+     `assetlinks.json` / `apple-app-site-association` dan tidak bisa diklaim aplikasi lain —
+     tapi validasi `MOBILE_APP_REDIRECT_URI` saat ini melarang `https` sama sekali. Alternatif
+     lebih murah: Akun SQ menampilkan layar persetujuan untuk client seluler, sehingga alurnya
+     tidak pernah selesai tanpa interaksi. Pilihan ketiga: diterima sebagai risiko.
+   - **M-10 (DRAFT)** — penjaga `Sec-Fetch-Site` harus diuji di perangkat nyata (Android Custom
+     Tab, iOS `ASWebAuthenticationSession`) sebelum dinyalakan. Aplikasi **wajib** memakai
+     keduanya, tanpa meneruskan referrer dan tanpa WebView di dalam aplikasi: kalau peramban
+     melaporkan `cross-site`, setiap sign-in gagal dengan 400 dan itu tidak akan terlihat sampai
+     pengguna pertama mencoba.
 3. Ukur dua hal di §6 butir 1 dan 2 di Mi8.
 4. Kepala HCM memutuskan §7, terutama M-04 (isi R1).
 5. Tulis `MOBILE-IMPL-001` untuk R1 Android saja. Tidak ada kode sebelum itu.

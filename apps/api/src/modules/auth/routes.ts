@@ -158,12 +158,13 @@ export async function registerAuthRoutes(
     const fetchSite = request.headers["sec-fetch-site"];
     const { code_challenge: challenge, code_challenge_method: method } =
       request.query as { code_challenge?: unknown; code_challenge_method?: unknown };
-    if (
-      (typeof fetchSite === "string" && fetchSite !== "none")
-      || method !== "S256"
-      || typeof challenge !== "string"
-      || !CODE_CHALLENGE_SHAPE.test(challenge)
-    ) {
+    if (typeof fetchSite === "string" && fetchSite !== "none") {
+      return reply.status(400).send({
+        code: "MOBILE_START_NOT_APP_INITIATED",
+        message: "Masuk aplikasi harus dimulai dari aplikasi itu sendiri.",
+      });
+    }
+    if (method !== "S256" || typeof challenge !== "string" || !CODE_CHALLENGE_SHAPE.test(challenge)) {
       return reply.status(400).send({
         code: "MOBILE_CHALLENGE_REQUIRED",
         message: "Permintaan masuk aplikasi tidak sah.",
@@ -253,9 +254,10 @@ export async function registerAuthRoutes(
     const state = callbackUrl.searchParams.get("state");
     const stateHash = state ? oidcLogin.hashState(state) : null;
     // SEC-05: the per-state cookie is single-use; drop it whatever the outcome.
-    // MOBILE-002: the marker carries the app's PKCE challenge. It is cleared whenever one is
-    // present, malformed included, but only then, so a browser sign-in carries exactly the headers
-    // it always has.
+    // MOBILE-002: the marker carries the app's PKCE challenge. It is cleared whenever it holds a
+    // value, a malformed one included, but only then, so a browser sign-in carries exactly the
+    // headers it always has. An empty marker reads as absent and is left to expire on its own;
+    // nothing honours it either way.
     const marker = stateHash ? auth.readMobileFlowCookie(request.headers.cookie, stateHash) : null;
     const clearState = stateHash
       ? [auth.clearOidcStateCookie(stateHash), ...(marker === null ? [] : [auth.clearMobileFlowCookie(stateHash)])]
@@ -289,7 +291,7 @@ export async function registerAuthRoutes(
       return reply.redirect(result.returnTo ?? "/");
     } catch (error) {
       if (clearState.length > 0) reply.header("Set-Cookie", clearState);
-      if (marker !== null && config.MOBILE_APP_REDIRECT_URI) {
+      if (challenge && config.MOBILE_APP_REDIRECT_URI) {
         const target = new URL(config.MOBILE_APP_REDIRECT_URI);
         target.searchParams.set("error", safeOidcFailureCategory(error));
         return reply.redirect(target.href);

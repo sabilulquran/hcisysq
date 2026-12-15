@@ -100,6 +100,20 @@ describe("MobileHandoffStore", () => {
     const code = store.issue(TOKEN, CHALLENGE);
     expect(store.redeem(code, verifier)).toBeNull();
   });
+
+  it("drops the oldest pending handoff rather than growing without bound", () => {
+    let now = 1_000;
+    const store = new MobileHandoffStore(() => now);
+    const first = store.issue(TOKEN, CHALLENGE);
+    for (let index = 0; index < 4_096; index += 1) {
+      now += 1;
+      store.issue(`other${index}`.padEnd(43, "x"), CHALLENGE);
+    }
+    expect(store.redeem(first, VERIFIER)).toBeNull();
+    // Every entry here cost an attacker a completed sign-in, and the newest still redeem.
+    const last = store.issue(TOKEN, CHALLENGE);
+    expect(store.redeem(last, VERIFIER)).toBe(TOKEN);
+  });
 });
 
 describe("the marker cookie that carries the app's challenge", () => {
@@ -254,9 +268,21 @@ describe("the sign-in a native app starts", () => {
 
   it("refuses a start navigated to from another site, so no page can begin one unasked", async () => {
     const query = `code_challenge=${CHALLENGE}&code_challenge_method=S256`;
-    expect((await start(query, { "sec-fetch-site": "cross-site" })).statusCode).toBe(400);
-    expect((await start(query, { "sec-fetch-site": "same-origin" })).statusCode).toBe(400);
+    for (const site of ["cross-site", "same-site", "same-origin"]) {
+      const refused = await start(query, { "sec-fetch-site": site });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json().code).toBe("MOBILE_START_NOT_APP_INITIATED");
+    }
     expect((await start(query, { "sec-fetch-site": "none" })).statusCode).toBe(302);
+    // Deliberately fail-open: a client that sends no Fetch Metadata at all still gets through,
+    // rather than locking out older browsers. PKCE, not this guard, is what carries the weight.
+    expect((await start(query)).statusCode).toBe(302);
+  });
+
+  it("sends a failed app sign-in with a malformed marker to the web login page, not the app", async () => {
+    vi.spyOn(OidcLoginService.prototype, "complete").mockRejectedValue(new Error("synthetic"));
+    const response = await callback("state-1", `${stateCookie("state-1")}; ${markerCookie("state-1", "bogus")}`);
+    expect(response.headers.location).toBe("/?authError=oidc_failed");
   });
 
   it("hands the browser a code instead of a session, and leaves it holding neither", async () => {

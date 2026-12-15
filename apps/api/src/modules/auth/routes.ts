@@ -10,7 +10,7 @@ import { OidcProvider } from "./oidc-provider.js";
 import { OidcLoginService, TRANSACTION_TTL_MINUTES } from "./oidc-service.js";
 import { safeReturnTo } from "./return-to.js";
 import { readBearerSessionToken } from "./bearer-session.js";
-import { MobileHandoffStore } from "./mobile-handoff.js";
+import { CODE_CHALLENGE_SHAPE, MobileHandoffStore } from "./mobile-handoff.js";
 import {
   AUTH_COOKIE_NAME,
   AuthError,
@@ -144,7 +144,7 @@ export async function registerAuthRoutes(
   // MOBILE-002: the native app starts sign-in here. It is the very same OIDC transaction as the
   // browser's; the only difference is a marker cookie, so the callback knows to hand the browser a
   // one-time code instead of a session cookie.
-  app.get("/auth/mobile/start", async (_request, reply) => {
+  app.get("/auth/mobile/start", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     if (!oidcLogin || !config.MOBILE_APP_REDIRECT_URI) {
       return reply.status(404).send({
@@ -153,11 +153,28 @@ export async function registerAuthRoutes(
       });
     }
 
+    // Only the app itself opens this, in a tab of its own, so the browser reports no initiator.
+    // Refusing anything else keeps a web page from starting an app sign-in on someone's behalf.
+    const fetchSite = request.headers["sec-fetch-site"];
+    const { code_challenge: challenge, code_challenge_method: method } =
+      request.query as { code_challenge?: unknown; code_challenge_method?: unknown };
+    if (
+      (typeof fetchSite === "string" && fetchSite !== "none")
+      || method !== "S256"
+      || typeof challenge !== "string"
+      || !CODE_CHALLENGE_SHAPE.test(challenge)
+    ) {
+      return reply.status(400).send({
+        code: "MOBILE_CHALLENGE_REQUIRED",
+        message: "Permintaan masuk aplikasi tidak sah.",
+      });
+    }
+
     try {
       const { url, stateHash } = await oidcLogin.begin(null);
       reply.header("Set-Cookie", [
         auth.buildOidcStateCookie(stateHash, TRANSACTION_TTL_MINUTES * 60),
-        auth.buildMobileFlowCookie(stateHash, TRANSACTION_TTL_MINUTES * 60),
+        auth.buildMobileFlowCookie(stateHash, challenge, TRANSACTION_TTL_MINUTES * 60),
       ]);
       return reply.redirect(url.href);
     } catch {
@@ -181,10 +198,11 @@ export async function registerAuthRoutes(
       });
     }
 
-    const { code } = (request.body ?? {}) as { code?: unknown };
-    const handoff = mobileHandoff.redeem(code);
-    const session = handoff ? await auth.getSession(handoff.token) : null;
-    if (!handoff || !session) {
+    const { code, code_verifier: verifier } =
+      (request.body ?? {}) as { code?: unknown; code_verifier?: unknown };
+    const token = mobileHandoff.redeem(code, verifier);
+    const session = token ? await auth.getSession(token) : null;
+    if (!token || !session) {
       return reply.status(401).send({
         code: "HANDOFF_INVALID",
         message: "Kode masuk sudah tidak berlaku. Ulangi masuk dari aplikasi.",
@@ -192,7 +210,7 @@ export async function registerAuthRoutes(
     }
 
     return reply.send({
-      token: handoff.token,
+      token,
       ...session,
       authorization: await auth.getSessionAuthorization(session.principal),
     });
@@ -235,26 +253,30 @@ export async function registerAuthRoutes(
     const state = callbackUrl.searchParams.get("state");
     const stateHash = state ? oidcLogin.hashState(state) : null;
     // SEC-05: the per-state cookie is single-use; drop it whatever the outcome.
-    const startedByApp = stateHash ? auth.hasMobileFlowCookie(request.headers.cookie, stateHash) : false;
-    // MOBILE-002: the marker is cleared with it, but only where one was set, so a browser sign-in
-    // carries exactly the headers it always has.
+    // MOBILE-002: the marker carries the app's PKCE challenge. It is cleared whenever one is
+    // present, malformed included, but only then, so a browser sign-in carries exactly the headers
+    // it always has.
+    const marker = stateHash ? auth.readMobileFlowCookie(request.headers.cookie, stateHash) : null;
     const clearState = stateHash
-      ? [auth.clearOidcStateCookie(stateHash), ...(startedByApp ? [auth.clearMobileFlowCookie(stateHash)] : [])]
+      ? [auth.clearOidcStateCookie(stateHash), ...(marker === null ? [] : [auth.clearMobileFlowCookie(stateHash)])]
       : [];
+    const challenge = marker !== null && CODE_CHALLENGE_SHAPE.test(marker) ? marker : null;
 
     try {
       const result = await oidcLogin.complete(
         callbackUrl,
         requestContext(request),
         (hash) => auth.hasOidcStateCookie(request.headers.cookie, hash),
+        challenge ? "auth.mobile.login.succeeded" : "auth.oidc.login.succeeded",
       );
 
-      if (startedByApp && config.MOBILE_APP_REDIRECT_URI) {
-        // The browser is left holding nothing: this session belongs to the app alone, and what
-        // travels in the redirect is a code that dies on first use or within two minutes.
+      if (challenge && config.MOBILE_APP_REDIRECT_URI) {
+        // No session cookie is set: this session belongs to the app alone, and what travels in the
+        // redirect is a code that dies on first use, within two minutes, or in the hands of anyone
+        // who cannot show the verifier behind the challenge.
         reply.header("Set-Cookie", clearState);
         const target = new URL(config.MOBILE_APP_REDIRECT_URI);
-        target.searchParams.set("code", mobileHandoff.issue(result.token, result.session.expiresAt));
+        target.searchParams.set("code", mobileHandoff.issue(result.token, challenge));
         return reply.redirect(target.href);
       }
 
@@ -267,7 +289,7 @@ export async function registerAuthRoutes(
       return reply.redirect(result.returnTo ?? "/");
     } catch (error) {
       if (clearState.length > 0) reply.header("Set-Cookie", clearState);
-      if (startedByApp && config.MOBILE_APP_REDIRECT_URI) {
+      if (marker !== null && config.MOBILE_APP_REDIRECT_URI) {
         const target = new URL(config.MOBILE_APP_REDIRECT_URI);
         target.searchParams.set("error", safeOidcFailureCategory(error));
         return reply.redirect(target.href);

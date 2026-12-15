@@ -335,6 +335,72 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
+  # MOBILE-002: sign-in for the native app. Both answer 404 until MOBILE_APP_REDIRECT_URI is set.
+  /auth/mobile/start:
+    get:
+      tags: [Session]
+      operationId: startMobileSignIn
+      summary: Begin sign-in for the native app
+      description: >-
+        Opened by the app in the system browser, never by a web page: a request that reports any
+        Sec-Fetch-Site other than `none` is refused. Redirects to Akun SQ and parks the app's PKCE
+        challenge in a cookie bound to this sign-in. The callback then hands back a one-time code
+        instead of setting a session cookie.
+      parameters:
+        - name: code_challenge
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{43}$'
+          description: Base64url SHA-256 of the app's code verifier.
+        - name: code_challenge_method
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [S256]
+      responses:
+        '302':
+          description: Redirect to Akun SQ
+        '400':
+          description: Missing or malformed challenge, or not opened by the app
+        '404':
+          description: App sign-in is not configured on this environment
+        '503':
+          description: Akun SQ unreachable
+
+  /auth/mobile/exchange:
+    post:
+      tags: [Session]
+      operationId: exchangeMobileHandoffCode
+      summary: Trade a one-time code for the session token
+      description: >-
+        Called by the app over its own connection. The code is single-use, dies two minutes after
+        it is issued, and is refused without the verifier behind the challenge sent at start, so an
+        app that merely intercepted the redirect cannot redeem it. The token returned is the same
+        session token the `hcis_session` cookie would carry; the app sends it as `SessionBearer`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, code_verifier]
+              properties:
+                code:
+                  type: string
+                code_verifier:
+                  type: string
+                  pattern: '^[A-Za-z0-9\-._~]{43,128}$'
+      responses:
+        '200':
+          description: The session, with the token the app stores
+        '401':
+          description: Unknown, spent, expired or wrongly verified code
+        '404':
+          description: App sign-in is not configured on this environment
+
   /auth/launcher:
     get:
       tags: [Session]

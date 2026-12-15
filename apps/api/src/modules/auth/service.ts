@@ -400,9 +400,9 @@ export class AuthService {
    * code instead of a session cookie. Bound to the state hash exactly like the SEC-05 cookie, so it
    * cannot leak from one sign-in into another.
    */
-  buildMobileFlowCookie(stateHash: string, maxAgeSeconds: number): string {
+  buildMobileFlowCookie(stateHash: string, challenge: string, maxAgeSeconds: number): string {
     const secure = this.secureCookies ? "; Secure" : "";
-    return `${mobileFlowCookieName(stateHash, this.secureCookies)}=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
+    return `${mobileFlowCookieName(stateHash, this.secureCookies)}=${challenge}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
   }
 
   clearMobileFlowCookie(stateHash: string): string {
@@ -410,8 +410,14 @@ export class AuthService {
     return `${mobileFlowCookieName(stateHash, this.secureCookies)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
   }
 
-  hasMobileFlowCookie(cookieHeader: string | undefined, stateHash: string): boolean {
-    return readCookie(cookieHeader, mobileFlowCookieName(stateHash, this.secureCookies)) === "1";
+  /**
+   * The app's PKCE challenge, parked in the marker cookie so the callback needs no server state.
+   * A challenge is public in OAuth — it is the digest, never the verifier — so the cookie gives
+   * away nothing. Returns the raw value, cookie present but malformed included, so the callback
+   * can clear whatever is there.
+   */
+  readMobileFlowCookie(cookieHeader: string | undefined, stateHash: string): string | null {
+    return readCookie(cookieHeader, mobileFlowCookieName(stateHash, this.secureCookies)) ?? null;
   }
 
   clearOidcIdTokenCookie(): string {

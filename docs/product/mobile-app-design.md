@@ -146,6 +146,7 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
 | Topik | Usulan |
 | --- | --- |
 | Masuk | **Sudah dibangun (MOBILE-002).** Sign-in berjalan di peramban sistem lewat alur OIDC yang sama dengan web; callback menyerahkan kode sekali pakai ke skema aplikasi, aplikasi menukarnya jadi token sesi lewat koneksinya sendiri, lalu menyimpannya di penyimpanan aman perangkat |
+| Keluar | Sesi HCIS dicabut, tapi sesi Akun SQ di peramban sistem **belum** ikut berakhir: ID token tidak pernah sampai ke aplikasi, jadi RP-initiated logout tidak bisa dipanggil. Di perangkat bersama, "keluar" lalu "masuk" lagi berhasil tanpa kredensial. Harus ditutup sebelum rilis ke pengguna (lihat M-08) |
 | Umur sesi | Refresh token panjang supaya pegawai tidak diminta masuk tiap hari; dicabut saat pegawai keluar kerja, mengikuti jalur offboarding yang sudah ada |
 | Kunci aplikasi | Sidik jari atau wajah perangkat sebagai buka cepat — di native ini murah, jadi masuk R1 |
 | Notifikasi | FCM untuk Android. WhatsApp lewat Kirim SQ tetap jalur yang dijamin sampai bagi yang belum memasang. **Jangan bangun jalur ketiga** |
@@ -188,6 +189,11 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
    sesi lewat `Authorization: Bearer` (MOBILE-001, PR #477), dan serah terima sign-in dari
    Akun SQ ke aplikasi sudah ada (MOBILE-002). Keduanya mati sampai
    `MOBILE_APP_REDIRECT_URI` diisi di `final.env`.
+
+   Celah yang masih terbuka dari MOBILE-002, harus ditutup sebelum aplikasi dipakai pegawai:
+   **M-08 (DRAFT)** — logout aplikasi belum mengakhiri sesi Akun SQ, karena ID token tidak
+   diserahkan ke aplikasi. Perbaikannya: simpan ID token bersama entri serah terima dan
+   kembalikan di `/auth/mobile/exchange`, lalu terima `id_token_hint` dari aplikasi saat logout.
 3. Ukur dua hal di §6 butir 1 dan 2 di Mi8.
 4. Kepala HCM memutuskan §7, terutama M-04 (isi R1).
 5. Tulis `MOBILE-IMPL-001` untuk R1 Android saja. Tidak ada kode sebelum itu.

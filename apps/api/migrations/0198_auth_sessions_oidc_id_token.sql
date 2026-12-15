@@ -10,9 +10,11 @@
 -- with AUTH_ENCRYPTION_KEY exactly as the MFA secret is (ciphertext, iv and tag, AES-256-GCM).
 -- Logout reads it in the same statement that revokes the session and uses it as the hint.
 --
--- Why server-side and not handed to the app: an ID token carries identity claims. The app never
--- needs to read them, only to have them presented at logout, so they stay here. The app cannot
--- lose the token, cannot leak it from device storage, and cannot choose which one is presented.
+-- Why server-side: an ID token carries identity claims, and the app has no reason to hold them
+-- for the eight hours between sign-in and sign-out. What this buys is exactly that and no more --
+-- the token is not stored on the device in between. It still reaches the app at sign-out, inside
+-- the logout URL, exactly as it reaches a browser; and a native client controls its own headers,
+-- so it can present an hcis_oidc_id_token cookie of its own in place of what is stored here.
 --
 -- Only app sessions fill these columns today. A browser session leaves them NULL and keeps using
 -- its cookie, so nothing about the browser path changes.

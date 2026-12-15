@@ -237,6 +237,25 @@ describe("signing out of the app", () => {
       .toBe("primary.hint.value");
   });
 
+  it("never borrows the other session's hint, leaving Akun SQ to ask who is signing out", async () => {
+    const browserToken = "browser".padEnd(43, "B");
+    // The session the request names kept no hint; the second session it carries did. Spending the
+    // one sign-out on that one would end the wrong person's Akun SQ session.
+    const logout = vi.spyOn(AuthService.prototype, "logout")
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("other.sessions.hint");
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/auth/logout",
+      headers: { cookie: `hcis_session=${browserToken}`, authorization: `Bearer ${TOKEN}` },
+    });
+
+    // Both sessions still end; only the hint is withheld.
+    expect(logout.mock.calls.map((call) => call[0])).toEqual([browserToken, TOKEN]);
+    expect(new URL(response.json().logoutUrl).searchParams.has("id_token_hint")).toBe(false);
+  });
+
   it("leaves a browser sign-out on its own cookie, which still wins", async () => {
     const logout = vi.spyOn(AuthService.prototype, "logout").mockResolvedValue("stored.but.ignored");
     const response = await app.inject({

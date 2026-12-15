@@ -14,8 +14,17 @@ import {
   verifyTotp,
 } from "./crypto.js";
 
+/**
+ * The name every reader in the API uses. With Secure cookies the wire name carries a `__Host-`
+ * prefix (see sessionCookieName); app.ts canonicalizes an incoming request's cookie header back to
+ * this bare name on the way in, so the 40-odd route guards that read it need no knowledge of the
+ * prefix. Never build a Set-Cookie from this constant — use sessionCookieName.
+ */
 export const AUTH_COOKIE_NAME = "hcis_session";
-/** HttpOnly cookie holding the Akun SQ ID token, used only as id_token_hint on logout. */
+/**
+ * HttpOnly cookie holding the Akun SQ ID token, used only as id_token_hint on logout. Canonicalized
+ * on the way in exactly like AUTH_COOKIE_NAME; write it with oidcIdTokenCookieName.
+ */
 export const OIDC_ID_TOKEN_COOKIE_NAME = "hcis_oidc_id_token";
 /**
  * SEC-05: one short-lived cookie per login attempt, named by the state hash, so several tabs can sign in
@@ -23,6 +32,23 @@ export const OIDC_ID_TOKEN_COOKIE_NAME = "hcis_oidc_id_token";
  */
 export function oidcStateCookieName(stateHash: string, secure: boolean): string {
   return `${secure ? "__Host-" : ""}hcis_oidc_state_${stateHash.slice(0, 32)}`;
+}
+/**
+ * SEC-11: the wire name of the session cookie. Every SQ Suite application shares one registered
+ * domain, so without the prefix a sibling application — or a subdomain somebody takes over — can
+ * plant a domain-wide `hcis_session` in the browser and choose the session HCIS then trusts. That
+ * matters more since MOBILE-001 made "a real session cookie always beats Authorization: Bearer" a
+ * security property: the property only holds if the cookie itself cannot be planted. The prefix
+ * requires Secure, Path=/ and no Domain, which buildSessionCookie already satisfies, so it is only
+ * applied where cookies are Secure — local development runs over plain HTTP, exactly as
+ * oidcStateCookieName does it.
+ */
+export function sessionCookieName(secure: boolean): string {
+  return `${secure ? "__Host-" : ""}${AUTH_COOKIE_NAME}`;
+}
+/** The wire name of the ID-token cookie; prefixed for the same reason as sessionCookieName. */
+export function oidcIdTokenCookieName(secure: boolean): string {
+  return `${secure ? "__Host-" : ""}${OIDC_ID_TOKEN_COOKIE_NAME}`;
 }
 const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
@@ -242,9 +268,25 @@ export class AuthService {
     if (row) await this.audit("auth.logout", context, row.accountId, row.email);
   }
 
+  /**
+   * SEC-11 transition: expire the unprefixed cookies every browser still holds from before this
+   * change. The server already refuses to read them, so they authenticate nobody — but they must
+   * still be deleted, or someone who signs out keeps a live session token and an ID token carrying
+   * their identity claims in the jar for the rest of the TTL, which is exactly what logout
+   * prevents. Sent alongside the real cookies on login, callback and logout, so a browser is tidy
+   * again after its first visit. Clearing them reopens nothing: the read path drops those names
+   * unconditionally. Removable once every live session predates nothing older than this release.
+   */
+  clearLegacyCookies(): string[] {
+    if (!this.secureCookies) return [];
+    return [AUTH_COOKIE_NAME, OIDC_ID_TOKEN_COOKIE_NAME].map(
+      (name) => `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`,
+    );
+  }
+
   clearSessionCookie(): string {
     const secure = this.secureCookies ? "; Secure" : "";
-    return `${AUTH_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+    return `${sessionCookieName(this.secureCookies)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
   }
 
   private async createSession(
@@ -374,7 +416,7 @@ export class AuthService {
 
   buildOidcIdTokenCookie(idToken: string): string {
     const secure = this.secureCookies ? "; Secure" : "";
-    return `${OIDC_ID_TOKEN_COOKIE_NAME}=${idToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${this.sessionTtlSeconds}${secure}`;
+    return `${oidcIdTokenCookieName(this.secureCookies)}=${idToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${this.sessionTtlSeconds}${secure}`;
   }
 
   buildOidcStateCookie(stateHash: string, maxAgeSeconds: number): string {
@@ -393,12 +435,12 @@ export class AuthService {
 
   clearOidcIdTokenCookie(): string {
     const secure = this.secureCookies ? "; Secure" : "";
-    return `${OIDC_ID_TOKEN_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+    return `${oidcIdTokenCookieName(this.secureCookies)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
   }
 
   private buildSessionCookie(token: string): string {
     const secure = this.secureCookies ? "; Secure" : "";
-    return `${AUTH_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${this.sessionTtlSeconds}${secure}`;
+    return `${sessionCookieName(this.secureCookies)}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${this.sessionTtlSeconds}${secure}`;
   }
 
   private assertRateLimit(key: string): void {

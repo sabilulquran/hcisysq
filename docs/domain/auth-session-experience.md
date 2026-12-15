@@ -25,6 +25,9 @@ Tujuan pengguna:
 - sesi aplikasi tetap memakai sesi server-side `hcis_session`, yang dibawa sebagai cookie oleh
   peramban dan sebagai `Authorization: Bearer` oleh klien tanpa cookie jar (aplikasi seluler,
   MOBILE-001); keduanya sesi yang sama, dengan izin dan pencabutan yang sama;
+- nama cookie-nya `__Host-hcis_session` di mana pun cookie `Secure` (SEC-11), supaya aplikasi SQ
+  Suite lain pada domain terdaftar yang sama tidak bisa menanam sesi pilihannya; nama tanpa
+  prefiks ditolak di sana, dan hanya dipakai pada pengembangan lokal tanpa HTTPS;
 - Application Access tetap diperiksa pada pembuatan sesi baru sesuai `HUB-IMPL-003`, bukan pada setiap request aplikasi;
 - domain role/permission HCIS tetap ditentukan HCIS.
 
@@ -125,7 +128,7 @@ Temuan audit: transaksi OIDC HCIS hidup 10 menit (`TRANSACTION_TTL_MINUTES`, coo
 
 Peluncur di header (ikon titik 3×3) menampilkan daftar yang sama dengan peluncur SQ Hub: baris SQ Hub ("Beranda semua aplikasi Anda", ke `https://hub.sabilulquran.or.id/`), lalu "Aplikasi Anda" berupa grid 3 kolom dengan ikon/warna kategori yang sama dengan SQ Hub (`applicationAppearance`, tabel SQ Hub HUB-IMPL-022 §6: `hcis` → UsersRound/attendance, `aset-sq` → Boxes/service, `karir-sq` → BriefcaseBusiness/task, `spmb-sq` → GraduationCap/leave, `kirim-sq` → MessageCircle/pay, lainnya → PanelsTopLeft/brand), HCIS ditandai "Di sini", dan tautan "Lihat semua aplikasi" ke `https://hub.sabilulquran.or.id/apps`. Referensi desain: SQ Hub `docs/design/sq-core-app-shell.md` item 4 ("same in every app").
 
-- Actor: principal dengan sesi HCIS (`hcis_session`).
+- Actor: principal dengan sesi HCIS (`__Host-hcis_session`; tanpa prefiks pada pengembangan lokal).
 - Flow: SPA memanggil `GET /api/auth/launcher` (same-origin, satu kali per muat halaman, maksimal tiap 5 menit). API memvalidasi sesi, membaca `accounts.identity_issuer`/`identity_subject` milik akun sesi, lalu memanggil SQ Hub `POST /internal/v1/application-access/launcher` server-to-server dengan body `{"identity":{"issuer","subject"}}` dan token `client_credentials` dari machine client yang sama dengan Application Access check (`SQ_HUB_MACHINE_CLIENT_ID`). Browser tidak pernah memanggil SQ Hub dan tidak menerima token.
 - URL SQ Hub diturunkan dari `SQ_HUB_APPLICATION_ACCESS_URL` (`.../application-access/check` → `.../application-access/launcher`); `SQ_HUB_APPLICATION_LAUNCHER_URL` opsional sebagai override. Tidak ada env baru yang wajib.
 - Respons: `{"applications":[{key,name,canonicalUrl}]}` (SQ Hub sendiri tidak termasuk; hanya link `https:`/`http:` yang diteruskan) atau `{"applications":null,"unavailable":true}`. `Cache-Control: no-store`. Tanpa sesi: `401 UNAUTHENTICATED`.

@@ -164,11 +164,14 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
     if (!reply.hasHeader("Vary")) reply.header("Vary", "Authorization, Cookie");
   });
 
-  // MOBILE-001 §2A.2: accept the session token from `Authorization: Bearer` for clients with no
-  // cookie jar (the native app), by presenting it to the rest of the API as the cookie it already
-  // reads. A real session cookie always wins; see bearer-session.ts for why CSRF is unaffected.
+  // SEC-11 + MOBILE-001 §2A.2. Two things, in this order, before any route guard reads a cookie:
+  // the credential cookies are canonicalized from their `__Host-` wire names, dropping any
+  // unprefixed pair a sibling SQ Suite application could have planted; then the session token from
+  // `Authorization: Bearer` is accepted for clients with no cookie jar (the native app), by
+  // presenting it as the cookie the API already reads. A real session cookie always wins; see
+  // bearer-session.ts for both rules and for why CSRF is unaffected.
   app.addHook("onRequest", async (request) => {
-    const cookieHeader = cookieHeaderWithBearerSession(request);
+    const cookieHeader = cookieHeaderWithBearerSession(request, config.NODE_ENV === "production");
     if (cookieHeader !== undefined) request.headers.cookie = cookieHeader;
   });
 
@@ -193,7 +196,9 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   );
 
   // EMP-005 §8.5: the employment guard is registered before every route, so a
-  // plugin context added later cannot escape it.
+  // plugin context added later cannot escape it. It reads the session cookie in its own
+  // root-level onRequest hook, so it must stay BELOW the SEC-11 hook above, which is what
+  // canonicalizes that cookie — see auth-host-session-cookie.test.ts.
   await registerTemporaryReactivationRoutes(app, pool, config);
   await registerSystemRoutes(app, pool);
   await registerAdmsPhysicalParityDeviceRoutes(app, pool, config);

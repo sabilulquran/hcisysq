@@ -8,9 +8,9 @@ import {
   hashPassword,
 } from "../src/modules/auth/crypto.js";
 import {
-  AUTH_COOKIE_NAME,
   AuthService,
   readCookie,
+  sessionCookieName,
 } from "../src/modules/auth/service.js";
 
 const encryptionKey = "11".repeat(32);
@@ -80,7 +80,9 @@ describe("AuthService", () => {
       email: account.email,
       principalType: "SUPER_ADMIN",
     });
-    expect(result.setCookie).toContain(`${AUTH_COOKIE_NAME}=`);
+    // SEC-11: this service was built with Secure cookies, so the cookie carries the `__Host-`
+    // prefix. `toContain` alone would pass on the unprefixed name too — see auth-host-session-cookie.
+    expect(result.setCookie.startsWith(`${sessionCookieName(true)}=`)).toBe(true);
     expect(result.setCookie).toContain("HttpOnly");
     expect(result.setCookie).toContain("Secure");
     expect(result.setCookie).toContain("SameSite=Lax");

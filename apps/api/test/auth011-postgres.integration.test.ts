@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
-import { AuthService, type AuthPrincipal } from "../src/modules/auth/service.js";
+import { AUTH_COOKIE_NAME, AuthService, type AuthPrincipal } from "../src/modules/auth/service.js";
 import { ADMIN_PERMISSIONS, HC_ADMIN_PERMISSIONS, HC_LEAD_PERMISSIONS, HC_LEAD_ROLE_KEY, HC_OPERATIONAL_PERMISSIONS, hasOrganizationPermission } from "../src/modules/auth/permissions.js";
 import { createRoleAssignment, removeRoleAssignment } from "../src/modules/auth/role-assignment.js";
 import { OidcLoginService } from "../src/modules/auth/oidc-service.js";
@@ -45,7 +45,10 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     adminRoleId = roles.rows.find((row) => row.key === "human_capital_admin")!.id;
     unitId = randomUUID();
     await pool.query("INSERT INTO organizational_units(id, name, normalized_name) VALUES ($1,'Synthetic Unit','synthetic-unit')", [unitId]);
-    auth = new AuthService(pool, "11".repeat(32), 8, true);
+    // SEC-11: mint sessions in the same mode as the app under test (NODE_ENV "test", so cookies
+    // are not Secure). With Secure cookies the session cookie is named `__Host-hcis_session`,
+    // which this app would not read — the prefixed name is exercised in auth-host-session-cookie.
+    auth = new AuthService(pool, "11".repeat(32), 8, false);
     for (const name of ["employee", "hc", "unit_hc", "admin", "board", "legacy", "target", "unit_admin", "delegate", "governance"]) {
       const principalType = name === "board" ? "FOUNDATION_BOARD" : name === "legacy" ? "SUPER_ADMIN" : "EMPLOYEE";
       const id = randomUUID();
@@ -540,7 +543,10 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     const me = await app.inject({ method: "GET", url: "/auth/me", headers: { cookie: result.setCookie.split(";")[0]! } });
     expect(me.json().authorization.organizationPermissions).toContain("access.manage");
     expect(result.setCookie).toContain("HttpOnly; SameSite=Lax");
-    expect(result.setCookie).toContain("Secure");
+    // This service is built without Secure cookies (see above), so the cookie carries no `Secure`
+    // and no `__Host-` prefix. What matters here is that the name is the one the app reads; the
+    // Secure/prefixed form is pinned in auth-host-session-cookie.test.ts.
+    expect(result.setCookie.startsWith(`${AUTH_COOKIE_NAME}=`)).toBe(true);
     expect((await auth.getAuthorizationContext(actors.get("legacy")!.principal)).organizationPermissions).toEqual([...ADMIN_PERMISSIONS]);
   });
 

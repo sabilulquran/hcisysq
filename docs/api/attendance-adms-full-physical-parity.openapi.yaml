@@ -155,7 +155,8 @@ paths:
     get: { summary: Export raw policy-neutral attendance facts, responses: { '200': { description: CSV } } }
 components:
   securitySchemes:
-    cookieAuth: { type: apiKey, in: cookie, name: hcis_session }
+    # SEC-11: `__Host-hcis_session` wherever cookies are Secure; bare in local development.
+    cookieAuth: { type: apiKey, in: cookie, name: __Host-hcis_session }
   parameters:
     DeviceId: { name: deviceId, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:

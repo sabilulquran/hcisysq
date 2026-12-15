@@ -4054,7 +4054,7 @@ components:
         permissions and the same immediate revocation; a session cookie on the request always
         wins over this header, and a request carrying Authorization twice is refused.
 
-        It is accepted wherever the hcis_session cookie is, which is every route that
+        It is accepted wherever the session cookie (`__Host-hcis_session`, SEC-11) is, which is every route that
         authenticates a person, and is therefore not listed per operation. The machine schemes
         below are separate: they carry a JWT, are pinned to their own operations, and never
         accept a session token.

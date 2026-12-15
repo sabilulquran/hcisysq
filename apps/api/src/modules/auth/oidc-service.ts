@@ -78,9 +78,13 @@ export class OidcLoginService {
     callbackUrl: URL,
     context: RequestContext,
     isBoundToBrowser: (stateHash: string) => boolean,
+    // MOBILE-002: the app's sign-in is audited under its own event, so a session handed to the
+    // app can be told from one a browser kept.
+    auditEvent = "auth.oidc.login.succeeded",
   ): Promise<{
     session: AuthSessionResult;
     setCookie: string;
+    token: string;
     idToken: string | null;
     returnTo: string | null;
   }> {
@@ -187,7 +191,7 @@ export class OidcLoginService {
     const result = await this.auth.createSessionForAccountId(
       account.id,
       context,
-      "auth.oidc.login.succeeded",
+      auditEvent,
     );
     return {
       ...result,

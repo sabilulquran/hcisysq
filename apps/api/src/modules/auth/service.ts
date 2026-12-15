@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Pool } from "pg";
 import { loadEmploymentAccessState } from "./employment-access.js";
+import { mobileFlowCookieName } from "./mobile-handoff.js";
 import { resolveAuthorizationContext, resolveSessionAuthorization } from "./permissions.js";
 
 import {
@@ -118,6 +119,7 @@ export class AuthService {
   async login(input: LoginInput, context: RequestContext): Promise<{
     session: AuthSessionResult;
     setCookie: string;
+    token: string;
   }> {
     const email = input.email.trim().toLowerCase();
     const rateKey = `${context.ipAddress ?? "unknown"}|${email}`;
@@ -167,7 +169,7 @@ export class AuthService {
     accountId: string,
     context: RequestContext,
     auditEvent = "auth.session.created",
-  ): Promise<{ session: AuthSessionResult; setCookie: string }> {
+  ): Promise<{ session: AuthSessionResult; setCookie: string; token: string }> {
     const account = await this.findAccountById(accountId);
     if (!account || account.status !== "active") {
       throw new AuthError(403, "ACCOUNT_INACTIVE", "Akun HCIS tidak aktif.");
@@ -251,7 +253,7 @@ export class AuthService {
     account: AccountRow,
     context: RequestContext,
     auditEvent: string,
-  ): Promise<{ session: AuthSessionResult; setCookie: string }> {
+  ): Promise<{ session: AuthSessionResult; setCookie: string; token: string }> {
     const { token, hash } = generateSessionToken();
     const sessionId = randomUUID();
     const expiresAt = new Date(Date.now() + this.sessionTtlSeconds * 1000);
@@ -273,6 +275,8 @@ export class AuthService {
         expiresAt: expiresAt.toISOString(),
       },
       setCookie: this.buildSessionCookie(token),
+      // MOBILE-002: the mobile handoff needs the token itself; every other caller sends the cookie.
+      token,
     };
   }
 
@@ -389,6 +393,31 @@ export class AuthService {
 
   hasOidcStateCookie(cookieHeader: string | undefined, stateHash: string): boolean {
     return readCookie(cookieHeader, oidcStateCookieName(stateHash, this.secureCookies)) === "1";
+  }
+
+  /**
+   * MOBILE-002: marks a sign-in that the native app started, so the callback hands back a one-time
+   * code instead of a session cookie. Bound to the state hash exactly like the SEC-05 cookie, so it
+   * cannot leak from one sign-in into another.
+   */
+  buildMobileFlowCookie(stateHash: string, challenge: string, maxAgeSeconds: number): string {
+    const secure = this.secureCookies ? "; Secure" : "";
+    return `${mobileFlowCookieName(stateHash, this.secureCookies)}=${challenge}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
+  }
+
+  clearMobileFlowCookie(stateHash: string): string {
+    const secure = this.secureCookies ? "; Secure" : "";
+    return `${mobileFlowCookieName(stateHash, this.secureCookies)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+  }
+
+  /**
+   * The app's PKCE challenge, parked in the marker cookie so the callback needs no server state.
+   * A challenge is public in OAuth — it is the digest, never the verifier — so the cookie gives
+   * away nothing. Returns the raw value, cookie present but malformed included, so the callback
+   * can clear whatever is there.
+   */
+  readMobileFlowCookie(cookieHeader: string | undefined, stateHash: string): string | null {
+    return readCookie(cookieHeader, mobileFlowCookieName(stateHash, this.secureCookies)) ?? null;
   }
 
   clearOidcIdTokenCookie(): string {

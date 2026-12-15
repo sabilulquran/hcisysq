@@ -72,6 +72,10 @@ const EXPECTED_PUBLIC_URLS = [
   "/auth/login",
   "/auth/logout",
   "/auth/me",
+  // MOBILE-002: sign-in for the native app. /start redirects to Akun SQ; /exchange trades the
+  // one-time code from the callback for a session token. Both 404 until MOBILE_APP_REDIRECT_URI is set.
+  "/auth/mobile/exchange",
+  "/auth/mobile/start",
   "/auth/mode",
   "/auth/oidc/start",
   "/health",

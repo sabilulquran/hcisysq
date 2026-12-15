@@ -161,6 +161,23 @@ const envSchema = z
         return url.protocol === "https:" && !url.search && !url.hash && !url.username && !url.password;
       }, "ORGAN_PORTAL_URL must be an https URL without query, fragment or credentials").optional(),
     ),
+    // MOBILE-002: where the OIDC callback hands the native app its one-time code. A private app
+    // scheme only, never http(s) — an https target would let a web page receive the handoff — and
+    // with no query or fragment of its own, since the code is appended as a query parameter.
+    MOBILE_APP_REDIRECT_URI: z.preprocess(
+      (value) => value === "" ? undefined : value,
+      z.string().refine((value) => {
+        try {
+          const url = new URL(value);
+          // An allowlist, not a denylist: a reverse-DNS scheme is what an app id gives you, and
+          // nothing else gets through — not javascript:, data: or Android's intent:.
+          return /^[a-z][a-z0-9+.-]*(\.[a-z0-9+-]+)+:$/.test(url.protocol)
+            && !url.search && !url.hash && !url.username && !url.password;
+        } catch {
+          return false;
+        }
+      }, "MOBILE_APP_REDIRECT_URI must be a reverse-DNS app scheme URI without query, fragment or credentials").optional(),
+    ),
     // CAL-001 §9.2: `log` sends nothing (dry run). `kirim` hands messages to Kirim SQ on SQ Hub.
     // SQ Hub KIRIM-IMPL-003 §6: HCIS uses the machine client it already holds for SQ Hub
     // (SQ_HUB_MACHINE_CLIENT_*), the token endpoint of OIDC_ISSUER and the SQ Hub origin, so no

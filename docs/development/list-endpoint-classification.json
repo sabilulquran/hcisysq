@@ -959,6 +959,10 @@
       "list": "single"
     },
     {
+      "url": "/auth/mobile/start",
+      "list": "single"
+    },
+    {
       "url": "/auth/mode",
       "list": "single"
     },

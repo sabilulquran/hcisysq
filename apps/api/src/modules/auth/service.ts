@@ -7,6 +7,7 @@ import { resolveAuthorizationContext, resolveSessionAuthorization } from "./perm
 
 import {
   decryptSecret,
+  encryptSecret,
   generateSessionToken,
   hashPassword,
   hashRecoveryCode,
@@ -224,10 +225,21 @@ export class AuthService {
     };
   }
 
-  async logout(token: string | null, context: RequestContext): Promise<void> {
-    if (!token) return;
+  /**
+   * Ends a session, and returns the ID token it was created with, if it kept one. MOBILE-002 M-08:
+   * a session with no browser behind it stores that token here, because RP-initiated logout needs
+   * it and there is no cookie to carry it back.
+   */
+  async logout(token: string | null, context: RequestContext): Promise<string | null> {
+    if (!token) return null;
 
-    const result = await this.pool.query<{ accountId: string; email: string }>(
+    const result = await this.pool.query<{
+      accountId: string;
+      email: string;
+      ciphertext: string | null;
+      iv: string | null;
+      tag: string | null;
+    }>(
       `
         UPDATE auth_sessions s
         SET revoked_at = now()
@@ -235,13 +247,68 @@ export class AuthService {
         WHERE s.token_hash = $1
           AND s.account_id = a.id
           AND s.revoked_at IS NULL
-        RETURNING a.id AS "accountId", a.email
+        RETURNING a.id AS "accountId", a.email,
+          s.oidc_id_token_ciphertext AS "ciphertext",
+          s.oidc_id_token_iv AS "iv",
+          s.oidc_id_token_tag AS "tag"
       `,
       [hashSessionToken(token)],
     );
 
     const row = result.rows[0];
-    if (row) await this.audit("auth.logout", context, row.accountId, row.email);
+    if (!row) return null;
+    await this.audit("auth.logout", context, row.accountId, row.email);
+    if (!row.ciphertext || !row.iv || !row.tag) return null;
+
+    // Spent: the hint is worth nothing once the session is revoked, so it does not sit in the
+    // table — and in every backup of it — for the rest of the row's life. A separate statement,
+    // because UPDATE ... RETURNING hands back the new values, not the ones being replaced, and
+    // PostgreSQL 16 has no way to ask for the old ones.
+    try {
+      await this.pool.query(
+        `
+          UPDATE auth_sessions
+          SET oidc_id_token_ciphertext = NULL, oidc_id_token_iv = NULL, oidc_id_token_tag = NULL
+          WHERE token_hash = $1
+        `,
+        [hashSessionToken(token)],
+      );
+    } catch {
+      // Best effort, and deliberately silent. The session is already revoked; throwing here would
+      // answer the sign-out with a 500, so the caller never receives the logout URL and the Akun
+      // SQ session lives on — the very failure this hint exists to prevent. A hint left behind is
+      // dead data; a sign-out that half happened is not.
+    }
+
+    try {
+      return decryptSecret(
+        { ciphertext: row.ciphertext, iv: row.iv, tag: row.tag },
+        this.encryptionKey,
+      );
+    } catch {
+      // A key rotation leaves the old hint unreadable. The session is revoked either way; losing
+      // the hint only means Akun SQ is asked to end its own session without one.
+      return null;
+    }
+  }
+
+  /**
+   * MOBILE-002 M-08: keeps the ID token of a session that has no browser to hold it, encrypted
+   * like the MFA secret. What this buys is narrow and worth stating exactly: the token is not
+   * stored on the device BETWEEN sign-in and sign-out. It does reach the app at sign-out, inside
+   * the logout URL, exactly as it reaches a browser.
+   */
+  async rememberOidcIdToken(token: string, idToken: string): Promise<void> {
+    const encrypted = encryptSecret(idToken, this.encryptionKey);
+    await this.pool.query(
+      `
+        UPDATE auth_sessions
+        SET oidc_id_token_ciphertext = $2, oidc_id_token_iv = $3, oidc_id_token_tag = $4
+        WHERE token_hash = $1
+          AND revoked_at IS NULL
+      `,
+      [hashSessionToken(token), encrypted.ciphertext, encrypted.iv, encrypted.tag],
+    );
   }
 
   clearSessionCookie(): string {

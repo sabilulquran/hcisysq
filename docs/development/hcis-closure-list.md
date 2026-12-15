@@ -302,6 +302,39 @@ Daftar inilah patokan garis rilis. Ia bertambah satu sejak pengukuran 2026-11-20
 
 **Nomor `0168`–`0171` dan `0173` tidak ada sebagai berkas, dan memang tidak pernah ada.** Nomor-nomor itu sempat terpakai lalu ditinggalkan saat penomoran ulang ketika beberapa PR bertabrakan; riwayatnya masih terbaca di `eb7cb663`, `b5b38cc1`, `8cc03998`, `ee70b7e2`. Pemeriksaan `apps/api/migrations/` pada `b2fa31dd` menunjukkan **`0179` juga tidak ada**, karena alasan yang sama — koreksi owner menyebut lima nomor, berkasnya yang hilang ada enam. Ini dicatat eksplisit supaya tidak ada yang kelak menyimpulkan ada migrasi yang hilang. Identitas migrasi adalah nama berkas penuh, bukan awalannya (`apps/api/migrations/production-history-manifest.json`), jadi lompatan nomor bukan masalah selama tidak ada nama berkas yang dipakai ulang.
 
+### Migrasi yang diterapkan di luar cutover rilis
+
+**`0196_employment_correct_in_hc_bundle.sql` adalah kejadian pertama, dan sampai 15 Desember 2026
+satu-satunya, yang tercatat masuk di luar cutover rilis.** Dicatat di sini apa adanya, dengan bukti
+bertanggal, supaya kelak tidak dibaca sebagai bagian dari sebuah rilis.
+
+| | |
+|---|---|
+| Migrasi | `0196_employment_correct_in_hc_bundle.sql` — menambahkan izin `employment.correct` ke paket peran `human_capital_admin` |
+| Diterapkan | 11 Desember 2026 pukul 11.25.42 WIB (04.25 UTC), dari `schema_migrations.applied_at`; `schema_migrations` 167 → 168 |
+| Asal | PR #469, yang sudah melewati satu putaran review keamanan independen; migrasi berjalan 82 detik sesudah PR itu di-merge |
+| Alasan | Pekerjaan yang sudah disetujui benar-benar terhalang: koreksi status pegawai memerlukan `employment.correct`, dan sampai saat itu **tidak ada peran mana pun** di production yang memegangnya, sehingga tindakan itu tidak dapat dikerjakan oleh siapa pun |
+| Yang dijalankan | Daftar migrasi tertunda diperiksa lebih dulu dan hanya berisi `0196`; dump `pg_dump -Fc` diambil sendiri (`emp005-santi-lepas-20261211T042505Z.dump`, 52 MB), dibuktikan terbaca dengan `pg_restore --list`, sha256-nya dicatat |
+| Yang dilewati | Rehearsal `migrate-dryrun` di atas salinan basis data (OPS-MI8-REL-001 §4.5a), dan seluruh jalur `release-mi8.sh` berikut kunci rilisnya (§4.10). Dump itu bukan backup pra-rilis bernama rilis, sehingga tidak ada marker `<name>.marker` maupun `<name>.dryrun` atas namanya |
+| Akibat yang terbukti | **Tidak ditemukan kerusakan.** Pada pemeriksaan baca-saja 14 Desember 2026 basis data konsisten (169 migrasi, seluruh berkas bundel terpasang) dan aplikasi sehat; `0197` menyusul lewat jalur rilis biasa pada 11 Desember 14.57.24 WIB |
+| Sumber | `docs/development/production-release-verification-2026-12-11-64cd2e34.md` temuan 2 (ditemukan 14 Desember 2026, di-merge sebagai `f8e7cd0a`) |
+
+**Catatan penting tentang waktu berlakunya.** Izin ditegakkan dari tabel `role_permissions` pada
+setiap request (`apps/api/src/modules/auth/permissions.ts`), bukan dari konstanta
+`HC_ADMIN_PERMISSIONS` di kode. Jadi migrasi ini **berlaku seketika** di aplikasi yang sedang
+berjalan, tanpa menunggu cutover: sejak 11 Desember 11.25.42 WIB `human_capital_admin` memegang
+`employment.correct` di production. Yang perlu cutover hanyalah build yang mengenali kunci itu —
+sampai rilis berikutnya, build lama menolak memberikan atau mencabut peran tersebut
+(`canDelegateRole`, OPS-MI8-REL-001 §4.5). Saat itu `human_capital_admin` dipegang tepat satu akun,
+yaitu akun owner sendiri, sehingga yang meluas adalah wewenang satu orang.
+
+**Jalurnya kini ada.** Sejak 15 Desember 2026, OPS-MI8-REL-001 §4.12 menuliskan cara resmi
+menerapkan migrasi di luar cutover: fase `upload`, `backup`, `migrate-dryrun`, `migrate` dari
+`release-mi8.sh` dijalankan sendiri-sendiri — dengan kunci rilis, backup segar yang dibuktikan
+terbaca, rehearsal yang wajib lulus, daftar migrasi tertunda yang diperiksa lebih dulu, larangan jam
+19 UTC, dan catatan verifikasi bertanggal — lalu `cutover` ditunda ke rilis berikutnya. Kejadian di
+atas terjadi sebelum jalur itu ada.
+
 ## 5. Cakupan wajib pra-pembukaan
 
 Butir di bagian ini adalah yang harus benar sebelum ~97 pegawai diberi akses. Butir di luar itu ada di §7 dan **tidak** boleh ditarik ke sini.

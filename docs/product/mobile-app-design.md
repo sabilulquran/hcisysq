@@ -146,7 +146,7 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
 | Topik | Usulan |
 | --- | --- |
 | Masuk | **Sudah dibangun (MOBILE-002).** Sign-in berjalan di peramban sistem lewat alur OIDC yang sama dengan web; callback menyerahkan kode sekali pakai ke skema aplikasi, aplikasi menukarnya jadi token sesi lewat koneksinya sendiri, lalu menyimpannya di penyimpanan aman perangkat. Kode terikat PKCE, jadi aplikasi penyadap tidak bisa menukarnya — tapi lihat M-09 untuk aplikasi jahat yang memulai alurnya sendiri |
-| Keluar | **Sudah dibangun.** Sesi HCIS dicabut, dan sesi Akun SQ ikut berakhir: ID token sesi aplikasi disimpan terenkripsi di server, lalu disodorkan sebagai `id_token_hint` saat logout |
+| Keluar | **Sisi server sudah dibangun.** Sesi HCIS dicabut, dan `/auth/logout` mengembalikan `logoutUrl` berisi `id_token_hint` dari ID token yang disimpan terenkripsi di server. Sesi Akun SQ baru benar-benar berakhir bila aplikasi membuka URL itu di peramban sistem — lihat M-08 |
 | Umur sesi | Refresh token panjang supaya pegawai tidak diminta masuk tiap hari; dicabut saat pegawai keluar kerja, mengikuti jalur offboarding yang sudah ada |
 | Kunci aplikasi | Sidik jari atau wajah perangkat sebagai buka cepat — di native ini murah, jadi masuk R1 |
 | Notifikasi | FCM untuk Android. WhatsApp lewat Kirim SQ tetap jalur yang dijamin sampai bagi yang belum memasang. **Jangan bangun jalur ketiga** |
@@ -193,13 +193,33 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
    Yang masih terbuka dari MOBILE-002, harus diputuskan **sebelum `MOBILE_APP_REDIRECT_URI`
    diisi di production** — tanpa kunci itu kedua rute menjawab 404:
 
-   - ~~**M-08**~~ — **ditutup 15 Desember 2026.** Sesi yang tidak punya peramban kini menyimpan
-     ID token-nya sendiri, terenkripsi di `auth_sessions` dengan `AUTH_ENCRYPTION_KEY` (migration
-     `0198`), dan logout membacanya di statement yang sama yang mencabut sesi itu. ID token tidak
-     diserahkan ke aplikasi seperti rencana semula: ia memuat klaim identitas, dan aplikasi tidak
-     perlu membacanya — hanya perlu ia disodorkan saat logout. Jadi aplikasi tidak bisa
-     kehilangannya, tidak bisa membocorkannya dari penyimpanan perangkat, dan tidak bisa memilih
-     token mana yang disodorkan. Sesi peramban tetap memakai cookie-nya dan tidak berubah.
+   - **M-08 — sisi server selesai 15 Desember 2026, menunggu verifikasi ujung ke ujung.**
+     Sesi yang tidak punya peramban menyimpan ID token-nya sendiri, terenkripsi di
+     `auth_sessions` dengan `AUTH_ENCRYPTION_KEY` (migration `0198`), dan logout membacanya di
+     statement yang mencabut sesi itu lalu menghapusnya. ID token tidak disimpan di perangkat
+     **di antara** masuk dan keluar — itu yang berubah dari rencana semula, yang akan
+     mengembalikannya ke aplikasi di `/auth/mobile/exchange`.
+
+     Dua hal yang **tidak** benar dan sempat tertulis di sini: ID token tetap sampai ke aplikasi
+     **saat logout**, karena ia ada di query `logoutUrl` yang dikembalikan `/auth/logout` —
+     persis seperti jalur peramban. Dan klien native mengendalikan header-nya sendiri, jadi ia
+     bisa mengirim cookie `hcis_oidc_id_token` yang menang atas hint tersimpan; Akun SQ tetap
+     memverifikasi tanda tangan dan audience, jadi yang bisa disodorkan hanyalah token yang
+     memang sudah dipegangnya.
+
+     **Kewajiban sisi aplikasi, dan satu-satunya yang membuat celah ini benar-benar tertutup:**
+     aplikasi harus membuka `logoutUrl` itu **di peramban sistem** (Custom Tab / `ACTION_VIEW`),
+     bukan di WebView dalam aplikasi dan bukan diambil dengan HTTP client-nya sendiri. Sesi Akun
+     SQ ada di peramban sistem; kalau `logoutUrl` dibuka di tempat lain, sesi itu tetap hidup dan
+     M-08 tetap terbuka — hanya saja semua orang mengira sudah tertutup.
+
+     Dua hal yang harus diverifikasi di staging sebelum dinyalakan: **(a)** umur ID token di
+     Keycloak biasanya menit sedangkan sesi HCIS 8 jam, jadi pastikan logout dengan hint berumur
+     beberapa jam benar-benar mengakhiri sesi, bukan memunculkan layar konfirmasi; **(b)**
+     `post_logout_redirect_uri` masih URL web HCIS, bukan skema aplikasi, jadi setelah logout
+     Custom Tab mendarat di halaman web dan tidak menutup sendiri — itu UX yang belum dipikirkan.
+
+     Sesi peramban tetap memakai cookie-nya dan tidak berubah.
    - **M-09 (DRAFT)** — skema aplikasi tidak dimiliki siapa pun, jadi PKCE menutup penyadapan
      tapi tidak menutup aplikasi jahat yang **memulai** alurnya sendiri dengan tantangannya
      sendiri. Bila sesi Akun SQ korban masih hidup di peramban sistem, alurnya selesai tanpa

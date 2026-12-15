@@ -22,6 +22,11 @@
 -- and the new build treats NULL as "no hint", which is exactly today's behaviour. No data is
 -- written or changed. Rolling back needs no down migration: the columns can stay unused.
 
+-- The CHECK below validates the whole table while holding ACCESS EXCLUSIVE, and every
+-- authentication query would queue behind it. Failing fast is better than freezing login: with a
+-- timeout the migration aborts and can simply be run again at a quieter moment.
+SET LOCAL lock_timeout = '3s';
+
 ALTER TABLE auth_sessions
   ADD COLUMN IF NOT EXISTS oidc_id_token_ciphertext text NULL,
   ADD COLUMN IF NOT EXISTS oidc_id_token_iv text NULL,
@@ -39,4 +44,8 @@ ALTER TABLE auth_sessions
   );
 
 COMMENT ON COLUMN auth_sessions.oidc_id_token_ciphertext IS
-  'MOBILE-002 M-08: ID token of a session with no browser cookie, for RP-initiated logout. NULL for browser sessions.';
+  'MOBILE-002 M-08: ID token of a session with no browser cookie, for RP-initiated logout. NULL for browser sessions, and cleared when the session is revoked.';
+COMMENT ON COLUMN auth_sessions.oidc_id_token_iv IS
+  'MOBILE-002 M-08: AES-256-GCM nonce for oidc_id_token_ciphertext.';
+COMMENT ON COLUMN auth_sessions.oidc_id_token_tag IS
+  'MOBILE-002 M-08: AES-256-GCM authentication tag for oidc_id_token_ciphertext.';

@@ -259,6 +259,19 @@ export class AuthService {
     if (!row) return null;
     await this.audit("auth.logout", context, row.accountId, row.email);
     if (!row.ciphertext || !row.iv || !row.tag) return null;
+
+    // Spent: the hint is worth nothing once the session is revoked, so it does not sit in the
+    // table — and in every backup of it — for the rest of the row's life. A separate statement,
+    // because UPDATE ... RETURNING hands back the new values, not the ones being replaced.
+    await this.pool.query(
+      `
+        UPDATE auth_sessions
+        SET oidc_id_token_ciphertext = NULL, oidc_id_token_iv = NULL, oidc_id_token_tag = NULL
+        WHERE token_hash = $1
+      `,
+      [hashSessionToken(token)],
+    );
+
     try {
       return decryptSecret(
         { ciphertext: row.ciphertext, iv: row.iv, tag: row.tag },
@@ -283,6 +296,7 @@ export class AuthService {
         UPDATE auth_sessions
         SET oidc_id_token_ciphertext = $2, oidc_id_token_iv = $3, oidc_id_token_tag = $4
         WHERE token_hash = $1
+          AND revoked_at IS NULL
       `,
       [hashSessionToken(token), encrypted.ciphertext, encrypted.iv, encrypted.tag],
     );

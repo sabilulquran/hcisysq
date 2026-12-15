@@ -26,6 +26,7 @@ vi.mock("openid-client", async (importOriginal) => {
   };
 });
 
+import { createApp } from "../src/app.js";
 import type { ApiConfig } from "../src/config/env.js";
 import { challengeFor, mobileFlowCookieName } from "../src/modules/auth/mobile-handoff.js";
 import { OidcLoginService } from "../src/modules/auth/oidc-service.js";
@@ -67,21 +68,23 @@ describe("the ID token a session keeps for its app", () => {
     const [, written] = query.mock.calls[0] as unknown as [string, string[]];
 
     // The same three columns the write put down, read back by a logout on another connection.
-    const reader = new AuthService(
-      poolWith([
-        {
-          accountId: "synthetic-account",
-          email: "staff@example.org",
-          ciphertext: written[1],
-          iv: written[2],
-          tag: written[3],
-        },
-      ]).pool,
-      KEY,
-      8,
-      false,
+    const { pool: readerPool, query: readerQuery } = poolWith([
+      {
+        accountId: "synthetic-account",
+        email: "staff@example.org",
+        ciphertext: written[1],
+        iv: written[2],
+        tag: written[3],
+      },
+    ]);
+    const reader = new AuthService(readerPool, KEY, 8, false);
+    expect(await reader.logout(TOKEN, { ipAddress: null, userAgent: null })).toBe(ID_TOKEN);
+
+    // And it is spent: nothing is left in the row, or in every backup of it, after sign-out.
+    const clearing = readerQuery.mock.calls.map((call) => String(call[0])).find(
+      (sql) => sql.includes("oidc_id_token_ciphertext = NULL"),
     );
-    expect(await reader.logout(TOKEN, { ip: null, userAgent: null })).toBe(ID_TOKEN);
+    expect(clearing).toBeDefined();
   });
 
   it("is simply absent for a browser session, which keeps using its cookie", async () => {
@@ -89,7 +92,7 @@ describe("the ID token a session keeps for its app", () => {
       { accountId: "a", email: "staff@example.org", ciphertext: null, iv: null, tag: null },
     ]);
     const auth = new AuthService(pool, KEY, 8, false);
-    expect(await auth.logout(TOKEN, { ip: null, userAgent: null })).toBeNull();
+    expect(await auth.logout(TOKEN, { ipAddress: null, userAgent: null })).toBeNull();
   });
 
   it("gives up quietly when the key no longer opens it, and still ends the session", async () => {
@@ -103,7 +106,7 @@ describe("the ID token a session keeps for its app", () => {
       },
     ]);
     const auth = new AuthService(pool, KEY, 8, false);
-    expect(await auth.logout(TOKEN, { ip: null, userAgent: null })).toBeNull();
+    expect(await auth.logout(TOKEN, { ipAddress: null, userAgent: null })).toBeNull();
     expect(String(query.mock.calls[0]?.[0])).toContain("SET revoked_at = now()");
   });
 });
@@ -193,6 +196,45 @@ describe("signing out of the app", () => {
 
     expect(response.statusCode).toBe(200);
     expect(new URL(response.json().logoutUrl).searchParams.has("id_token_hint")).toBe(false);
+  });
+
+  it("uses the hint of the session it was handed, on the path the app really takes", async () => {
+    // createApp, not a bare Fastify: its edge hook moves the bearer token into the cookie header,
+    // so for an app request the cookie and the bearer name one and the same session.
+    const full = await createApp(
+      config,
+      { query: vi.fn(async () => ({ rows: [], rowCount: 0 })) } as unknown as Pool,
+    );
+    const logout = vi.spyOn(AuthService.prototype, "logout").mockResolvedValue(ID_TOKEN);
+
+    const response = await full.inject({
+      method: "POST",
+      url: "/auth/logout",
+      headers: { authorization: `Bearer ${TOKEN}` },
+    });
+
+    expect(new URL(response.json().logoutUrl).searchParams.get("id_token_hint")).toBe(ID_TOKEN);
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(logout.mock.calls[0]?.[0]).toBe(TOKEN);
+    await full.close();
+  });
+
+  it("prefers the session the request names over a second one it also carries", async () => {
+    const browserToken = "browser".padEnd(43, "B");
+    // Two sessions, two different hints: only the ordering decides which one is answered for.
+    const logout = vi.spyOn(AuthService.prototype, "logout")
+      .mockResolvedValueOnce("primary.hint.value")
+      .mockResolvedValueOnce("secondary.hint.value");
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/auth/logout",
+      headers: { cookie: `hcis_session=${browserToken}`, authorization: `Bearer ${TOKEN}` },
+    });
+
+    expect(logout.mock.calls.map((call) => call[0])).toEqual([browserToken, TOKEN]);
+    expect(new URL(response.json().logoutUrl).searchParams.get("id_token_hint"))
+      .toBe("primary.hint.value");
   });
 
   it("leaves a browser sign-out on its own cookie, which still wins", async () => {

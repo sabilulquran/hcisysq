@@ -277,6 +277,9 @@ export async function registerAuthRoutes(
         // redirect is a code that dies on first use, within two minutes, or in the hands of anyone
         // who cannot show the verifier behind the challenge.
         reply.header("Set-Cookie", clearState);
+        // M-08: the app has no cookie to carry the ID token back at logout, so the session keeps
+        // it. Without this, signing out of the app leaves the Akun SQ session alive.
+        if (result.idToken) await auth.rememberOidcIdToken(result.token, result.idToken);
         const target = new URL(config.MOBILE_APP_REDIRECT_URI);
         target.searchParams.set("code", mobileHandoff.issue(result.token, challenge));
         return reply.redirect(target.href);
@@ -347,12 +350,17 @@ export async function registerAuthRoutes(
   app.post("/auth/logout", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     const token = readCookie(request.headers.cookie, AUTH_COOKIE_NAME);
-    const idTokenHint = readOidcIdTokenCookie(request.headers.cookie);
-    await auth.logout(token, requestContext(request));
+    const cookieHint = readOidcIdTokenCookie(request.headers.cookie);
+    const storedHint = await auth.logout(token, requestContext(request));
     // MOBILE-001: a request may carry both credentials (an in-app browser signs in beside the
     // app's own session). Signing out ends both, or the app would stay signed in for its whole TTL.
     const bearer = readBearerSessionToken(request);
-    if (bearer && bearer !== token) await auth.logout(bearer, requestContext(request));
+    const bearerHint = bearer && bearer !== token
+      ? await auth.logout(bearer, requestContext(request))
+      : null;
+    // MOBILE-002 M-08: the browser's own cookie still wins, so a browser sign-out is unchanged.
+    // An app session has no cookie, and its hint comes from the session that was just revoked.
+    const idTokenHint = cookieHint ?? bearerHint ?? storedHint;
     reply.header("Set-Cookie", [auth.clearSessionCookie(), auth.clearOidcIdTokenCookie()]);
 
     if (!oidcLogin) return reply.status(204).send();

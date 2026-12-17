@@ -236,7 +236,7 @@ Before the eligibility date:
 The 12-day annual entitlement is administered through usage periods. Which periods apply depends
 on the **leave date**; see "LEAVE-003 R2" below for the change and its effective date.
 
-For leave starting before 1 January 2027 there are four 3-day periods:
+For leave starting before 1 July 2026 there are four 3-day periods:
 
 | Period | Usage limit |
 | --- | ---: |
@@ -245,8 +245,9 @@ For leave starting before 1 January 2027 there are four 3-day periods:
 | July-September | 3 working days |
 | October-December | 3 working days |
 
-For leave starting on or after 1 January 2027 there are two 6-day periods (owner decision
-10 December 2026, "6-6 per tahun"):
+For leave starting on or after 1 July 2026 there are two 6-day periods (owner decision
+10 December 2026, "6-6 per tahun", from the semester already running by owner decision
+17 December 2026):
 
 | Period | Usage limit |
 | --- | ---: |
@@ -256,22 +257,27 @@ For leave starting on or after 1 January 2027 there are two 6-day periods (owner
 Either way the year totals 12 working days, and the implementation does **not** carry unused days
 from one period into the next unless YSQ later approves an explicit carry-forward rule.
 
-### LEAVE-003 R2 — six working days per semester (effective 1 January 2027)
+### LEAVE-003 R2 — six working days per semester (effective 1 July 2026)
 
 Owner instruction, 25 November 2026: replace the 3-working-day limit per three-month period with
 **6 working days per calendar semester** — January-June and July-December. The annual right stays
 **12 working days**, and the rules for entitlement group, length of service, H-7 notice, the working
 calendar, and unused quota not carrying forward are unchanged.
 
-**Effective date.** The owner set **1 January 2027** on 25 November 2026 and confirmed the 6-6 rule
-on 10 December 2026. Leave starting before that date keeps the three-month rule, leave starting on or
+**Effective date.** The owner set **1 July 2026** on 17 December 2026: the 6-6 rule applies from
+the semester that was already running, not from 2027. The earlier dates were steps on the way —
+25 November 2026 put the rule in the code behind a placeholder date, 10 December 2026 confirmed
+6-6 as the rule, and 1 January 2027 was a DRAFT assumption of the sessions that built it, never an
+owner decision. A version must start on 1 January or 1 July so no semester is split between two
+rules (LEAVE-012 Q-2), so "from now" is the first day of the running semester. Leave starting before that date keeps the three-month rule, leave starting on or
 after it follows the semester rule, whenever it is submitted.
 
 **Policy data (LEAVE-012).** The term layout and the days per term are no longer written into the
 code: they are versions in `leave_annual_quota_rules` (migration 0194), seeded with exactly the two
 rules above, and HC adds or removes a future version from Admin → Konfigurasi Cuti. Until 0194 ran,
 production carried the date as `ANNUAL_LEAVE_SEMESTER_QUOTA_EFFECTIVE_FROM=2027-01-01`; that setting
-now only stands in for an empty table. See `docs/domain/leave-annual-quota-rules.md`, including
+now only stands in for an empty table. Migration 0199 moved the seeded version to 1 July 2026 for
+the owner decision of 17 December 2026. See `docs/domain/leave-annual-quota-rules.md`, including
 DRAFT Q-1–Q-6.
 
 #### The rule follows the leave date

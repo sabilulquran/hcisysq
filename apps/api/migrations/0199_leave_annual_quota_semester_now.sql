@@ -26,12 +26,14 @@
 --    WHERE effective_from = DATE '2026-07-01' AND scheme = 'SEMESTER';
 --   INSERT INTO leave_balance_entries (employee_id, leave_year, period_key, quarter_key,
 --                                      entry_type, days, effective_on, reason)
---   SELECT employee_id, 2026, 'JUL_SEP', 'JUL_SEP', 'EXPIRY', -sum(days), current_date,
+--   SELECT employee_id, leave_year, 'JUL_SEP', quarter_key, 'EXPIRY', -days, current_date,
 --          'Pembatalan koreksi termin LEAVE-012: Juli-September 2026 kembali menjadi triwulan.'
 --     FROM leave_balance_entries
---    WHERE leave_year = 2026 AND quarter_key IN ('JUL_SEP', 'OCT_DEC') AND entry_type = 'EXPIRY'
---    GROUP BY employee_id HAVING sum(days) <> 0;
---   (the ledger is append-only, so the way back is a counter-entry, never a DELETE)
+--    WHERE leave_year = 2026 AND entry_type = 'EXPIRY'
+--      AND reason = 'Koreksi termin: Juli-Desember 2026 menjadi satu semester 6 hari, belum berakhir (LEAVE-012).';
+--   (the ledger is append-only, so the way back is a counter-entry, never a DELETE. It negates the
+--   entry this migration posted, found by its reason — the text in the INSERT below. Deriving the
+--   amount from the group's sum would restore nothing: this migration left that sum at 0.)
 
 SET LOCAL lock_timeout = '5s';
 
@@ -48,6 +50,10 @@ UPDATE leave_annual_quota_rules
 -- append-only (migration 0192), so nothing is deleted. Without this the balance screen would
 -- show 3 days left in the semester while the submission check allows 6, because the limit reads
 -- only OPENING/USAGE/USAGE_REVERSAL/ADJUSTMENT and never EXPIRY.
+--
+-- Only while that half year is still running. Run later — a backup restored in 2027, an
+-- environment that lagged behind — Juli-Desember 2026 has genuinely ended and its expiry is
+-- right, so there is nothing to cancel and the reason below would not be true either.
 INSERT INTO leave_balance_entries (
   employee_id, leave_year, period_key, quarter_key, entry_type, days, effective_on, reason
 )
@@ -57,5 +63,6 @@ SELECT employee_id, 2026, 'JUL_DEC', 'JUL_SEP', 'EXPIRY', -sum(days), current_da
  WHERE leave_year = 2026
    AND quarter_key IN ('JUL_SEP', 'OCT_DEC')
    AND entry_type = 'EXPIRY'
+   AND current_date <= DATE '2026-12-31'
  GROUP BY employee_id
 HAVING sum(days) <> 0;

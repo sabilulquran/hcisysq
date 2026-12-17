@@ -452,9 +452,10 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
       const id = await invitedBoard({ issuer: oidcIssuer, subject: `opaque:${randomUUID()}` });
       const invitation = randomUUID();
       await pool.query(
-        `INSERT INTO account_activation_invitations(id, account_id, state, email_status)
-         VALUES($1, $2, 'issued', 'sent')`,
-        [invitation, id],
+        `INSERT INTO account_activation_invitations(
+           id, account_id, state, identity_issuer, identity_subject, email_status, whatsapp_status, hub_access)
+         VALUES($1, $2, 'issued', $3, $4, 'sent', 'sent', 'granted')`,
+        [invitation, id, oidcIssuer, `opaque:${randomUUID()}`],
       );
 
       expect((await request("governance", "PATCH", `/admin/access/accounts/${id}/status`, { status: "active" })).statusCode).toBe(200);

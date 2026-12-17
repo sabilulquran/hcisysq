@@ -50,7 +50,7 @@ describe("REWARD-001 admin screen", () => {
     const source: SourceState = { status: "NOT_CONFIGURED", latestFinalMonth: "2026-10", manualImportOpen: true, fetch: null };
     const html = renderToStaticMarkup(<SourceBanner source={source} />);
     expect(html).toContain("Sumber belum tersedia");
-    expect(html).toContain("impor snapshot bulanan dari CSV");
+    expect(html).toContain("mengimpor data bulanan dari CSV");
     expect(sourceMessage("UNAVAILABLE").title).toBe("Papan skor belum bisa diambil");
     const exhausted = renderToStaticMarkup(<SourceBanner source={{ ...source, status: "UNAVAILABLE", fetch: {
       month: "2026-10", attempts: 72, lastAttemptAt: null, lastOutcome: "REWARD_SOURCE_UNAVAILABLE", exhaustedAt: "2026-11-06T00:00:00Z",

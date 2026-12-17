@@ -220,7 +220,7 @@ export function OrganizationManagerBulkTab({ session }: { session: AuthSession |
                 dibiarkan kosong ditolak. Pemeriksaan selalu dijalankan lebih dulu dan tidak menulis apa pun.
               </p>
               <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                Ini jalur cadangan untuk mode <strong>LEGACY</strong>. Hasil pemeriksaan juga menyebut atasan menurut
+                Ini cara cadangan selama persetujuan masih memakai data atasan lama. Hasil pemeriksaan juga menyebut atasan menurut
                 <strong> bagan organisasi yang berlaku</strong> sebagai usulan, dan menandai baris yang berbeda darinya. Usulan itu
                 tidak pernah diterapkan sendiri: yang berlaku hanya yang tertulis di berkas dan dikonfirmasi di sini.
               </p>
@@ -259,7 +259,7 @@ export function OrganizationManagerBulkTab({ session }: { session: AuthSession |
 
           {!canApply ? (
             <p className="mt-4 rounded-xl bg-warning-soft px-3 py-2 text-xs font-bold text-warning-ink">
-              Account ini dapat memeriksa berkas, tetapi penetapan atasan langsung dijalankan oleh pemegang kewenangan persetujuan.
+              Akun ini dapat memeriksa berkas, tetapi penetapan atasan langsung dijalankan oleh pemegang kewenangan persetujuan.
             </p>
           ) : null}
         </section>
@@ -275,7 +275,7 @@ export function OrganizationManagerBulkTab({ session }: { session: AuthSession |
       {step === "hasil" && applied ? (
         <WizardDone
           title="Penetapan atasan langsung diterapkan"
-          message={`${applied.appliedCount} atasan langsung diperbarui, ${applied.unchangedCount} baris memang sudah sesuai. Catatan audit batch: ${applied.batchId}.`}
+          message={`${applied.appliedCount} atasan langsung diperbarui, ${applied.unchangedCount} baris memang sudah sesuai. Nomor catatan perubahan: ${applied.batchId}.`}
         >
           <button
             type="button"
@@ -291,7 +291,7 @@ export function OrganizationManagerBulkTab({ session }: { session: AuthSession |
         <>
           <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
             <p className="text-sm font-bold text-brand-heading">{preview.sourceFilename}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Checksum SHA-256: {preview.checksumSha256.slice(0, 16)}…</p>
+            <p className="mt-1 text-xs text-muted-foreground">Sidik berkas: {preview.checksumSha256.slice(0, 16)}…</p>
 
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
               <SummaryCard label="Baris" value={preview.rowCount} tone="neutral" />
@@ -314,9 +314,7 @@ export function OrganizationManagerBulkTab({ session }: { session: AuthSession |
             {/* ORG-004: selisih dengan bagan adalah informasi paling berharga di layar ini. */}
             {preview.differsFromChartCount > 0 ? (
               <p className="mt-3 rounded-xl bg-warning-soft px-3 py-2 text-xs font-bold text-warning-ink">
-                {preview.differsFromChartCount} baris menetapkan atasan yang berbeda dari bagan organisasi yang berlaku. Berkas
-                tetap boleh diterapkan — mode LEGACY memang memakai kolom ini — tetapi periksa dulu kolom terakhir pada tabel
-                di bawah, karena di baris itulah HCIS akan menyetujui lewat jalur yang berbeda dari bagan.
+                {preview.differsFromChartCount} baris menetapkan atasan yang berbeda dari bagan organisasi yang berlaku. Berkas tetap boleh diterapkan, tetapi periksa dulu kolom terakhir pada tabel di bawah. Di baris itulah penyetuju di HCIS akan berbeda dari bagan.
               </p>
             ) : null}
 
@@ -340,7 +338,7 @@ export function OrganizationManagerBulkTab({ session }: { session: AuthSession |
             <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-border/70 bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs leading-5 text-muted-foreground">
                 {preview.applicable
-                  ? "Belum ada perubahan tersimpan. Konfirmasi menerapkan seluruh berkas sekaligus dalam satu transaksi."
+                  ? "Belum ada perubahan tersimpan. Setelah dikonfirmasi, seluruh isi berkas diterapkan sekaligus."
                   : "Satu baris yang ditolak membatalkan seluruh berkas. Perbaiki berkasnya, lalu periksa ulang."}
               </p>
               <div className="flex shrink-0 flex-wrap gap-2">

@@ -213,7 +213,7 @@ export function EmployeeDashboardPage() {
   const pendingApprovals = data?.annual.pendingApprovalCount ?? 0;
   const totalActions = pendingEmployeeResolution + needsCompletion + pendingApprovals;
   const hasOrganizationHcAccess = data?.special.hasHumanCapitalRole ?? false;
-  const additionalRole = pendingApprovals > 0 ? "Approver" : undefined;
+  const additionalRole = pendingApprovals > 0 ? "Penyetuju" : undefined;
   const accessLabel = hasOrganizationHcAccess ? "Human Capital" : additionalRole;
   const user = {
     name: employee?.fullName ?? "Pegawai",
@@ -320,10 +320,10 @@ export function EmployeeDashboardPage() {
 
               <p className="mt-4 text-xs leading-5 text-muted-foreground">
                 {data.attendance.result
-                  ? `Hasil canonical: kerja ${data.attendance.result.workedMinutes} menit · telat ${data.attendance.result.lateMinutes} menit · lembur disetujui ${data.attendance.result.overtimeMinutes} menit.`
+                  ? `Kerja ${data.attendance.result.workedMinutes} menit · terlambat ${data.attendance.result.lateMinutes} menit · lembur disetujui ${data.attendance.result.overtimeMinutes} menit.`
                   : data.attendance.schedule.state === "scheduled"
-                    ? "Jadwal hari ini sudah terbaca; belum ada hasil kehadiran yang dimaterialisasi."
-                    : "Tidak ada hasil kehadiran aktif untuk hari ini."}
+                    ? "Jadwal hari ini sudah ada. Hasil kehadirannya belum dihitung."
+                    : "Belum ada hasil kehadiran untuk hari ini."}
               </p>
               {clockToday ? (
                 <div className="mt-4 border-t border-border/70 pt-4">
@@ -426,7 +426,7 @@ export function EmployeeDashboardPage() {
                       <p className="mt-2 text-xs leading-5 text-muted-foreground">Hak tahunan dipenuhi melalui Cuti Akhir Semester dan Akhir Tahun Pelajaran.</p>
                     </>
                   ) : (
-                    <p className="mt-2 text-sm font-semibold text-warning-ink">Kelompok hak cuti belum dikonfigurasi.</p>
+                    <p className="mt-2 text-sm font-semibold text-warning-ink">Kelompok hak cuti belum diatur.</p>
                   )}
                 </div>
                 <CalendarDays className="h-5 w-5 text-cat-leave" aria-hidden="true" />

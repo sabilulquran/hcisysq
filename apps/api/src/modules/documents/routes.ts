@@ -206,7 +206,7 @@ export async function registerDocumentRoutes(
     if (!employeeId) {
       await send(reply, 403, {
         code: "EMPLOYEE_LINK_REQUIRED",
-        message: "Account employee tidak terhubung ke employee aktif.",
+        message: "Akun ini tidak terhubung ke pegawai aktif.",
       });
       return null;
     }

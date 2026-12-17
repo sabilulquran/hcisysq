@@ -239,7 +239,7 @@ export function loanEventLabel(eventType: string) {
 /** LOAN-002 §16.1: the rungs of the kasbon chain, named by role and never by job title text. */
 const APPROVER_ROLE_LABELS: Array<[string, string]> = [
   ["DIRECT_MANAGER", "Atasan langsung"],
-  ["UNIT_APPROVER", "Approver unit"],
+  ["UNIT_APPROVER", "Penyetuju unit"],
   ["SEAT_KEPALA_KEUANGAN", "Kepala Keuangan"],
   ["SEAT_DIREKTUR", "Direktur"],
   ["SEAT_KETUA_YAYASAN", "Ketua Yayasan"],
@@ -251,7 +251,7 @@ export function approverRoleLabel(sources: string[]) {
   const labels = APPROVER_ROLE_LABELS
     .filter(([source]) => sources.includes(source))
     .map(([, label]) => label);
-  return labels.join(" + ") || "Approver";
+  return labels.join(" + ") || "Penyetuju";
 }
 
 export function formatLoanMonth(month: string) {

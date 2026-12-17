@@ -73,6 +73,6 @@ describe("admin module catalog", () => {
     expect(adminServiceStageLabel("available")).toBe("Tersedia");
     expect(adminServiceStageLabel("planned")).toBe("Direncanakan");
     expect(adminServiceStageLabel("discovery")).toBe("Dalam perencanaan");
-    expect(adminServiceStageLabel("deferred")).toBe("Setelah MVP");
+    expect(adminServiceStageLabel("deferred")).toBe("Tahap berikutnya");
   });
 });

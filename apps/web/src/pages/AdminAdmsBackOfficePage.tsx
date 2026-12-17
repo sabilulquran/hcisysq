@@ -45,7 +45,7 @@ export function AdminAdmsBackOfficePage() {
     <AdminShell
       active="attendance-adms"
       title="Manajemen ADMS"
-      description="Satu ruang kerja untuk mesin fingerprint, pegawai, sinkronisasi, transaksi, kesehatan, dan audit."
+      description="Mesin fingerprint, PIN pegawai, sinkronisasi, transaksi, kondisi mesin, dan riwayat perubahan."
     >
       <AdmsManagementNav active="dashboard" />
 
@@ -53,7 +53,7 @@ export function AdminAdmsBackOfficePage() {
 
       <div className="mb-5 flex items-center justify-between gap-3">
         <div className={"rounded-xl border px-3 py-2 text-sm font-semibold " + (attention ? "border-warning-line bg-warning-soft text-warning-ink" : "border-success-line bg-success-soft text-success-ink")}>
-          {attention ? attention + " item perlu perhatian" : "Tidak ada item operasional yang perlu perhatian"}
+          {attention ? attention + " hal perlu perhatian" : "Tidak ada yang perlu perhatian"}
         </div>
         <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface-raised px-3 text-sm font-semibold disabled:opacity-60">
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Muat ulang
@@ -63,7 +63,7 @@ export function AdminAdmsBackOfficePage() {
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           ["Mesin online", `${summary.connectivity.online}/${summary.fleet.active}`, Fingerprint, "/admin/attendance/adms/health"],
-          ["PIN belum termap", summary.unmappedPinCount, Link2, "/admin/attendance/adms/users"],
+          ["PIN belum terhubung", summary.unmappedPinCount, Link2, "/admin/attendance/adms/users"],
           ["Perintah berjalan", summary.pendingJobCount, Workflow, "/admin/attendance/adms/jobs"],
           ["Perintah gagal 24 jam", summary.failedJob24hCount, HeartPulse, "/admin/attendance/adms/health"],
         ].map(([label, value, Icon, href]) => {
@@ -107,9 +107,9 @@ export function AdminAdmsBackOfficePage() {
 
         <article className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
           <h2 className="font-bold text-brand-heading">Hubungan pegawai</h2>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">Mesin hanya replica. Pegawai HCIS tetap sumber data utama dan hubungan PIN dibuat secara eksplisit.</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">Data utama pegawai ada di HCIS; mesin hanya menyimpan salinannya. PIN dihubungkan ke pegawai oleh petugas.</p>
           <div className="mt-4 space-y-2">
-            <a href="/admin/attendance/adms/users" className="flex items-center justify-between rounded-xl border border-border p-3 text-sm font-semibold text-brand-heading hover:bg-surface"><span>Kelola PIN belum termap</span><span>{summary.unmappedPinCount}</span></a>
+            <a href="/admin/attendance/adms/users" className="flex items-center justify-between rounded-xl border border-border p-3 text-sm font-semibold text-brand-heading hover:bg-surface"><span>Kelola PIN belum terhubung</span><span>{summary.unmappedPinCount}</span></a>
             <a href="/admin/attendance/adms/users" className="flex items-center justify-between rounded-xl border border-border p-3 text-sm font-semibold text-brand-heading hover:bg-surface"><span>Hubungan perlu ditinjau</span><span>{summary.reviewRequiredCount}</span></a>
           </div>
         </article>

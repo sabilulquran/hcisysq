@@ -27,7 +27,7 @@ function lifecycleText(value: string) {
 const alertLabels: Record<string, string> = {
   device_offline: "Mesin offline",
   connectivity_unknown: "Koneksi belum diketahui",
-  unmapped_pin: "PIN belum termap",
+  unmapped_pin: "PIN belum terhubung",
   failed_job: "Ada tindakan yang gagal",
   reconciliation_stale: "Pemulihan otomatis terlambat",
   source_ip_anomaly: "Alamat jaringan berubah-ubah, perlu ditinjau",
@@ -85,7 +85,7 @@ export function AdminAdmsHealthPage() {
               )}
             </div>
             <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
-              <span>PIN belum termap: <strong className="text-brand-heading">{item.unmappedPinCount}</strong></span>
+              <span>PIN belum terhubung: <strong className="text-brand-heading">{item.unmappedPinCount}</strong></span>
               <span>Tindakan gagal 24 jam: <strong className="text-brand-heading">{item.failedJob24hCount}</strong></span>
               <span>Alamat jaringan 24 jam: <strong className="text-brand-heading">{item.sourceIp24hCount}</strong></span>
             </div>

@@ -78,7 +78,7 @@ const NO_READ_ACCESS = { report: false, perPerson: false, transfers: false };
  * here instead of letting HC find out at drafting time.
  */
 export const payslipLayoutUnreadableNote =
-  "Kebijakan tata letak slip (PAYSLIP_LAYOUT) yang berlaku pada tanggal gajian periode ini tidak terbaca. "
+  "Kebijakan tata letak slip yang berlaku pada tanggal gajian periode ini tidak terbaca. "
   + "Siapkan slip akan ditolak sampai isi kebijakan itu diperbaiki di /admin/payroll/reference → Kebijakan.";
 
 /**
@@ -221,7 +221,7 @@ export function AdminPayrollPeriodPage() {
         const outcome = await draftPayrollPayslips(periodId);
         const conflicts = outcome.importConflicts.length;
         return `Slip disiapkan: ${outcome.drafted} baru, ${outcome.revised} revisi, ${outcome.alreadyCurrent} tidak berubah${
-          conflicts > 0 ? `; ${conflicts} pegawai memakai slip batch impor dan dilewati.` : "."
+          conflicts > 0 ? `; ${conflicts} pegawai memakai slip hasil impor dan dilewati.` : "."
         }`;
       }
       const outcome = await publishPayrollPayslips(periodId);
@@ -297,12 +297,12 @@ export function AdminPayrollPeriodPage() {
             <span className="text-xs text-muted-foreground">{period.resultCount} pegawai dihitung</span>
             {period.blockerCount > 0 ? (
               <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs text-destructive">
-                {period.blockerCount} blocker
+                {period.blockerCount} masalah
               </span>
             ) : null}
             {period.resultCount > 0 && !period.hasCurrentCalculation ? (
               <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-400">
-                input berubah sejak perhitungan terakhir
+                data berubah sejak perhitungan terakhir
               </span>
             ) : null}
             {period.reopenCount > 0 ? (

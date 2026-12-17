@@ -179,8 +179,7 @@ export function EmployeeLoansPage() {
         <p className="sq-eyebrow text-brand-primary-deep">Keuangan Saya</p>
         <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Pinjaman</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Ajukan pinjaman tanpa bunga. Atasan langsung lalu approver unit menyetujui, kemudian Keuangan mencairkan dan
-          menetapkan jadwal cicilan. Cicilan belum dipotong otomatis dari gaji; Keuangan mencatat setiap pembayaran di sini.
+          Ajukan pinjaman tanpa bunga. Atasan langsung lalu penyetuju unit menyetujui, kemudian Keuangan mencairkan dan menetapkan jadwal cicilan. Cicilan belum dipotong otomatis dari gaji; Keuangan mencatat setiap pembayaran di sini.
         </p>
 
         {error && !loanId ? <div className="mt-5 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}

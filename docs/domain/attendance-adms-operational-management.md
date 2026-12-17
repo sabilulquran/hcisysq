@@ -85,7 +85,7 @@ Audit
 Menjawab:
 - berapa mesin online/offline/unknown;
 - berapa mesin baru terdeteksi;
-- berapa PIN belum termap;
+- berapa PIN belum terhubung;
 - berapa hubungan perlu review;
 - berapa job/perintah gagal atau menunggu;
 - apa masalah yang membutuhkan perhatian sekarang.
@@ -140,7 +140,7 @@ Alert dihitung dari evidence, bukan dugaan bisnis.
 Minimum:
 - active device offline;
 - active device connectivity unknown;
-- PIN belum termap;
+- PIN belum terhubung;
 - recent failed command;
 - stale enabled reconciliation;
 - source-IP churn/anomaly;
@@ -257,7 +257,7 @@ Rollback:
 
 1. Sidebar tidak lagi menampilkan tiga entry ADMS terpisah.
 2. Manajemen ADMS mempunyai internal navigation untuk fleet, mapping, jobs, transactions, health, dan audit.
-3. PIN belum termap dapat dikelola lintas mesin tanpa membuka URL detail satu per satu.
+3. PIN belum terhubung dapat dikelola lintas mesin tanpa membuka URL detail satu per satu.
 4. Mapping tetap explicit; tidak ada auto-map.
 5. Fleet user sync membedakan desired dan observed state.
 6. Human Capital Admin tidak melihat physical parity/canary sebagai primary workflow.

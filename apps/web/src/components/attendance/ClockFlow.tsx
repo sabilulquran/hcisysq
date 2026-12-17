@@ -386,7 +386,7 @@ export function ClockFlow({
       <section className="py-6 text-center" aria-live="polite">
         <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" />
         <h3 ref={headingRef} tabIndex={-1} className="mt-3 text-base font-bold text-brand-heading outline-none">Presensi sedang dikirim</h3>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">Tunggu jawaban server. Jangan mengirim presensi lagi.</p>
+        <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">Tunggu sebentar. Jangan mengirim presensi lagi.</p>
       </section>
     );
   }
@@ -525,7 +525,7 @@ function RetryOutstanding({
     <section>
       <h3 ref={headingRef} tabIndex={-1} className="text-base font-bold text-brand-heading outline-none">Pengiriman belum terkonfirmasi</h3>
       <p className="mt-1 text-sm leading-6 text-muted-foreground">
-        {CLOCK_ACTION_LABEL[attempt.action]} sebelumnya belum dijawab server. Kirim ulang data yang sama; server tidak akan membuat presensi kedua.
+        {CLOCK_ACTION_LABEL[attempt.action]} sebelumnya belum mendapat jawaban dari HCIS. Kirim ulang data yang sama; presensi tidak akan tercatat dua kali.
       </p>
       {error ? <ErrorBox message={error} /> : null}
       <img

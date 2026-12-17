@@ -144,6 +144,10 @@ FAQ Justifikasi/Koreksi waktu, tukar shift, dan jadwal salah masih sesuai layar 
 
 **Rollback/recovery:** hapus baris `help_audit_events`, `help_article_revisions`, dan `help_articles` untuk dua id FAQ baru (tercantum di migration). Teks empat artikel yang dikoreksi dikembalikan dengan menjalankan bagian `draft`/`draft_revision` migration dengan teks lama dan baru ditukar, atau oleh HC di layar admin bila sudah terbit. Build lama membaca artikel yang sama tanpa perubahan perilaku.
 
+### 8.4 Istilah isi awal mengikuti layar (2026-12-17)
+
+Layar pegawai tidak lagi memakai kata "approval", "approver", "server", atau "kalkulasi", dan tab di HP bernama **Persetujuan** (UI-LANG-001, `docs/design/ui-guidelines.md`). Isi awal Pusat Bantuan masih mengutip kata lama. Migration `0201_help_center_plain_language.sql` mengganti kata dan kutipan label itu saja, tanpa mengubah arti, aturan, atau angka, dengan aturan 8.1 yang sama: draf awal yang belum disentuh dikoreksi di tempat tetap versi 1, terbitan isi awal yang belum pernah disimpan HC disunting dengan versi naik, suntingan dan arsip HC dibiarkan. Artikel yang sudah disimpan HC dan masih menyebut kata lama diperbaiki HC di layar admin.
+
 ## 9. API
 
 Kontrak: `docs/api/help-center.openapi.yaml`.

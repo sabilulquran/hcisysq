@@ -64,7 +64,7 @@ describe("LOAN-002 approval seat screen", () => {
     expect(summary).toContain("1 kursi belum siap");
     expect(summary).toContain(APPROVAL_SEAT_LABELS.KETUA_YAYASAN);
     // The instruction names the role and says where it is granted, because it is not granted here.
-    expect(APPROVAL_SEAT_STATE_HINTS.ACCOUNT_CAPABILITY_MISSING).toContain("governance_loan_approver");
+    expect(APPROVAL_SEAT_STATE_HINTS.ACCOUNT_CAPABILITY_MISSING).toContain("Governance Loan Approver");
     expect(APPROVAL_SEAT_STATE_HINTS.ACCOUNT_CAPABILITY_MISSING).toContain("SQ Hub");
   });
 

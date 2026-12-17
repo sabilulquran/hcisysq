@@ -118,7 +118,7 @@ export function logUrl(url: string) {
 
 const INTERNAL_ERROR_BODY = {
   code: "INTERNAL_ERROR",
-  message: "Terjadi kesalahan pada server. Coba lagi beberapa saat.",
+  message: "Terjadi kesalahan di HCIS. Coba lagi beberapa saat.",
 };
 
 export function securityHeaders(config: Pick<ApiConfig, "NODE_ENV">): Record<string, string> {
@@ -306,7 +306,7 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
     ) {
       return reply.status(409).send({
         code: "ADMS_MAPPING_OVERLAP",
-        message: "Rentang mapping PIN bertabrakan dengan histori mapping yang sudah ada.",
+        message: "Masa berlaku PIN ini bertumpuk dengan riwayat hubungan PIN yang sudah ada.",
       });
     }
     if (

@@ -102,7 +102,7 @@ export function EmployeeListEmpty({ scope }: { scope: EmployeeManagementScopeFil
   return (
     <div className="p-10 text-center">
       <p className="text-sm font-semibold text-foreground">Belum ada pegawai yang cocok.</p>
-      <p className="mt-1 text-sm text-muted-foreground">Jika database masih kosong, mulai dari menu Impor Pegawai.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Jika belum ada data pegawai, mulai dari menu Impor Pegawai.</p>
     </div>
   );
 }
@@ -197,7 +197,7 @@ export function AdminEmployeesPage() {
     <AdminShell
       active="employees"
       title="Data Pegawai"
-      description="Employee master read-only. Gunakan pencarian dan filter untuk review data hasil import; detail pegawai dipakai untuk reporting line dan kesiapan account."
+      description="Cari dan saring data pegawai. Atasan langsung dan akun diatur di detail pegawai."
     >
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[

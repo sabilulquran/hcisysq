@@ -10,7 +10,7 @@ export function NotFoundPage() {
         <p className="sq-eyebrow mt-5 text-brand-primary-deep">404</p>
         <h1 className="mt-2 font-display text-2xl font-bold text-brand-heading">Halaman tidak tersedia</h1>
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
-          Alamat ini tidak tersedia untuk account Anda atau halaman yang dituju tidak ditemukan.
+          Halaman ini tidak ditemukan atau tidak tersedia untuk akun Anda.
         </p>
         <a
           href="/"

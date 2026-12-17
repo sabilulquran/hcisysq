@@ -117,8 +117,8 @@ export const APPROVAL_SEAT_STATE_HINTS: Readonly<Record<ApprovalSeatState, strin
   SEAT_HELD_BY_REQUESTER: "Pegawai yang ditanyakan menduduki kursi ini, sehingga kasbonnya sendiri tidak dapat melewati rantai ini.",
   ACCOUNT_CAPABILITY_MISSING:
     "Jabatannya diduduki akun Organ Yayasan, tetapi akun itu belum aktif atau belum diberi peran"
-    + " penyetuju pinjaman (`governance_loan_approver`). Selama itu setiap kasbon yang sampai ke"
-    + " kursi ini ditolak. Perannya diberikan lewat kanal SQ Hub, bukan dari layar ini.",
+    + " penyetuju pinjaman (nama perannya: Governance Loan Approver). Selama itu setiap kasbon yang sampai ke"
+    + " kursi ini ditolak. Perannya diberikan lewat SQ Hub, bukan dari layar ini.",
   HOLDER_ACCOUNT_NOT_ACTIVE:
     "Kursi ini berpejabat, tetapi akun pejabatnya belum aktif dan tidak ada Plt yang siap. Kasbon"
     + " tertahan di kursi ini dan tidak dialihkan ke kursi lain. Aktifkan akunnya lewat SQ Hub, atau"

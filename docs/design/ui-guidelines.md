@@ -51,6 +51,34 @@ Do not hardcode status meaning per page. Status needs label/icon/text and may us
 - Do not reveal restricted data that is unnecessary for a decision.
 - Payslip employee views are read-only.
 
+## Screen language (UI-LANG-001)
+
+Everything an employee, HC, or board member reads on a main screen is everyday Indonesian: screen text, notifications, and the `message` of an API error, because the web shows that message as it is. No programming terms, no English enum, no slogan. Say what happened and what the reader can do next.
+
+| Do not show | Write |
+|---|---|
+| approval, approver, approver unit | persetujuan, penyetuju, penyetuju unit |
+| account, role, assignment, scope | akun, peran, penugasan peran, cakupan |
+| canonical, materialized, dikalkulasi (status) | hasil, belum dihitung |
+| snapshot, disnapshot | "ditetapkan saat diajukan", "data bulanan" |
+| payslip, draft, publish, batch, commit | slip gaji, draf, terbitkan, berkas/impor, simpan |
+| preview, dry-run, import, export | periksa, impor, ekspor |
+| mapping, termap | hubungan PIN, terhubung |
+| roster, evidence, blocker | jadwal, bukti, masalah |
+| server, backend, rollout, MVP, roadmap | HCIS, (leave out) |
+
+Rules:
+
+- Only the words change. `code`, field names, enum values, routes, and permissions stay English and stay stable; tests and clients match on `code`, never on `message`.
+- An error code may stay in brackets when HC needs it to help, for example `(Kode 500 / 42703)`.
+- Technical detail is allowed in a panel or page named as technical and closed to ordinary readers: the ADMS diagnostics, physical-check, and device-operation pages, whose typed confirmations (`SYNC TIME …`) must match the API.
+- The banner title "Mode persetujuan: Legacy — …" in Struktur Organisasi stays as decided in the Kepala HCM review (ORG-008 §4.1).
+- The attendance and organization glossaries (ATT-011 §3, ORG-008 §3) still apply to their own screens.
+
+## Lines
+
+`apps/web/src/styles.css` gives every element `border-color: var(--border)` in the base layer. Tailwind v4 otherwise draws a border in the text colour, which made table and card lines black. Use `border`, `border-b`, or `divide-y` alone for an ordinary line, and add a colour class only when the line means something (danger, selected).
+
 ## Accessibility
 
 - Target minimum WCAG 2.1 AA.

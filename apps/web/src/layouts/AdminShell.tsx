@@ -149,10 +149,10 @@ const navGroups: AdminNavGroup[] = [
     ],
   },
   {
-    label: "Payslip",
+    label: "Gaji",
     category: "pay",
     items: [
-      { key: "payslips", label: "Pengelolaan Payslip", href: "/admin/payslips", icon: WalletCards },
+      { key: "payslips", label: "Pengelolaan Slip Gaji", href: "/admin/payslips", icon: WalletCards },
       { key: "payroll", label: "Payroll", href: "/admin/payroll", icon: Calculator },
       // AUTH-015: the kasbon register (Staf Keuangan) and payroll reference data had no menu entry;
       // a loans-only account could reach it only by typing the address. Shown per canAccessAdminPath.
@@ -172,7 +172,7 @@ const navGroups: AdminNavGroup[] = [
   },
   {
     label: "Sistem",
-    items: [{ key: "access", label: "Account & Akses", href: "/admin/access", icon: KeyRound }],
+    items: [{ key: "access", label: "Akun & Akses", href: "/admin/access", icon: KeyRound }],
   },
   {
     label: "Modul",

@@ -244,12 +244,12 @@ export function HcPlannedLeavePage() {
         <div className="border-b border-border/70 px-5 py-4">
           <h2 className="text-base font-bold text-brand-heading">Persetujuan Cuti Tanpa Gaji</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Ini adalah keputusan Human Capital setelah Kepala Satuan Kerja / Unit Approver menyetujui.
+            Human Capital memutuskan setelah Kepala Satuan Kerja / Penyetuju Unit menyetujui.
           </p>
         </div>
         {!canActualApprove ? (
           <p className="px-5 py-8 text-sm text-muted-foreground">
-            Akun ini memiliki akses validasi, tetapi tidak memiliki mandat actual approval Cuti Tanpa Gaji.
+            Akun ini dapat memeriksa pengajuan, tetapi tidak berwenang menyetujui Cuti Tanpa Gaji.
           </p>
         ) : approvalQueue.length === 0 ? (
           <p className="px-5 py-8 text-sm text-muted-foreground">Tidak ada Cuti Tanpa Gaji yang menunggu keputusan.</p>
@@ -264,7 +264,7 @@ export function HcPlannedLeavePage() {
                       {formatDate(item.startOn)} – {formatDate(item.endOn)} · {item.workingDays} hari kerja · {item.validationSummary.calendarDurationDays ?? "—"} hari kalender
                     </p>
                     <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                      Pengajuan ini dicatat sebagai tidak bergaji untuk downstream. Tidak ada perhitungan potongan payroll pada langkah ini.
+                      Pengajuan ini dicatat sebagai cuti tanpa gaji. Potongan gajinya tidak dihitung pada langkah ini.
                     </p>
                     {(item.validationSummary.criticalPeriods ?? []).length > 0 ? (
                       <p className="mt-2 rounded-xl border border-warning-line bg-warning-soft px-3 py-2 text-xs font-semibold text-warning-ink">

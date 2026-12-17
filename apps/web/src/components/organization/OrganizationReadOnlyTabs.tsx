@@ -240,7 +240,7 @@ export function OrganizationReadinessTab({
                 <IssueLine
                   tone="warning"
                   count={readiness.unresolvedManager}
-                  label="pegawai yang atasannya belum ditunjuk bagan — sebabnya tidak dirinci oleh server ini, dan bisa termasuk yang belum punya unit"
+                  label="pegawai yang atasannya belum ditunjuk bagan — sebabnya belum dirinci, dan bisa termasuk yang belum punya unit"
                   actionLabel="Lihat"
                   onAction={() => onOpenIssue("UNRESOLVED_MANAGER")}
                 />
@@ -324,7 +324,7 @@ export function OrganizationReadinessTab({
       {readiness.comparison ? (
         <Panel
           title="Dibanding data atasan lama"
-          description="Perbandingan ini hanya membaca. Ia tidak mengubah mode persetujuan dan tidak menulis apa pun."
+          description="Perbandingan ini hanya untuk dilihat dan tidak mengubah apa pun."
         >
           <div className="grid gap-3 sm:grid-cols-4">
             {[
@@ -394,7 +394,7 @@ export function OrganizationPeopleTab({
     <div className="space-y-5">
       <Panel
         title="Pegawai"
-        description="Atasan langsung dihitung server dengan aturan yang sama seperti persetujuan. Klik satu baris untuk melihat alasannya."
+        description="Atasan langsung ditentukan dengan aturan yang sama seperti persetujuan. Klik satu baris untuk melihat alasannya."
       >
         <div className="flex flex-col gap-2 sm:flex-row">
           <span className="relative block flex-1">
@@ -648,7 +648,7 @@ export function OrganizationApprovalCheckTab({
     <div className="space-y-5">
       <Panel
         title="Cek persetujuan"
-        description="Server yang menentukan siapa menyetujui, termasuk Plt dan jabatan kosong. Layar ini tidak menebak."
+        description="Siapa yang menyetujui ditentukan HCIS menurut aturan persetujuan, termasuk untuk Plt dan jabatan kosong."
       >
         <form
           onSubmit={(event) => { event.preventDefault(); onSubmit(); }}

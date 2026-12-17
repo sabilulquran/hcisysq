@@ -79,7 +79,7 @@ function addStep(
       || (principalType === "ACCOUNT" && !hasAccount)) {
     throw new LeaveApprovalConfigurationError(
       "APPROVAL_CHAIN_EMPTY",
-      "Rantai approval berisi principal yang ambigu atau tidak valid.",
+      "Penyetuju pengajuan ini belum jelas. Hubungi Human Capital.",
     );
   }
   const key = principalType === "ACCOUNT" ? principal.accountId! : principal.employeeId!;
@@ -102,7 +102,7 @@ export function resolveLeaveLineApprovalChain(
   if (!input.directManagerEmployeeId) {
     throw new LeaveApprovalConfigurationError(
       "DIRECT_MANAGER_MISSING",
-      "Atasan langsung belum dikonfigurasi.",
+      "Atasan langsung belum diatur.",
     );
   }
 
@@ -116,7 +116,7 @@ export function resolveLeaveLineApprovalChain(
   if (!input.unitApproverEmployeeId) {
     throw new LeaveApprovalConfigurationError(
       "UNIT_APPROVER_MISSING",
-      "Approver unit belum dikonfigurasi.",
+      "Penyetuju unit belum diatur.",
     );
   }
 
@@ -138,7 +138,7 @@ export function resolveLeaveLineApprovalChain(
   if (steps.length === 0) {
     throw new LeaveApprovalConfigurationError(
       "APPROVAL_CHAIN_EMPTY",
-      "Rantai approval tidak memiliki approver yang valid.",
+      "Penyetuju pengajuan ini belum ditetapkan. Hubungi Human Capital.",
     );
   }
 
@@ -166,7 +166,7 @@ export function snapshotResolvedLeaveAuthorities(
   if (steps.length === 0) {
     throw new LeaveApprovalConfigurationError(
       "APPROVAL_CHAIN_EMPTY",
-      "Rantai approval tidak memiliki approver yang valid.",
+      "Penyetuju pengajuan ini belum ditetapkan. Hubungi Human Capital.",
     );
   }
   return steps;

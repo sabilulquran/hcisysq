@@ -133,8 +133,7 @@ export function AdminPayrollPage() {
           <section className="rounded-lg border bg-card p-4">
             <h2 className="text-sm font-semibold">Buat periode</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Jendela cutoff dan tanggal gajian memakai default kebijakan; keduanya dapat diubah setelah periode dibuat.
-              THR dibayar paling lambat sesuai kebijakan THR sebelum hari raya; batasnya diperiksa saat dihitung.
+              Masa cutoff dan tanggal gajian mengikuti kebijakan; keduanya dapat diubah setelah periode dibuat. THR dibayar paling lambat sesuai kebijakan THR sebelum hari raya; batasnya diperiksa saat dihitung.
             </p>
             <div className="mt-3 flex flex-wrap items-end gap-3">
               <label className="text-sm">
@@ -241,7 +240,7 @@ export function AdminPayrollPage() {
                       <span className="text-muted-foreground">{period.resultCount} pegawai</span>
                       {period.blockerCount > 0 ? (
                         <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-destructive">
-                          {period.blockerCount} blocker
+                          {period.blockerCount} masalah
                         </span>
                       ) : null}
                       {period.resultCount > 0 && !period.hasCurrentCalculation ? (

@@ -128,11 +128,11 @@ function assertInvitable(account: AccountRow) {
   if (account.principalType !== "EMPLOYEE") {
     throw refusal(
       "ACTIVATION_INVITE_EMPLOYEE_ONLY",
-      "Kirim aktivasi hanya untuk account pegawai. Account Organ Yayasan memakai alur pemetaan Akun SQ.",
+      "Kirim aktivasi hanya untuk akun pegawai. Akun Organ Yayasan memakai alur pemetaan Akun SQ.",
     );
   }
   if (account.status !== "invited") {
-    throw refusal("ACCOUNT_NOT_INVITED", "Aktivasi hanya dapat dikirim untuk account yang masih berstatus Disiapkan.");
+    throw refusal("ACCOUNT_NOT_INVITED", "Aktivasi hanya dapat dikirim untuk akun yang masih berstatus Disiapkan.");
   }
   if (!account.employeeId || account.employeeStatus !== "active") {
     throw refusal("EMPLOYEE_NOT_ACTIVE", "Aktivasi hanya untuk pegawai yang masih aktif.");
@@ -242,8 +242,8 @@ export class ActivationInvitationService {
             throw refusal(
               error.code === "IDENTITY_ALREADY_ASSIGNED" ? "AKUN_SQ_ALREADY_MAPPED" : "ACCOUNT_MAPPED_TO_OTHER_AKUN_SQ",
               error.code === "IDENTITY_ALREADY_ASSIGNED"
-                ? "Akun SQ pegawai ini sudah terhubung ke account HCIS lain."
-                : "Account ini sudah terhubung ke Akun SQ lain. Pemetaan perlu diperiksa operator.",
+                ? "Akun SQ pegawai ini sudah terhubung ke akun HCIS lain."
+                : "Akun ini sudah terhubung ke Akun SQ lain. Pemetaan perlu diperiksa operator.",
             );
           }
           throw error;
@@ -339,7 +339,7 @@ export class ActivationInvitationService {
         FOR UPDATE OF a`,
       [accountId],
     )).rows[0];
-    if (!row) throw refusal("ACCOUNT_NOT_FOUND", "Account tidak ditemukan.", 404);
+    if (!row) throw refusal("ACCOUNT_NOT_FOUND", "Akun tidak ditemukan.", 404);
     return row;
   }
 
@@ -395,14 +395,14 @@ export class ActivationInvitationService {
     if (recent?.lastAt && Date.now() - recent.lastAt.getTime() < cooldownMs) {
       throw refusal(
         "ACTIVATION_INVITE_RATE_LIMITED",
-        `Aktivasi untuk account ini baru saja dikirim. Tunggu ${INVITATION_COOLDOWN_MINUTES} menit sebelum mengirim ulang.`,
+        `Aktivasi untuk akun ini baru saja dikirim. Tunggu ${INVITATION_COOLDOWN_MINUTES} menit sebelum mengirim ulang.`,
         429,
       );
     }
     if ((recent?.dayCount ?? 0) >= INVITATION_DAILY_LIMIT) {
       throw refusal(
         "ACTIVATION_INVITE_RATE_LIMITED",
-        `Aktivasi untuk account ini sudah dikirim ${INVITATION_DAILY_LIMIT} kali dalam 24 jam. Coba lagi besok.`,
+        `Aktivasi untuk akun ini sudah dikirim ${INVITATION_DAILY_LIMIT} kali dalam 24 jam. Coba lagi besok.`,
         429,
       );
     }

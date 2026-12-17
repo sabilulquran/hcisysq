@@ -113,7 +113,7 @@ export function EmployeeApprovalsPage() {
       setError(
         cause instanceof EmployeeLeaveApiError
           ? cause.message
-          : "Antrean approval tidak dapat dimuat.",
+          : "Daftar persetujuan tidak dapat dimuat.",
       );
     } finally {
       setLoading(false);
@@ -164,7 +164,7 @@ export function EmployeeApprovalsPage() {
       initials: initials(employee?.fullName ?? "P"),
       position: employee?.positionName ?? "Pegawai",
       unit: employee?.unitName ?? "Yayasan Sabilul Qur'an",
-      additionalRole: "Approver",
+      additionalRole: "Penyetuju",
     };
   }, [summary]);
 
@@ -189,7 +189,7 @@ export function EmployeeApprovalsPage() {
       const message =
         cause instanceof EmployeeLeaveApiError
           ? cause.message
-          : "Keputusan approval tidak dapat disimpan.";
+          : "Keputusan Anda tidak dapat disimpan.";
       if (decision === "approve") setError(message);
       return message;
     } finally {
@@ -207,7 +207,7 @@ export function EmployeeApprovalsPage() {
           Persetujuan
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Hanya tahap approval yang sedang aktif yang muncul di sini. Rantai approver sudah disnapshot saat pegawai mengajukan cuti, perjalanan dinas, atau pinjaman.
+          Di sini hanya tampil pengajuan yang sedang menunggu keputusan Anda. Urutan penyetujunya ditetapkan saat pegawai mengajukan cuti, perjalanan dinas, atau pinjaman.
         </p>
       </section>
 
@@ -238,7 +238,7 @@ export function EmployeeApprovalsPage() {
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Memuat antrean...
           </div>
         ) : items.length === 0 ? (
-          <p className="px-5 py-10 text-sm text-muted-foreground">Tidak ada approval yang menunggu.</p>
+          <p className="px-5 py-10 text-sm text-muted-foreground">Tidak ada pengajuan cuti yang menunggu persetujuan.</p>
         ) : (
           <div className="divide-y divide-border/70">
             {items.map((item) => (

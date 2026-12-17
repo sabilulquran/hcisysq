@@ -135,7 +135,7 @@ export function LoginPageView({
           className="rounded-xl border border-destructive/15 bg-destructive/5 px-4 py-3 text-sm text-destructive"
           role="alert"
         >
-          HCIS belum dapat memuat konfigurasi autentikasi. Muat ulang halaman untuk mencoba lagi.
+          HCIS belum dapat menyiapkan halaman masuk. Muat ulang halaman untuk mencoba lagi.
         </p>
       )}
     </AuthLayout>

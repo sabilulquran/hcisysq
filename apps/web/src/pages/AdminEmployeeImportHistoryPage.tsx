@@ -23,6 +23,12 @@ function statusClass(status: EmployeeImportHistoryItem["status"]) {
   return "bg-warning-soft text-warning-ink";
 }
 
+function statusText(status: EmployeeImportHistoryItem["status"]) {
+  if (status === "committed") return "Disimpan";
+  if (status === "failed") return "Gagal";
+  return "Diperiksa";
+}
+
 export function AdminEmployeeImportHistoryPage() {
   const [items, setItems] = useState<EmployeeImportHistoryItem[]>([]);
   const [page, setPage] = useState(1);
@@ -47,7 +53,7 @@ export function AdminEmployeeImportHistoryPage() {
         setError(
           cause instanceof AdminApiError
             ? cause.message
-            : "Riwayat import tidak dapat dimuat.",
+            : "Riwayat impor tidak dapat dimuat.",
         );
       })
       .finally(() => {
@@ -62,7 +68,7 @@ export function AdminEmployeeImportHistoryPage() {
     <AdminShell
       active="history"
       title="Riwayat Impor Pegawai"
-      description="Audit ringkas setiap proses import, terbaru di atas, beserta checksum, counts, waktu, dan akun yang melakukan preview/commit."
+      description="Riwayat setiap impor, terbaru di atas: jumlah baris, waktu, dan akun yang memeriksa serta menyimpannya."
     >
       <div className="mb-4 flex justify-end">
         <button
@@ -80,7 +86,7 @@ export function AdminEmployeeImportHistoryPage() {
         {error ? (
           <div className="p-6 text-sm text-destructive">{error}</div>
         ) : loading ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">Memuat riwayat import...</div>
+          <div className="p-8 text-center text-sm text-muted-foreground">Memuat riwayat impor...</div>
         ) : items.length ? (
           <>
             <div className="overflow-x-auto">
@@ -91,10 +97,10 @@ export function AdminEmployeeImportHistoryPage() {
                     <th className="px-4 py-3 font-semibold">File</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
                     <th className="px-4 py-3 font-semibold">Baris</th>
-                    <th className="px-4 py-3 font-semibold">Insert / Update</th>
-                    <th className="px-4 py-3 font-semibold">Warning / Error</th>
-                    <th className="px-4 py-3 font-semibold">Actor</th>
-                    <th className="px-4 py-3 font-semibold">Checksum</th>
+                    <th className="px-4 py-3 font-semibold">Baru / Diperbarui</th>
+                    <th className="px-4 py-3 font-semibold">Peringatan / Kesalahan</th>
+                    <th className="px-4 py-3 font-semibold">Pelaku</th>
+                    <th className="px-4 py-3 font-semibold">Sidik berkas</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
@@ -102,21 +108,21 @@ export function AdminEmployeeImportHistoryPage() {
                     <tr key={item.importId} className="align-top hover:bg-surface/60">
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
                         <p>{formatDate(item.createdAt)}</p>
-                        {item.committedAt ? <p className="mt-1">Commit: {formatDate(item.committedAt)}</p> : null}
+                        {item.committedAt ? <p className="mt-1">Disimpan: {formatDate(item.committedAt)}</p> : null}
                       </td>
                       <td className="max-w-64 px-4 py-3">
                         <p className="truncate font-semibold text-foreground">{item.sourceFilename}</p>
                         <p className="mt-1 text-2xs text-muted-foreground">{item.importId}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${statusClass(item.status)}`}>{item.status}</span>
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${statusClass(item.status)}`}>{statusText(item.status)}</span>
                       </td>
                       <td className="px-4 py-3 font-semibold">{item.rowCount}</td>
                       <td className="px-4 py-3 text-muted-foreground">{item.insertCount} / {item.updateCount}</td>
                       <td className="px-4 py-3 text-muted-foreground">{item.warningCount} / {item.errorCount}</td>
                       <td className="px-4 py-3 text-xs text-muted-foreground">
-                        <p>Preview: {item.createdByEmail ?? "—"}</p>
-                        <p className="mt-1">Commit: {item.committedByEmail ?? "—"}</p>
+                        <p>Diperiksa: {item.createdByEmail ?? "—"}</p>
+                        <p className="mt-1">Disimpan: {item.committedByEmail ?? "—"}</p>
                       </td>
                       <td className="px-4 py-3 font-mono text-2xs text-muted-foreground">{item.checksumSha256.slice(0, 16)}…</td>
                     </tr>
@@ -137,8 +143,8 @@ export function AdminEmployeeImportHistoryPage() {
           </>
         ) : (
           <div className="p-10 text-center">
-            <p className="text-sm font-semibold text-foreground">Belum ada riwayat import.</p>
-            <p className="mt-1 text-sm text-muted-foreground">Preview pertama akan muncul di sini meskipun belum di-commit.</p>
+            <p className="text-sm font-semibold text-foreground">Belum ada riwayat impor.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Berkas pertama yang diperiksa akan muncul di sini meskipun belum disimpan.</p>
           </div>
         )}
       </section>

@@ -36,8 +36,8 @@ describe("AUTH-011 role-assignment controls follow backend authorization context
     const actor = session("SUPER_ADMIN", ["access.manage", "access.roles.assign"]);
     expect(canManageRoleAssignments(actor)).toBe(true);
     const html = render(actor);
-    expect(html).toContain("Tambah role tambahan");
-    expect(html).toContain("Tambah assignment");
+    expect(html).toContain("Tambah peran</h2>");
+    expect(html).toMatch(/Tambah peran\s*<\/button>/);
     expect(html).toContain(">Cabut</button>");
     expect(html).toContain("Synthetic Human Capital");
   });
@@ -53,13 +53,13 @@ describe("AUTH-011 role-assignment controls follow backend authorization context
     ]) {
       expect(canManageRoleAssignments(actor)).toBe(false);
       const html = render(actor);
-      expect(html).not.toContain("Tambah role tambahan");
-      expect(html).not.toContain("Tambah assignment");
+      expect(html).not.toContain("Tambah peran</h2>");
+      expect(html).not.toMatch(/Tambah peran\s*<\/button>/);
       expect(html).not.toContain(">Cabut</button>");
       expect(html).toContain("hanya dapat diberikan atau dicabut oleh Super Admin");
       // Existing assignments and account administration stay visible.
       expect(html).toContain("Synthetic Human Capital");
-      expect(html).toContain("Daftar account");
+      expect(html).toContain("Daftar akun");
     }
   });
 });
@@ -102,14 +102,14 @@ describe("AUTH-002-INVITE activation controls", () => {
       <AdminAccessWorkspace session={hc} data={{ ...data, activationMethod: "invitation", accounts: [invited] }} onDataChange={() => undefined} />,
     );
     expect(html).toContain(">Kirim aktivasi</button>");
-    expect(html).not.toContain("Buat link aktivasi");
+    expect(html).not.toContain("Buat tautan aktivasi");
   });
 
   it("keeps the activation link in local mode", () => {
     const html = renderToStaticMarkup(
       <AdminAccessWorkspace session={hc} data={{ ...data, activationMethod: "link", accounts: [invited] }} onDataChange={() => undefined} />,
     );
-    expect(html).toContain("Buat link aktivasi");
+    expect(html).toContain("Buat tautan aktivasi");
     expect(html).not.toContain("Kirim aktivasi");
   });
 
@@ -149,17 +149,17 @@ describe("AUTH-002 local activation hidden in Akun SQ mode", () => {
     const html = renderToStaticMarkup(
       <AdminAccessWorkspace session={governance} data={{ ...data, activationMethod: "invitation", accounts: [invitedBoard] }} onDataChange={() => undefined} />,
     );
-    expect(html).not.toContain("Buat link aktivasi");
-    expect(html).toContain(">Siapkan account</button>");
-    expect(html).not.toContain("link aktivasi</button>");
+    expect(html).not.toContain("Buat tautan aktivasi");
+    expect(html).toContain(">Siapkan akun</button>");
+    expect(html).not.toContain("tautan aktivasi</button>");
   });
 
   it("keeps the Organ Yayasan link in local mode", () => {
     const html = renderToStaticMarkup(
       <AdminAccessWorkspace session={governance} data={{ ...data, activationMethod: "link", accounts: [invitedBoard] }} onDataChange={() => undefined} />,
     );
-    expect(html).toContain("Buat link aktivasi");
-    expect(html).toContain("Siapkan account &amp; link aktivasi");
+    expect(html).toContain("Buat tautan aktivasi");
+    expect(html).toContain("Siapkan akun &amp; tautan aktivasi");
   });
 });
 

@@ -599,11 +599,11 @@ describe("AUTH-014 role administration channel", () => {
     // ever dropped. Here connect failing IS the failure.
     for (const [patch, code, message] of [
       [{ startsOn: "2026-05-01", endsOn: "2026-04-01" },
-        "INVALID_ASSIGNMENT_PERIOD", "Tanggal selesai assignment tidak boleh sebelum tanggal mulai."],
+        "INVALID_ASSIGNMENT_PERIOD", "Tanggal selesai peran tidak boleh sebelum tanggal mulai."],
       [{ scopeType: "unit" as const, organizationalUnitId: null },
-        "UNIT_SCOPE_REQUIRES_UNIT", "Scope unit wajib menunjuk unit organisasi."],
+        "UNIT_SCOPE_REQUIRES_UNIT", "Pilih unit organisasi untuk peran yang berlaku di satu unit."],
       [{ scopeType: "organization" as const, organizationalUnitId: "00000000-0000-4000-8000-00000000002a" },
-        "NON_UNIT_SCOPE_FORBIDS_UNIT", "Unit organisasi hanya boleh diisi untuk scope unit."],
+        "NON_UNIT_SCOPE_FORBIDS_UNIT", "Unit organisasi hanya diisi bila peran berlaku untuk satu unit."],
     ] as const) {
       const instance = Fastify();
       registerRoleAdministrationRoutes(instance, {

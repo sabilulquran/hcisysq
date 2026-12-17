@@ -88,7 +88,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { credentials: "include", ...init });
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-    throw new PayslipApiError(payload?.message ?? "Permintaan payslip gagal diproses.");
+    throw new PayslipApiError(payload?.message ?? "Permintaan slip gaji gagal diproses.");
   }
   return (await response.json()) as T;
 }

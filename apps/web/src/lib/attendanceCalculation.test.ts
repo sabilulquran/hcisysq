@@ -39,7 +39,7 @@ describe("ATT-014-2 calculation range shortcuts", () => {
 describe("ATT-014-2 calculation vocabulary", () => {
   it("says not captured instead of absent before the machine is connected", () => {
     expect(calculationRowStatusLabel("not_captured")).toBe("Tidak tercatat (belum terhubung mesin)");
-    expect(calculationRowStatusLabel("not_calculated")).toBe("Belum dikalkulasi");
+    expect(calculationRowStatusLabel("not_calculated")).toBe("Belum dihitung");
     expect(calculationRowStatusLabel("absent")).toBe("Tidak hadir");
   });
 

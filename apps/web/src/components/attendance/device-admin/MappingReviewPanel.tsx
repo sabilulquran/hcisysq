@@ -30,7 +30,7 @@ export function MappingReviewPanel() {
       setItems(result.items);
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Antrian review mapping tidak dapat dimuat.");
+      setError(cause instanceof Error ? cause.message : "Daftar PIN yang perlu ditinjau tidak dapat dimuat.");
     } finally {
       if (!initial) setRefreshing(false);
       setLoading(false);
@@ -63,10 +63,10 @@ export function MappingReviewPanel() {
         <div>
           <div className="flex items-center gap-2">
             <SearchCheck className="h-4 w-4 text-brand-primary-deep" aria-hidden="true" />
-            <h2 className="text-base font-bold text-brand-heading">Antrian review mapping</h2>
+            <h2 className="text-base font-bold text-brand-heading">PIN yang perlu ditinjau</h2>
           </div>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-muted-foreground">
-            Prioritaskan PIN yang belum terhubung menggunakan fakta punch dan metadata aman yang sudah teramati. Rekomendasi hanya berdasarkan kemiripan nama dan tidak pernah membuat mapping otomatis.
+            PIN yang belum terhubung ke pegawai. Saran hanya berdasarkan kemiripan nama; PIN tidak pernah dihubungkan otomatis.
           </p>
         </div>
         <button
@@ -82,7 +82,7 @@ export function MappingReviewPanel() {
 
       {loading ? (
         <div className="mt-4 flex items-center gap-2 rounded-xl bg-surface p-4 text-xs text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> Memuat backlog mapping…
+          <Loader2 className="h-4 w-4 animate-spin" /> Memuat daftar PIN…
         </div>
       ) : error ? (
         <div className="mt-4 rounded-xl border border-danger-line bg-danger-soft p-3 text-xs text-danger-ink">{error}</div>
@@ -109,12 +109,12 @@ export function MappingReviewPanel() {
 
           {summary.totalUnmapped === 0 ? (
             <div className="mt-4 flex items-center gap-2 rounded-xl border border-success-line bg-success-soft p-3 text-xs text-success-ink">
-              <CheckCircle2 className="h-4 w-4" /> Semua PIN yang teramati sudah mempunyai mapping aktif.
+              <CheckCircle2 className="h-4 w-4" /> Semua PIN yang tercatat sudah terhubung ke pegawai.
             </div>
           ) : (
             <div className="mt-4 overflow-hidden rounded-xl border border-border/70">
               <div className="sq-eyebrow border-b border-border/70 bg-surface/70 px-3 py-2 text-muted-foreground">
-                Prioritas review
+                Perlu ditinjau lebih dulu
               </div>
               <div className="divide-y divide-border/60">
                 {pageItems.map((item) => {
@@ -123,15 +123,15 @@ export function MappingReviewPanel() {
                     <div key={item.pin} className="grid gap-2 px-3 py-3 text-xs md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1.2fr)_auto] md:items-center">
                       <div className="font-mono font-bold text-brand-heading">PIN {item.pin}</div>
                       <div>
-                        <div className="font-semibold text-brand-heading">{item.rosterDisplayName?.trim() || "Nama mesin belum teramati"}</div>
-                        <div className="mt-0.5 text-2xs text-muted-foreground">{item.eventCount} fakta punch tersimpan</div>
+                        <div className="font-semibold text-brand-heading">{item.rosterDisplayName?.trim() || "Nama di mesin belum diketahui"}</div>
+                        <div className="mt-0.5 text-2xs text-muted-foreground">{item.eventCount} scan tersimpan</div>
                       </div>
                       <div>
                         {candidate ? (
                           <>
                             <div className="font-semibold text-brand-heading">{candidate.fullName}</div>
                             <div className="mt-0.5 text-2xs text-muted-foreground">
-                              {candidateLabel(item)} · similarity {candidate.similarity}/100 · {candidate.employeeNumber}
+                              {candidateLabel(item)} · kemiripan {candidate.similarity}/100 · {candidate.employeeNumber}
                             </div>
                           </>
                         ) : (

@@ -32,7 +32,7 @@ export const adminServiceCategories: Array<{
   {
     key: "attendance",
     label: "Waktu & Kehadiran",
-    description: "Konfigurasi jadwal, metode presensi, evaluasi kehadiran, dan shift.",
+    description: "Pengaturan jadwal, cara presensi, perhitungan kehadiran, dan shift.",
   },
   {
     key: "payroll-benefits",
@@ -52,7 +52,7 @@ export const adminServiceCategories: Array<{
   {
     key: "organization",
     label: "Organisasi & Lokasi",
-    description: "Site, cabang, dan lokasi kerja dalam satu organisasi YSQ.",
+    description: "Cabang dan lokasi kerja dalam satu organisasi YSQ.",
   },
 ];
 
@@ -80,18 +80,18 @@ export const adminServices: AdminServiceDefinition[] = [
   },
   {
     key: "mobile-attendance",
-    label: "Mobile Attendance",
-    description: "Kebijakan clock in/out HP dan evidence kehadiran.",
+    label: "Presensi HP",
+    description: "Aturan presensi lewat HP dan bukti kehadirannya.",
     featureIds: ["ATT-006"],
     stage: "available",
     category: "attendance",
     href: "/admin/attendance/reports?tab=transactions&source=mobile",
-    details: ["GPS", "Geotagging / geofence", "Foto kehadiran"],
+    details: ["GPS", "Titik dan radius lokasi", "Foto kehadiran"],
   },
   {
     key: "attendance-evaluation",
     label: "Evaluasi Kehadiran & Lembur",
-    description: "Atur evaluasi terlambat, lembur, dan outcome berbasis jadwal.",
+    description: "Atur perhitungan terlambat, lembur, dan hasil kehadiran menurut jadwal.",
     featureIds: ["ATT-007"],
     stage: "available",
     category: "attendance",
@@ -109,7 +109,7 @@ export const adminServices: AdminServiceDefinition[] = [
   {
     key: "adms",
     label: "Back Office ADMS",
-    description: "Kelola fleet fingerprint, mapping pegawai, transaksi, perintah, dan pemulihan sesuai izin perangkat.",
+    description: "Kelola mesin fingerprint, hubungan PIN dengan pegawai, transaksi, perintah, dan pemulihan data sesuai izin.",
     featureIds: ["ATT-005"],
     stage: "available",
     category: "attendance",
@@ -118,7 +118,7 @@ export const adminServices: AdminServiceDefinition[] = [
   {
     key: "payslips",
     label: "Slip Gaji",
-    description: "Import, review, dan publikasi slip gaji tetap/honorer tanpa menghitung ulang payroll.",
+    description: "Impor, periksa, dan terbitkan slip gaji tetap/honorer tanpa menghitung ulang gaji.",
     featureIds: ["PAY-001", "PAY-002"],
     stage: "available",
     category: "payroll-benefits",
@@ -127,7 +127,7 @@ export const adminServices: AdminServiceDefinition[] = [
   {
     key: "payroll",
     label: "Payroll",
-    description: "Perhitungan, review, rekonsiliasi, finalisasi, dan publikasi payroll.",
+    description: "Perhitungan, pemeriksaan, pencocokan, penetapan, dan penerbitan gaji.",
     featureIds: ["PAY-003"],
     stage: "available",
     category: "payroll-benefits",
@@ -143,7 +143,7 @@ export const adminServices: AdminServiceDefinition[] = [
     category: "payroll-benefits",
     href: "/admin/reimbursements",
     details: [
-      "Klaim pegawai dengan bukti, persetujuan atasan langsung lalu approver unit",
+      "Klaim pegawai dengan bukti, persetujuan atasan langsung lalu penyetuju unit",
       "Verifikasi per baris, penolakan, dan pencatatan pembayaran oleh Keuangan",
       "Dibayar di luar slip gaji; ringkasan per kategori dan unduhan CSV",
     ],
@@ -171,9 +171,9 @@ export const adminServices: AdminServiceDefinition[] = [
     category: "payroll-benefits",
     href: "/admin/loans",
     details: [
-      "Pengajuan pegawai dengan persetujuan atasan langsung dan approver unit",
+      "Pengajuan pegawai dengan persetujuan atasan langsung dan penyetuju unit",
       "Pencairan, jadwal cicilan tanpa bunga, pembayaran, dan pelunasan oleh Keuangan",
-      "Potongan otomatis lewat payroll belum (menunggu PAY-003 lulus parallel run)",
+      "Potongan otomatis lewat payroll belum tersedia (menunggu uji hitung gaji selesai)",
     ],
   },
   {
@@ -187,7 +187,7 @@ export const adminServices: AdminServiceDefinition[] = [
     details: [
       "Penilaian diri pegawai dan penilaian atasan menurut struktur",
       "Pengesahan Human Capital, predikat A–D, dan riwayat per pegawai",
-      "Belum memengaruhi tunjangan kinerja (menunggu PAY-003)",
+      "Belum memengaruhi tunjangan kinerja (menunggu perhitungan gaji HCIS dipakai)",
     ],
   },
   {
@@ -200,7 +200,7 @@ export const adminServices: AdminServiceDefinition[] = [
     href: "/admin/rewards",
     accessRoles: ["Kepala Human Capital", "Administrator Human Capital"],
     details: [
-      "Kandidat 3 teratas yayasan dan 1 teratas tiap unit dari snapshot bulanan",
+      "Kandidat 3 teratas yayasan dan 1 teratas tiap unit dari data bulanan",
       "Kepala HCM menetapkan; pengumuman, notifikasi, dan sertifikat saat terbit",
       "Bukan masukan penilaian kinerja dan bukan komponen payroll",
     ],
@@ -216,7 +216,7 @@ export const adminServices: AdminServiceDefinition[] = [
     details: [
       "Jadwal sesi dengan blokir bentrok rapat, cuti, perjalanan dinas, dan pelatihan lain",
       "Verifikasi pelatihan eksternal beserta sertifikat",
-      "Materi daring, kuis, dan evaluasi belum (TRAIN-001 R3/R4)",
+      "Materi daring, kuis, dan evaluasi belum tersedia",
     ],
   },
   {
@@ -242,9 +242,9 @@ export const adminServices: AdminServiceDefinition[] = [
     category: "attendance",
     href: "/admin/attendance/arrangements",
     details: [
-      "Pengajuan pegawai dengan persetujuan atasan langsung dan approver unit",
+      "Pengajuan pegawai dengan persetujuan atasan langsung dan penyetuju unit",
       "Tugas luar dan WFH yang disetujui menjelaskan hari tanpa scan; jam absen tidak diisi otomatis",
-      "Ubah jadwal diterapkan HC sebagai roster terbit",
+      "Ubah jadwal diterapkan HC ke jadwal pegawai",
     ],
   },
   {
@@ -256,9 +256,9 @@ export const adminServices: AdminServiceDefinition[] = [
     category: "employee-services",
     href: "/admin/trips",
     details: [
-      "Pengajuan pegawai dengan persetujuan atasan langsung dan approver unit",
+      "Pengajuan pegawai dengan persetujuan atasan langsung dan penyetuju unit",
       "Surat tugas bernomor dari register dokumen",
-      "Biaya diklaim lewat Reimbursement; uang muka dan uang harian lewat Uang Muka Dinas (TRIP-002)",
+      "Biaya diklaim lewat Reimbursement; uang muka dan uang harian lewat Uang Muka Dinas",
     ],
   },
   {
@@ -288,16 +288,16 @@ export const adminServices: AdminServiceDefinition[] = [
   {
     key: "communications",
     label: "Pengumuman & Notifikasi",
-    description: "Kelola pengumuman, reminder, dan delivery notifikasi.",
+    description: "Kelola pengumuman, pengingat, dan pengiriman notifikasi.",
     featureIds: ["NOTIF-002", "NOTIF-003", "NOTIF-004"],
     stage: "available",
     category: "employee-services",
     href: "/admin/announcements",
     details: [
       "Pengumuman organisasi dengan sasaran unit",
-      "Notifikasi in-app dan WhatsApp lewat Kirim SQ",
+      "Notifikasi di dalam aplikasi dan WhatsApp lewat Kirim SQ",
       "Pengingat terjadwal 04.00–23.00 WIB: persetujuan, antrean HC, kontrak, sertifikat, kinerja, payroll",
-      "Email tidak dipakai HCIS (NOTIF-001 D-10)",
+      "Email tidak dipakai HCIS",
     ],
   },
   {
@@ -326,7 +326,7 @@ export const adminServices: AdminServiceDefinition[] = [
     accessRoles: ["HC Admin"],
     details: [
       "FAQ dan panduan per layanan dengan status draf, terbit, dan arsip",
-      "Setiap perubahan tersimpan sebagai revisi dan riwayat",
+      "Setiap perubahan tersimpan di riwayat",
       "Isi awal berupa draf yang perlu ditinjau HC sebelum terbit",
     ],
   },
@@ -362,7 +362,7 @@ export const adminServices: AdminServiceDefinition[] = [
   {
     key: "sites",
     label: "Lokasi & Cabang",
-    description: "Kelola site, cabang, dan lokasi kerja dalam satu organisasi.",
+    description: "Kelola cabang dan lokasi kerja dalam satu organisasi.",
     featureIds: ["ORG-005"],
     stage: "planned",
     category: "organization",
@@ -376,7 +376,7 @@ export function getAdminService(key: string) {
 
 export function adminServiceStageLabel(stage: AdminServiceStage) {
   if (stage === "available") return "Tersedia";
-  if (stage === "deferred") return "Setelah MVP";
+  if (stage === "deferred") return "Tahap berikutnya";
   if (stage === "planned") return "Direncanakan";
   return "Dalam perencanaan";
 }

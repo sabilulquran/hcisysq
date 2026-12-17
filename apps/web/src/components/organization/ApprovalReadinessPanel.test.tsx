@@ -105,7 +105,7 @@ describe("ApprovalReadinessResult", () => {
   it("shows the structural candidate separately from the account status and the approval source", () => {
     expect(html).toContain("Kepala Sintetis · Kepala Sekolah · SD Sintetis · Plt");
     expect(html).toContain("akun diundang, belum aktif");
-    expect(html).toContain("Data atasan lama (LEGACY)");
+    expect(html).toContain("Data atasan lama");
     expect(html).toContain("Pengajuan hari ini ditolak: kolom atasan langsung lama kosong");
   });
 

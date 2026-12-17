@@ -211,8 +211,7 @@ export function ApprovalSeatsTab() {
         <span>
           <span className="block font-bold">{approvalSeatSummary(readiness)}</span>
           <span className="mt-0.5 block leading-5">
-            Rantai kasbon: approver unit, lalu kelima kursi di bawah ini. Rantai ini hanya berjalan
-            saat alur <code>LOAN</code> berada di mode <code>STRUCTURE</code>.
+            Urutan penyetuju kasbon: penyetuju unit, lalu kelima kursi di bawah ini. Urutan ini hanya berlaku bila persetujuan pinjaman sudah memakai bagan organisasi.
           </span>
         </span>
       </div>
@@ -312,9 +311,7 @@ export function ApprovalSeatsTab() {
             Kursi ini sekarang dipetakan ke <strong>{endForm.seatLabel}</strong>. Setelah pemetaan
             berakhir, kursi {APPROVAL_SEAT_LABELS[endForm.seatKey]} menjadi kosong, dan mulai{" "}
             <strong>{dayAfter(endForm.lastDay)}</strong> <strong>tidak ada kasbon yang dapat
-            diajukan siapa pun</strong> — bukan hanya pengajuan satu orang — sampai kursi itu
-            dipetakan lagi. Kasbon yang sudah berjalan tidak terpengaruh: langkahnya sudah
-            disnapshot saat pengajuan.
+            diajukan siapa pun</strong> — bukan hanya pengajuan satu orang — sampai kursi itu dipetakan lagi. Kasbon yang sudah diajukan tidak terpengaruh; penyetujunya tetap seperti saat diajukan.
           </p>
 
           <label className="block">

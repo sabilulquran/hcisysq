@@ -20,7 +20,7 @@ async function readJson<T>(response: Response): Promise<T> {
   throw new AccountActivationApiError(
     response.status,
     body?.code ?? "ACCOUNT_ACTIVATION_REQUEST_FAILED",
-    body?.message ?? "Permintaan aktivasi account tidak dapat diproses.",
+    body?.message ?? "Permintaan aktivasi akun tidak dapat diproses.",
   );
 }
 

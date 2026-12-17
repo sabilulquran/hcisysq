@@ -34,7 +34,7 @@ const danger = "min-h-11 rounded-xl border border-danger-line px-3 text-sm font-
 
 /** Storage line for HC; exported for markup tests. */
 export function StorageLine({ info }: { info: StorageInfo }) {
-  if (!info.enabled) return <p className="text-sm text-warning-ink">Modul daring belum diaktifkan di server ini (kapasitas penyimpanan video belum disediakan).</p>;
+  if (!info.enabled) return <p className="text-sm text-warning-ink">Modul daring belum diaktifkan (tempat penyimpanan video belum disediakan).</p>;
   return (
     <p className="text-xs text-muted-foreground">
       Penyimpanan video: {formatBytes(info.usedBytes)} dari {formatBytes(info.quotaBytes)} terpakai · maks {formatBytes(info.videoMaxBytes)} per berkas.

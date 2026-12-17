@@ -190,8 +190,7 @@ export function EmployeeTripsPage() {
         <p className="sq-eyebrow text-brand-primary-deep print:hidden">Layanan Pegawai</p>
         <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl print:hidden">Perjalanan Dinas</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground print:hidden">
-          Ajukan penugasan ke luar tempat kerja. Atasan langsung lalu approver unit menyetujui, kemudian Human Capital
-          menerbitkan surat tugas bernomor. Biaya dan uang muka belum diurus di sini.
+          Ajukan penugasan ke luar tempat kerja. Atasan langsung lalu penyetuju unit menyetujui, kemudian Human Capital menerbitkan surat tugas bernomor. Biaya dan uang muka belum diurus di sini.
         </p>
 
         {error && !tripId ? <div className="mt-5 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink print:hidden">{error}</div> : null}

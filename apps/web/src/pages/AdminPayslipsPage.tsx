@@ -68,9 +68,9 @@ function parseCsvLine(line: string) {
 }
 
 function rowStatusLabel(row: PayslipImportRow) {
-  if (row.resolutionStatus === "drafted") return "Masuk draft";
+  if (row.resolutionStatus === "drafted") return "Masuk draf";
   if (row.resolutionStatus === "excluded") return "Dihapus";
-  return row.errors.length > 0 ? "Perlu tindakan" : "Siap draft";
+  return row.errors.length > 0 ? "Perlu tindakan" : "Siap draf";
 }
 
 function rowStatusClass(row: PayslipImportRow) {
@@ -163,7 +163,7 @@ export function AdminPayslipsPage() {
       showReviewPage(detail);
       setReviewFilter(filter);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Baris batch tidak dapat dimuat.");
+      setError(cause instanceof Error ? cause.message : "Baris berkas tidak dapat dimuat.");
     } finally {
       setBusy(false);
     }
@@ -171,7 +171,7 @@ export function AdminPayslipsPage() {
 
   useEffect(() => {
     void refresh(batchPage).catch((cause: unknown) =>
-      setError(cause instanceof Error ? cause.message : "Riwayat payslip tidak dapat dimuat."),
+      setError(cause instanceof Error ? cause.message : "Riwayat slip gaji tidak dapat dimuat."),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh only reads batchPage
   }, [batchPage]);
@@ -196,7 +196,7 @@ export function AdminPayslipsPage() {
       }
       setNotice(success);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Operasi payslip gagal diproses.");
+      setError(cause instanceof Error ? cause.message : "Operasi slip gaji gagal diproses.");
     } finally {
       setBusy(false);
     }
@@ -219,7 +219,7 @@ export function AdminPayslipsPage() {
       setReviewFilter(filter);
       applyReview(detail);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Detail batch tidak dapat dimuat.");
+      setError(cause instanceof Error ? cause.message : "Rincian berkas tidak dapat dimuat.");
     } finally {
       setBusy(false);
     }
@@ -319,7 +319,7 @@ export function AdminPayslipsPage() {
       const employeeIndex = headers.indexOf("employee_number");
       const periodIndex = headers.indexOf("period");
       if (rowIndex < 0 || employeeIndex < 0 || periodIndex < 0) {
-        throw new Error("Header koreksi wajib memuat row, employee_number, period.");
+        throw new Error("Baris pertama berkas koreksi wajib memuat kolom row, employee_number, period.");
       }
       const corrections = lines.slice(1).map((line) => {
         const values = parseCsvLine(line);
@@ -335,9 +335,9 @@ export function AdminPayslipsPage() {
         /^\d{4}-(0[1-9]|1[0-2])$/.test(row.period),
       );
       if (corrections.length === 0) {
-        throw new Error("Tidak ada baris koreksi yang valid di file tersebut.");
+        throw new Error("Tidak ada baris koreksi yang benar di berkas itu.");
       }
-      await saveCorrections(corrections, `${corrections.length} baris dari CSV koreksi sudah direvalidasi.`);
+      await saveCorrections(corrections, `${corrections.length} baris dari CSV koreksi sudah diperiksa ulang.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "CSV koreksi tidak dapat diproses.");
     } finally {
@@ -358,7 +358,7 @@ export function AdminPayslipsPage() {
       });
       return next;
     });
-    setNotice(`Periode ${bulkPeriod} diterapkan ke ${selectedRows.size} baris. Klik Simpan semua perubahan untuk revalidasi.`);
+    setNotice(`Periode ${bulkPeriod} diterapkan ke ${selectedRows.size} baris. Klik Simpan semua perubahan untuk memeriksa ulang.`);
     setError(null);
   };
 
@@ -366,28 +366,28 @@ export function AdminPayslipsPage() {
     if (!review || selectedRows.size === 0) return;
     const rowNumbers = [...selectedRows];
     if (!window.confirm(
-      `Hapus ${rowNumbers.length} baris terpilih dari batch? Baris tidak ikut slip gaji, tetapi jejak audit tetap disimpan.`,
+      `Hapus ${rowNumbers.length} baris terpilih dari berkas? Baris tidak ikut slip gaji, tetapi catatannya tetap disimpan.`,
     )) return;
     await run(async () => {
       for (let offset = 0; offset < rowNumbers.length; offset += 500) {
         await bulkExcludePayslipImportRows(review.id, rowNumbers.slice(offset, offset + 500));
       }
-    }, `${rowNumbers.length} baris dihapus dari batch.`, review.id);
+    }, `${rowNumbers.length} baris dihapus dari berkas.`, review.id);
   };
 
   return (
     <AdminShell
       active="payslips"
       title="Pengelolaan Slip Gaji"
-      description="Import data payroll, masukkan baris valid ke draft, selesaikan baris bermasalah, lalu publish. HCIS tidak menghitung ulang gaji."
+      description="Impor data gaji, masukkan baris yang benar ke draf, selesaikan baris bermasalah, lalu terbitkan. HCIS tidak menghitung ulang gaji."
     >
       <div className="space-y-6">
         <section className="rounded-2xl border border-border bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,28rem)]">
             <div>
-              <h2 className="text-base font-bold text-brand-heading">Import & preview CSV</h2>
+              <h2 className="text-base font-bold text-brand-heading">Impor & periksa CSV</h2>
               <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                Mendukung format generic HCIS, payroll pegawai tetap, dan payroll honorer. Baris valid dapat masuk draft meskipun baris lain masih perlu diperbaiki.
+                Dapat memakai format umum HCIS, gaji pegawai tetap, dan gaji honorer. Baris yang benar dapat masuk draf meskipun baris lain masih perlu diperbaiki.
               </p>
               <div className="mt-4 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
                 <div className="rounded-xl bg-muted/40 p-3"><strong className="block text-brand-heading">Generic</strong><span>employee_number, period, lines_json</span></div>
@@ -405,12 +405,12 @@ export function AdminPayslipsPage() {
                 <p className="mt-2 break-all rounded-lg bg-surface-raised px-3 py-2 text-xs text-muted-foreground">{file?.name ?? "Belum ada file dipilih"}</p>
               </div>
               <label className="block text-xs font-bold text-brand-heading">
-                Periode fallback untuk format lama
+                Periode untuk format lama yang tidak memuat periode
                 <input type="month" value={fallbackPeriod} onChange={(event) => setFallbackPeriod(event.target.value)} className="mt-2 w-full rounded-xl border border-border bg-surface-raised px-3 py-2 text-sm font-normal" />
               </label>
               <p className="text-2xs leading-5 text-muted-foreground">Opsional. Dipakai bila CSV tetap/honorer tidak memiliki kolom TANGGAL.</p>
-              <button type="button" disabled={!file || busy} onClick={() => file && void run(async () => { await previewPayslipImport(file, fallbackPeriod || undefined); setBatchPage(1); }, "Preview disimpan. Baris valid siap dimasukkan ke draft; baris error dapat diperbaiki dari Review.")} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 py-2.5 text-sm font-bold text-brand-foreground disabled:cursor-not-allowed disabled:opacity-50">
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Preview CSV
+              <button type="button" disabled={!file || busy} onClick={() => file && void run(async () => { await previewPayslipImport(file, fallbackPeriod || undefined); setBatchPage(1); }, "Hasil pemeriksaan disimpan. Baris yang benar siap dimasukkan ke draf; baris yang salah dapat diperbaiki dari Tinjau.")} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 py-2.5 text-sm font-bold text-brand-foreground disabled:cursor-not-allowed disabled:opacity-50">
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Periksa CSV
               </button>
             </div>
           </div>
@@ -425,18 +425,18 @@ export function AdminPayslipsPage() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-bold text-brand-heading">Perbaikan batch · {review.sourceFilename}</h2>
+                    <h2 className="text-base font-bold text-brand-heading">Perbaikan berkas · {review.sourceFilename}</h2>
                     <span className="rounded-full bg-brand-primary-pale px-2.5 py-1 text-2xs font-bold text-brand-primary-deep">{sourceFormatLabel(review.sourceFormat)}</span>
                     <span className="sq-eyebrow rounded-full bg-muted px-2.5 py-1">{review.status}</span>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">Fokus layar ini adalah NIP, periode, dan validation issue. Nominal payroll tetap read-only dan disembunyikan sampai dibuka.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Di sini Anda memperbaiki NIP, periode, dan kesalahan data. Nominal gaji hanya dapat dilihat dan disembunyikan sampai dibuka.</p>
                 </div>
                 <button type="button" onClick={() => setReview(null)} className="rounded-xl border border-border px-3 py-2 text-xs font-bold">Tutup</button>
               </div>
 
               <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-xl bg-success-soft p-3"><p className="sq-eyebrow text-success-ink">Masuk draft</p><p className="mt-1 text-xl font-extrabold text-success-ink">{review.draftedCount}</p></div>
-                <div className="rounded-xl bg-info-soft p-3"><p className="sq-eyebrow text-info-ink">Siap draft</p><p className="mt-1 text-xl font-extrabold text-info-ink">{review.pendingValidCount}</p></div>
+                <div className="rounded-xl bg-success-soft p-3"><p className="sq-eyebrow text-success-ink">Masuk draf</p><p className="mt-1 text-xl font-extrabold text-success-ink">{review.draftedCount}</p></div>
+                <div className="rounded-xl bg-info-soft p-3"><p className="sq-eyebrow text-info-ink">Siap draf</p><p className="mt-1 text-xl font-extrabold text-info-ink">{review.pendingValidCount}</p></div>
                 <div className="rounded-xl bg-warning-soft p-3"><p className="sq-eyebrow text-warning-ink">Perlu tindakan</p><p className="mt-1 text-xl font-extrabold text-warning-ink">{review.unresolvedCount}</p></div>
                 <div className="rounded-xl bg-muted p-3"><p className="sq-eyebrow text-muted-foreground">Dihapus</p><p className="mt-1 text-xl font-extrabold text-foreground">{review.excludedCount}</p></div>
               </div>
@@ -446,7 +446,7 @@ export function AdminPayslipsPage() {
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning-ink" />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-warning-ink">{review.unresolvedCount} baris perlu keputusan sebelum Publish.</p>
+                      <p className="text-sm font-bold text-warning-ink">{review.unresolvedCount} baris perlu keputusan sebelum diterbitkan.</p>
                       <div className="mt-2 flex flex-wrap gap-2">
                         {errorSummary.map(({ message, count }) => <span key={message} className="rounded-full bg-surface-raised px-2.5 py-1 text-2xs font-semibold text-warning-ink">{count} × {message}</span>)}
                       </div>
@@ -482,7 +482,7 @@ export function AdminPayslipsPage() {
                     <input type="month" value={bulkPeriod} onChange={(event) => setBulkPeriod(event.target.value)} className="mt-1 block rounded-lg border border-border bg-surface-raised px-2.5 py-2 text-xs font-normal text-brand-heading" />
                   </label>
                   <button type="button" disabled={selectedRows.size === 0 || !bulkPeriod || busy} onClick={applyPeriodToSelected} className="rounded-lg border border-border bg-surface-raised px-3 py-2 text-xs font-bold disabled:opacity-40">Terapkan periode</button>
-                  <button type="button" disabled={changedCorrections.length === 0 || busy} onClick={() => void saveCorrections(changedCorrections, `${changedCorrections.length} perubahan sudah direvalidasi.`)} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-primary px-3 py-2 text-xs font-bold text-brand-foreground disabled:opacity-40"><Save className="h-3.5 w-3.5" /> Simpan semua perubahan</button>
+                  <button type="button" disabled={changedCorrections.length === 0 || busy} onClick={() => void saveCorrections(changedCorrections, `${changedCorrections.length} perubahan sudah diperiksa ulang.`)} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-primary px-3 py-2 text-xs font-bold text-brand-foreground disabled:opacity-40"><Save className="h-3.5 w-3.5" /> Simpan semua perubahan</button>
                   <button type="button" disabled={selectedRows.size === 0 || busy} onClick={() => void excludeSelected()} className="inline-flex items-center gap-1.5 rounded-lg border border-danger-line bg-surface-raised px-3 py-2 text-xs font-bold text-danger-ink disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" /> Hapus terpilih</button>
                 </div>
               </div>
@@ -506,7 +506,7 @@ export function AdminPayslipsPage() {
                         }}
                       />
                     </th>
-                    <th className="w-16 px-3 py-2.5">Row</th>
+                    <th className="w-16 px-3 py-2.5">Baris</th>
                     <th className="w-28 px-3 py-2.5">Status</th>
                     <th className="w-52 px-3 py-2.5">NIP / Pegawai</th>
                     <th className="w-40 px-3 py-2.5">Periode</th>
@@ -526,7 +526,7 @@ export function AdminPayslipsPage() {
                             <input
                               type="checkbox"
                               checked={selectedRows.has(row.rowNumber)}
-                              aria-label={`Pilih row ${row.rowNumber}`}
+                              aria-label={`Pilih baris ${row.rowNumber}`}
                               onChange={(event) =>
                                 setSelectedRows((current) => {
                                   const next = new Set(current);
@@ -544,13 +544,13 @@ export function AdminPayslipsPage() {
                         <td className="px-3 py-2.5 align-top font-semibold">{row.rowNumber}</td>
                         <td className="px-3 py-2.5 align-top"><span className={`inline-flex rounded-full px-2 py-1 text-2xs font-bold ${rowStatusClass(row)}`}>{rowStatusLabel(row)}</span></td>
                         <td className="px-3 py-2.5 align-top">
-                          {editable ? <input value={edit.employeeNumber} onChange={(event) => setRowEdits((current) => ({ ...current, [row.rowNumber]: { ...edit, employeeNumber: event.target.value } }))} className="w-full rounded-lg border border-border bg-surface-raised px-2.5 py-1.5 text-xs" aria-label={`NIP row ${row.rowNumber}`} /> : <span className="font-semibold">{row.employeeNumber || "—"}</span>}
+                          {editable ? <input value={edit.employeeNumber} onChange={(event) => setRowEdits((current) => ({ ...current, [row.rowNumber]: { ...edit, employeeNumber: event.target.value } }))} className="w-full rounded-lg border border-border bg-surface-raised px-2.5 py-1.5 text-xs" aria-label={`NIP baris ${row.rowNumber}`} /> : <span className="font-semibold">{row.employeeNumber || "—"}</span>}
                         </td>
                         <td className="px-3 py-2.5 align-top">
-                          {editable ? <input type="month" value={edit.period} onChange={(event) => setRowEdits((current) => ({ ...current, [row.rowNumber]: { ...edit, period: event.target.value } }))} className="w-full rounded-lg border border-border bg-surface-raised px-2.5 py-1.5 text-xs" aria-label={`Periode row ${row.rowNumber}`} /> : row.period?.slice(0, 7) ?? "—"}
+                          {editable ? <input type="month" value={edit.period} onChange={(event) => setRowEdits((current) => ({ ...current, [row.rowNumber]: { ...edit, period: event.target.value } }))} className="w-full rounded-lg border border-border bg-surface-raised px-2.5 py-1.5 text-xs" aria-label={`Periode baris ${row.rowNumber}`} /> : row.period?.slice(0, 7) ?? "—"}
                         </td>
                         <td className="px-3 py-2.5 align-top">
-                          {row.errors.length === 0 ? <span className="text-xs font-semibold text-success-ink">{row.resolutionStatus === "drafted" ? "Sudah masuk draft" : row.resolutionStatus === "excluded" ? "Dihapus dari batch" : "Valid"}</span> : <div className="space-y-1">{row.errors.map((message) => <div key={message} className="rounded-md bg-danger-soft px-2 py-1 text-2xs font-medium leading-4 text-danger-ink">{message}</div>)}</div>}
+                          {row.errors.length === 0 ? <span className="text-xs font-semibold text-success-ink">{row.resolutionStatus === "drafted" ? "Sudah masuk draf" : row.resolutionStatus === "excluded" ? "Dihapus dari berkas" : "Benar"}</span> : <div className="space-y-1">{row.errors.map((message) => <div key={message} className="rounded-md bg-danger-soft px-2 py-1 text-2xs font-medium leading-4 text-danger-ink">{message}</div>)}</div>}
                         </td>
                         <td className="px-3 py-2.5 align-top">
                           {row.lines?.length ? (
@@ -583,13 +583,13 @@ export function AdminPayslipsPage() {
 
         <section className="overflow-hidden rounded-2xl border border-border bg-surface-raised shadow-[var(--shadow-soft)]">
           <div className="border-b border-border px-5 py-4">
-            <h2 className="text-base font-bold text-brand-heading">Riwayat batch</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Baris valid boleh masuk draft lebih dulu. Slip baru terlihat pegawai setelah semua baris diselesaikan dan batch dipublish.</p>
+            <h2 className="text-base font-bold text-brand-heading">Riwayat impor slip gaji</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Baris yang benar boleh masuk draf lebih dulu. Slip baru terlihat pegawai setelah semua baris diselesaikan dan diterbitkan.</p>
           </div>
           {items === null ? (
             <div className="flex min-h-40 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div>
           ) : items.length === 0 ? (
-            <div className="p-8 text-center text-sm text-muted-foreground">Belum ada batch payslip.</div>
+            <div className="p-8 text-center text-sm text-muted-foreground">Belum ada impor slip gaji.</div>
           ) : (
             <div className="divide-y divide-border">
               {items.map((item) => {
@@ -604,15 +604,15 @@ export function AdminPayslipsPage() {
                         <span className="rounded-full bg-brand-primary-pale px-2 py-1 text-2xs font-bold text-brand-primary-deep">{sourceFormatLabel(item.sourceFormat)}</span>
                         <span className="sq-eyebrow rounded-full bg-muted px-2 py-1">{item.status}</span>
                       </div>
-                      <p className="mt-2 text-sm text-muted-foreground">{item.rowCount} row · {item.draftedCount} draft · {item.pendingValidCount} siap draft · {item.unresolvedCount} perlu tindakan · {item.excludedCount} dihapus</p>
-                      {item.status === "committed" && hasPending ? <p className="mt-1 text-xs font-semibold text-warning-ink">Draft aman. Selesaikan baris pending sebelum Publish.</p> : null}
+                      <p className="mt-2 text-sm text-muted-foreground">{item.rowCount} baris · {item.draftedCount} draf · {item.pendingValidCount} siap draf · {item.unresolvedCount} perlu tindakan · {item.excludedCount} dihapus</p>
+                      {item.status === "committed" && hasPending ? <p className="mt-1 text-xs font-semibold text-warning-ink">Draf sudah tersimpan. Selesaikan baris yang tertunda sebelum menerbitkan.</p> : null}
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <button type="button" disabled={busy} onClick={() => void openReview(item.id)} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-bold disabled:opacity-50"><Eye className="h-4 w-4" /> Review</button>
-                      {item.status !== "published" && item.pendingValidCount > 0 ? <button type="button" disabled={busy} onClick={() => void run(() => commitPayslipImport(item.id), `${item.pendingValidCount} baris valid dimasukkan ke draft. Baris error tetap aman di Perlu tindakan.`, item.id)} className="rounded-xl bg-info-ink px-3 py-2 text-sm font-bold text-surface-raised disabled:opacity-50">Masukkan {item.pendingValidCount} valid ke draft</button> : null}
-                      {item.status === "committed" && canPublish ? <button type="button" disabled={busy || !canPublishBatch} onClick={() => void run(() => publishPayslipImport(item.id), "Batch dipublikasikan dan notifikasi pegawai dibuat.", item.id)} className="rounded-xl bg-brand-primary px-3 py-2 text-sm font-bold text-brand-foreground disabled:opacity-50">Publish</button> : null}
-                      {item.status === "committed" && canPublish && !canPublishBatch ? <span className="self-center text-xs font-semibold text-muted-foreground">Publish terkunci: selesaikan {item.pendingValidCount + item.unresolvedCount} baris pending</span> : null}
-                      {item.status === "committed" && !canPublish ? <span className="self-center text-xs font-semibold text-muted-foreground">Menunggu akun dengan izin publish</span> : null}
+                      <button type="button" disabled={busy} onClick={() => void openReview(item.id)} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-bold disabled:opacity-50"><Eye className="h-4 w-4" /> Tinjau</button>
+                      {item.status !== "published" && item.pendingValidCount > 0 ? <button type="button" disabled={busy} onClick={() => void run(() => commitPayslipImport(item.id), `${item.pendingValidCount} baris dimasukkan ke draf. Baris yang salah tetap ada di Perlu tindakan.`, item.id)} className="rounded-xl bg-info-ink px-3 py-2 text-sm font-bold text-surface-raised disabled:opacity-50">Masukkan {item.pendingValidCount} baris ke draf</button> : null}
+                      {item.status === "committed" && canPublish ? <button type="button" disabled={busy || !canPublishBatch} onClick={() => void run(() => publishPayslipImport(item.id), "Slip gaji diterbitkan dan pegawai diberi tahu.", item.id)} className="rounded-xl bg-brand-primary px-3 py-2 text-sm font-bold text-brand-foreground disabled:opacity-50">Terbitkan</button> : null}
+                      {item.status === "committed" && canPublish && !canPublishBatch ? <span className="self-center text-xs font-semibold text-muted-foreground">Belum dapat diterbitkan: selesaikan {item.pendingValidCount + item.unresolvedCount} baris tertunda</span> : null}
+                      {item.status === "committed" && !canPublish ? <span className="self-center text-xs font-semibold text-muted-foreground">Menunggu akun yang berwenang menerbitkan</span> : null}
                     </div>
                   </div>
                 );

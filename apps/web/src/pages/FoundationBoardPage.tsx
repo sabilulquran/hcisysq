@@ -160,7 +160,7 @@ export function FoundationBoardPage() {
             <p className="sq-eyebrow text-muted-foreground">Ringkasan organisasi</p>
             <h1 className="mt-1 text-2xl font-bold tracking-[-0.02em] text-brand-heading sm:text-3xl">Dashboard Organ Yayasan</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Ringkasan agregat Human Capital untuk kebutuhan governance. Tidak menampilkan data pribadi pegawai atau dokumen cuti.
+              Ringkasan kepegawaian untuk Organ Yayasan. Halaman ini tidak menampilkan data pribadi pegawai atau dokumen cuti.
             </p>
           </div>
           {data ? (
@@ -190,7 +190,7 @@ export function FoundationBoardPage() {
                 </span>
                 <p className="mt-5 text-3xl font-bold text-brand-heading">{data.employees.active}</p>
                 <p className="mt-1 text-sm font-bold text-brand-heading">Pegawai aktif</p>
-                <p className="mt-1 text-xs text-muted-foreground">{data.employees.total} seluruh record employee master</p>
+                <p className="mt-1 text-xs text-muted-foreground">{data.employees.total} pegawai tercatat seluruhnya</p>
               </article>
 
               <article className="rounded-3xl border border-border/75 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
@@ -199,7 +199,7 @@ export function FoundationBoardPage() {
                 </span>
                 <p className="mt-5 text-3xl font-bold text-brand-heading">{data.approvalReadiness.activeUnits}</p>
                 <p className="mt-1 text-sm font-bold text-brand-heading">Unit dengan pegawai aktif</p>
-                <p className="mt-1 text-xs text-muted-foreground">{data.approvalReadiness.unitsWithApprover} sudah memiliki Approver Unit</p>
+                <p className="mt-1 text-xs text-muted-foreground">{data.approvalReadiness.unitsWithApprover} sudah memiliki Penyetuju Unit</p>
               </article>
 
               <article className="rounded-3xl border border-border/75 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
@@ -225,8 +225,8 @@ export function FoundationBoardPage() {
               <article className="rounded-[2rem] border border-border/80 bg-surface-raised p-5 shadow-[var(--shadow-raised)] sm:p-6">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <p className="sq-eyebrow text-muted-foreground">Kesiapan approval</p>
-                    <h2 className="mt-1 text-lg font-bold text-brand-heading">Konfigurasi organisasi</h2>
+                    <p className="sq-eyebrow text-muted-foreground">Kesiapan persetujuan</p>
+                    <h2 className="mt-1 text-lg font-bold text-brand-heading">Pengaturan organisasi</h2>
                   </div>
                   <ShieldCheck className="h-5 w-5 text-brand-primary-deep" aria-hidden="true" />
                 </div>
@@ -245,7 +245,7 @@ export function FoundationBoardPage() {
 
                   <div>
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-brand-heading">Approver Unit</span>
+                      <span className="font-semibold text-brand-heading">Penyetuju Unit</span>
                       <span className="font-bold text-brand-heading">{unitApproverCoverage}%</span>
                     </div>
                     <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-muted">

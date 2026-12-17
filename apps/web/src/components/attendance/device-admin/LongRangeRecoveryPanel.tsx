@@ -186,7 +186,7 @@ export function LongRangeRecoveryPanel() {
         </button>
       </div> : sessionResolved ? (
         <div className="mt-4 rounded-xl bg-surface p-3 text-xs leading-5 text-muted-foreground">
-          Mode baca saja. Membuat atau membatalkan pemulihan memerlukan izin operasi perangkat.
+          Hanya dapat dilihat. Membuat atau membatalkan pemulihan memerlukan izin operasi perangkat.
         </div>
       ) : null}
 

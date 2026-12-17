@@ -899,7 +899,7 @@ export async function registerAttendanceWorkforceRoutes(
         const body = clockSchema.safeParse(request.body);
         const idempotencyKey = request.headers["idempotency-key"];
         if (!body.success || typeof idempotencyKey !== "string" || idempotencyKey.length < 16 || idempotencyKey.length > 128) {
-          throw new WorkforceAttendanceError(400, "INVALID_MOBILE_ATTENDANCE", "Evidence presensi HP tidak valid.");
+          throw new WorkforceAttendanceError(400, "INVALID_MOBILE_ATTENDANCE", "Foto atau lokasi presensi HP tidak valid.");
         }
         // ATT-006-UX2: type, byte size and dimensions are checked before any database read, so a
         // refused photo never reaches the event or evidence tables and never ends as HTTP 500.
@@ -1026,7 +1026,7 @@ export async function registerAttendanceWorkforceRoutes(
     const principal = await authenticate(auth, request, reply, "EMPLOYEE");
     if (!principal) return;
     const params = z.object({ evidenceId: z.string().uuid() }).safeParse(request.params);
-    if (!params.success) return reply.status(400).send({ code: "INVALID_EVIDENCE_ID", message: "Evidence tidak valid." });
+    if (!params.success) return reply.status(400).send({ code: "INVALID_EVIDENCE_ID", message: "Bukti presensi tidak valid." });
     try {
       const employee = await employeeForAccount(pool, principal.id);
       const evidence = await pool.query<{
@@ -1042,7 +1042,7 @@ export async function registerAttendanceWorkforceRoutes(
         [params.data.evidenceId, employee.id],
       );
       const item = evidence.rows[0];
-      if (!item) throw new WorkforceAttendanceError(404, "EVIDENCE_NOT_FOUND", "Evidence tidak ditemukan.");
+      if (!item) throw new WorkforceAttendanceError(404, "EVIDENCE_NOT_FOUND", "Bukti presensi tidak ditemukan.");
       const payload = decryptMobileAttendancePhoto(item, {
         evidenceId: item.id,
         employeeId: item.employeeId,
@@ -1785,7 +1785,7 @@ export async function registerAttendanceWorkforceRoutes(
     const params = z.object({ assignmentId: z.string().uuid() }).safeParse(request.params);
     const body = z.object({ effectiveTo: dateSchema.nullable() }).safeParse(request.body);
     if (!params.success || !body.success) {
-      return reply.status(400).send({ code: "INVALID_SCHEDULE_ASSIGNMENT_UPDATE", message: "Perubahan assignment tidak valid." });
+      return reply.status(400).send({ code: "INVALID_SCHEDULE_ASSIGNMENT_UPDATE", message: "Perubahan penetapan jadwal tidak valid." });
     }
     const changed = await pool.query(
       `UPDATE attendance_schedule_assignments
@@ -1796,7 +1796,7 @@ export async function registerAttendanceWorkforceRoutes(
       [params.data.assignmentId, body.data.effectiveTo],
     );
     if (!changed.rows[0]) {
-      return reply.status(409).send({ code: "SCHEDULE_ASSIGNMENT_UPDATE_REJECTED", message: "Assignment tidak ditemukan atau tanggal akhir sebelum tanggal mulai." });
+      return reply.status(409).send({ code: "SCHEDULE_ASSIGNMENT_UPDATE_REJECTED", message: "Penetapan jadwal tidak ditemukan atau tanggal akhir sebelum tanggal mulai." });
     }
     await insertAudit(pool, principal.id, "attendance.schedule_assignment.updated", "attendance_schedule_assignment", params.data.assignmentId, {
       effectiveTo: body.data.effectiveTo,
@@ -1808,7 +1808,7 @@ export async function registerAttendanceWorkforceRoutes(
     const principal = await authenticate(auth, request, reply, "attendance.schedule.manage");
     if (!principal) return;
     const body = assignmentSchema.safeParse(request.body);
-    if (!body.success) return reply.status(400).send({ code: "INVALID_SCHEDULE_ASSIGNMENT", message: "Assignment jadwal tidak valid." });
+    if (!body.success) return reply.status(400).send({ code: "INVALID_SCHEDULE_ASSIGNMENT", message: "Penetapan jadwal tidak valid." });
     const mask = [...new Set(body.data.weekdays)].reduce((value, day) => value | (1 << (day - 1)), 0);
     const id = randomUUID();
     await pool.query(
@@ -1827,7 +1827,7 @@ export async function registerAttendanceWorkforceRoutes(
     const principal = await authenticate(auth, request, reply, "attendance.schedule.manage");
     if (!principal) return;
     const query = rosterQuerySchema.safeParse(request.query);
-    if (!query.success) return reply.status(400).send({ code: "INVALID_ROSTER_WEEK", message: "Minggu roster tidak valid." });
+    if (!query.success) return reply.status(400).send({ code: "INVALID_ROSTER_WEEK", message: "Minggu jadwal tidak valid." });
     const [rosters, entries, employees, schedules] = await Promise.all([
       pool.query(
         `SELECT id, week_start::text AS "weekStart", version, status,
@@ -1895,9 +1895,9 @@ export async function registerAttendanceWorkforceRoutes(
     const principal = await authenticate(auth, request, reply, "attendance.schedule.manage");
     if (!principal) return;
     const body = rosterSchema.safeParse(request.body);
-    if (!body.success) return reply.status(400).send({ code: "INVALID_ROSTER", message: "Minggu roster tidak valid." });
+    if (!body.success) return reply.status(400).send({ code: "INVALID_ROSTER", message: "Minggu jadwal tidak valid." });
     const weekDay = new Date(`${body.data.weekStart}T00:00:00Z`).getUTCDay();
-    if (weekDay !== 1) return reply.status(400).send({ code: "ROSTER_WEEK_MUST_START_MONDAY", message: "Roster harus dimulai hari Senin." });
+    if (weekDay !== 1) return reply.status(400).send({ code: "ROSTER_WEEK_MUST_START_MONDAY", message: "Jadwal mingguan harus dimulai hari Senin." });
     const version = await pool.query<{ version: number }>(
       `SELECT coalesce(max(version), 0)::int + 1 AS version FROM attendance_rosters WHERE week_start = $1::date`,
       [body.data.weekStart],
@@ -1935,7 +1935,7 @@ export async function registerAttendanceWorkforceRoutes(
     if (!principal) return;
     const params = z.object({ rosterId: z.string().uuid() }).safeParse(request.params);
     const body = z.object({ entries: z.array(rosterEntrySchema).max(1000) }).safeParse(request.body);
-    if (!params.success || !body.success) return reply.status(400).send({ code: "INVALID_ROSTER_ENTRIES", message: "Entry roster tidak valid." });
+    if (!params.success || !body.success) return reply.status(400).send({ code: "INVALID_ROSTER_ENTRIES", message: "Isian jadwal tidak valid." });
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -1943,11 +1943,11 @@ export async function registerAttendanceWorkforceRoutes(
         `SELECT week_start::text AS "weekStart", status FROM attendance_rosters WHERE id = $1 FOR UPDATE`,
         [params.data.rosterId],
       );
-      if (!roster.rows[0] || roster.rows[0].status !== "DRAFT") throw new WorkforceAttendanceError(409, "ROSTER_NOT_DRAFT", "Roster tidak dapat diedit.");
+      if (!roster.rows[0] || roster.rows[0].status !== "DRAFT") throw new WorkforceAttendanceError(409, "ROSTER_NOT_DRAFT", "Jadwal ini tidak dapat diubah.");
       const weekEnd = shiftDate(roster.rows[0].weekStart, 6);
       for (const entry of body.data.entries) {
         if (entry.workDate < roster.rows[0].weekStart || entry.workDate > weekEnd) {
-          throw new WorkforceAttendanceError(400, "ROSTER_DATE_OUTSIDE_WEEK", "Tanggal entry di luar minggu roster.");
+          throw new WorkforceAttendanceError(400, "ROSTER_DATE_OUTSIDE_WEEK", "Tanggal di luar minggu jadwal ini.");
         }
         await client.query(
           `INSERT INTO attendance_roster_entries (
@@ -1980,7 +1980,7 @@ export async function registerAttendanceWorkforceRoutes(
       employeeId: z.string().uuid(),
       workDate: dateSchema,
     }).safeParse(request.params);
-    if (!params.success) return reply.status(400).send({ code: "INVALID_ROSTER_ENTRY", message: "Entry roster tidak valid." });
+    if (!params.success) return reply.status(400).send({ code: "INVALID_ROSTER_ENTRY", message: "Isian jadwal tidak valid." });
     const changed = await pool.query(
       `DELETE FROM attendance_roster_entries entry
        USING attendance_rosters roster
@@ -1992,7 +1992,7 @@ export async function registerAttendanceWorkforceRoutes(
        RETURNING entry.employee_id`,
       [params.data.rosterId, params.data.employeeId, params.data.workDate],
     );
-    if (!changed.rows[0]) return reply.status(409).send({ code: "ROSTER_ENTRY_NOT_REMOVABLE", message: "Entry tidak ditemukan atau roster bukan draft." });
+    if (!changed.rows[0]) return reply.status(409).send({ code: "ROSTER_ENTRY_NOT_REMOVABLE", message: "Isian tidak ditemukan atau jadwalnya bukan draf." });
     return reply.status(204).send();
   });
 
@@ -2000,13 +2000,13 @@ export async function registerAttendanceWorkforceRoutes(
     const principal = await authenticate(auth, request, reply, "attendance.schedule.manage");
     if (!principal) return;
     const params = z.object({ rosterId: z.string().uuid() }).safeParse(request.params);
-    if (!params.success) return reply.status(400).send({ code: "INVALID_ROSTER", message: "Roster tidak valid." });
+    if (!params.success) return reply.status(400).send({ code: "INVALID_ROSTER", message: "Jadwal tidak valid." });
     const target = await pool.query<{ weekStart: string; status: string }>(
       `SELECT week_start::text AS "weekStart", status FROM attendance_rosters WHERE id = $1`,
       [params.data.rosterId],
     );
     const roster = target.rows[0];
-    if (!roster || roster.status !== "DRAFT") return reply.status(409).send({ code: "ROSTER_NOT_DRAFT", message: "Roster tidak dapat menerima salinan." });
+    if (!roster || roster.status !== "DRAFT") return reply.status(409).send({ code: "ROSTER_NOT_DRAFT", message: "Jadwal ini tidak dapat menerima salinan." });
     const previousWeek = shiftDate(roster.weekStart, -7);
     const inserted = await pool.query(
       `WITH source_roster AS (
@@ -2037,7 +2037,7 @@ export async function registerAttendanceWorkforceRoutes(
     const principal = await authenticate(auth, request, reply, "attendance.schedule.manage");
     if (!principal) return;
     const params = z.object({ rosterId: z.string().uuid() }).safeParse(request.params);
-    if (!params.success) return reply.status(400).send({ code: "INVALID_ROSTER", message: "Roster tidak valid." });
+    if (!params.success) return reply.status(400).send({ code: "INVALID_ROSTER", message: "Jadwal tidak valid." });
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -2045,7 +2045,7 @@ export async function registerAttendanceWorkforceRoutes(
         `SELECT id FROM attendance_rosters WHERE id = $1 AND status = 'DRAFT' FOR UPDATE`,
         [params.data.rosterId],
       );
-      if (!roster.rows[0]) throw new WorkforceAttendanceError(409, "ROSTER_NOT_DRAFT", "Roster tidak dapat dipublikasikan.");
+      if (!roster.rows[0]) throw new WorkforceAttendanceError(409, "ROSTER_NOT_DRAFT", "Jadwal ini tidak dapat diterbitkan.");
 
       await client.query(
         `UPDATE attendance_roster_entries entry
@@ -2071,7 +2071,7 @@ export async function registerAttendanceWorkforceRoutes(
         throw new WorkforceAttendanceError(
           409,
           "ROSTER_SCHEDULE_VERSION_UNRESOLVED",
-          "Ada jadwal roster yang belum memiliki versi aktif.",
+          "Ada shift di jadwal ini yang belum memiliki versi aktif.",
         );
       }
 
@@ -2099,7 +2099,7 @@ export async function registerAttendanceWorkforceRoutes(
     const principal = await authenticate(auth, request, reply, "attendance.clarification.manage");
     if (!principal) return;
     const query = mobileEvidenceQuerySchema.safeParse(request.query);
-    if (!query.success) return reply.status(400).send({ code: "INVALID_MOBILE_EVIDENCE_FILTER", message: "Filter evidence mobile tidak valid." });
+    if (!query.success) return reply.status(400).send({ code: "INVALID_MOBILE_EVIDENCE_FILTER", message: "Saringan presensi HP tidak valid." });
     const values: unknown[] = [];
     const clauses: string[] = [];
     if (query.data.date) {
@@ -2140,7 +2140,7 @@ export async function registerAttendanceWorkforceRoutes(
     const principal = await authenticate(auth, request, reply, "attendance.clarification.manage");
     if (!principal) return;
     const params = z.object({ evidenceId: z.string().uuid() }).safeParse(request.params);
-    if (!params.success) return reply.status(400).send({ code: "INVALID_EVIDENCE_ID", message: "Evidence tidak valid." });
+    if (!params.success) return reply.status(400).send({ code: "INVALID_EVIDENCE_ID", message: "Bukti presensi tidak valid." });
     const evidence = await pool.query<{
       id: string; employeeId: string; eventId: string; ciphertext: Buffer; iv: Buffer;
       authTag: Buffer; keyId: string; sha256: string; byteLength: number;
@@ -2153,7 +2153,7 @@ export async function registerAttendanceWorkforceRoutes(
       [params.data.evidenceId],
     );
     const item = evidence.rows[0];
-    if (!item) return reply.status(404).send({ code: "EVIDENCE_NOT_FOUND", message: "Evidence tidak ditemukan." });
+    if (!item) return reply.status(404).send({ code: "EVIDENCE_NOT_FOUND", message: "Bukti presensi tidak ditemukan." });
     const payload = decryptMobileAttendancePhoto(item, {
       evidenceId: item.id,
       employeeId: item.employeeId,
@@ -2847,7 +2847,7 @@ export async function registerAttendanceWorkforceRoutes(
     if (!principal) return;
     const params = z.object({ overtimeId: z.string().uuid() }).safeParse(request.params);
     const body = z.object({ supervisorEmployeeId: z.string().uuid(), reason: z.string().trim().min(3).max(2000) }).safeParse(request.body);
-    if (!params.success || !body.success) return reply.status(400).send({ code: "INVALID_OVERTIME_REASSIGN", message: "Pengalihan approver tidak valid." });
+    if (!params.success || !body.success) return reply.status(400).send({ code: "INVALID_OVERTIME_REASSIGN", message: "Pengalihan penyetuju tidak valid." });
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -2866,20 +2866,20 @@ export async function registerAttendanceWorkforceRoutes(
         throw new WorkforceAttendanceError(422, "OVERTIME_APPROVER_SELF", "Pegawai tidak dapat menyetujui lemburnya sendiri.");
       }
       if (body.data.supervisorEmployeeId === item.supervisorEmployeeId) {
-        throw new WorkforceAttendanceError(422, "OVERTIME_APPROVER_UNCHANGED", "Approver pengganti sama dengan approver sekarang.");
+        throw new WorkforceAttendanceError(422, "OVERTIME_APPROVER_UNCHANGED", "Penyetuju pengganti sama dengan penyetuju sekarang.");
       }
       // An HC officer never routes a request to themself, nor chooses who approves their own overtime.
       const actor = await client.query<{ employeeId: string | null }>("SELECT employee_id AS \"employeeId\" FROM accounts WHERE id = $1", [principal.id]);
       const actorEmployeeId = actor.rows[0]?.employeeId ?? null;
       if (actorEmployeeId && (actorEmployeeId === body.data.supervisorEmployeeId || actorEmployeeId === item.employeeId)) {
-        throw new WorkforceAttendanceError(403, "OVERTIME_REASSIGN_CONFLICT", "Pengalihan approver yang melibatkan diri sendiri harus dilakukan staf HC lain.");
+        throw new WorkforceAttendanceError(403, "OVERTIME_REASSIGN_CONFLICT", "Pengalihan penyetuju yang melibatkan diri sendiri harus dilakukan staf HC lain.");
       }
       // EMP-005 S2B §8.7: a record outside HCIS management is never chosen as an approver.
       const active = await client.query(
         "SELECT 1 FROM employees WHERE id = $1 AND status = 'active' AND management_scope = 'MANAGED'",
         [body.data.supervisorEmployeeId],
       );
-      if (!active.rows[0]) throw new WorkforceAttendanceError(422, "OVERTIME_APPROVER_INACTIVE", "Approver pengganti harus pegawai aktif.");
+      if (!active.rows[0]) throw new WorkforceAttendanceError(422, "OVERTIME_APPROVER_INACTIVE", "Penyetuju pengganti harus pegawai aktif.");
       await client.query(
         `UPDATE attendance_overtime_requests
          SET supervisor_employee_id = $2, updated_at = now(),

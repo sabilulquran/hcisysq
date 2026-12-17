@@ -361,7 +361,7 @@ export function EmployeePlannedLeavePage() {
                 Berikutnya: {preview.approvalChain.map((step) => step.name).join(" → ")}, kemudian {preview.policy.hcHandling === "approve" ? "keputusan Human Capital" : "pemeriksaan Human Capital"}.
               </p>
               {preview.unpaid ? (
-                <p className="mt-2 text-xs leading-5 text-muted-foreground">Cuti ini dicatat sebagai tidak bergaji untuk kebutuhan downstream. Halaman ini tidak menghitung potongan payroll.</p>
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">Cuti ini dicatat sebagai cuti tanpa gaji. Potongan gajinya tidak dihitung di halaman ini.</p>
               ) : null}
               <CriticalPeriodNotice periods={preview.criticalPeriods} />
               <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">

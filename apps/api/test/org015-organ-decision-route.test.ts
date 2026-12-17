@@ -359,7 +359,7 @@ describe("ORG-015-3 POST /governance/decisions/:stepId", () => {
   });
 
   it("burns the token even when the decision is then refused", async () => {
-    leave.apply.mockRejectedValue(new EmployeeLeaveError(403, "APPROVAL_FORBIDDEN", "Tahap approval ini bukan milik akun Anda."));
+    leave.apply.mockRejectedValue(new EmployeeLeaveError(403, "APPROVAL_FORBIDDEN", "Tahap persetujuan ini bukan milik akun Anda."));
     const { pool, clientQueries } = fakePool();
     const app = await buildApp({ pool });
     const response = await decide(app);
@@ -525,7 +525,7 @@ describe("ORG-015-3 GET /governance/decisions", () => {
   });
 
   it("refuses a caller whose governance capability has lapsed", async () => {
-    leave.capability.mockRejectedValue(new EmployeeLeaveError(403, "APPROVAL_FORBIDDEN", "Capability governance approval tidak tersedia."));
+    leave.capability.mockRejectedValue(new EmployeeLeaveError(403, "APPROVAL_FORBIDDEN", "Akun ini tidak berwenang menyetujui pengajuan."));
     const { pool, audits } = fakePool({ steps: [step] });
     const response = await list({ pool });
     expect(response.statusCode).toBe(403);

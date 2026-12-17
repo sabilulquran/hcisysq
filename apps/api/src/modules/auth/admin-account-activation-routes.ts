@@ -92,7 +92,7 @@ export async function registerAccountActivationAdminRoutes(
     if (!body.success) {
       return reply.status(400).send({
         code: "INVALID_BOARD_ACCOUNT_INPUT",
-        message: "Email account Organ Yayasan tidak valid.",
+        message: "Email akun Organ Yayasan tidak valid.",
       });
     }
 
@@ -110,7 +110,7 @@ export async function registerAccountActivationAdminRoutes(
       if (pgError.code === "23505") {
         return reply.status(409).send({
           code: "ACCOUNT_ALREADY_EXISTS",
-          message: "Email tersebut sudah memiliki account.",
+          message: "Email tersebut sudah memiliki akun.",
         });
       }
       throw error;
@@ -136,7 +136,7 @@ export async function registerAccountActivationAdminRoutes(
     if (!params.success) {
       return reply.status(400).send({
         code: "INVALID_ACCOUNT_ID",
-        message: "Account ID tidak valid.",
+        message: "Akun tidak valid.",
       });
     }
 
@@ -150,7 +150,7 @@ export async function registerAccountActivationAdminRoutes(
       );
       reply.header("Cache-Control", "no-store");
       if (!target.rows[0]) {
-        return reply.status(404).send({ code: "ACCOUNT_NOT_FOUND", message: "Account tidak ditemukan." });
+        return reply.status(404).send({ code: "ACCOUNT_NOT_FOUND", message: "Akun tidak ditemukan." });
       }
       const refusal = localActivationLinkRefusal(config.AUTH_MODE, target.rows[0].principalType);
       if (refusal) return reply.status(409).send(refusal);
@@ -180,7 +180,7 @@ export async function registerAccountActivationAdminRoutes(
     reply.header("Cache-Control", "no-store");
     const params = accountIdSchema.safeParse(request.params);
     if (!params.success) {
-      return reply.status(400).send({ code: "INVALID_ACCOUNT_ID", message: "Account ID tidak valid." });
+      return reply.status(400).send({ code: "INVALID_ACCOUNT_ID", message: "Akun tidak valid." });
     }
     try {
       return reply.status(201).send(await invitations.send(params.data.accountId, principal));
@@ -218,14 +218,14 @@ export function localActivationLinkRefusal(
   if (principalType === "EMPLOYEE") {
     return {
       code: "ACTIVATION_USES_INVITATION",
-      message: "Account pegawai diaktifkan dengan Kirim aktivasi (Akun SQ), bukan link kata sandi lokal.",
+      message: "Akun pegawai diaktifkan dengan Kirim aktivasi (Akun SQ), bukan dengan tautan kata sandi HCIS.",
     };
   }
   return {
     code: "ACTIVATION_USES_AKUN_SQ",
     message:
       principalType === "FOUNDATION_BOARD"
-        ? "HCIS memakai Akun SQ. Account Organ Yayasan diaktifkan dengan memetakan Akun SQ-nya lalu mengubah status menjadi Aktif, bukan link kata sandi lokal."
-        : "HCIS memakai Akun SQ; link kata sandi lokal tidak diterbitkan.",
+        ? "HCIS memakai Akun SQ. Akun Organ Yayasan diaktifkan dengan memetakan Akun SQ-nya lalu mengubah status menjadi Aktif, bukan dengan tautan kata sandi HCIS."
+        : "HCIS memakai Akun SQ, jadi tautan kata sandi HCIS tidak dibuat.",
   };
 }

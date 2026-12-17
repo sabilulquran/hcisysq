@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cameraErrorMessage, locationErrorMessage, mobileRequestError, prepareMobileClockAttempt } from "@/lib/mobileCapture";
+import { cameraErrorMessage, locationErrorMessage, mobileLoadError, mobileRequestError, prepareMobileClockAttempt } from "@/lib/mobileCapture";
 
 const input = { action: "check_in" as const, latitude: -6.7, longitude: 108.55, accuracyMeters: 12, photoBase64: "synthetic-photo" };
 
@@ -36,9 +36,18 @@ describe("capture failures are actionable and preserve diagnostic codes", () => 
   it("keeps the server error code without rendering SQL/internal error messages", () => {
     const cause = Object.assign(new Error("sensitive internal SQL detail"), { status: 500, code: "42703" });
     const message = mobileRequestError(cause);
-    expect(message).toContain("HTTP 500 / 42703");
+    expect(message).toContain("Kode 500 / 42703");
     expect(message).not.toContain("sensitive internal");
     expect(mobileRequestError(new TypeError("Failed to fetch"))).toContain("belum pasti");
+  });
+  it("never claims a submission when the page itself fails to load", () => {
+    const failed = Object.assign(new Error("x"), { status: 503, code: "UNAVAILABLE" });
+    for (const cause of [failed, new TypeError("Failed to fetch")]) {
+      expect(mobileLoadError(cause)).toContain("uat ulang halaman");
+      expect(mobileLoadError(cause)).not.toMatch(/terkirim|tersimpan|pengiriman/);
+    }
+    expect(mobileLoadError(failed)).toContain("Kode 503");
+    expect(mobileLoadError(Object.assign(new Error("x"), { status: 401, code: "X" }))).toContain("Masuk kembali");
   });
 });
 

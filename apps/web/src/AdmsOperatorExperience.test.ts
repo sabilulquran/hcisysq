@@ -88,9 +88,9 @@ describe("ATT-012 approved ADMS operator experience", () => {
 
   it("provides fleet synchronization preview without machine-to-machine copy", async () => {
     const page = await source("./pages/AdminAdmsJobsPage.tsx");
-    expect(page).toContain("Preview perubahan");
+    expect(page).toContain("Perubahan yang akan dikirim");
     expect(page).toContain("Sinkronkan yang belum sesuai");
-    expect(page).toContain("Tidak ada penyalinan mesin-ke-mesin");
+    expect(page).toContain("Data tidak disalin antarmesin");
     expect(page).toContain("Hubungkan pegawai ke PIN mesin lebih dulu");
     expect(page).toContain('"execute"');
     expect(page).not.toContain("commandNumber");

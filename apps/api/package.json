@@ -20,7 +20,10 @@
     "employment:category-change": "node --env-file=.env.local --import tsx src/modules/employment/cli/employment-category-change.ts",
     "employment:refresh-projection": "node --env-file=.env.local --import tsx src/modules/employment/cli/employment-refresh-projection.ts",
     "auth:break-glass": "node --env-file=.env.local --import tsx src/modules/auth/cli/break-glass.ts",
-    "documents:export-doc003": "node --env-file=.env.local --import tsx src/modules/documents/cli/export-doc003.ts"
+    "documents:export-doc003": "node --env-file=.env.local --import tsx src/modules/documents/cli/export-doc003.ts",
+    "demo:anonymize": "node --env-file=.env.local --import tsx scripts/demo/anonymize-demo-data.ts",
+    "demo:logins": "node --env-file=.env.local --import tsx scripts/demo/seed-demo-logins.ts",
+    "demo:totp": "node --env-file=.env.local --import tsx scripts/demo/print-demo-totp.ts"
   },
   "dependencies": {
     "exceljs": "^4.4.0",

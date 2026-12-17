@@ -566,6 +566,31 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     expect((await auth.getAuthorizationContext(actors.get("legacy")!.principal)).organizationPermissions).toEqual([...ADMIN_PERMISSIONS]);
   });
 
+  it("AUTH-016: an Akun SQ logout ends only the sessions of that sign-in", async () => {
+    const accountId = actors.get("board")!.principal.id;
+    const open = async (sid?: string) => (await auth.createSessionForAccountId(accountId, context, undefined, sid)).token;
+    const [here, hereToo, otherDevice, older] = [await open("sso-a"), await open("sso-a"), await open("sso-b"), await open()];
+    await auth.rememberOidcIdToken(here, "header.payload.signature");
+
+    expect(await auth.endSessionsOfOidcSid("sso-a", context)).toBe(2);
+    expect(await auth.getSession(here)).toBeNull();
+    expect(await auth.getSession(hereToo)).toBeNull();
+    expect(await auth.getSession(otherDevice)).not.toBeNull();
+    expect(await auth.getSession(older)).not.toBeNull();
+    expect(await auth.endSessionsOfOidcSid("sso-a", context)).toBe(0);
+
+    // The same person signing in again keeps the old session; anybody else ends it.
+    const own = { issuer: "https://identity.example.invalid/realms/synthetic", subject: "opaque:auth016" };
+    await pool.query("UPDATE accounts SET identity_issuer=$2, identity_subject=$3 WHERE id=$1", [accountId, own.issuer, own.subject]);
+    expect(await auth.endSessionOfOtherIdentity(otherDevice, own, context)).toBe(false);
+    expect(await auth.getSession(otherDevice)).not.toBeNull();
+    expect(await auth.endSessionOfOtherIdentity(otherDevice, { ...own, subject: "someone-else" }, context)).toBe(true);
+    expect(await auth.getSession(otherDevice)).toBeNull();
+    // An account with no Akun SQ identity (emergency sign-in) never counts as the same person.
+    await pool.query("UPDATE accounts SET identity_issuer=NULL, identity_subject=NULL WHERE id=$1", [accountId]);
+    expect(await auth.endSessionOfOtherIdentity(older, own, context)).toBe(true);
+  });
+
   it("ORG-008-8: Super Admin grants Kepala HC only with organization scope and a mandate", async () => {
     // Owner decision 2026-10-24: Kepala HC holds approvals.policy.manage in full, as AUTH-011 defines it.
     // PAY-003 adds the payroll permissions up to submission; approval and payment stay elsewhere.

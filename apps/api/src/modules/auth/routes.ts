@@ -10,6 +10,7 @@ import { OidcProvider } from "./oidc-provider.js";
 import { OidcLoginService, TRANSACTION_TTL_MINUTES } from "./oidc-service.js";
 import { safeReturnTo } from "./return-to.js";
 import { readBearerSessionToken } from "./bearer-session.js";
+import { createLogoutTokenVerifier, LogoutTokenError, type VerifyLogoutToken } from "./logout-token.js";
 import { CODE_CHALLENGE_SHAPE, MobileHandoffStore } from "./mobile-handoff.js";
 import {
   AUTH_COOKIE_NAME,
@@ -64,6 +65,8 @@ export function safeOidcFailureCategory(error: unknown): SafeOidcFailureCategory
 export interface AuthRouteOptions {
   /** Test seam for AUTH-013; production builds it from the OIDC runtime config. */
   launcher?: LauncherService;
+  /** Test seam for AUTH-016; production reads the realm's published keys. */
+  verifyLogoutToken?: VerifyLogoutToken;
 }
 
 export async function registerAuthRoutes(
@@ -84,6 +87,7 @@ export async function registerAuthRoutes(
   );
 
   let oidcLogin: OidcLoginService | null = null;
+  let verifyLogoutToken: VerifyLogoutToken | null = null;
   // Local mode has no SQ Hub identity: the launcher always reports unavailable (current-app tile).
   let launcher = options.launcher ?? new LauncherService(null);
   // MOBILE-002: one-time codes for the native app's sign-in, held in memory for two minutes.
@@ -105,6 +109,8 @@ export async function registerAuthRoutes(
       oidcConfig.applicationLauncherUrl,
     );
     oidcLogin = new OidcLoginService(pool, provider, applicationAccess, auth);
+    verifyLogoutToken = options.verifyLogoutToken
+      ?? createLogoutTokenVerifier({ issuer: oidcConfig.issuer, clientId: oidcConfig.clientId });
     launcher = options.launcher ?? new LauncherService(applicationAccess);
   }
 
@@ -270,6 +276,7 @@ export async function registerAuthRoutes(
         requestContext(request),
         (hash) => auth.hasOidcStateCookie(request.headers.cookie, hash),
         challenge ? "auth.mobile.login.succeeded" : "auth.oidc.login.succeeded",
+        readCookie(request.headers.cookie, AUTH_COOKIE_NAME),
       );
 
       if (challenge && config.MOBILE_APP_REDIRECT_URI) {
@@ -355,6 +362,43 @@ export async function registerAuthRoutes(
       return row?.issuer && row.subject ? ({ issuer: row.issuer, subject: row.subject } satisfies LauncherIdentity) : null;
     });
     return reply.send(result);
+  });
+
+  // AUTH-016: Akun SQ calls this, server to server, when one of its sessions ends. The signed token
+  // is the whole credential: no cookie is read and none is set. The form parser is registered in
+  // its own scope so no other HCIS route starts accepting form posts.
+  await app.register(async (scope) => {
+    scope.addContentTypeParser(
+      "application/x-www-form-urlencoded",
+      { parseAs: "string", bodyLimit: 16 * 1024 },
+      (_request, body, done) => done(null, new URLSearchParams(body as string)),
+    );
+    scope.post("/auth/oidc/backchannel-logout", async (request, reply) => {
+      reply.header("Cache-Control", "no-store");
+      if (!verifyLogoutToken) {
+        return reply.status(404).send({
+          code: "OIDC_AUTH_DISABLED",
+          message: "Login Akun SQ belum aktif pada environment ini.",
+        });
+      }
+      const tokens = request.body instanceof URLSearchParams ? request.body.getAll("logout_token") : [];
+      try {
+        if (tokens.length !== 1) throw new LogoutTokenError("INVALID_LOGOUT_TOKEN");
+        const ended = await auth.endSessionsOfOidcSid(
+          await verifyLogoutToken(tokens[0]!),
+          requestContext(request),
+        );
+        request.log.info({ ended }, "back-channel logout accepted");
+        return reply.status(200).send();
+      } catch (error) {
+        if (!(error instanceof LogoutTokenError)) throw error;
+        request.log.warn({ code: error.code }, "back-channel logout refused");
+        return reply.status(error.code === "JWKS_UNAVAILABLE" ? 503 : 400).send({
+          code: error.code,
+          message: "Pemberitahuan keluar dari Akun SQ tidak dapat diverifikasi.",
+        });
+      }
+    });
   });
 
   app.post("/auth/logout", async (request, reply) => {

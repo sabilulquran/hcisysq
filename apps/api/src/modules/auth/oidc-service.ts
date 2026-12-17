@@ -81,6 +81,8 @@ export class OidcLoginService {
     // MOBILE-002: the app's sign-in is audited under its own event, so a session handed to the
     // app can be told from one a browser kept.
     auditEvent = "auth.oidc.login.succeeded",
+    // AUTH-016: the HCIS session this browser already holds, if any.
+    previousToken: string | null = null,
   ): Promise<{
     session: AuthSessionResult;
     setCookie: string;
@@ -127,6 +129,11 @@ export class OidcLoginService {
         "Respons Akun SQ tidak dapat diverifikasi.",
       );
     }
+
+    // AUTH-016: Akun SQ has just said who is at this browser. A session HCIS still holds here for
+    // somebody else ends now, before any check below can refuse the newcomer and send them back to
+    // a page that would open that other person's account.
+    if (previousToken) await this.auth.endSessionOfOtherIdentity(previousToken, identity, context);
 
     const account = await this.findMappedAccount(identity);
     if (!account) {
@@ -192,6 +199,7 @@ export class OidcLoginService {
       account.id,
       context,
       auditEvent,
+      identity.sid ?? null,
     );
     return {
       ...result,

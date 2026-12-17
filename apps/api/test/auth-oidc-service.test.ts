@@ -108,6 +108,7 @@ describe("OidcLoginService", () => {
       mappedAccount.id,
       context,
       "auth.oidc.login.succeeded",
+      null,
     );
     expect(result.session.principal.id).toBe(mappedAccount.id);
     expect(result.idToken).toBeNull();

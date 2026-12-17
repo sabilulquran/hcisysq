@@ -723,6 +723,8 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
 
     const { cycleId, reviewOf } = await openCycleWith(0, ["employee", "other"]);
     const mine = reviewOf("employee");
+    // D-08: the rater may only score once the self-assessment is in or its deadline has passed.
+    expect((await selfAssess(mine, { AKHLAK: 3 })).statusCode).toBe(200);
     expect((await rate(mine, { AKHLAK: 4 })).json()).toMatchObject({ predicateCode: "ISTIMEWA" });
     expect((await waiveObjection(mine)).statusCode).toBe(200);
     actAs("hc", HC);

@@ -1,34 +1,55 @@
 /**
- * DEMO-001 — gives every active employee a working local login.
+ * DEMO-001 — gives every active employee a working local login, through the
+ * application's own activation path.
  *
  * On a demo laptop AUTH_MODE is `local`, so Akun SQ never runs and the only
  * thing that decides whether somebody can sign in is `accounts.password_hash`.
- * This script creates the missing accounts, sets them active, and writes the
- * agreed demo password through the application's own `hashPassword`. It never
- * changes the rules the application enforces on a password a person types:
- * nothing here touches the activation or bootstrap validators.
+ * This script does not write that column. It prepares each account the way the
+ * administration screen does — an `invited` row with no password — and then
+ * walks `AccountActivationService.issue` / `.activate`, exactly as a real
+ * employee does when they follow their activation link. The demo password has
+ * to satisfy `assertActivationPassword` like anybody else's; the rule is never
+ * relaxed, and nothing here hashes a password behind its back.
  *
  *   HCIS_DEMO_SEED=1 npm --workspace @hcis/api run demo:logins
  *
- * The password comes from HCIS_DEMO_PASSWORD, which is kept in .env.local and
- * never committed. It refuses to run unless DATABASE_URL points at a local server.
+ * The Super Admin cannot be activated this way — the activation path refuses a
+ * SUPER_ADMIN on purpose — so its credential is rotated with the real
+ * break-glass command (AUTH-014 §3.2), which enforces its own longer minimum
+ * and sets up the authenticator. That command prints a TOTP secret and recovery
+ * codes; this script discards its stdout so neither ever lands in a log, and
+ * `npm run demo:totp` reads the current code straight from the database.
+ *
+ * Passwords come from HCIS_DEMO_PASSWORD and HCIS_DEMO_SUPER_ADMIN_PASSWORD,
+ * which live in .env.local and are never committed. The script refuses to run
+ * unless DATABASE_URL points at a local server.
  */
 
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 import { Pool, type PoolClient } from "pg";
+import { z } from "zod";
 
 import {
-  buildTotpUri,
-  decryptSecret,
-  encryptSecret,
-  generateTotp,
-  generateTotpSecret,
-  hashPassword,
-} from "../../src/modules/auth/crypto.js";
+  AccountActivationService,
+  assertActivationPassword,
+} from "../../src/modules/auth/account-activation.js";
+import { verifyPassword } from "../../src/modules/auth/crypto.js";
+import type { AuthPrincipal, RequestContext } from "../../src/modules/auth/service.js";
 import { assertLocalDatabase } from "./lib.js";
 
-const SUPER_ADMIN_EMAIL = process.env.HCIS_DEMO_SUPER_ADMIN_EMAIL ?? "admin@hcis.sabilulquran.or.id";
+/** The break-glass CLI's own rule (apps/api/src/modules/auth/cli/break-glass.ts). */
+const SUPER_ADMIN_PASSWORD_MIN_LENGTH = 14;
+
+const DEMO_CONTEXT: RequestContext = { ipAddress: null, userAgent: null };
+
+interface AccountTarget {
+  accountId: string;
+  email: string;
+}
 
 async function main(): Promise<void> {
   const databaseUrl = process.env.DATABASE_URL;
@@ -41,168 +62,209 @@ async function main(): Promise<void> {
       "HCIS_DEMO_PASSWORD is not set. Put the agreed demo password in apps/api/.env.local; it is never committed.",
     );
   }
+  // The application's own rule, applied before a single row is touched, so a
+  // password that a real employee could not choose fails here too.
+  assertActivationPassword(password);
 
-  const encryptionKey = process.env.AUTH_ENCRYPTION_KEY;
-  if (!encryptionKey || !/^[a-fA-F0-9]{64}$/.test(encryptionKey)) {
-    throw new Error("AUTH_ENCRYPTION_KEY (64 hex characters) is required for the Super Admin authenticator.");
+  const superAdminPassword = process.env.HCIS_DEMO_SUPER_ADMIN_PASSWORD;
+  if (!superAdminPassword || superAdminPassword.length < SUPER_ADMIN_PASSWORD_MIN_LENGTH) {
+    throw new Error(
+      `HCIS_DEMO_SUPER_ADMIN_PASSWORD must be at least ${SUPER_ADMIN_PASSWORD_MIN_LENGTH} characters: ` +
+        "the break-glass command enforces a longer minimum than the activation path.",
+    );
   }
 
-  const passwordHash = await hashPassword(password);
   const pool = new Pool({ connectionString: databaseUrl });
-  const client = await pool.connect();
-
   try {
-    await client.query("BEGIN");
-    const employees = await seedEmployeeAccounts(client, passwordHash);
-    const board = await refreshNonEmployeeAccounts(client, passwordHash);
-    const superAdmin = await seedSuperAdmin(client, passwordHash, encryptionKey);
-    const director = await seedDirectorRole(client);
-    await client.query("COMMIT");
+    const superAdmin = await resolveSuperAdmin(pool);
+    const rotated = await ensureSuperAdminCredential(pool, superAdmin, superAdminPassword);
+
+    const prepared = await prepareEmployeeAccounts(pool);
+    const targets = await listActivationTargets(pool);
+
+    const activation = new AccountActivationService(pool);
+    const actor: AuthPrincipal = {
+      id: superAdmin.accountId,
+      email: superAdmin.email,
+      principalType: "SUPER_ADMIN",
+    };
+
+    let activated = 0;
+    const failures: Array<{ email: string; reason: string }> = [];
+    for (const target of targets) {
+      try {
+        await resetToInvited(pool, target.accountId);
+        const { token } = await activation.issue(target.accountId, actor);
+        await activation.activate(token, password, DEMO_CONTEXT);
+        activated += 1;
+      } catch (error) {
+        failures.push({
+          email: target.email,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    const director = await seedDirectorRole(pool);
 
     console.log("");
-    console.log(`Akun pegawai aktif siap  : ${employees.total} (baru dibuat: ${employees.created})`);
-    console.log(`Akun non-pegawai disegarkan: ${board}`);
-    console.log(`Super Admin              : ${superAdmin.email}`);
-    console.log(`Peran demo Direktur      : ${director ?? "tidak ada pegawai aktif berjabatan Direktur"}`);
+    console.log(`Akun pegawai baru disiapkan : ${prepared}`);
+    console.log(`Akun diaktifkan lewat alur aktivasi : ${activated} dari ${targets.length}`);
+    console.log(`Super Admin                 : ${superAdmin.email} (${rotated ? "kredensial dirotasi" : "kata sandi sudah sesuai, authenticator dipertahankan"})`);
+    console.log(`Peran demo Direktur         : ${director ?? "tidak ada pegawai aktif berjabatan Direktur"}`);
+    if (failures.length) {
+      console.log("");
+      console.log(
+        `Gagal diaktifkan: ${failures.length}. Akun berikut sekarang tanpa kata sandi ` +
+          "dan tidak bisa masuk sampai perintah ini dijalankan ulang:",
+      );
+      for (const failure of failures.slice(0, 10)) {
+        console.log(`  - ${failure.email}: ${failure.reason}`);
+      }
+      if (failures.length > 10) console.log(`  … dan ${failures.length - 10} lagi`);
+    }
     console.log("");
-    console.log("Pindai URI berikut ke aplikasi autentikator untuk Super Admin:");
-    console.log(superAdmin.totpUri);
-    console.log("");
-    console.log(`Kode saat ini (berlaku 30 detik): ${generateTotp(superAdmin.totpSecret)}`);
-    console.log("Jalankan `npm --workspace @hcis/api run demo:totp` untuk kode berikutnya.");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
+    console.log("Kode authenticator Super Admin: npm --workspace @hcis/api run demo:totp");
   } finally {
-    client.release();
     await pool.end();
   }
 }
 
+/** The single break-glass account. Everything else hangs off it: it is the actor that issues every activation link. */
+async function resolveSuperAdmin(pool: Pool): Promise<{ accountId: string; email: string; passwordHash: string | null }> {
+  const result = await pool.query<{ accountId: string; email: string; passwordHash: string | null }>(
+    `SELECT id AS "accountId", email, password_hash AS "passwordHash"
+       FROM accounts WHERE principal_type = 'SUPER_ADMIN' ORDER BY created_at LIMIT 2`,
+  );
+  if (!result.rowCount) {
+    throw new Error(
+      "No SUPER_ADMIN account in this copy. Create one with the real bootstrap command first:\n" +
+        "  HCIS_ALLOW_SUPER_ADMIN_BOOTSTRAP=1 HCIS_BOOTSTRAP_PASSWORD=... npm --workspace @hcis/api run auth:bootstrap-super-admin",
+    );
+  }
+  if (result.rowCount > 1) {
+    throw new Error("More than one SUPER_ADMIN account exists; the demo script will not guess which one to use.");
+  }
+  return result.rows[0]!;
+}
+
 /**
- * Every employee whose record is active gets an account that can sign in.
- * Most of them have none in production, because production signs in through
- * Akun SQ and only ever invited a handful.
+ * Rotate the break-glass credential through its own command, and only when it
+ * is needed: a rotation also replaces the TOTP secret, and refreshing the demo
+ * data must not silently break an authenticator already set up on a telephone.
+ * The command's stdout carries the new secret and the recovery codes, so it is
+ * discarded here rather than captured — `demo:totp` is how the code is read.
  */
-async function seedEmployeeAccounts(
-  client: PoolClient,
-  passwordHash: string,
-): Promise<{ total: number; created: number }> {
-  const employees = await client.query<{
-    id: string;
-    employee_number: string | null;
-    email: string | null;
-    account_id: string | null;
-  }>(
-    `SELECT e.id, e.employee_number, e.email, a.id AS account_id
+async function ensureSuperAdminCredential(
+  pool: Pool,
+  superAdmin: { accountId: string; passwordHash: string | null },
+  password: string,
+): Promise<boolean> {
+  if (superAdmin.passwordHash && (await verifyPassword(password, superAdmin.passwordHash))) {
+    const mfa = await pool.query(
+      `SELECT 1 FROM accounts WHERE id = $1 AND mfa_enabled_at IS NOT NULL`,
+      [superAdmin.accountId],
+    );
+    if (mfa.rowCount) return false;
+  }
+
+  const apiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--env-file=.env.local",
+      "--import",
+      "tsx",
+      "src/modules/auth/cli/break-glass.ts",
+      "--rotate-credential",
+      "--account-id",
+      superAdmin.accountId,
+      "--reason",
+      "DEMO-001: kredensial demo lokal untuk presentasi pengurus",
+      "--apply",
+    ],
+    {
+      cwd: apiRoot,
+      // stdout carries the TOTP secret and the recovery codes: it is thrown away
+      // on purpose so neither can reach a log, a transcript or a report.
+      stdio: ["ignore", "ignore", "inherit"],
+      env: {
+        ...process.env,
+        HCIS_ALLOW_BREAK_GLASS: "1",
+        HCIS_BREAK_GLASS_PASSWORD: password,
+      },
+    },
+  );
+  if (result.error) {
+    throw new Error(`Break-glass credential rotation could not start: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error("Break-glass credential rotation failed; see the error above.");
+  }
+  return true;
+}
+
+/**
+ * Every active employee needs an account before it can be activated. Most have
+ * none in production, which signs in through Akun SQ and only ever invited a
+ * handful. The row is created exactly as the administration screen creates it:
+ * `invited`, with no password.
+ */
+async function prepareEmployeeAccounts(pool: Pool): Promise<number> {
+  const employees = await pool.query<{ id: string; employeeNumber: string | null; email: string | null }>(
+    `SELECT e.id, e.employee_number AS "employeeNumber", e.email
        FROM employees e
        LEFT JOIN accounts a ON a.employee_id = e.id
-      WHERE e.status = 'active' AND e.removed_at IS NULL
+      WHERE e.status = 'active' AND e.removed_at IS NULL AND a.id IS NULL
       ORDER BY e.employee_number NULLS LAST`,
   );
 
   let created = 0;
   for (const employee of employees.rows) {
-    if (employee.account_id) {
-      await client.query(
-        `UPDATE accounts
-            SET status = 'active',
-                password_hash = $2,
-                password_changed_at = now(),
-                mfa_secret_ciphertext = NULL,
-                mfa_secret_iv = NULL,
-                mfa_secret_tag = NULL,
-                mfa_enabled_at = NULL,
-                updated_at = now()
-          WHERE id = $1`,
-        [employee.account_id, passwordHash],
-      );
-      continue;
-    }
-
-    const email = await freeEmail(client, employee.email, employee.employee_number, employee.id);
-    await client.query(
-      `INSERT INTO accounts (id, employee_id, email, principal_type, status, password_hash, password_changed_at)
-       VALUES ($1, $2, $3, 'EMPLOYEE', 'active', $4, now())`,
-      [randomUUID(), employee.id, email, passwordHash],
+    const email = await freeEmail(pool, employee.email, employee.employeeNumber, employee.id);
+    await pool.query(
+      `INSERT INTO accounts (id, employee_id, email, principal_type, status)
+       VALUES ($1, $2, $3, 'EMPLOYEE', 'invited')`,
+      [randomUUID(), employee.id, email],
     );
     created += 1;
   }
-
-  return { total: employees.rowCount ?? 0, created };
+  return created;
 }
 
-/** Foundation board accounts already exist; they only need the demo password. */
-async function refreshNonEmployeeAccounts(client: PoolClient, passwordHash: string): Promise<number> {
-  const result = await client.query(
-    `UPDATE accounts
-        SET status = 'active',
-            password_hash = $1,
-            password_changed_at = now(),
-            mfa_secret_ciphertext = NULL,
-            mfa_secret_iv = NULL,
-            mfa_secret_tag = NULL,
-            mfa_enabled_at = NULL,
-            updated_at = now()
-      WHERE principal_type = 'FOUNDATION_BOARD'`,
-    [passwordHash],
+/** Active employees and the foundation board: the two principal types the activation path accepts. */
+async function listActivationTargets(pool: Pool): Promise<AccountTarget[]> {
+  const result = await pool.query<AccountTarget>(
+    `SELECT a.id AS "accountId", a.email
+       FROM accounts a
+       JOIN employees e ON e.id = a.employee_id
+      WHERE a.principal_type = 'EMPLOYEE' AND e.status = 'active' AND e.removed_at IS NULL
+      UNION ALL
+     SELECT a.id AS "accountId", a.email
+       FROM accounts a
+      WHERE a.principal_type = 'FOUNDATION_BOARD'`,
   );
-  return result.rowCount ?? 0;
+  return result.rows;
 }
 
 /**
- * The Super Admin keeps its authenticator: the database itself refuses a
- * SUPER_ADMIN row without one, and loosening that is exactly the kind of
- * change that must not travel to production for the sake of a demo.
+ * Put an account back where an activation link expects to find it.
+ *
+ * This is data preparation on a throwaway copy, not a way round the password
+ * rule: it says "this account has not been activated yet", and the activation
+ * that follows still has to satisfy every check the application makes. Nothing
+ * of the sort ever runs against production — the guard above sees to that.
  */
-async function seedSuperAdmin(
-  client: PoolClient,
-  passwordHash: string,
-  encryptionKey: string,
-): Promise<{ email: string; totpSecret: string; totpUri: string }> {
-  const existing = await client.query<{
-    id: string;
-    email: string;
-    mfa_secret_ciphertext: string | null;
-    mfa_secret_iv: string | null;
-    mfa_secret_tag: string | null;
-  }>(
-    `SELECT id, email, mfa_secret_ciphertext, mfa_secret_iv, mfa_secret_tag
-       FROM accounts WHERE principal_type = 'SUPER_ADMIN' ORDER BY created_at LIMIT 1`,
+async function resetToInvited(pool: Pool, accountId: string): Promise<void> {
+  await pool.query(
+    `UPDATE accounts
+        SET status = 'invited',
+            password_hash = NULL,
+            password_changed_at = NULL,
+            updated_at = now()
+      WHERE id = $1`,
+    [accountId],
   );
-
-  // Refreshing the demo data must not silently break an authenticator that is already set up
-  // on a telephone. The secret is kept unless it cannot be opened with the local key, or
-  // HCIS_DEMO_ROTATE_TOTP=1 asks for a new one.
-  const totpSecret = reusableSecret(existing.rows[0], encryptionKey) ?? generateTotpSecret();
-  const sealed = encryptSecret(totpSecret, encryptionKey);
-
-  const email = existing.rows[0]?.email ?? SUPER_ADMIN_EMAIL;
-  if (existing.rows[0]) {
-    await client.query(
-      `UPDATE accounts
-          SET status = 'active',
-              password_hash = $2,
-              password_changed_at = now(),
-              mfa_secret_ciphertext = $3,
-              mfa_secret_iv = $4,
-              mfa_secret_tag = $5,
-              mfa_enabled_at = now(),
-              updated_at = now()
-        WHERE id = $1`,
-      [existing.rows[0].id, passwordHash, sealed.ciphertext, sealed.iv, sealed.tag],
-    );
-  } else {
-    await client.query(
-      `INSERT INTO accounts (
-         id, email, principal_type, status, password_hash, password_changed_at,
-         mfa_secret_ciphertext, mfa_secret_iv, mfa_secret_tag, mfa_enabled_at
-       ) VALUES ($1, $2, 'SUPER_ADMIN', 'active', $3, now(), $4, $5, $6, now())`,
-      [randomUUID(), email, passwordHash, sealed.ciphertext, sealed.iv, sealed.tag],
-    );
-  }
-
-  return { email, totpSecret, totpUri: buildTotpUri(email, totpSecret) };
 }
 
 /**
@@ -212,9 +274,9 @@ async function seedSuperAdmin(
  * employee whose structural position is Direktur. Nothing of the sort is written
  * to production: the script only ever runs against a local copy.
  */
-async function seedDirectorRole(client: PoolClient): Promise<string | null> {
-  const director = await client.query<{ account_id: string; email: string }>(
-    `SELECT a.id AS account_id, a.email
+async function seedDirectorRole(pool: Pool): Promise<string | null> {
+  const director = await pool.query<{ accountId: string; email: string }>(
+    `SELECT a.id AS "accountId", a.email
        FROM employees e
        JOIN accounts a ON a.employee_id = e.id
       WHERE e.status = 'active' AND e.structural_position = 'Direktur'
@@ -225,7 +287,7 @@ async function seedDirectorRole(client: PoolClient): Promise<string | null> {
   if (!row) return null;
 
   for (const roleKey of ["director", "management"]) {
-    await client.query(
+    await pool.query(
       `INSERT INTO account_role_assignments (id, account_id, role_id, scope_type, starts_on, reason)
        SELECT $1, $2, r.id, 'organization', current_date, 'DEMO-001: peran demo lokal'
          FROM roles r
@@ -234,48 +296,44 @@ async function seedDirectorRole(client: PoolClient): Promise<string | null> {
             SELECT 1 FROM account_role_assignments x
              WHERE x.account_id = $2 AND x.role_id = r.id AND x.ends_on IS NULL
           )`,
-      [randomUUID(), row.account_id, roleKey],
+      [randomUUID(), row.accountId, roleKey],
     );
   }
   return row.email;
 }
 
-/** The secret already on the account, when it still opens and no rotation was asked for. */
-function reusableSecret(
-  row: { mfa_secret_ciphertext: string | null; mfa_secret_iv: string | null; mfa_secret_tag: string | null } | undefined,
-  encryptionKey: string,
-): string | null {
-  if (process.env.HCIS_DEMO_ROTATE_TOTP === "1") return null;
-  if (!row?.mfa_secret_ciphertext || !row.mfa_secret_iv || !row.mfa_secret_tag) return null;
-  try {
-    return decryptSecret(
-      { ciphertext: row.mfa_secret_ciphertext, iv: row.mfa_secret_iv, tag: row.mfa_secret_tag },
-      encryptionKey,
-    );
-  } catch {
-    // Sealed with the production key, or with an older local key: it is of no use here.
-    return null;
-  }
-}
-
-/** Keeps the unique index on lower(email) happy without inventing a second address for anyone. */
+/**
+ * Keeps the unique index on lower(email) happy without inventing a second address for anyone.
+ *
+ * The employee's own address is used only when it really is an address: the
+ * administration route refuses anything else, and an HR import that left a dash
+ * or a telephone number behind would otherwise become an account nobody can
+ * type at the sign-in form, with the usable fallback never reached.
+ */
 async function freeEmail(
-  client: PoolClient,
+  pool: Pool | PoolClient,
   preferred: string | null,
   employeeNumber: string | null,
   employeeId: string,
 ): Promise<string> {
   const candidates = [
-    preferred?.trim() || null,
+    emailOrNull(preferred),
     employeeNumber ? `pegawai-${employeeNumber.toLowerCase()}@demo.hcis.local` : null,
     `pegawai-${employeeId}@demo.hcis.local`,
   ].filter((value): value is string => Boolean(value));
 
   for (const candidate of candidates) {
-    const taken = await client.query(`SELECT 1 FROM accounts WHERE lower(email) = lower($1)`, [candidate]);
+    const taken = await pool.query(`SELECT 1 FROM accounts WHERE lower(email) = lower($1)`, [candidate]);
     if (taken.rowCount === 0) return candidate;
   }
   throw new Error(`No free email address for employee ${employeeId}.`);
+}
+
+/** The same shape check the administration route makes before it creates an account. */
+function emailOrNull(value: string | null): string | null {
+  const candidate = value?.trim().toLowerCase();
+  if (!candidate) return null;
+  return z.string().email().max(254).safeParse(candidate).success ? candidate : null;
 }
 
 main().catch((error: unknown) => {

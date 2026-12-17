@@ -8,7 +8,7 @@ import { CLOCK_ACTION_LABEL, clockActionFor, clockLocationView } from "@/lib/clo
 import { helpTopicHref } from "@/lib/help";
 import { useWizardStep } from "@/lib/useWizardStep";
 import { getMyWorkforceAttendance, type WorkforceSnapshot } from "@/lib/workforceAttendance";
-import { getOutstandingClockAttempt, mobileRequestError, subscribeOutstandingClockAttempt } from "@/lib/mobileCapture";
+import { getOutstandingClockAttempt, mobileLoadError, subscribeOutstandingClockAttempt } from "@/lib/mobileCapture";
 
 const PAGE_STEPS = ["mulai", "foto", "atur", "kirim", "selesai"] as const;
 
@@ -26,7 +26,7 @@ function statusLabel(value: string | undefined) {
     configuration_error: "Jadwal perlu diperiksa", field_assignment: "Tugas luar", remote_work: "WFH/WFA",
     business_trip: "Dinas",
   };
-  return value ? labels[value] ?? value : "Belum dievaluasi";
+  return value ? labels[value] ?? value : "Belum dihitung";
 }
 
 /**
@@ -77,7 +77,7 @@ export function EmployeeMobileAttendancePage() {
       const result = await getMyWorkforceAttendance();
       if (mountedRef.current) { setSnapshot(result); setError(null); }
     } catch (cause) {
-      if (mountedRef.current) setError("Data presensi belum dapat dimuat. " + mobileRequestError(cause));
+      if (mountedRef.current) setError("Data presensi belum dapat dimuat. " + mobileLoadError(cause));
     } finally {
       if (mountedRef.current) setLoading(false);
     }

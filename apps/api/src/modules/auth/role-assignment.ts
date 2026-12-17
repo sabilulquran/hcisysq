@@ -198,7 +198,7 @@ export function assertRoleGrantor(actor: AuthPrincipal, channel: GrantChannel): 
 }
 
 function forbidden(): never {
-  throw new AuthError(403, "ROLE_DELEGATION_FORBIDDEN", "Assignment di luar mandat administrasi akun ini.");
+  throw new AuthError(403, "ROLE_DELEGATION_FORBIDDEN", "Penugasan peran ini di luar wewenang akun Anda.");
 }
 
 async function requireDelegation(

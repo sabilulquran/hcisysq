@@ -711,7 +711,7 @@ export async function registerLeaveAdminRoutes(
     if (!employee.leaveEntitlementGroup) {
       warnings.push({
         code: "ENTITLEMENT_GROUP_MISSING",
-        message: "Kelompok hak cuti tenaga pendidikan/non-pendidikan belum dikonfigurasi.",
+        message: "Kelompok hak cuti tenaga pendidikan/non-pendidikan belum diatur.",
       });
     }
 

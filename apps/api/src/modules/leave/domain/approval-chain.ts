@@ -102,7 +102,7 @@ export function resolveLeaveLineApprovalChain(
   if (!input.directManagerEmployeeId) {
     throw new LeaveApprovalConfigurationError(
       "DIRECT_MANAGER_MISSING",
-      "Atasan langsung belum dikonfigurasi.",
+      "Atasan langsung belum diatur.",
     );
   }
 
@@ -116,7 +116,7 @@ export function resolveLeaveLineApprovalChain(
   if (!input.unitApproverEmployeeId) {
     throw new LeaveApprovalConfigurationError(
       "UNIT_APPROVER_MISSING",
-      "Approver unit belum dikonfigurasi.",
+      "Penyetuju unit belum diatur.",
     );
   }
 

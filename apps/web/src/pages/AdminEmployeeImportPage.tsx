@@ -160,7 +160,7 @@ export function AdminEmployeeImportPage() {
     <AdminShell
       active="import"
       title="Impor Pegawai"
-      description="Format yang disarankan adalah CSV UTF-8; XLSX tetap dapat dipakai. Data pegawai baru berubah setelah Anda mengonfirmasi."
+      description="Format yang disarankan adalah CSV UTF-8; XLSX tetap dapat dipakai. Data pegawai tidak berubah sebelum Anda mengonfirmasi."
     >
       <WizardSteps steps={STEP_LABELS} current={index} />
 

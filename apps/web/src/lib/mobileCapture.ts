@@ -54,6 +54,15 @@ export function mobileRequestError(cause: unknown): string {
   return "Sambungan terputus, jadi belum pasti presensi Anda terkirim. Gunakan Coba ulang pengiriman yang sama.";
 }
 
+/** The page only reads: nothing was sent, so these words never mention a submission. */
+export function mobileLoadError(cause: unknown): string {
+  if (cause && typeof cause === "object" && "status" in cause && "code" in cause) {
+    if (Number(cause.status) < 500) return mobileRequestError(cause);
+    return "HCIS sedang bermasalah. Muat ulang halaman beberapa saat lagi.";
+  }
+  return "Periksa sambungan, lalu muat ulang halaman.";
+}
+
 /**
  * ATT-006-UX2: the clock attempt of this browser tab, in memory only, shared by every screen.
  *

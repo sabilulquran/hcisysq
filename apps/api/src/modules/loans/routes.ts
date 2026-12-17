@@ -288,11 +288,11 @@ function seatFailure(error: unknown, plan: SeatPlan): LoanError | null {
   if (!(error instanceof LeaveOrganizationAuthorityError)) return null;
   const details = error.details;
   // M1: the unit approver resolving to the requester is a true, ordinary situation for a unit
-  // head, not a missing configuration. Saying "Approver unit belum dikonfigurasi" would send HC
+  // head, not a missing configuration. Saying "Penyetuju unit belum diatur" would send HC
   // hunting a fault that is not there, so this says what is actually the case.
   if (error.code === "AUTHORITY_SELF_RESOLUTION" && details.source === "UNIT_APPROVER") {
     return new LoanError(409, "LOAN_UNIT_APPROVER_SELF",
-      "Approver unit untuk pengajuan ini adalah Anda sendiri, sehingga rantai persetujuan kasbon "
+      "Penyetuju unit untuk pengajuan ini adalah Anda sendiri, sehingga urutan persetujuan kasbon "
       + "tidak dapat dibentuk. Hubungi Human Capital untuk menunjuk pejabat pengganti.");
   }
   const seat = plan.labels.get(String(details.positionKey ?? "")) ?? plan.labels.get(String(details.source ?? ""));

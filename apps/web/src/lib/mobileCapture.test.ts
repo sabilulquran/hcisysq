@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cameraErrorMessage, locationErrorMessage, mobileRequestError, prepareMobileClockAttempt } from "@/lib/mobileCapture";
+import { cameraErrorMessage, locationErrorMessage, mobileLoadError, mobileRequestError, prepareMobileClockAttempt } from "@/lib/mobileCapture";
 
 const input = { action: "check_in" as const, latitude: -6.7, longitude: 108.55, accuracyMeters: 12, photoBase64: "synthetic-photo" };
 
@@ -39,6 +39,14 @@ describe("capture failures are actionable and preserve diagnostic codes", () => 
     expect(message).toContain("Kode 500 / 42703");
     expect(message).not.toContain("sensitive internal");
     expect(mobileRequestError(new TypeError("Failed to fetch"))).toContain("belum pasti");
+  });
+  it("never claims a submission when the page itself fails to load", () => {
+    const failed = Object.assign(new Error("x"), { status: 503, code: "UNAVAILABLE" });
+    for (const cause of [failed, new TypeError("Failed to fetch")]) {
+      expect(mobileLoadError(cause)).toContain("uat ulang halaman");
+      expect(mobileLoadError(cause)).not.toMatch(/terkirim|tersimpan|pengiriman/);
+    }
+    expect(mobileLoadError(Object.assign(new Error("x"), { status: 401, code: "X" }))).toContain("Masuk kembali");
   });
 });
 

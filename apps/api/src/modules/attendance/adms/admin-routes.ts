@@ -143,7 +143,7 @@ function sendAdminError(reply: FastifyReply, error: unknown) {
   if (databaseError.code === "23514" && /overlaps existing mapping/.test(databaseError.message)) {
     return reply.status(409).send({
       code: "ADMS_MAPPING_OVERLAP",
-      message: "Masa berlakunya bertumpuk dengan pegawai lain yang memakai PIN yang sama.",
+      message: "Masa berlakunya bertumpuk dengan hubungan PIN yang sudah ada di mesin ini.",
     });
   }
   throw error;

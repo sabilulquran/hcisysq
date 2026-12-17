@@ -265,7 +265,7 @@ export { employeeStates };
 export async function buildRoundFromSource(runtime: RewardRuntime, month: string, actorAccountId: string | null) {
   const read = await runtime.reader.read(month);
   if (read.status === "NOT_CONFIGURED") {
-    throw new RewardError(409, "REWARD_SOURCE_NOT_CONFIGURED", "Sumber papan skor Al-Qur'an belum tersedia. Gunakan impor snapshot manual.");
+    throw new RewardError(409, "REWARD_SOURCE_NOT_CONFIGURED", "Sumber papan skor Al-Qur'an belum tersedia. Gunakan Impor data.");
   }
   if (read.status === "NOT_FINAL") {
     throw new RewardError(409, "REWARD_PERIOD_NOT_FINAL", "Papan skor bulan ini belum final.");

@@ -81,7 +81,7 @@ export function calculateWorkingDays(
   if (calendar.workingWeekdays.length === 0) {
     throw new WorkingCalendarError(
       "WORKWEEK_NOT_CONFIGURED",
-      "Kalender hari kerja belum dikonfigurasi.",
+      "Kalender hari kerja belum diatur.",
     );
   }
 

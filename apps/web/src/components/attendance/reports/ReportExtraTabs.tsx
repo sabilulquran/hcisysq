@@ -188,7 +188,7 @@ export function CalculationDialog({ run, onCancel, onClose }: {
         <p className="mt-3 text-xs text-muted-foreground">Laporan dan Ekspor menunggu sampai perhitungan selesai.</p>
         <div className="mt-4 flex justify-end gap-2">
           {active && !run.cancelRequested ? (
-            <button type="button" onClick={onCancel} className="inline-flex h-9 items-center gap-1 rounded-xl border px-3 text-xs font-bold text-danger-ink"><Square className="h-3 w-3" /> Batal</button>
+            <button type="button" onClick={onCancel} className="inline-flex h-9 items-center gap-1 rounded-xl border border-danger-line px-3 text-xs font-bold text-danger-ink"><Square className="h-3 w-3" /> Batal</button>
           ) : null}
           {active && run.cancelRequested ? <span className="text-xs text-muted-foreground">Membatalkan…</span> : null}
           {!active ? <button type="button" onClick={onClose} className="h-9 rounded-xl border px-3 text-xs font-bold">Tutup</button> : null}

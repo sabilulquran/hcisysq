@@ -263,7 +263,7 @@ async function loadWorkingCalendar(
     throw new PlannedLeaveRouteError(
       409,
       "LEAVE_CALENDAR_NOT_CONFIGURED",
-      "Kalender hari kerja belum dikonfigurasi.",
+      "Kalender hari kerja belum diatur.",
     );
   }
   return { workingWeekdays, exceptions: exceptions.rows };

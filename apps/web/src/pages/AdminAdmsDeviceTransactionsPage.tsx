@@ -88,7 +88,7 @@ export function AdminAdmsDeviceTransactionsPage() {
     setBusy("latest");
     try {
       await requestAdmsSyncNew(deviceId);
-      setNotice("Permintaan transaksi terbaru sudah dibuat. Pantau prosesnya di Perawatan › Riwayat tindakan.");
+      setNotice("Permintaan transaksi terbaru sudah dibuat. Pantau prosesnya di Maintenance › Riwayat tindakan.");
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Permintaan transaksi terbaru tidak dapat dibuat.");
@@ -116,7 +116,7 @@ export function AdminAdmsDeviceTransactionsPage() {
     setBusy("recovery");
     try {
       await requestAdmsAttendanceRange(deviceId, start.toISOString(), end.toISOString());
-      setNotice("Permintaan ambil ulang transaksi sudah dibuat. Pantau proses dan hasilnya di Perawatan › Riwayat tindakan.");
+      setNotice("Permintaan ambil ulang transaksi sudah dibuat. Pantau proses dan hasilnya di Maintenance › Riwayat tindakan.");
       setRecoveryOpen(false);
       setRangeStart("");
       setRangeEnd("");

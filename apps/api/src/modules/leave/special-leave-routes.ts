@@ -259,7 +259,7 @@ async function loadWorkingCalendar(
     throw new EmployeeSpecialLeaveError(
       409,
       "LEAVE_CALENDAR_NOT_CONFIGURED",
-      "Kalender hari kerja belum dikonfigurasi oleh administrator.",
+      "Kalender hari kerja belum diatur. Hubungi Human Capital.",
     );
   }
   return { workingWeekdays, exceptions: exceptionResult.rows };

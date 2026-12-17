@@ -165,7 +165,7 @@ export function AccountActivationPage() {
                 <p className="text-sm font-bold text-foreground">{accessLabel(preview.principalType)}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{preview.maskedEmail}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Link berlaku sampai {new Date(preview.expiresAt).toLocaleString("id-ID")}.
+                  Tautan berlaku sampai {new Date(preview.expiresAt).toLocaleString("id-ID")}.
                 </p>
               </div>
             </div>

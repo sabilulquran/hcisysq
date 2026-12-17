@@ -40,7 +40,8 @@ export const MANAGER_ASSIGNMENT_MESSAGES = {
   EMPLOYEE_NOT_FOUND: "Pegawai tidak ditemukan.",
   MANAGER_NOT_FOUND: "NIP atasan tidak terdaftar pada master pegawai.",
   MANAGER_NOT_ACTIVE: "Atasan langsung harus merupakan pegawai aktif.",
-  REPORTING_LINE_CYCLE: "Penetapan ini membuat dua pegawai saling menjadi atasan.",
+  REPORTING_LINE_CYCLE: 
+    "Penetapan ini membuat garis atasan berputar: pegawai ini sudah menjadi atasan, langsung atau tidak langsung, dari atasan yang dipilih.",
   [OUTSIDE_HCIS_CODE]: OUTSIDE_HCIS_MESSAGE,
   [LEGACY_MANAGER_SUPERSEDED_CODE]: LEGACY_MANAGER_SUPERSEDED_MESSAGE,
 } as const;

@@ -293,7 +293,7 @@ export function AdminAdmsDevicesPage() {
               <table className="w-full min-w-[880px] text-left text-sm">
                 <thead className="sq-eyebrow bg-surface text-muted-foreground">
                   <tr>
-                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Koneksi</th>
                     <th className="px-4 py-3">Mesin</th>
                     <th className="px-4 py-3">Serial</th>
                     <th className="px-4 py-3">IP terakhir</th>

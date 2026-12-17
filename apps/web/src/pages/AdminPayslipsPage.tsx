@@ -506,7 +506,7 @@ export function AdminPayslipsPage() {
                         }}
                       />
                     </th>
-                    <th className="w-16 px-3 py-2.5">Row</th>
+                    <th className="w-16 px-3 py-2.5">Baris</th>
                     <th className="w-28 px-3 py-2.5">Status</th>
                     <th className="w-52 px-3 py-2.5">NIP / Pegawai</th>
                     <th className="w-40 px-3 py-2.5">Periode</th>
@@ -544,10 +544,10 @@ export function AdminPayslipsPage() {
                         <td className="px-3 py-2.5 align-top font-semibold">{row.rowNumber}</td>
                         <td className="px-3 py-2.5 align-top"><span className={`inline-flex rounded-full px-2 py-1 text-2xs font-bold ${rowStatusClass(row)}`}>{rowStatusLabel(row)}</span></td>
                         <td className="px-3 py-2.5 align-top">
-                          {editable ? <input value={edit.employeeNumber} onChange={(event) => setRowEdits((current) => ({ ...current, [row.rowNumber]: { ...edit, employeeNumber: event.target.value } }))} className="w-full rounded-lg border border-border bg-surface-raised px-2.5 py-1.5 text-xs" aria-label={`NIP row ${row.rowNumber}`} /> : <span className="font-semibold">{row.employeeNumber || "—"}</span>}
+                          {editable ? <input value={edit.employeeNumber} onChange={(event) => setRowEdits((current) => ({ ...current, [row.rowNumber]: { ...edit, employeeNumber: event.target.value } }))} className="w-full rounded-lg border border-border bg-surface-raised px-2.5 py-1.5 text-xs" aria-label={`NIP baris ${row.rowNumber}`} /> : <span className="font-semibold">{row.employeeNumber || "—"}</span>}
                         </td>
                         <td className="px-3 py-2.5 align-top">
-                          {editable ? <input type="month" value={edit.period} onChange={(event) => setRowEdits((current) => ({ ...current, [row.rowNumber]: { ...edit, period: event.target.value } }))} className="w-full rounded-lg border border-border bg-surface-raised px-2.5 py-1.5 text-xs" aria-label={`Periode row ${row.rowNumber}`} /> : row.period?.slice(0, 7) ?? "—"}
+                          {editable ? <input type="month" value={edit.period} onChange={(event) => setRowEdits((current) => ({ ...current, [row.rowNumber]: { ...edit, period: event.target.value } }))} className="w-full rounded-lg border border-border bg-surface-raised px-2.5 py-1.5 text-xs" aria-label={`Periode baris ${row.rowNumber}`} /> : row.period?.slice(0, 7) ?? "—"}
                         </td>
                         <td className="px-3 py-2.5 align-top">
                           {row.errors.length === 0 ? <span className="text-xs font-semibold text-success-ink">{row.resolutionStatus === "drafted" ? "Sudah masuk draf" : row.resolutionStatus === "excluded" ? "Dihapus dari berkas" : "Benar"}</span> : <div className="space-y-1">{row.errors.map((message) => <div key={message} className="rounded-md bg-danger-soft px-2 py-1 text-2xs font-medium leading-4 text-danger-ink">{message}</div>)}</div>}

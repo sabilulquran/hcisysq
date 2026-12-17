@@ -181,7 +181,7 @@ export class AccountActivationService {
         throw new AccountActivationError(
           409,
           "ACCOUNT_ALREADY_ACTIVATED",
-          "Akun sudah pernah diaktifkan. Untuk mengganti kata sandi, pakai Lupa kata sandi.",
+          "Akun ini sudah punya kata sandi, jadi tautan aktivasi tidak dibuat.",
         );
       }
       if (account.principalType === "EMPLOYEE" && account.employeeStatus !== "active") {

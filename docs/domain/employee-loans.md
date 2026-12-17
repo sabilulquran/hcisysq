@@ -469,7 +469,7 @@ Approver unit adalah rung pertama, dan seorang kepala unit adalah approver unit 
 sendiri. Rantainya karena itu tidak dapat dibentuk. Dulu hal ini tidak terlihat karena masih ada
 rung atasan langsung yang menanggung pengajuannya; setelah rung itu dibuang oleh keputusan pemilik,
 setiap kepala unit terkena. Kodenya **`LOAN_UNIT_APPROVER_SELF`**, bukan `UNIT_APPROVER_MISSING`:
-konfigurasinya benar, dan pesan "Approver unit belum dikonfigurasi" hanya akan membuat HC mengejar
+konfigurasinya benar, dan pesan "Penyetuju unit belum diatur" hanya akan membuat HC mengejar
 salah konfigurasi yang tidak ada. Jalan keluarnya sampai ada keputusan lain: HC menunjuk pejabat
 pengganti untuk pengajuan itu.
 

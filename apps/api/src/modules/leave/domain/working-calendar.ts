@@ -57,7 +57,7 @@ export function encodeWorkingWeekdays(weekdays: readonly IsoWeekday[]): number {
   if (weekdays.length === 0) {
     throw new WorkingCalendarError(
       "WORKWEEK_NOT_CONFIGURED",
-      "Minimal satu hari kerja mingguan harus dikonfigurasi.",
+      "Pilih paling sedikit satu hari kerja dalam seminggu.",
     );
   }
 

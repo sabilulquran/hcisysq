@@ -57,8 +57,9 @@ export function mobileRequestError(cause: unknown): string {
 /** The page only reads: nothing was sent, so these words never mention a submission. */
 export function mobileLoadError(cause: unknown): string {
   if (cause && typeof cause === "object" && "status" in cause && "code" in cause) {
-    if (Number(cause.status) < 500) return mobileRequestError(cause);
-    return "HCIS sedang bermasalah. Muat ulang halaman beberapa saat lagi.";
+    const status = Number(cause.status);
+    if (status < 500) return mobileRequestError(cause);
+    return `HCIS sedang bermasalah. Muat ulang halaman beberapa saat lagi. (Kode ${status})`;
   }
   return "Periksa sambungan, lalu muat ulang halaman.";
 }

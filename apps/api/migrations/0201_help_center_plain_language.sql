@@ -12,6 +12,10 @@
 -- Down: none needed for safety. The previous text of a published article is its previous revision;
 -- HC can also edit any article on the admin screen.
 
+-- The status and text are read before they are written below, so an HC save that lands in between
+-- would be overwritten. HC's writes wait for this short migration instead; reading is not blocked.
+LOCK TABLE help_articles IN EXCLUSIVE MODE;
+
 WITH RECURSIVE phrases(n, old_text, new_text) AS (VALUES
   (1, $help$Beranda, Hadir, Cuti, Approval, dan Lainnya$help$, $help$Beranda, Hadir, Cuti, Persetujuan, dan Lainnya$help$),
   (2, $help$(di HP: Approval)$help$, $help$(di HP: di bilah bawah)$help$),

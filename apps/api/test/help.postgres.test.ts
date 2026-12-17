@@ -405,7 +405,7 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
         WHERE a.origin = 'SEED'`,
     );
     for (const row of rows.rows) {
-      expect(`${row.title} ${row.body}`, row.id).not.toMatch(/\bapprov(al|er)\b|dipublikasikan|kalkulasi/i);
+      expect(`${row.title} ${row.body}`, row.id).not.toMatch(/\bapprov(al|er)\b|\bserver\b|dipublikasikan|kalkulasi/i);
       expect(row, row.id).toMatchObject({ version: 1, status: "DRAFT", revisionTitle: row.title, revisionBody: row.body });
     }
     expect(rows.rows.filter((row) => row.audits === 1).length).toBeGreaterThanOrEqual(9);

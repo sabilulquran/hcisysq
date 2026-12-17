@@ -46,6 +46,7 @@ describe("capture failures are actionable and preserve diagnostic codes", () => 
       expect(mobileLoadError(cause)).toContain("uat ulang halaman");
       expect(mobileLoadError(cause)).not.toMatch(/terkirim|tersimpan|pengiriman/);
     }
+    expect(mobileLoadError(failed)).toContain("Kode 503");
     expect(mobileLoadError(Object.assign(new Error("x"), { status: 401, code: "X" }))).toContain("Masuk kembali");
   });
 });

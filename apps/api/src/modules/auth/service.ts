@@ -336,6 +336,7 @@ export class AuthService {
         FROM accounts a
         WHERE s.account_id = a.id
           AND s.revoked_at IS NULL
+          AND s.expires_at > now()
           AND ${condition}
         RETURNING a.id AS "accountId", a.email
       `,

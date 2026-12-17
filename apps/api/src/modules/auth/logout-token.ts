@@ -8,6 +8,11 @@ const BACKCHANNEL_LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-lo
 const VERIFICATION_DEADLINE_MS = 3_000;
 const JWKS_TRANSPORT_TIMEOUT_MS = 2_500;
 const CLOCK_SKEW_SECONDS = 30;
+/**
+ * Sign-outs can be hours apart and each is announced once, so a key set that expired in between
+ * must not make one depend on a fresh fetch. A rotated key has a new `kid`, which still refetches.
+ */
+const JWKS_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 /** Akun SQ posts the token the moment it is made, so an old one is a replay or a broken clock. */
 const MAX_TOKEN_AGE_SECONDS = 120;
 /** Asymmetric only: an HMAC or unsigned token must never pass. */
@@ -40,6 +45,7 @@ export function createLogoutTokenVerifier(input: {
   const issuer = input.issuer.replace(/\/$/, "");
   const keys = input.keys ?? createRemoteJWKSet(new URL(`${issuer}/protocol/openid-connect/certs`), {
     timeoutDuration: JWKS_TRANSPORT_TIMEOUT_MS,
+    cacheMaxAge: JWKS_CACHE_MAX_AGE_MS,
     [customFetch]: (url, options) =>
       fetch(url, { ...options, signal: AbortSignal.timeout(VERIFICATION_DEADLINE_MS) }),
   });

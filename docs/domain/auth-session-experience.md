@@ -173,6 +173,7 @@ Temuan (2026-12-16): pegawai keluar dari SQ Hub, akun lain masuk di browser yang
 
 - Audit: `auth.backchannel_logout` dan `auth.session.identity_changed`, masing-masing pada akun yang sesinya ditutup. `sid` dan token tidak ditulis ke log.
 - Failure: HCIS mati atau menolak tidak menggagalkan logout di Akun SQ; sesi HCIS lalu ditutup oleh lapis 2 atau habis waktu. Kunci realm tidak terbaca: `503`. Token tidak sah: `400`.
+- Batas yang diketahui: (1) logout yang jatuh tepat di sela penukaran kode dan pembuatan sesi (paling lama beberapa detik) tidak menutup sesi yang baru lahir itu; (2) sesi HCIS bisa hidup lebih lama daripada sesi Akun SQ asalnya yang habis waktu, dan logout dari sesi Akun SQ berikutnya tidak mengenal HCIS. Keduanya ditutup lapis 2 begitu orang lain masuk HCIS lewat Akun SQ, atau habis pada TTL sesi.
 - Rollback: kosongkan `backchannel.logout.url` dan kembalikan `frontchannelLogout`; kolom boleh tetap ada.
 
 Acceptance:

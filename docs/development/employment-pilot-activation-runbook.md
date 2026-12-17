@@ -60,6 +60,19 @@ account must hold `access.governance.manage`, and a run without `--apply` change
 audited as `employment.mode.changed` with `channel: "cli"`, because a command line names its actor
 while a session proves one.
 
+The approval-source switch (ORG-004) has the same pair of commands, for the other half of a
+rollout:
+
+```sh
+npm --workspace @hcis/api run organization:rollout -- show
+npm --workspace @hcis/api run organization:rollout -- set --mode SHADOW --all-workflows \
+  --reason "<why>" --actor-account <uuid> --apply
+```
+
+It sets `LEGACY` and `SHADOW` only, org-wide, and the actor must hold `approvals.policy.manage`.
+`STRUCTURE` stays with the panel on the Organisasi screen: that is the mode where an empty seat
+means a request with no approver, and the readiness report is read there.
+
 SHADOW is reversible and leaves the `employees` columns, payroll, leave and account status alone,
 but it is not silent: from SHADOW on, the reminder rule `employment.term_ending` sends its 07:00
 notices about contracts about to end to holders of `employment.manage` (in HCIS; WhatsApp only

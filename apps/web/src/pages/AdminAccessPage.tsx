@@ -110,6 +110,22 @@ function invitationSummaryLine(invitation: NonNullable<AccessAdminResponse["acco
   return `Aktivasi dikirim ${when}: ${EMAIL_RESULT[invitation.emailStatus]}; ${WHATSAPP_RESULT[invitation.whatsappStatus] ?? invitation.whatsappStatus}.`;
 }
 
+/**
+ * AUTH-002-INVITE: whether setting this account Aktif needs HC to be warned first. True only for
+ * an employee still waiting on an Akun SQ invitation: there, Aktif changes HCIS and nothing else
+ * -- Akun SQ still holds no password -- while revoking the invitation that was the way in.
+ */
+export function perluPeringatanSetelAktif(
+  account: Pick<AccessAdminResponse["accounts"][number], "principalType" | "status">,
+  status: string,
+  usesInvitation: boolean,
+): boolean {
+  return status === "active"
+    && usesInvitation
+    && account.principalType === "EMPLOYEE"
+    && account.status === "invited";
+}
+
 function accountLabel(account: AccessAdminResponse["accounts"][number]) {
   return `${account.employeeName ?? account.email} · ${account.unitName ?? "Tanpa unit"}`;
 }
@@ -333,6 +349,18 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     accountId: string,
     status: "invited" | "active" | "suspended" | "inactive",
   ) => {
+    const account = data.accounts.find((candidate) => candidate.id === accountId);
+    if (account && perluPeringatanSetelAktif(account, status, usesInvitation)) {
+      const confirmed = window.confirm(
+        "Menyetel Aktif tidak memberi pegawai ini kata sandi, jadi ia tetap tidak bisa masuk."
+        + " Yang memberinya cara masuk hanya email pembuat kata sandi dari \"Kirim aktivasi\"."
+        + "\n\nAktivasi yang masih berjalan juga akan dicabut. Tetap setel Aktif?",
+      );
+      if (!confirmed) {
+        await reload();
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -399,15 +427,26 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       {notice ? <div className="mb-4 rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink">{notice}</div> : null}
 
       {invitationResult ? (
-        <section className="mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4" aria-live="polite">
-          <p className="text-sm font-bold text-brand-heading">Aktivasi untuk {invitationResult.accountName}</p>
+        <section
+          className={
+            invitationResult.result.emailStatus === "failed"
+              ? "mb-5 rounded-2xl border border-danger-line bg-danger-soft p-4"
+              : "mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4"
+          }
+          aria-live="polite"
+        >
+          <p className={invitationResult.result.emailStatus === "failed" ? "text-sm font-bold text-danger-ink" : "text-sm font-bold text-brand-heading"}>
+            {invitationResult.result.emailStatus === "failed"
+              ? `Aktivasi ${invitationResult.accountName} GAGAL — ia belum bisa masuk`
+              : `Aktivasi untuk ${invitationResult.accountName}`}
+          </p>
           <ul className="mt-2 space-y-1 text-xs leading-5 text-foreground">
             <li>
               {EMAIL_RESULT[invitationResult.result.emailStatus]}
               {invitationResult.result.emailStatus === "sent"
                 ? ` ke ${invitationResult.result.maskedEmail}. Tautan pembuat kata sandi berlaku ${invitationResult.result.emailLinkHours} jam.`
                 : invitationResult.result.emailStatus === "failed"
-                  ? ". Coba kirim ulang nanti; bila tetap gagal, minta Admin Platform memeriksa Akun SQ-nya."
+                  ? ". Mengirim ulang kemungkinan besar gagal dengan cara yang sama, jadi minta Admin Platform memeriksa Akun SQ orang ini dulu. Jangan menyetel account ini Aktif sebagai jalan pintas: itu tidak memberinya kata sandi, jadi ia tetap tidak bisa masuk."
                   : "."}
             </li>
             <li>

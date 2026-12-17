@@ -478,19 +478,23 @@ export async function activateInvitedAccountOnSignIn(
 
 /**
  * AUTH-002-INVITE: any status change closes open invitations, so a later sign-in can never
- * activate an account HC moved away from `invited` (completed when HC activated it by hand).
+ * activate an account HC moved away from `invited`.
+ *
+ * Every status change revokes, including a move to `active`. `completed_at` is reserved for the
+ * one thing it can honestly mean: the employee signed in and the invitation did its work. Marking
+ * a hand-made activation "completed" made the screen report an activation that never happened --
+ * worst exactly when the e-mail had failed, which is when HC reaches for this. Both columns
+ * exclude the row from the sign-in query below, so the guard is unchanged.
  */
 export async function closeOpenInvitations(
   db: Pick<PoolClient, "query">,
   accountId: string,
-  newStatus: "invited" | "active" | "suspended" | "inactive",
 ): Promise<number> {
   const result = await db.query(
     `UPDATE account_activation_invitations
-        SET completed_at = CASE WHEN $2 = 'active' THEN now() ELSE NULL END,
-            revoked_at = CASE WHEN $2 = 'active' THEN NULL ELSE now() END
+        SET revoked_at = now()
       WHERE account_id = $1 AND completed_at IS NULL AND revoked_at IS NULL`,
-    [accountId, newStatus],
+    [accountId],
   );
   return result.rowCount ?? 0;
 }

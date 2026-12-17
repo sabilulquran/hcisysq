@@ -341,7 +341,7 @@ describe.skipIf(!allowed)("AUTH-002-INVITE activation invitation (PostgreSQL)", 
   it("does not activate after the invitation is revoked or the employee left", async () => {
     await new ActivationInvitationService(pool, inviter().value, whatsapp().config, ISSUER).send(accountId, actor);
     const context = { ipAddress: null, userAgent: null };
-    expect(await closeOpenInvitations(pool, accountId, "suspended")).toBe(1);
+    expect(await closeOpenInvitations(pool, accountId)).toBe(1);
     expect(await activateInvitedAccountOnSignIn(pool, { accountId, issuer: ISSUER, subject: `kc-${accountId}`, ...context })).toBe(false);
 
     await pool.query("UPDATE account_activation_invitations SET revoked_at = NULL WHERE account_id = $1", [accountId]);
@@ -373,14 +373,17 @@ describe.skipIf(!allowed)("AUTH-002-INVITE activation invitation (PostgreSQL)", 
     expect(wa.sent).toEqual([]);
   });
 
-  it("closes open invitations on a status change", async () => {
+  it("revokes open invitations on a status change, and never calls it completed", async () => {
+    // "Selesai" is reported to HC as "the employee signed in". A status change is HC's own doing,
+    // so recording it as completion made the screen vouch for a sign-in that never happened --
+    // and it reads that way precisely when HC sets an account Aktif because the e-mail failed.
     await new ActivationInvitationService(pool, inviter().value, whatsapp().config, ISSUER).send(accountId, actor);
-    expect(await closeOpenInvitations(pool, accountId, "active")).toBe(1);
+    expect(await closeOpenInvitations(pool, accountId)).toBe(1);
     const row = (await pool.query<{ completed: boolean; revoked: boolean }>(
       `SELECT completed_at IS NOT NULL AS completed, revoked_at IS NOT NULL AS revoked
          FROM account_activation_invitations WHERE account_id = $1`, [accountId],
     )).rows[0];
-    expect(row).toEqual({ completed: true, revoked: false });
+    expect(row).toEqual({ completed: false, revoked: true });
   });
 });
 

@@ -8,7 +8,13 @@
 // AUTHORITATIVE is deliberately not reachable here. It is the step that makes the history the
 // source of truth and lets a recorded termination deactivate an account; the runbook puts exit
 // criteria, a rehearsal on a restored copy and sign-off in front of it, and none of that can be
-// checked by a command line. OFF and SHADOW are both reversible and write nothing employees see.
+// checked by a command line.
+//
+// OFF and SHADOW both leave the `employees` columns, payroll, leave and account status alone, and
+// the mode can be set back. "Changes nothing" would be too strong, though: from SHADOW on, the
+// reminder rule `employment.term_ending` starts producing its 07:00 notices about contracts
+// about to end, in HCIS for holders of `employment.manage` (WhatsApp only where that holder
+// switched it on). Setting the mode back to OFF stops new ones; it does not unsend them.
 
 import type { Pool } from "pg";
 
@@ -103,17 +109,23 @@ export async function runRolloutChange(pool: Pool, input: RolloutChangeInput): P
     return { from: current.mode, to: input.mode, applied: false, unchanged, changedAt: current.changedAt };
   }
 
+  // Written before the read-back below, which must not be inside the transaction's try: a
+  // connection lost right after COMMIT would otherwise run ROLLBACK and report failure for a
+  // change that is already saved.
+  let committed: { from: EmploymentRolloutMode } | null = null;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const result = await setRolloutMode(client, input.mode, reason, input.actorAccountId);
+    const result = await setRolloutMode(client, input.mode, reason, input.actorAccountId, "cli");
     await client.query("COMMIT");
-    const after = await getRolloutMode(pool);
-    return { from: result.from, to: input.mode, applied: true, unchanged, changedAt: after.changedAt };
+    committed = { from: result.from };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
     client.release();
   }
+
+  const after = await getRolloutMode(pool).catch(() => ({ changedAt: null }));
+  return { from: committed!.from, to: input.mode, applied: true, unchanged, changedAt: after.changedAt };
 }

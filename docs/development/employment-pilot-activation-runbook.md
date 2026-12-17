@@ -56,7 +56,14 @@ npm --workspace @hcis/api run employment:rollout -- set --mode SHADOW \
 The command writes through the same function as the route, so the stored row and the
 `employment.mode.changed` audit event are identical. It sets `OFF` and `SHADOW` only; the actor
 account must hold `access.governance.manage`, and a run without `--apply` changes nothing.
-`AUTHORITATIVE` stays with the route, behind step 7's exit criteria.
+`AUTHORITATIVE` stays with the route, behind step 7's exit criteria. A change made this way is
+audited as `employment.mode.changed` with `channel: "cli"`, because a command line names its actor
+while a session proves one.
+
+SHADOW is reversible and leaves the `employees` columns, payroll, leave and account status alone,
+but it is not silent: from SHADOW on, the reminder rule `employment.term_ending` sends its 07:00
+notices about contracts about to end to holders of `employment.manage` (in HCIS; WhatsApp only
+where that holder switched it on). Going back to `OFF` stops new ones and does not unsend them.
 
 HC can then read:
 

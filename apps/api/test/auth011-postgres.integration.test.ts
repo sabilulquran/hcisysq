@@ -445,6 +445,27 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
       expect(audit.rows[0]!.payload).toMatchObject({ status: "active", authenticationMethod: "oidc_identity" });
     });
 
+    it("revokes an open invitation when the account is activated by hand", async () => {
+      // The guard this route carries, and until now nothing asserted the route calls it at all:
+      // an open invitation left behind would let a later sign-in re-activate an account that HC
+      // had moved elsewhere. Deleting the call passed every test in the suite.
+      const id = await invitedBoard({ issuer: oidcIssuer, subject: `opaque:${randomUUID()}` });
+      const invitation = randomUUID();
+      await pool.query(
+        `INSERT INTO account_activation_invitations(id, account_id, state, email_status)
+         VALUES($1, $2, 'issued', 'sent')`,
+        [invitation, id],
+      );
+
+      expect((await request("governance", "PATCH", `/admin/access/accounts/${id}/status`, { status: "active" })).statusCode).toBe(200);
+
+      const row = await pool.query<{ completed_at: Date | null; revoked_at: Date | null }>(
+        "SELECT completed_at, revoked_at FROM account_activation_invitations WHERE id=$1", [invitation]);
+      expect(row.rows[0]!.revoked_at).not.toBeNull();
+      // Reserved for a sign-in that really happened: a hand-made activation is not one.
+      expect(row.rows[0]!.completed_at).toBeNull();
+    });
+
     it("lets the legacy Super Admin activate it too", async () => {
       const id = await invitedBoard({ issuer: oidcIssuer, subject: `opaque:${randomUUID()}` });
       expect((await request("legacy", "PATCH", `/admin/access/accounts/${id}/status`, { status: "active" })).statusCode).toBe(200);

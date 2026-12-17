@@ -111,6 +111,34 @@ function invitationSummaryLine(invitation: NonNullable<AccessAdminResponse["acco
 }
 
 /**
+ * AUTH-002-INVITE: what the activation result panel says. A total failure is not drawn as calmly
+ * as a success, and it does not close with the sentence about the account activating on first
+ * sign-in -- that sign-in is exactly what cannot happen.
+ */
+export function ringkasanHasilAktivasi(
+  emailStatus: string,
+  accountName: string,
+): { gagal: boolean; judul: string; saranEmail: string; penutup: string | null } {
+  if (emailStatus === "failed") {
+    return {
+      gagal: true,
+      judul: `Aktivasi ${accountName} GAGAL — ia belum bisa masuk`,
+      // "Coba kirim ulang nanti" sent HC into a repeat that takes the same path and fails the
+      // same way; the account is reachable only once someone looks at Akun SQ.
+      saranEmail: ". Mengirim ulang kemungkinan besar gagal dengan cara yang sama, jadi minta Admin Platform memeriksa Akun SQ orang ini dulu."
+        + " Jangan menyetel account ini Aktif sebagai jalan pintas: itu tidak memberinya kata sandi, jadi ia tetap tidak bisa masuk.",
+      penutup: null,
+    };
+  }
+  return {
+    gagal: false,
+    judul: `Aktivasi untuk ${accountName}`,
+    saranEmail: ".",
+    penutup: "Account menjadi Aktif otomatis saat pegawai pertama kali masuk HCIS dengan Akun SQ.",
+  };
+}
+
+/**
  * AUTH-002-INVITE: whether setting this account Aktif needs HC to be warned first. True only for
  * an employee still waiting on an Akun SQ invitation: there, Aktif changes HCIS and nothing else
  * -- Akun SQ still holds no password -- while revoking the invitation that was the way in.
@@ -352,8 +380,9 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     const account = data.accounts.find((candidate) => candidate.id === accountId);
     if (account && perluPeringatanSetelAktif(account, status, usesInvitation)) {
       const confirmed = window.confirm(
-        "Menyetel Aktif tidak memberi pegawai ini kata sandi, jadi ia tetap tidak bisa masuk."
-        + " Yang memberinya cara masuk hanya email pembuat kata sandi dari \"Kirim aktivasi\"."
+        "Menyetel Aktif tidak memberi pegawai ini kata sandi di Akun SQ."
+        + " Kecuali ia memang sudah punya kata sandi di sana, ia tetap tidak bisa masuk:"
+        + " yang memberinya cara masuk hanya email pembuat kata sandi dari \"Kirim aktivasi\"."
         + "\n\nAktivasi yang masih berjalan juga akan dicabut. Tetap setel Aktif?",
       );
       if (!confirmed) {
@@ -429,25 +458,21 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       {invitationResult ? (
         <section
           className={
-            invitationResult.result.emailStatus === "failed"
+            ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).gagal
               ? "mb-5 rounded-2xl border border-danger-line bg-danger-soft p-4"
               : "mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4"
           }
           aria-live="polite"
         >
-          <p className={invitationResult.result.emailStatus === "failed" ? "text-sm font-bold text-danger-ink" : "text-sm font-bold text-brand-heading"}>
-            {invitationResult.result.emailStatus === "failed"
-              ? `Aktivasi ${invitationResult.accountName} GAGAL — ia belum bisa masuk`
-              : `Aktivasi untuk ${invitationResult.accountName}`}
+          <p className={ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).gagal ? "text-sm font-bold text-danger-ink" : "text-sm font-bold text-brand-heading"}>
+            {ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).judul}
           </p>
           <ul className="mt-2 space-y-1 text-xs leading-5 text-foreground">
             <li>
               {EMAIL_RESULT[invitationResult.result.emailStatus]}
               {invitationResult.result.emailStatus === "sent"
                 ? ` ke ${invitationResult.result.maskedEmail}. Tautan pembuat kata sandi berlaku ${invitationResult.result.emailLinkHours} jam.`
-                : invitationResult.result.emailStatus === "failed"
-                  ? ". Mengirim ulang kemungkinan besar gagal dengan cara yang sama, jadi minta Admin Platform memeriksa Akun SQ orang ini dulu. Jangan menyetel account ini Aktif sebagai jalan pintas: itu tidak memberinya kata sandi, jadi ia tetap tidak bisa masuk."
-                  : "."}
+                : ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).saranEmail}
             </li>
             <li>
               {WHATSAPP_RESULT[invitationResult.result.whatsappStatus]}
@@ -461,9 +486,11 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
               </li>
             ) : null}
           </ul>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Account menjadi Aktif otomatis saat pegawai pertama kali masuk HCIS dengan Akun SQ.
-          </p>
+          {ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).penutup ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).penutup}
+            </p>
+          ) : null}
         </section>
       ) : null}
 

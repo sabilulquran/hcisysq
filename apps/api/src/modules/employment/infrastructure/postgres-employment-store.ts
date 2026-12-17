@@ -49,6 +49,8 @@ export async function setRolloutMode(
   mode: EmploymentRolloutMode,
   reason: string,
   actorAccountId: string,
+  /** Where the change came from. A CLI actor is named by whoever runs it, a session proves itself. */
+  channel: "api" | "cli" = "api",
 ): Promise<{ from: EmploymentRolloutMode; to: EmploymentRolloutMode }> {
   const current = await client.query<{ mode: EmploymentRolloutMode }>(
     "SELECT mode FROM employment_rollout_settings WHERE id = 1 FOR UPDATE",
@@ -67,7 +69,7 @@ export async function setRolloutMode(
     entityType: "employment_rollout",
     entityId: null,
     employeeId: null,
-    payload: { from, to: mode, reasonLength: reason.length },
+    payload: { from, to: mode, reasonLength: reason.length, channel },
   });
   return { from, to: mode };
 }

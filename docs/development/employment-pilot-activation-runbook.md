@@ -44,7 +44,46 @@ To fix the category of a baseline, use `--reclassify <CATEGORY> --reason "<why>"
 
 ### 3. Switch to SHADOW
 
-`PUT /admin/employment/rollout` with `{ "mode": "SHADOW", "reason": "..." }`. HC can then read:
+`PUT /admin/employment/rollout` with `{ "mode": "SHADOW", "reason": "..." }`, or, with no screen
+to click, from the server:
+
+```sh
+npm --workspace @hcis/api run employment:rollout -- show
+npm --workspace @hcis/api run employment:rollout -- set --mode SHADOW \
+  --reason "<why>" --actor-account <uuid> --apply
+```
+
+The command writes through the same function as the route, so the stored row and the
+`employment.mode.changed` audit event are identical. It sets `OFF` and `SHADOW` only; the actor
+account must hold `access.governance.manage`, and a run without `--apply` changes nothing.
+`AUTHORITATIVE` stays with the route, behind step 7's exit criteria. A change made this way is
+audited as `employment.mode.changed` with `channel: "cli"`, because a command line names its actor
+while a session proves one.
+
+The approval-source switch (ORG-004) has the same pair of commands, for the other half of a
+rollout:
+
+```sh
+npm --workspace @hcis/api run organization:rollout -- show
+npm --workspace @hcis/api run organization:rollout -- set --mode SHADOW --all-workflows \
+  --reason "<why>" --actor-account <uuid>          # dry run first: read `workflowKeys`
+npm --workspace @hcis/api run organization:rollout -- set --mode SHADOW --all-workflows \
+  --reason "<why>" --actor-account <uuid> --apply
+```
+
+Read `workflowKeys` in the output, not `applied` alone: a workflow whose row is still open is
+listed under `alreadySet` and was not moved. The command exits 1 when that list is not empty.
+
+It sets `LEGACY` and `SHADOW` only, org-wide, and the actor must hold `approvals.policy.manage`.
+`STRUCTURE` stays with the panel on the Organisasi screen: that is the mode where an empty seat
+means a request with no approver, and the readiness report is read there.
+
+SHADOW is reversible and leaves the `employees` columns, payroll, leave and account status alone,
+but it is not silent: from SHADOW on, the reminder rule `employment.term_ending` sends its 07:00
+notices about contracts about to end to holders of `employment.manage` (in HCIS; WhatsApp only
+where that holder switched it on). Going back to `OFF` stops new ones and does not unsend them.
+
+HC can then read:
 
 - the Kepegawaian & Kontrak and Penempatan & Karier tabs;
 - the **Kecocokan Data** report;
@@ -89,7 +128,9 @@ Exit criteria (plan §S8), all required:
 6. S5A automatic deactivation is merged, with green auth tests. Done.
 7. HC sign-off and owner approval are recorded in the verification note.
 
-Then `PUT /admin/employment/rollout` with `{ "mode": "AUTHORITATIVE", "reason": "..." }`.
+Then `PUT /admin/employment/rollout` with `{ "mode": "AUTHORITATIVE", "reason": "..." }`. The
+`employment:rollout` command deliberately refuses this mode: nothing on a command line can check
+the criteria above.
 
 From that point:
 

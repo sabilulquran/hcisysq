@@ -13,6 +13,8 @@ import { ORGANIZATION_WORKFLOW_KEYS } from "../src/modules/organization/workflow
 
 interface FakeState {
   permitted: boolean;
+  /** Postgres error to throw from the next write, as the overlap constraint would. */
+  writeError?: { code?: string };
   principalType?: string;
   accountStatus?: string;
   missingAccount?: boolean;
@@ -30,6 +32,9 @@ function fakePool(state: FakeState) {
   const client = {
     query: vi.fn(async (text: string, values?: unknown[]) => {
       writes.push({ text: text.trim().split("\n")[0]!.trim(), values: values ?? [] });
+      if (state.writeError && text.includes("INSERT INTO organization_rollout_settings")) {
+        throw Object.assign(new Error("overlap"), state.writeError);
+      }
       return { rows: [] };
     }),
     release: vi.fn(),
@@ -132,6 +137,57 @@ describe("ORG-004 server rollout switch", () => {
     expect(summary.workflowKeys).toEqual(["leave.annual"]);
   });
 
+  it("refuses an actor the screen refuses, and an account that does not exist", async () => {
+    const board = fakePool({ permitted: false, principalType: "FOUNDATION_BOARD" });
+    await expect(runOrganizationRolloutChange(board.pool, {
+      ...base, workflowKeys: ["leave.annual"], mode: "SHADOW", apply: true,
+    })).rejects.toMatchObject({ code: "ORGANIZATION_ROLLOUT_ACTOR_NOT_PERMITTED" });
+    expect(board.writes).toEqual([]);
+
+    const missing = fakePool({ permitted: true, missingAccount: true });
+    await expect(runOrganizationRolloutChange(missing.pool, {
+      ...base, workflowKeys: ["leave.annual"], mode: "SHADOW", apply: true,
+    })).rejects.toMatchObject({ code: "ORGANIZATION_ROLLOUT_ACTOR_NOT_FOUND" });
+  });
+
+  it("accepts the Super Admin the panel accepts", async () => {
+    const { pool } = fakePool({ permitted: false, principalType: "SUPER_ADMIN" });
+    const summary = await runOrganizationRolloutChange(pool, {
+      ...base, workflowKeys: ["leave.annual"], mode: "SHADOW", apply: false,
+    });
+    expect(summary.workflowKeys).toEqual(["leave.annual"]);
+  });
+
+  it("names a workflow once, even when it is asked for twice", async () => {
+    const { pool, writes } = fakePool({ permitted: true });
+    const summary = await runOrganizationRolloutChange(pool, {
+      ...base, workflowKeys: ["leave.annual", "leave.annual"], mode: "SHADOW", apply: true,
+    });
+    expect(summary.workflowKeys).toEqual(["leave.annual"]);
+    expect(writes.filter((write) => write.text.startsWith("INSERT INTO organization_rollout_settings")))
+      .toHaveLength(1);
+  });
+
+  it("does not report a run as applied when every workflow was already set", async () => {
+    const { pool, writes } = fakePool({
+      permitted: true,
+      rows: [{ workflowKey: "leave.annual", nodeKey: null, mode: "SHADOW", effectiveTo: null }],
+    });
+    const summary = await runOrganizationRolloutChange(pool, {
+      ...base, workflowKeys: ["leave.annual"], mode: "SHADOW", apply: true,
+    });
+    expect(summary).toMatchObject({ applied: false, workflowKeys: [] });
+    expect(writes).toEqual([]);
+  });
+
+  it("turns the overlap constraint into a named refusal, with nothing left written", async () => {
+    const { pool, writes } = fakePool({ permitted: true, writeError: { code: "23P01" } });
+    await expect(runOrganizationRolloutChange(pool, {
+      ...base, workflowKeys: ["leave.annual"], mode: "SHADOW", apply: true,
+    })).rejects.toMatchObject({ code: "ORGANIZATION_ROLLOUT_PERIOD_OVERLAP" });
+    expect(writes.at(-1)!.text).toBe("ROLLBACK");
+  });
+
   it("writes one row and one audit event per workflow, in one transaction", async () => {
     const { pool, writes } = fakePool({ permitted: true });
     const summary = await runOrganizationRolloutChange(pool, {
@@ -145,6 +201,11 @@ describe("ORG-004 server rollout switch", () => {
     expect(rows).toHaveLength(2);
     expect(audits).toHaveLength(2);
     expect(audits[0]!.values[2]).toBe("organization.rollout.changed");
+    // The payload the route writes, field for field, plus where the change came from.
+    expect(JSON.parse(audits[0]!.values[5] as string)).toEqual({
+      workflowKey: "leave.annual", organizationalNodeKey: null, mode: "SHADOW",
+      effectiveFrom: summary.effectiveFrom, effectiveTo: null, reason: base.reason, channel: "cli",
+    });
     expect(rows.map((write) => write.values[1])).toEqual(["leave.annual", "LOAN"]);
     // Org-wide and open-ended, the scope the panel calls "seluruh yayasan": node_key and
     // effective_to are literal NULLs, so the only parameters are id, workflow, mode, date,

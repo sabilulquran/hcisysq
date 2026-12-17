@@ -51,6 +51,7 @@ export interface OrganizationRolloutChangeInput {
 
 export interface OrganizationRolloutChangeSummary {
   mode: ServerSettableOrganizationMode;
+  /** True only when at least one row was written: a run that took nothing has applied nothing. */
   applied: boolean;
   /** Workflows written, or that would be written. */
   workflowKeys: string[];
@@ -132,9 +133,11 @@ export async function runOrganizationRolloutChange(
       && (row.effectiveTo === null || row.effectiveTo >= effectiveFrom),
   );
   const blocked = new Set(alreadySet.map((row) => row.workflowKey));
-  const workflowKeys = input.workflowKeys.filter((key) => !blocked.has(key));
+  // Deduplicated: the overlap constraint refuses a second row for the same (workflow, scope) even
+  // within one transaction, so a key named twice would fail the whole run instead of being written.
+  const workflowKeys = [...new Set(input.workflowKeys)].filter((key) => !blocked.has(key));
 
-  if (!input.apply) {
+  if (!input.apply || !workflowKeys.length) {
     return { mode: input.mode, applied: false, workflowKeys: [...workflowKeys], alreadySet, effectiveFrom };
   }
 
@@ -160,8 +163,15 @@ export async function runOrganizationRolloutChange(
     }
     await client.query("COMMIT");
   } catch (error) {
-    await client.query("ROLLBACK");
-    if ((error as { code?: string }).code === "23P01") {
+    // Classified before the rollback, so a rollback that fails in turn cannot replace the error
+    // that actually explains the run.
+    const overlap = (error as { code?: string }).code === "23P01";
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // The original error is the one worth reporting.
+    }
+    if (overlap) {
       throw new OrganizationRolloutError(
         "ORGANIZATION_ROLLOUT_PERIOD_OVERLAP",
         "Sudah ada pengaturan rollout yang berlaku pada rentang tanggal itu. Akhiri dulu lewat panel Organisasi.",

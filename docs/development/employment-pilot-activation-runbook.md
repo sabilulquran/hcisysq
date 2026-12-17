@@ -66,8 +66,13 @@ rollout:
 ```sh
 npm --workspace @hcis/api run organization:rollout -- show
 npm --workspace @hcis/api run organization:rollout -- set --mode SHADOW --all-workflows \
+  --reason "<why>" --actor-account <uuid>          # dry run first: read `workflowKeys`
+npm --workspace @hcis/api run organization:rollout -- set --mode SHADOW --all-workflows \
   --reason "<why>" --actor-account <uuid> --apply
 ```
+
+Read `workflowKeys` in the output, not `applied` alone: a workflow whose row is still open is
+listed under `alreadySet` and was not moved. The command exits 1 when that list is not empty.
 
 It sets `LEGACY` and `SHADOW` only, org-wide, and the actor must hold `approvals.policy.manage`.
 `STRUCTURE` stays with the panel on the Organisasi screen: that is the mode where an empty seat

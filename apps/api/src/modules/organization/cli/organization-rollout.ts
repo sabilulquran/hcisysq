@@ -7,6 +7,10 @@
 //   ... set --mode SHADOW --workflow leave.annual --workflow LOAN ...
 //
 // STRUCTURE is not settable here; it goes through the panel on the Organisasi screen.
+//
+// `show` asks for no account, unlike `GET /admin/organization/rollout`, which wants
+// `organization.manage`: whoever can run this already holds the database credentials, and it
+// prints nothing but workflow keys, modes and dates. `set` does check the actor.
 
 import { loadConfig } from "../../../config/env.js";
 import { createPool } from "../../../db/pool.js";
@@ -74,7 +78,18 @@ try {
       apply: args.apply,
     });
     console.log(JSON.stringify(summary, null, 2));
-    if (!args.apply) console.log("Dry-run: tidak ada baris yang ditulis. Tambahkan --apply untuk menyimpan.");
+    if (!args.apply) {
+      console.log("Dry-run: tidak ada baris yang ditulis. Tambahkan --apply untuk menyimpan.");
+    }
+    // A workflow whose row is still open was not moved. Saying "applied" and exiting 0 would let a
+    // half-done rollout step read as a finished one.
+    if (summary.alreadySet.length) {
+      console.error(
+        `Belum dipindahkan, barisnya masih terbuka: ${summary.alreadySet.map((row) => row.workflowKey).join(", ")}.`
+        + " Akhiri dulu baris itu lewat panel Organisasi.",
+      );
+      process.exitCode = 1;
+    }
   }
 } catch (error) {
   if (error instanceof OrganizationRolloutError) {

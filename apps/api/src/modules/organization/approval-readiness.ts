@@ -80,12 +80,12 @@ export interface WorkflowApprovalProfile {
 const LINE_AND_UNIT_LEGACY = { directManager: "REQUIRED", unitApprover: "REQUIRED" } as const;
 const LINE_ONLY_LEGACY = { directManager: "REQUIRED", unitApprover: "UNUSED" } as const;
 
-const LEAVE_NOTE = "Rantai disimpan pada saat pengajuan (snapshot); perubahan bagan atau mode tidak mengubah pengajuan yang sudah ada.";
+const LEAVE_NOTE = "Penyetuju ditetapkan saat pegawai mengajukan. Perubahan bagan sesudahnya tidak mengubah pengajuan yang sudah ada.";
 /** ORG-016 (DRAFT A-1): alur cuti membawa rung atasan akademik bila bagan menunjuknya. */
 const ACADEMIC_LINE_NOTE =
-  "Bila bagan menunjuk atasan akademik untuk pemohon (ORG-016), ia menjadi tahap di antara atasan langsung dan penyetuju unit — hanya pada STRUCTURE.";
+  "Bila bagan organisasi menunjuk atasan akademik untuk pemohon, atasan itu ikut menyetujui setelah atasan langsung dan sebelum penyetuju unit. Ini hanya berlaku bila persetujuan sudah memakai bagan organisasi.";
 const LINE_ONLY_STRUCTURE_NOTE =
-  "Hanya atasan langsung yang dibaca (LINE_ONLY, D-R9); kursi penyetuju unit tidak menentukan kesiapan alur ini.";
+  "Hanya atasan langsung yang menentukan; penyetuju unit tidak dipakai di alur ini.";
 
 export const WORKFLOW_APPROVAL_PROFILES: Record<OrganizationWorkflowKey, WorkflowApprovalProfile> = {
   "leave.annual": {
@@ -117,21 +117,21 @@ export const WORKFLOW_APPROVAL_PROFILES: Record<OrganizationWorkflowKey, Workflo
     workflowKey: "leave.unpaid", label: "Cuti Tanpa Gaji", requirement: "UNIT_ONLY",
     legacy: { directManager: "UNUSED", unitApprover: "REQUIRED" }, unresolvedIsAssignedByHc: false,
     accountCapability: LEAVE_GOVERNANCE_CAPABILITY,
-    notes: [LEAVE_NOTE, ACADEMIC_LINE_NOTE, "Penyetuju unit yang adalah pemohon sendiri menolak pengajuan (UNIT_APPROVER_SELF)."],
+    notes: [LEAVE_NOTE, ACADEMIC_LINE_NOTE, "Bila pemohon sendiri adalah penyetuju unitnya, pengajuan tidak dapat dikirim."],
   },
   LOAN: {
     workflowKey: "LOAN", label: "Kasbon", requirement: "UNIT_AND_APPROVAL_SEATS",
     legacy: LINE_AND_UNIT_LEGACY, unresolvedIsAssignedByHc: false,
     accountCapability: LOAN_GOVERNANCE_CAPABILITY,
     notes: [
-      "Pada SHADOW/STRUCTURE rantainya penyetuju unit lalu kursi persetujuan tetap (LOAN-002); kursi tidak pernah memanjat.",
-      "Kursi Pembina hanya masuk rantai untuk nominal di atas ambang.",
+      "Bila memakai bagan organisasi, urutannya penyetuju unit lalu kursi persetujuan tetap. Kursi yang kosong tidak dialihkan ke atasannya.",
+      "Kursi Pembina hanya ikut menyetujui untuk nominal di atas batas.",
     ],
   },
   OVERTIME: {
     workflowKey: "OVERTIME", label: "Lembur", requirement: "LINE_ONLY",
     legacy: LINE_ONLY_LEGACY, unresolvedIsAssignedByHc: false, accountCapability: null,
-    notes: [LINE_ONLY_STRUCTURE_NOTE, "Daftar bawahan untuk perintah lembur mengikuti mode OVERTIME (D-R10): bagan pada STRUCTURE, kolom atasan lama pada LEGACY/SHADOW."],
+    notes: [LINE_ONLY_STRUCTURE_NOTE, "Daftar bawahan untuk perintah lembur mengikuti sumber penyetuju lembur: bagan organisasi bila sudah dipindahkan, data atasan lama bila belum."],
   },
   PERF: {
     workflowKey: "PERF", label: "Penilaian Kinerja", requirement: "LINE_ONLY",

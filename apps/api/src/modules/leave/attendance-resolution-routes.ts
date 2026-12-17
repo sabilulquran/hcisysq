@@ -197,7 +197,7 @@ async function requireHcPermission(db: Pool | PoolClient, principal: AuthPrincip
     throw new AttendanceResolutionRouteError(
       403,
       "ATTENDANCE_RESOLUTION_FORBIDDEN",
-      "Akun ini tidak memiliki penugasan Human Capital aktif pada scope organisasi.",
+      "Akun ini tidak memiliki penugasan Human Capital yang berlaku untuk seluruh organisasi.",
     );
   }
 }

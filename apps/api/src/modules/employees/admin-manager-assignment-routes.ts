@@ -80,7 +80,7 @@ export async function registerManagerAssignmentAdminRoutes(
     if (!Buffer.isBuffer(request.body)) {
       reply.status(400).send({
         code: "INVALID_MANAGER_ASSIGNMENT_FILE",
-        message: "Body upload harus berupa file CSV.",
+        message: "Yang diunggah harus berupa berkas CSV.",
       });
       return null;
     }
@@ -88,7 +88,7 @@ export async function registerManagerAssignmentAdminRoutes(
     if (!filename.toLowerCase().endsWith(".csv")) {
       reply.status(400).send({
         code: "INVALID_MANAGER_ASSIGNMENT_FILE",
-        message: "Penetapan atasan langsung massal hanya menerima file .csv.",
+        message: "Penetapan atasan langsung massal hanya menerima berkas .csv.",
       });
       return null;
     }
@@ -141,7 +141,7 @@ export async function registerManagerAssignmentAdminRoutes(
       if (!previewToken || !/^[0-9a-f]{64}$/.test(previewToken)) {
         return reply.status(400).send({
           code: "MANAGER_ASSIGNMENT_PREVIEW_REQUIRED",
-          message: "Dry-run wajib dijalankan lebih dulu; token preview tidak ada atau tidak valid.",
+          message: "Periksa berkasnya lebih dulu sebelum menerapkan.",
         });
       }
 

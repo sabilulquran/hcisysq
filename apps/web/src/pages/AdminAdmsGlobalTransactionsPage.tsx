@@ -109,9 +109,9 @@ export function AdminAdmsGlobalTransactionsPage() {
           {devices.map((device) => <option key={device.id} value={device.id}>{device.displayName || device.serialNumber}</option>)}
         </select>
         <select className="h-10 rounded-xl border px-3 text-sm" value={mapping} onChange={(e) => setMapping(e.target.value as typeof mapping)}>
-          <option value="all">Semua mapping</option>
-          <option value="mapped">Sudah mapping</option>
-          <option value="unmapped">Belum mapping</option>
+          <option value="all">Semua PIN</option>
+          <option value="mapped">Sudah terhubung</option>
+          <option value="unmapped">Belum terhubung</option>
         </select>
         <label className="relative">
           <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
@@ -127,7 +127,7 @@ export function AdminAdmsGlobalTransactionsPage() {
         <div className="overflow-x-auto">
           <table className="min-w-[1050px] w-full text-left text-sm">
             <thead className="bg-surface text-xs text-muted-foreground">
-              <tr><th className="p-3">Waktu mesin</th><th className="p-3">Diterima</th><th className="p-3">Mesin</th><th className="p-3">PIN</th><th className="p-3">Pegawai</th><th className="p-3">Unit</th><th className="p-3">Mapping</th></tr>
+              <tr><th className="p-3">Waktu mesin</th><th className="p-3">Diterima</th><th className="p-3">Mesin</th><th className="p-3">PIN</th><th className="p-3">Pegawai</th><th className="p-3">Unit</th><th className="p-3">Hubungan PIN</th></tr>
             </thead>
             <tbody className="divide-y">
               {filtered.map((item) => <tr key={item.id}>
@@ -137,7 +137,7 @@ export function AdminAdmsGlobalTransactionsPage() {
                 <td className="p-3 font-mono">{item.pin}</td>
                 <td className="p-3">{item.employeeName ?? "—"}<p className="text-xs text-muted-foreground">{item.employeeNumber ?? ""}</p></td>
                 <td className="p-3">{item.unitName ?? "—"}</td>
-                <td className="p-3">{item.mappingState === "mapped" ? "Terhubung" : "Belum mapping"}</td>
+                <td className="p-3">{item.mappingState === "mapped" ? "Terhubung" : "Belum terhubung"}</td>
               </tr>)}
               {filtered.length === 0 ? <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">Tidak ada transaksi pada filter ini.</td></tr> : null}
             </tbody>

@@ -59,7 +59,7 @@ export function LoginForm() {
       if (error instanceof AuthApiError) {
         setSubmitError(error.message);
       } else {
-        setSubmitError("HCIS belum dapat menghubungi layanan autentikasi. Coba lagi.");
+        setSubmitError("HCIS belum dapat memproses permintaan masuk. Coba lagi.");
       }
     } finally {
       setIsLoading(false);

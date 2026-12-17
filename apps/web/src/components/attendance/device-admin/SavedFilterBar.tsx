@@ -88,7 +88,7 @@ export function SavedFilterBar({
             </div>
           </>
         ) : (
-          <span className="ml-auto text-2xs font-semibold text-muted-foreground">Mode baca saja</span>
+          <span className="ml-auto text-2xs font-semibold text-muted-foreground">Hanya dapat dilihat</span>
         )}
       </div>
       {error ? <div className="mt-2 text-2xs text-danger-ink">{error}</div> : null}

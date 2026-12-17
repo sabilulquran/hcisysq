@@ -121,7 +121,7 @@ export function validatePlannedLeaveRequest(
   ) {
     throw new PlannedLeavePolicyError(
       "UNSUPPORTED_POLICY_CONFIGURATION",
-      "Konfigurasi jenis cuti ini tidak sesuai dengan alur planned line approval.",
+      "Konfigurasi jenis cuti ini tidak sesuai dengan urutan persetujuannya.",
     );
   }
 

@@ -90,7 +90,7 @@ export function AdminAdmsDeviceMaintenancePage() {
     const capabilityKey = kind === "clear-attendance" ? "clear_attendance" : kind === "clear-photo" ? "clear_photo_cache" : "clear_all_data";
     const capability = capabilityByKey(capabilities, capabilityKey);
     if (capability?.state !== "available") return;
-    const action = kind === "clear-attendance" ? "Bersihkan transaksi di mesin" : kind === "clear-photo" ? "Bersihkan cache foto" : "Hapus seluruh data mesin";
+    const action = kind === "clear-attendance" ? "Bersihkan transaksi di mesin" : kind === "clear-photo" ? "Bersihkan foto sementara" : "Hapus seluruh data mesin";
     const phrase = kind === "clear-attendance" ? `CLEAR ATTENDANCE ${device.serialNumber}` : kind === "clear-photo" ? `CLEAR PHOTO ${device.serialNumber}` : `CLEAR ALL DATA ${device.serialNumber}`;
     const confirmation = window.prompt(`${action} berdampak langsung pada mesin dan tidak menghapus riwayat mentah HCIS. Ketik persis:\n${phrase}`);
     if (confirmation !== phrase) return;
@@ -116,7 +116,7 @@ export function AdminAdmsDeviceMaintenancePage() {
         note: retirementNote.trim(),
         replacementDeviceId: replacementDeviceId || null,
       });
-      setNotice("Mesin sudah dipensiunkan. Riwayat transaksi, mapping, dan audit tetap dipertahankan.");
+      setNotice("Mesin sudah dipensiunkan. Riwayat transaksi, hubungan PIN, dan catatan perubahan tetap disimpan.");
       setError(null);
       setRetirementNote("");
       setReplacementDeviceId("");
@@ -134,7 +134,7 @@ export function AdminAdmsDeviceMaintenancePage() {
 
   const risks = [
     { key: "clear-attendance" as const, capability: "clear_attendance", label: "Bersihkan transaksi di mesin", detail: "Menghapus catatan transaksi pada mesin. Riwayat yang sudah masuk HCIS tetap disimpan." },
-    { key: "clear-photo" as const, capability: "clear_photo_cache", label: "Bersihkan cache foto", detail: "Menghapus cache foto pada mesin tanpa menghapus data kehadiran HCIS." },
+    { key: "clear-photo" as const, capability: "clear_photo_cache", label: "Bersihkan foto sementara", detail: "Menghapus foto sementara di mesin tanpa menghapus data kehadiran HCIS." },
     { key: "clear-all" as const, capability: "clear_all_data", label: "Hapus seluruh data mesin", detail: "Mengosongkan data mesin. Gunakan hanya untuk pemulihan yang sudah direncanakan." },
   ];
 
@@ -154,7 +154,7 @@ export function AdminAdmsDeviceMaintenancePage() {
 
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="font-bold text-brand-heading">Riwayat tindakan</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Ringkasan tindakan terbaru tanpa detail protokol mesin.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Ringkasan tindakan terbaru pada mesin ini.</p>
         <div className="mt-4 divide-y divide-border/60 rounded-xl border border-border/70">
           {history.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Belum ada riwayat tindakan.</p> : history.map((item) => (
             <div key={item.id} className="grid gap-1 p-3 sm:grid-cols-[minmax(0,1fr)_10rem_11rem] sm:items-center"><div className="text-sm font-semibold text-brand-heading">{item.action}</div><div className="text-xs font-semibold">{commandStatusLabel(item.status)}</div><div className="text-xs text-muted-foreground">{fmt(item.completedAt ?? item.createdAt)}</div></div>

@@ -88,7 +88,7 @@ export function AdminEmployeeImportPage() {
       setPreview((current) => (current ? { ...next, status: current.status, committedAt: current.committedAt } : next));
       setRowFilter(filter);
     } catch (cause) {
-      setError(cause instanceof AdminApiError ? cause.message : "Baris preview tidak dapat dimuat.");
+      setError(cause instanceof AdminApiError ? cause.message : "Baris yang diperiksa tidak dapat dimuat.");
     } finally {
       setRowsLoading(false);
     }
@@ -110,7 +110,7 @@ export function AdminEmployeeImportPage() {
       showError(
         cause instanceof AdminApiError
           ? cause.message
-          : "File import tidak dapat dipreview.",
+          : "Berkas impor tidak dapat diperiksa.",
       );
     } finally {
       setLoading(false);
@@ -135,7 +135,7 @@ export function AdminEmployeeImportPage() {
       showError(
         cause instanceof AdminApiError
           ? cause.message
-          : "Import tidak dapat di-commit.",
+          : "Impor tidak dapat disimpan.",
       );
     } finally {
       setCommitting(false);
@@ -160,7 +160,7 @@ export function AdminEmployeeImportPage() {
     <AdminShell
       active="import"
       title="Impor Pegawai"
-      description="CSV UTF-8 adalah format yang disarankan; XLSX tetap didukung. Tidak ada perubahan employee master sebelum konfirmasi dijalankan."
+      description="Format yang disarankan adalah CSV UTF-8; XLSX tetap dapat dipakai. Data pegawai baru berubah setelah Anda mengonfirmasi."
     >
       <WizardSteps steps={STEP_LABELS} current={index} />
 
@@ -175,9 +175,9 @@ export function AdminEmployeeImportPage() {
         <section className="mt-5 rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
           <div className="mb-4 flex flex-col gap-3 rounded-xl border border-brand-primary/20 bg-brand-primary-pale/60 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-sm font-bold text-brand-heading">Gunakan CSV untuk import rutin</p>
+              <p className="text-sm font-bold text-brand-heading">Gunakan CSV untuk impor rutin</p>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                CSV lebih deterministik karena tidak membawa formula, format tanggal Excel, merged cells, atau hidden rows. XLSX tetap tersedia untuk kompatibilitas master lama.
+                CSV lebih aman karena tidak membawa rumus, format tanggal Excel, sel gabungan, atau baris tersembunyi. XLSX tetap dapat dipakai untuk berkas lama.
               </p>
             </div>
             <a
@@ -205,7 +205,7 @@ export function AdminEmployeeImportPage() {
                 className="block w-full rounded-xl border border-border bg-surface p-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-primary-pale file:px-3 file:py-2 file:text-xs file:font-bold file:text-brand-primary-deep"
               />
               <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                CSV membaca header pada baris pertama. XLSX membaca sheet <strong>Master Data SDM YSQ</strong>. Raw upload dibuang setelah request selesai.
+                Baris pertama CSV berisi nama kolom. Untuk XLSX, HCIS membaca lembar <strong>Master Data SDM YSQ</strong>. Berkas yang diunggah tidak disimpan.
               </p>
             </label>
             <button
@@ -214,7 +214,7 @@ export function AdminEmployeeImportPage() {
               className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-primary px-5 text-sm font-bold text-brand-foreground hover:bg-brand-primary-deep disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Upload className="h-4 w-4" aria-hidden="true" />
-              {loading ? "Memproses..." : "Buat preview"}
+              {loading ? "Memproses..." : "Periksa berkas"}
             </button>
           </form>
         </section>
@@ -231,8 +231,8 @@ export function AdminEmployeeImportPage() {
                 <div>
                   <p className="text-sm font-bold text-brand-heading">{preview.sourceFilename}</p>
                   <p className="mt-1 text-xs text-muted-foreground">Sumber: {preview.sourceSheet}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Import ID: {preview.importId}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Checksum SHA-256: {preview.checksumSha256.slice(0, 16)}…</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Nomor impor: {preview.importId}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Sidik berkas: {preview.checksumSha256.slice(0, 16)}…</p>
                 </div>
               </div>
               <a href="/admin/employees/imports" className="text-sm font-bold text-brand-primary-deep hover:underline">Lihat riwayat impor</a>
@@ -240,11 +240,11 @@ export function AdminEmployeeImportPage() {
 
             <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {summaryCard("Baris", preview.rowCount, "neutral")}
-              {summaryCard("Insert", preview.insertCount, "good")}
-              {summaryCard("Update", preview.updateCount, "neutral")}
-              {summaryCard("Skip", skipCount, "neutral")}
-              {summaryCard("Warning", preview.warningCount, "warn")}
-              {summaryCard("Error", preview.errorCount, "error")}
+              {summaryCard("Baru", preview.insertCount, "good")}
+              {summaryCard("Diperbarui", preview.updateCount, "neutral")}
+              {summaryCard("Dilewati", skipCount, "neutral")}
+              {summaryCard("Peringatan", preview.warningCount, "warn")}
+              {summaryCard("Kesalahan", preview.errorCount, "error")}
             </div>
 
             {validationSummary.length ? (
@@ -267,12 +267,12 @@ export function AdminEmployeeImportPage() {
 
             <div className="mt-5 rounded-2xl border border-border/70 bg-surface p-4">
               <p className="text-sm font-bold text-foreground">
-                {preview.errorCount > 0 ? "Preview belum dapat di-commit" : "Preview siap dikonfirmasi"}
+                {preview.errorCount > 0 ? "Berkas belum dapat disimpan" : "Berkas siap dikonfirmasi"}
               </p>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
                 {preview.errorCount > 0
-                  ? "Perbaiki error lalu buat preview baru. Warning dan record skip tidak memblokir commit."
-                  : "Duplicate NIP memilih satu kondisi terkini: valid, lalu aktif, lalu TMT terbaru, lalu baris terakhir. Record lain dilewati sebagai skip."}
+                  ? "Perbaiki kesalahannya, lalu periksa ulang berkas. Peringatan dan baris yang dilewati tidak menghalangi penyimpanan."
+                  : "Bila satu NIP muncul beberapa kali, yang dipakai adalah baris yang benar, lalu yang aktif, lalu TMT terbaru, lalu baris terakhir. Baris lainnya dilewati."}
               </p>
               <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
                 <button
@@ -291,7 +291,7 @@ export function AdminEmployeeImportPage() {
                   className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-primary px-5 text-sm font-bold text-brand-foreground hover:bg-brand-primary-deep disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  {committing ? "Mengimpor..." : "Konfirmasi import"}
+                  {committing ? "Mengimpor..." : "Konfirmasi impor"}
                 </button>
               </div>
             </div>
@@ -311,10 +311,10 @@ export function AdminEmployeeImportPage() {
                     disabled={rowsLoading}
                     onChange={(event) => void loadRows(1, event.target.value as EmployeeImportRowFilter)}
                     className="h-8 rounded-lg border border-border bg-surface-raised px-2 text-xs text-brand-heading"
-                    aria-label="Saring baris preview"
+                    aria-label="Saring baris yang diperiksa"
                   >
                     <option value="all">Semua baris</option>
-                    <option value="issues">Hanya yang ada warning/error</option>
+                    <option value="issues">Hanya yang ada peringatan/kesalahan</option>
                   </select>
                 </label>
               </div>
@@ -345,7 +345,7 @@ export function AdminEmployeeImportPage() {
                             ))}
                           </div>
                         ) : (
-                          <span className="text-xs text-success-ink">Valid</span>
+                          <span className="text-xs text-success-ink">Benar</span>
                         )}
                       </td>
                     </tr>
@@ -369,7 +369,7 @@ export function AdminEmployeeImportPage() {
 
       {step === "selesai" && committed ? (
         <WizardDone
-          title="Import sudah berhasil di-commit"
+          title="Impor sudah berhasil disimpan"
           message={`${committed.committedCount} employee diproses. Buka Daftar Pegawai untuk melihat hasilnya.`}
         >
           <a

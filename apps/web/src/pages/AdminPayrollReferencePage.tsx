@@ -572,7 +572,7 @@ function ProfilePanel() {
         <h2 className="text-sm font-semibold">Pilih pegawai</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Profil kompensasi menentukan pendidikan, pola kerja, tanggungan, segmen BPJS, dan rekening tujuan transfer.
-          Tanpa profil yang berlaku pada tanggal gajian, perhitungan menolak pegawai itu dengan blocker PROFILE_MISSING.
+          Tanpa profil yang berlaku pada tanggal gajian, gaji pegawai itu tidak dapat dihitung.
           Profil baru tidak menghapus apa pun: isian yang tidak ada di formulir ini — unit, jabatan, nilai kinerja,
           dibawa dari profil yang sedang berlaku, begitu juga status PTKP, tarif per konten Pj. Media dan
           pelaporan PPh21 bila dibiarkan kosong.

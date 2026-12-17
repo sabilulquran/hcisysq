@@ -252,7 +252,7 @@ export const LEAVE_POLICY_CATALOG: readonly LeavePolicyDefinition[] = [
     evidenceRequirement: "none",
     emergencyNoticeAllowed: false,
     notes: [
-      "Memerlukan persetujuan Kepala Satuan Kerja/Unit Approver dan Human Capital.",
+      "Memerlukan persetujuan Kepala Satuan Kerja/Penyetuju Unit dan Human Capital.",
       "Durasi lebih dari 3 hari memakai minimum notice 30 hari dan harus divalidasi oleh rule khusus pada request.",
     ],
   },

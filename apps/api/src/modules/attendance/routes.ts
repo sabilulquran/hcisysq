@@ -485,7 +485,7 @@ export async function registerAttendanceRoutes(
       reply.header("Cache-Control", "no-store");
       return reply.status(409).send({
         code: "CANONICAL_ATTENDANCE_IS_APPEND_ONLY",
-        message: "Fakta presensi canonical tidak dihapus. Gunakan koreksi manual dengan alasan agar riwayat audit tetap utuh.",
+        message: "Catatan presensi tidak dapat dihapus. Gunakan koreksi manual dengan alasan agar riwayatnya tetap utuh.",
       });
     },
   );}

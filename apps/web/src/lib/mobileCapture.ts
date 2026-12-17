@@ -18,7 +18,7 @@ export function prepareMobileClockAttempt(
     const same = previous.action === input.action && previous.photoBase64 === input.photoBase64
       && previous.latitude === input.latitude && previous.longitude === input.longitude
       && previous.accuracyMeters === input.accuracyMeters;
-    if (!same) throw new Error("Selesaikan pengiriman sebelumnya atau mulai pengambilan baru secara eksplisit.");
+    if (!same) throw new Error("Selesaikan pengiriman sebelumnya atau mulai pengambilan foto baru.");
     return previous;
   }
   return Object.freeze({ ...input, idempotencyKey: createKey() });
@@ -44,14 +44,14 @@ export function mobileRequestError(cause: unknown): string {
     const status = Number(cause.status);
     const rawCode = String(cause.code);
     const code = /^[a-zA-Z0-9_.-]{1,100}$/.test(rawCode) ? rawCode : "REQUEST_FAILED";
-    if (status === 401) return `Sesi login berakhir. Masuk kembali. [HTTP ${status} / ${code}]`;
-    if (status === 403) return `Akun tidak diizinkan untuk tindakan ini. Hubungi pengelola HCIS. [HTTP ${status} / ${code}]`;
-    if (status === 413) return `Ukuran foto terlalu besar. Mulai pengambilan baru dan ambil ulang foto. [HTTP ${status} / ${code}]`;
-    if (status >= 500) return `Server belum mengonfirmasi hasil permintaan. Jangan langsung membuat presensi kedua; coba ulang pengiriman yang sama atau periksa riwayat. [HTTP ${status} / ${code}]`;
+    if (status === 401) return `Waktu masuk Anda sudah habis. Masuk kembali. (Kode ${status} / ${code})`;
+    if (status === 403) return `Akun tidak diizinkan untuk tindakan ini. Hubungi pengelola HCIS. (Kode ${status} / ${code})`;
+    if (status === 413) return `Ukuran foto terlalu besar. Mulai pengambilan baru dan ambil ulang foto. (Kode ${status} / ${code})`;
+    if (status >= 500) return `HCIS belum memastikan presensi Anda tersimpan. Jangan langsung membuat presensi kedua; coba ulang pengiriman yang sama atau periksa riwayat. (Kode ${status} / ${code})`;
     const message = cause instanceof Error ? cause.message : "Permintaan tidak dapat diproses.";
-    return `${message} [HTTP ${status} / ${code}]`;
+    return `${message} (Kode ${status} / ${code})`;
   }
-  return "Sambungan ke server terputus atau respons belum dapat dibaca. Hasil pengiriman belum pasti; gunakan Coba ulang pengiriman yang sama.";
+  return "Sambungan terputus, jadi belum pasti presensi Anda terkirim. Gunakan Coba ulang pengiriman yang sama.";
 }
 
 /**

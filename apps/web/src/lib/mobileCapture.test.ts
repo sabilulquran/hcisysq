@@ -36,7 +36,7 @@ describe("capture failures are actionable and preserve diagnostic codes", () => 
   it("keeps the server error code without rendering SQL/internal error messages", () => {
     const cause = Object.assign(new Error("sensitive internal SQL detail"), { status: 500, code: "42703" });
     const message = mobileRequestError(cause);
-    expect(message).toContain("HTTP 500 / 42703");
+    expect(message).toContain("Kode 500 / 42703");
     expect(message).not.toContain("sensitive internal");
     expect(mobileRequestError(new TypeError("Failed to fetch"))).toContain("belum pasti");
   });

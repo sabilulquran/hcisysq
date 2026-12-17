@@ -93,7 +93,7 @@ export function parseCsvRecords(text: string, delimiter: "," | ";"): string[][] 
   }
 
   if (inQuotes) {
-    throw new CsvFormatError("CSV memiliki quoted field yang tidak ditutup.");
+    throw new CsvFormatError("Ada tanda kutip di berkas CSV yang tidak ditutup.");
   }
   if (field.length > 0 || row.length > 0) pushRow();
   return records;

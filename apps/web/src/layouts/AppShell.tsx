@@ -83,7 +83,7 @@ const mobileShortLabels: Record<string, string> = {
   "/app": "Beranda",
   "/app/attendance": "Hadir",
   "/app/leave": "Cuti",
-  "/app/approvals": "Approval",
+  "/app/approvals": "Persetujuan",
 };
 
 /**

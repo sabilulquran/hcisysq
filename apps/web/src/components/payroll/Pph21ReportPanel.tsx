@@ -156,7 +156,7 @@ function Pph21ReportBody({ report }: { report: PayrollPph21Report }) {
             <li>{totals.excludedCount} pegawai dikecualikan dari pelaporan menurut profil kompensasinya.</li>
           ) : null}
           {totals.skippedBlockedCount > 0 ? (
-            <li>{totals.skippedBlockedCount} hasil masih memiliki blocker dan tidak dilaporkan.</li>
+            <li>{totals.skippedBlockedCount} hasil masih punya masalah yang harus dibereskan dan tidak dilaporkan.</li>
           ) : null}
         </ul>
       ) : null}

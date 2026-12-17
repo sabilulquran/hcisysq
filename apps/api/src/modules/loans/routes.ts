@@ -443,10 +443,10 @@ async function resolveApprovalChain(
     }
     const actor = byId.get(step.employeeId);
     if (!actor || actor.status !== "active") {
-      throw new LoanError(409, "APPROVER_NOT_ACTIVE", "Rantai approval berisi approver yang tidak aktif.");
+      throw new LoanError(409, "APPROVER_NOT_ACTIVE", "Salah satu penyetuju pengajuan ini tidak aktif. Hubungi Human Capital.");
     }
     if (actor.accountStatus !== "active") {
-      throw new LoanError(409, "APPROVER_ACCOUNT_NOT_READY", `Akun approver ${actor.fullName} belum aktif.`);
+      throw new LoanError(409, "APPROVER_ACCOUNT_NOT_READY", `Akun penyetuju ${actor.fullName} belum aktif.`);
     }
     return { employeeId: actor.id, accountId: null, name: actor.fullName, sources: step.sources };
   });
@@ -471,7 +471,7 @@ async function assertLoanGovernanceCapability(db: Queryable, accountId: string):
     [accountId, today(), LOAN_GOVERNANCE_CAPABILITY],
   );
   if (!capability.rows[0]?.allowed) {
-    throw new LoanError(403, "APPROVAL_FORBIDDEN", "Capability governance approval pinjaman tidak tersedia.");
+    throw new LoanError(403, "APPROVAL_FORBIDDEN", "Akun ini tidak berwenang menyetujui pinjaman.");
   }
 }
 
@@ -1038,13 +1038,13 @@ export async function registerLoanRoutes(
         [params.data.stepId],
       );
       const current = found.rows[0];
-      if (!current) throw new LoanError(404, "APPROVAL_STEP_NOT_FOUND", "Tahap approval tidak ditemukan.");
+      if (!current) throw new LoanError(404, "APPROVAL_STEP_NOT_FOUND", "Tahap persetujuan tidak ditemukan.");
       // LOAN-001-C: the snapshot owns the step; nothing else grants it.
       const ownsStep = organ
         ? current.approverAccountId === principal.id
         : current.approverEmployeeId === actorEmployeeId;
       if (!ownsStep) {
-        throw new LoanError(403, "APPROVAL_FORBIDDEN", "Tahap approval ini bukan milik akun Anda.");
+        throw new LoanError(403, "APPROVAL_FORBIDDEN", "Tahap persetujuan ini bukan milik akun Anda.");
       }
       if (organ) {
         // ORG-013-1 butir 5: holding the seat is not the capability, and the e-mail match repeats

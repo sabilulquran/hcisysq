@@ -271,7 +271,7 @@ async function resolveApprovalChain(db: Queryable, employee: EmployeeContext, ef
   });
   const ids = resolution.approvalChain.map((step) => step.employeeId);
   if (ids.some((id) => !id)) {
-    throw new ReimbursementError(409, "APPROVAL_CHAIN_EMPTY", "Rantai approval reimbursement hanya dapat berisi pegawai.");
+    throw new ReimbursementError(409, "APPROVAL_CHAIN_EMPTY", "Penyetuju reimbursement harus pegawai.");
   }
   const actors = await db.query<{ id: string; fullName: string; status: string; accountStatus: string | null }>(
     `SELECT employee.id, employee.full_name AS "fullName", employee.status, account.status AS "accountStatus"
@@ -286,10 +286,10 @@ async function resolveApprovalChain(db: Queryable, employee: EmployeeContext, ef
   const chain: ChainStep[] = resolution.approvalChain.map((step) => {
     const actor = byId.get(step.employeeId!);
     if (!actor || actor.status !== "active") {
-      throw new ReimbursementError(409, "APPROVER_NOT_ACTIVE", "Rantai approval berisi approver yang tidak aktif.");
+      throw new ReimbursementError(409, "APPROVER_NOT_ACTIVE", "Salah satu penyetuju pengajuan ini tidak aktif. Hubungi Human Capital.");
     }
     if (actor.accountStatus !== "active") {
-      throw new ReimbursementError(409, "APPROVER_ACCOUNT_NOT_READY", `Akun approver ${actor.fullName} belum aktif.`);
+      throw new ReimbursementError(409, "APPROVER_ACCOUNT_NOT_READY", `Akun penyetuju ${actor.fullName} belum aktif.`);
     }
     return { employeeId: actor.id, name: actor.fullName, sources: step.sources };
   });
@@ -1030,9 +1030,9 @@ export async function registerReimbursementRoutes(
       [stepId],
     );
     const step = found.rows[0];
-    if (!step) throw new ReimbursementError(404, "APPROVAL_STEP_NOT_FOUND", "Tahap approval tidak ditemukan.");
+    if (!step) throw new ReimbursementError(404, "APPROVAL_STEP_NOT_FOUND", "Tahap persetujuan tidak ditemukan.");
     if (step.approverEmployeeId !== actor.id || !["pending", "approved", "rejected"].includes(step.status)) {
-      throw new ReimbursementError(403, "APPROVAL_FORBIDDEN", "Tahap approval ini bukan milik akun Anda.");
+      throw new ReimbursementError(403, "APPROVAL_FORBIDDEN", "Tahap persetujuan ini bukan milik akun Anda.");
     }
     return step;
   }
@@ -1126,10 +1126,10 @@ export async function registerReimbursementRoutes(
         [params.data.stepId],
       );
       const current = found.rows[0];
-      if (!current) throw new ReimbursementError(404, "APPROVAL_STEP_NOT_FOUND", "Tahap approval tidak ditemukan.");
+      if (!current) throw new ReimbursementError(404, "APPROVAL_STEP_NOT_FOUND", "Tahap persetujuan tidak ditemukan.");
       // REIMB-001-C: the snapshot owns the step; nothing else grants it.
       if (current.approverEmployeeId !== actor.id) {
-        throw new ReimbursementError(403, "APPROVAL_FORBIDDEN", "Tahap approval ini bukan milik akun Anda.");
+        throw new ReimbursementError(403, "APPROVAL_FORBIDDEN", "Tahap persetujuan ini bukan milik akun Anda.");
       }
       const all = await client.query<LeaveApprovalStepState>(
         `SELECT id, step_order AS "order", status

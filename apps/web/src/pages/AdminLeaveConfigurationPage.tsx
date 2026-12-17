@@ -106,7 +106,7 @@ export function AdminLeaveConfigurationPage() {
       setError(
         cause instanceof AdminApiError
           ? cause.message
-          : "Approver unit tidak dapat disimpan.",
+          : "Penyetuju unit tidak dapat disimpan.",
       );
     } finally {
       setSavingKey(null);
@@ -168,7 +168,7 @@ export function AdminLeaveConfigurationPage() {
         setPreviewError(
           cause instanceof AdminApiError
             ? cause.message
-            : "Preview approval tidak dapat dimuat.",
+            : "Urutan penyetuju tidak dapat dimuat.",
         );
       })
       .finally(() => {
@@ -212,7 +212,7 @@ export function AdminLeaveConfigurationPage() {
     <AdminShell
       active="leave"
       title="Konfigurasi Cuti"
-      description="Siapkan approver unit, klasifikasi hak cuti, dan cek rantai approval sebelum modul cuti dibuka untuk pegawai."
+      description="Siapkan penyetuju unit dan kelompok hak cuti, lalu periksa urutan penyetuju sebelum cuti dibuka untuk pegawai."
     >
       {error ? (
         <div className="mb-5 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">
@@ -224,7 +224,7 @@ export function AdminLeaveConfigurationPage() {
         <article className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
           <Network className="h-5 w-5 text-brand-primary-deep" aria-hidden="true" />
           <p className="mt-4 text-2xl font-bold text-brand-heading">{unitCoverage}%</p>
-          <p className="mt-1 text-sm font-semibold">Approver unit siap</p>
+          <p className="mt-1 text-sm font-semibold">Penyetuju unit siap</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {activeUnits.filter((unit) => unit.approverEmployeeId).length} dari {activeUnits.length} unit aktif.
           </p>
@@ -257,7 +257,7 @@ export function AdminLeaveConfigurationPage() {
           <p className="mt-4 text-2xl font-bold text-brand-heading">{groupCoverage}%</p>
           <p className="mt-1 text-sm font-semibold">Kelompok hak cuti siap</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Pendidikan / non-pendidikan dikonfigurasi eksplisit, tidak ditebak dari jabatan.
+            Pendidikan atau non-pendidikan diatur langsung di sini, tidak ditebak dari jabatan.
           </p>
         </article>
       </section>
@@ -292,8 +292,8 @@ export function AdminLeaveConfigurationPage() {
                   : "Kuota per periode"}
               </span>
               <span className="rounded-full bg-muted px-3 py-1.5">H-7</span>
-              <span className="rounded-full bg-muted px-3 py-1.5">HC notified</span>
-              <span className="rounded-full bg-muted px-3 py-1.5">Tanpa carry-forward otomatis</span>
+              <span className="rounded-full bg-muted px-3 py-1.5">HC diberi tahu</span>
+              <span className="rounded-full bg-muted px-3 py-1.5">Sisa tidak otomatis dibawa ke tahun berikutnya</span>
             </div>
             {annualQuota?.rules && annualQuota.source === "TABLE" ? (
               <AnnualQuotaRuleVersions
@@ -317,9 +317,9 @@ export function AdminLeaveConfigurationPage() {
 
       <section className="mt-5 overflow-hidden rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]">
         <div className="border-b border-border/70 px-5 py-4">
-          <h2 className="text-base font-bold text-brand-heading">Approver Unit</h2>
+          <h2 className="text-base font-bold text-brand-heading">Penyetuju Unit</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Kepala unit biasanya menjadi approver. Saat vacant, pilih Kabid, Direktur, atau pegawai yang memang diberi kewenangan. Sistem tidak melompat otomatis.
+            Kepala unit biasanya menjadi penyetuju. Bila jabatannya kosong, pilih Kabid, Direktur, atau pegawai yang memang diberi kewenangan. HCIS tidak mencari penggantinya sendiri.
           </p>
         </div>
         <div className="overflow-x-auto">
@@ -328,7 +328,7 @@ export function AdminLeaveConfigurationPage() {
               <tr>
                 <th className="px-5 py-3 font-semibold">Unit</th>
                 <th className="px-5 py-3 text-right font-semibold">Pegawai aktif</th>
-                <th className="px-5 py-3 font-semibold">Approver unit saat ini</th>
+                <th className="px-5 py-3 font-semibold">Penyetuju unit saat ini</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/70">
@@ -353,7 +353,7 @@ export function AdminLeaveConfigurationPage() {
                       }
                       className="h-10 w-full rounded-xl border border-border bg-surface-raised px-3 text-sm outline-none focus:border-brand-primary"
                     >
-                      <option value="">Belum dikonfigurasi</option>
+                      <option value="">Belum diatur</option>
                       {(data?.employees ?? []).map((employee) => (
                         <option key={employee.id} value={employee.id}>
                           {employee.fullName} — {employee.unitName ?? "Tanpa unit"}
@@ -395,7 +395,7 @@ export function AdminLeaveConfigurationPage() {
                 <th className="px-5 py-3 font-semibold">Unit / Jabatan</th>
                 <th className="px-5 py-3 font-semibold">Atasan langsung</th>
                 <th className="px-5 py-3 font-semibold">Kelompok hak</th>
-                <th className="px-5 py-3 text-right font-semibold">Preview</th>
+                <th className="px-5 py-3 text-right font-semibold">Lihat urutan</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/70">
@@ -452,7 +452,7 @@ export function AdminLeaveConfigurationPage() {
 
       {previewEmployeeId ? (
         <DetailDialog
-          title={preview ? `Preview — ${preview.employee.fullName}` : "Preview approval cuti"}
+          title={preview ? `Urutan penyetuju — ${preview.employee.fullName}` : "Urutan penyetuju cuti"}
           description={preview ? (
             <span className="inline-flex items-center gap-1.5">
               {preview.warnings.length === 0 ? (
@@ -469,12 +469,12 @@ export function AdminLeaveConfigurationPage() {
           {previewError ? (
             <div className="rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{previewError}</div>
           ) : !preview || previewLoading ? (
-            <p className="text-sm text-muted-foreground">Memuat preview…</p>
+            <p className="text-sm text-muted-foreground">Memuat urutan penyetuju…</p>
           ) : (
             <>
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className="rounded-xl bg-surface p-4">
-                  <p className="sq-eyebrow text-muted-foreground">Approval Cuti Tahunan</p>
+                  <p className="sq-eyebrow text-muted-foreground">Persetujuan Cuti Tahunan</p>
                   <div className="mt-3 space-y-2 text-sm">
                     {preview.approvalChain.length ? (
                       preview.approvalChain.map((step, index) => (
@@ -503,7 +503,7 @@ export function AdminLeaveConfigurationPage() {
                         <p className="mt-1 font-bold text-brand-heading">{preview.annualLeave.availableNowDays} hari</p>
                       </div>
                       <div>
-                        <p className="text-xs text-muted-foreground">Eligible sejak</p>
+                        <p className="text-xs text-muted-foreground">Berhak sejak</p>
                         <p className="mt-1 font-semibold">{preview.annualLeave.eligibleFrom}</p>
                       </div>
                       <div>

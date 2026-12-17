@@ -183,7 +183,7 @@ Di `AUTH_MODE=oidc` tidak ada yang dapat masuk HCIS dengan kata sandi lokal (`PO
 |---|---|---|
 | `POST /admin/access/accounts/:accountId/activation` | `409 ACTIVATION_USES_INVITATION` untuk `EMPLOYEE` (sudah sejak AUTH-002-INVITE), `409 ACTIVATION_USES_AKUN_SQ` untuk jenis account lain | tidak berubah |
 | `POST /auth/activation/preview`, `POST /auth/activation/complete` | `409 ACTIVATION_USES_AKUN_SQ` sebelum token dibaca; tidak ada query database | tidak berubah |
-| Administrasi → Account & Akses | tombol **Buat link aktivasi** tidak tampil untuk account apa pun; form Organ Yayasan menjadi **Siapkan account** tanpa link, dengan petunjuk aktivasi lewat pemetaan Akun SQ (§Aktivasi melalui Akun SQ) | tidak berubah |
+| Administrasi → Akun & Akses | tombol **Buat tautan aktivasi** tidak tampil untuk akun apa pun; form Organ Yayasan menjadi **Siapkan akun** tanpa tautan, dengan petunjuk aktivasi lewat pemetaan Akun SQ (§Aktivasi melalui Akun SQ) | tidak berubah |
 | Halaman `/activate` | menampilkan "Aktivasi memakai Akun SQ" dengan tombol **Masuk dengan Akun SQ** dan petunjuk "Lupa kata sandi?"; tidak ada form kata sandi | tidak berubah |
 
 Token lokal yang pernah diterbitkan tetap tersimpan sampai kedaluwarsa tetapi tidak dapat dipakai. Rollback: kembalikan kode; tidak ada perubahan database.
@@ -225,9 +225,9 @@ Respons penerbitan admin berisi `activationPath` berbentuk `/activate#token=...`
 
 Di detail pegawai/account:
 
-- `Siapkan account pegawai`
-- setelah account invited: `Buat link aktivasi`
-- setelah token dibuat: tampilkan link + `Salin link`
+- `Siapkan akun & tautan aktivasi`
+- setelah akun disiapkan: `Buat tautan aktivasi`
+- setelah token dibuat: tampilkan tautan + tombol salin
 - jelaskan masa berlaku 24 jam
 - jangan tampilkan token kembali setelah halaman direload; Super Admin dapat membuat token baru jika diperlukan.
 

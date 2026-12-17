@@ -65,7 +65,7 @@ export function AdminPage() {
   const cards = [
     {
       title: "Data Pegawai",
-      description: "Cari, filter, review detail pegawai, dan tetapkan atasan langsung.",
+      description: "Cari dan saring pegawai, tinjau datanya, dan tetapkan atasan langsung.",
       href: "/admin/employees",
       icon: UsersRound,
       metric: overview ? `${overview.totalEmployees} pegawai` : "Memuat...",
@@ -73,31 +73,31 @@ export function AdminPage() {
     },
     {
       title: "Struktur Organisasi",
-      description: "Review unit, jabatan, serta coverage reporting line untuk fondasi approval.",
+      description: "Tinjau unit, jabatan, dan kelengkapan atasan langsung yang dipakai untuk persetujuan.",
       href: "/admin/organization",
       icon: Building2,
       metric: overview ? `${overview.units} unit` : "Memuat...",
       detail: overview ? `${overview.missingManagers} atasan langsung belum terisi` : "",
     },
     {
-      title: "Account & Akses",
-      description: "Siapkan account, buat link aktivasi, dan kelola role tambahan beserta scope-nya.",
+      title: "Akun & Akses",
+      description: "Siapkan akun, buat tautan aktivasi, dan kelola peran tambahan beserta cakupannya.",
       href: "/admin/access",
       icon: KeyRound,
-      metric: overview ? `${overview.accounts} account` : "Memuat...",
+      metric: overview ? `${overview.accounts} akun` : "Memuat...",
       detail: overview ? `${overview.invitedAccounts} menunggu aktivasi` : "",
     },
     {
       title: "Impor Pegawai",
-      description: "Upload workbook XLSX, review warning/error, lalu commit jika preview bersih.",
+      description: "Unggah berkas XLSX, periksa peringatan dan kesalahannya, lalu simpan bila sudah bersih.",
       href: "/admin/employees/import",
       icon: Upload,
-      metric: "Preview → commit",
-      detail: "Tidak membuat account otomatis",
+      metric: "Periksa → simpan",
+      detail: "Tidak membuat akun otomatis",
     },
     {
       title: "Riwayat Impor",
-      description: "Lihat checksum, jumlah insert/update, error, waktu, dan actor import.",
+      description: "Lihat jumlah data baru dan diperbarui, kesalahan, waktu, dan siapa yang mengimpor.",
       href: "/admin/employees/imports",
       icon: History,
       metric: overview ? `${overview.imports} riwayat terbaru` : "Memuat...",
@@ -109,7 +109,7 @@ export function AdminPage() {
     <AdminShell
       active="overview"
       title="Ringkasan Administrator HCIS"
-      description="Employee master, struktur organisasi, reporting line, account, role, dan scope sekarang dikelola sebagai domain terpisah tetapi terhubung."
+      description="Kelola data pegawai, struktur organisasi, akun, dan peran dari satu tempat."
     >
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {cards.filter((card) => canAccessAdminPath(session, card.href)).map((card) => {
@@ -138,9 +138,9 @@ export function AdminPage() {
       </section>
 
       <section className="mt-5 rounded-2xl border border-brand-yellow/30 bg-brand-yellow/10 p-5">
-        <p className="text-sm font-bold text-warning-ink">Aktivasi account</p>
+        <p className="text-sm font-bold text-warning-ink">Aktivasi akun</p>
         <p className="mt-1 max-w-4xl text-sm leading-6 text-warning-ink/70">
-          Account dapat disiapkan dan diberi link aktivasi sesuai mandat administrasi yang berlaku. Password dibuat langsung oleh pemilik account melalui link tersebut; sistem tidak menyimpan token aktivasi dalam bentuk plaintext.
+          Akun dapat disiapkan dan diberi tautan aktivasi sesuai mandat administrasi yang berlaku. Kata sandi dibuat langsung oleh pemilik akun melalui tautan tersebut.
         </p>
       </section>
     </AdminShell>

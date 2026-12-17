@@ -191,7 +191,7 @@ function normalizeEmail(value: unknown): { value: string | null; warning: Import
       code: "invalid_email_ignored",
       field: "email",
       message:
-        "Email tidak valid dan diabaikan; employee tetap dapat diimpor dan email dapat dikoreksi manual setelah konfirmasi.",
+        "Email tidak valid dan diabaikan; pegawai tetap dapat diimpor dan email dapat dikoreksi manual setelah konfirmasi.",
     },
   };
 }
@@ -293,7 +293,7 @@ function normalizeDate(
         severity: "warning",
         code: "month_only_date_normalized",
         field,
-        message: "Tanggal hanya berisi tahun-bulan dan dinormalisasi ke hari pertama bulan tersebut.",
+        message: "Tanggal hanya berisi tahun-bulan dan dianggap hari pertama bulan tersebut.",
       },
     };
   }
@@ -313,7 +313,7 @@ function normalizeDate(
         severity: "warning",
         code: "date_format_normalized",
         field,
-        message: "Format tanggal dinormalisasi ke YYYY-MM-DD.",
+        message: "Format tanggal disesuaikan menjadi YYYY-MM-DD.",
       },
     };
   }
@@ -324,7 +324,7 @@ function normalizeDate(
       severity: "warning",
       code: "invalid_date_ignored",
       field,
-      message: "Tanggal tidak dikenali dan diabaikan untuk import ini.",
+      message: "Tanggal tidak dikenali dan diabaikan untuk impor ini.",
     },
   };
 }
@@ -350,7 +350,7 @@ function normalizeStatus(value: unknown): { value: EmployeeStatus; warning: Impo
       severity: "warning",
       code: "unknown_status_defaulted_inactive",
       field: "status",
-      message: "Status pegawai tidak dikenali dan dinormalisasi menjadi inactive agar akses gagal tertutup.",
+      message: "Status pegawai tidak dikenali, jadi dianggap tidak aktif.",
     },
   };
 }
@@ -376,7 +376,7 @@ export function normalizeEmployeeImportRow(
       severity: "error",
       code: "invalid_employee_number_source_error",
       field: "employeeNumber",
-      message: "NIP berisi error formula spreadsheet dan harus diperbaiki pada sumber data.",
+      message: "NIP berisi kesalahan rumus Excel. Perbaiki di berkas aslinya.",
     });
   } else if (!employeeNumber) {
     issues.push({
@@ -414,7 +414,7 @@ export function normalizeEmployeeImportRow(
       severity: "warning",
       code: "missing_unit",
       field: "unitName",
-      message: "Unit belum terisi; reporting hierarchy perlu dilengkapi sebelum approval digunakan.",
+      message: "Unit belum terisi; lengkapi unit dan atasannya sebelum persetujuan dipakai.",
     });
   }
 
@@ -475,7 +475,7 @@ export function flagDuplicateEmployeeNumbers(
       severity: "error",
       code: "duplicate_employee_number_in_file",
       field: "employeeNumber",
-      message: "NIP muncul lebih dari sekali dalam file import yang sama.",
+      message: "NIP muncul lebih dari sekali dalam berkas impor yang sama.",
     };
     row.issues.push(duplicateIssue);
     if (!previous.issues.some((issue) => issue.code === duplicateIssue.code)) {

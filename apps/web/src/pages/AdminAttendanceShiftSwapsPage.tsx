@@ -200,7 +200,7 @@ export function AdminAttendanceShiftSwapsPage() {
                       className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-primary px-3 text-xs font-bold text-brand-foreground disabled:opacity-50"
                     >
                       {busy === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                      Setujui & publish roster
+                      Setujui & terapkan jadwal
                     </button>
                   </div>
                 ) : null}

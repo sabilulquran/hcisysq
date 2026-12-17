@@ -34,9 +34,9 @@ function statusLabel(value: string | undefined) {
  * langkah pembetulannya ada di tangan pengelola, bukan pembaca layar ini.
  */
 function mobileReadinessMessage(reason: WorkforceSnapshot["mobileReadiness"]["captureReason"]) {
-  if (reason === "runtime_disabled") return "Presensi HP belum diaktifkan untuk lingkungan ini. Hubungi pengelola HCIS.";
+  if (reason === "runtime_disabled") return "Presensi HP belum diaktifkan. Hubungi pengelola HCIS.";
   if (reason === "restricted_media_not_ready") return "Penyimpanan foto presensi belum siap. Hubungi pengelola HCIS.";
-  return "Server siap menerima presensi HP.";
+  return "Presensi HP siap dipakai.";
 }
 
 export function EmployeeMobileAttendancePage() {
@@ -173,11 +173,10 @@ export function EmployeeMobileAttendancePage() {
                       <p>Lokasi kerja Anda belum terhubung, baik pada shift maupun pada unit, jadi presensi HP akan ditandai perlu ditinjau HC. Sampaikan kepada HC agar lokasinya dipasang.</p>
                     ) : null}
                     <p>
-                      Kesiapan server: {mobileReadinessMessage(snapshot.mobileReadiness.captureReason)}
-                      {" "}Evaluasi jadwal: {statusLabel(snapshot.mobileReadiness.scheduleState)}
-                      {snapshot.mobileReadiness.scheduleReason ? ` · ${snapshot.mobileReadiness.scheduleReason}` : ""}.
+                      Kesiapan presensi HP: {mobileReadinessMessage(snapshot.mobileReadiness.captureReason)}
+                      {" "}Jadwal hari ini: {statusLabel(snapshot.mobileReadiness.scheduleState)}.
                     </p>
-                    <p>Jadwal dan lokasi tidak mematikan tombol di layar ini; keduanya menentukan hasil evaluasi dan pemeriksaan area.</p>
+                    <p>Tombol presensi tetap dapat dipakai apa pun jadwal dan lokasi Anda. Keduanya diperiksa setelah presensi dikirim.</p>
                   </div>
                 </details>
               </section>

@@ -518,7 +518,7 @@ export async function registerLeaveAdminRoutes(
     if (!params.success || !body.success) {
       return reply.status(400).send({
         code: "INVALID_UNIT_APPROVER",
-        message: "Konfigurasi approver unit tidak valid.",
+        message: "Pengaturan penyetuju unit tidak valid.",
       });
     }
 
@@ -552,7 +552,7 @@ export async function registerLeaveAdminRoutes(
       if (!approver.rows[0]) {
         return reply.status(409).send({
           code: "UNIT_APPROVER_NOT_ACTIVE",
-          message: "Approver unit harus merupakan pegawai aktif.",
+          message: "Penyetuju unit harus pegawai aktif.",
         });
       }
     }
@@ -641,7 +641,7 @@ export async function registerLeaveAdminRoutes(
     if (!params.success || !query.success) {
       return reply.status(400).send({
         code: "INVALID_LEAVE_PREVIEW",
-        message: "Parameter preview cuti tidak valid.",
+        message: "Data untuk memeriksa cuti tidak valid.",
       });
     }
 
@@ -781,14 +781,14 @@ export async function registerLeaveAdminRoutes(
         await client.query("ROLLBACK");
         return reply.status(404).send({
           code: "APPROVAL_STEP_NOT_FOUND",
-          message: "Tahap approval tidak ditemukan.",
+          message: "Tahap persetujuan tidak ditemukan.",
         });
       }
       if (current.status !== "pending" || current.requestStatus !== "in_review") {
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "APPROVAL_STEP_NOT_PENDING",
-          message: "Hanya tahap approval yang sedang menunggu keputusan yang dapat dialihkan.",
+          message: "Hanya tahap persetujuan yang sedang menunggu keputusan yang dapat dialihkan.",
         });
       }
       /**

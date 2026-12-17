@@ -116,7 +116,7 @@ export async function registerTemporaryReactivationRoutes(app: FastifyInstance, 
   app.get("/admin/access/accounts/:accountId/temporary-reactivations", async (request, reply) => {
     if (!(await authenticateGrantor(request, reply))) return;
     const params = accountParams.safeParse(request.params);
-    if (!params.success) return send(reply, 400, { code: "INVALID_ACCOUNT", message: "Account tidak valid." });
+    if (!params.success) return send(reply, 400, { code: "INVALID_ACCOUNT", message: "Akun tidak valid." });
     return send(reply, 200, { items: await listTemporaryReactivations(pool, params.data.accountId) });
   });
 
@@ -157,7 +157,7 @@ export async function registerTemporaryReactivationRoutes(app: FastifyInstance, 
       const row = account.rows[0];
       if (!row) {
         await client.query("ROLLBACK");
-        return send(reply, 404, { code: "ACCOUNT_NOT_FOUND", message: "Account tidak ditemukan." });
+        return send(reply, 404, { code: "ACCOUNT_NOT_FOUND", message: "Akun tidak ditemukan." });
       }
       // The same scope and delegation rules the manual status change applies:
       // this path must not become a way around them.
@@ -216,7 +216,7 @@ export async function registerTemporaryReactivationRoutes(app: FastifyInstance, 
     const principal = await authenticateGrantor(request, reply);
     if (!principal) return;
     const params = grantParams.safeParse(request.params);
-    if (!params.success) return send(reply, 400, { code: "INVALID_ACCOUNT", message: "Account tidak valid." });
+    if (!params.success) return send(reply, 400, { code: "INVALID_ACCOUNT", message: "Akun tidak valid." });
 
     const client = await pool.connect();
     try {

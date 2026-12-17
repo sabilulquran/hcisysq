@@ -258,8 +258,7 @@ export function EmployeeReimbursementsPage() {
         <p className="sq-eyebrow text-brand-primary-deep">Keuangan Saya</p>
         <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Reimbursement</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Klaim penggantian biaya kerja yang sudah Anda bayar sendiri. Atasan langsung lalu approver unit menyetujui, kemudian
-          Keuangan memeriksa bukti dan membayar secara tunai atau transfer, di luar slip gaji.
+          Klaim penggantian biaya kerja yang sudah Anda bayar sendiri. Atasan langsung lalu penyetuju unit menyetujui, kemudian Keuangan memeriksa bukti dan membayar secara tunai atau transfer, di luar slip gaji.
         </p>
 
         {error && !claimParam ? <div role="alert" className="mt-5 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}

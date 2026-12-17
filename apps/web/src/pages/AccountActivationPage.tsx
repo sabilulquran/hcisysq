@@ -50,10 +50,10 @@ export function AccountActivationPage() {
         .then((mode) => {
           if (!mounted) return;
           if (mode === "oidc") setUsesAkunSq(true);
-          else setError("Link aktivasi tidak lengkap. Minta link aktivasi baru kepada administrator.");
+          else setError("Tautan aktivasi tidak lengkap. Minta tautan aktivasi baru kepada administrator.");
         })
         .catch(() => {
-          if (mounted) setError("Link aktivasi tidak lengkap. Minta link aktivasi baru kepada administrator.");
+          if (mounted) setError("Tautan aktivasi tidak lengkap. Minta tautan aktivasi baru kepada administrator.");
         })
         .finally(() => {
           if (mounted) setLoading(false);
@@ -76,7 +76,7 @@ export function AccountActivationPage() {
         setError(
           cause instanceof AccountActivationApiError
             ? cause.message
-            : "Link aktivasi tidak dapat diperiksa.",
+            : "Tautan aktivasi tidak dapat diperiksa.",
         );
       })
       .finally(() => {
@@ -92,7 +92,7 @@ export function AccountActivationPage() {
     event.preventDefault();
     setError(null);
     if (!token) {
-      setError("Link aktivasi tidak lengkap. Minta link aktivasi baru kepada administrator.");
+      setError("Tautan aktivasi tidak lengkap. Minta tautan aktivasi baru kepada administrator.");
       return;
     }
     if (password.length < 12) {
@@ -115,7 +115,7 @@ export function AccountActivationPage() {
       setError(
         cause instanceof AccountActivationApiError
           ? cause.message
-          : "Account tidak dapat diaktifkan.",
+          : "Akun tidak dapat diaktifkan.",
       );
     } finally {
       setBusy(false);
@@ -127,25 +127,25 @@ export function AccountActivationPage() {
       <header className="mb-7 sm:mb-8">
         <span className="mb-4 block h-1 w-12 rounded-full bg-brand-yellow" aria-hidden="true" />
         <h2 className="font-display text-3xl font-bold leading-[1.08] tracking-[-0.018em] text-brand-heading sm:text-4xl">
-          Aktifkan account
+          Aktifkan akun
         </h2>
         {usesAkunSq ? null : (
           <p className="mt-3 max-w-md text-sm leading-6 text-muted-foreground">
-            Buat kata sandi untuk membuka layanan kepegawaian sesuai jenis account yang sudah ditetapkan administrator.
+            Buat kata sandi untuk membuka layanan kepegawaian.
           </p>
         )}
       </header>
 
       {loading ? (
         <div className="rounded-2xl border border-border/70 bg-surface p-5 text-sm text-muted-foreground">
-          Memeriksa link aktivasi...
+          Memeriksa tautan aktivasi...
         </div>
       ) : usesAkunSq ? (
         <AkunSqActivationNotice />
       ) : success ? (
         <div className="rounded-2xl border border-success-line bg-success-soft p-5">
           <CheckCircle2 className="h-6 w-6 text-success-ink" aria-hidden="true" />
-          <h3 className="mt-3 text-base font-bold text-success-ink">Account sudah aktif</h3>
+          <h3 className="mt-3 text-base font-bold text-success-ink">Akun sudah aktif</h3>
           <p className="mt-1 text-sm leading-6 text-success-ink/80">
             Silakan masuk menggunakan email dan kata sandi yang baru dibuat.
           </p>
@@ -214,15 +214,15 @@ export function AccountActivationPage() {
               disabled={busy}
               className="h-11 w-full rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50"
             >
-              {busy ? "Mengaktifkan..." : "Aktifkan account"}
+              {busy ? "Mengaktifkan..." : "Aktifkan akun"}
             </button>
           </form>
         </>
       ) : (
         <div className="rounded-2xl border border-danger-line bg-danger-soft p-5">
-          <h3 className="text-base font-bold text-danger-ink">Link aktivasi tidak tersedia</h3>
+          <h3 className="text-base font-bold text-danger-ink">Tautan aktivasi tidak tersedia</h3>
           <p className="mt-2 text-sm leading-6 text-danger-ink/80">
-            {error ?? "Minta link aktivasi baru kepada administrator."}
+            {error ?? "Minta tautan aktivasi baru kepada administrator."}
           </p>
           <a href="/" className="mt-4 inline-flex text-sm font-bold text-brand-primary-deep">
             Kembali ke halaman masuk
@@ -244,8 +244,7 @@ export function AkunSqActivationNotice() {
       <KeyRound className="h-6 w-6 text-brand-primary-deep" aria-hidden="true" />
       <h3 className="mt-3 text-base font-bold text-brand-heading">Aktivasi memakai Akun SQ</h3>
       <p className="mt-2 text-sm leading-6 text-muted-foreground">
-        HCIS tidak lagi memakai link aktivasi ini. Buka email dari Akun SQ untuk membuat kata sandi, lalu masuk dari
-        halaman login. Bila lupa kata sandi, pilih <span className="font-semibold">Lupa kata sandi?</span> di halaman
+        HCIS tidak lagi memakai tautan aktivasi ini. Buka email dari Akun SQ untuk membuat kata sandi, lalu masuk dari halaman login. Bila lupa kata sandi, pilih <span className="font-semibold">Lupa kata sandi?</span> di halaman
         Akun SQ. Bila email aktivasi tidak datang, hubungi Human Capital.
       </p>
       {/*

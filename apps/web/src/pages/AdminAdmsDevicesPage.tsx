@@ -228,7 +228,7 @@ export function AdminAdmsDevicesPage() {
             <Plus className="h-3.5 w-3.5" /> Tambah mesin
           </button>
         ) : sessionResolved ? (
-          <span className="rounded-xl bg-surface px-3 py-2 text-2xs font-semibold text-muted-foreground">Mode baca saja · tambah/claim mesin memerlukan izin konfigurasi</span>
+          <span className="rounded-xl bg-surface px-3 py-2 text-2xs font-semibold text-muted-foreground">Hanya dapat dilihat · menambah mesin memerlukan izin konfigurasi</span>
         ) : null}
       </div>
 
@@ -298,8 +298,8 @@ export function AdminAdmsDevicesPage() {
                     <th className="px-4 py-3">Serial</th>
                     <th className="px-4 py-3">IP terakhir</th>
                     <th className="px-4 py-3">Aktivitas terakhir</th>
-                    <th className="px-4 py-3">Mapping</th>
-                    <th className="px-4 py-3">Lifecycle</th>
+                    <th className="px-4 py-3">PIN pegawai</th>
+                    <th className="px-4 py-3">Status mesin</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
@@ -318,7 +318,7 @@ export function AdminAdmsDevicesPage() {
                         <td className="px-4 py-3">
                           <div className="font-semibold text-brand-heading">{device.activeMappingCount ?? 0} terhubung</div>
                           {(device.unmappedPinCount ?? 0) > 0 ? <div className="mt-0.5 flex items-center gap-1 text-xs text-warning-ink"><AlertTriangle className="h-3.5 w-3.5" /> {device.unmappedPinCount} belum terhubung</div> : null}
-                          {mappingReviewCount === null ? <div className="mt-0.5 text-xs text-muted-foreground">Status lifecycle mapping belum diketahui</div> : null}
+                          {mappingReviewCount === null ? <div className="mt-0.5 text-xs text-muted-foreground">Hubungan pegawai belum diperiksa</div> : null}
                           {mappingReviewCount !== null && mappingReviewCount > 0 ? <div className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-warning-ink"><AlertTriangle className="h-3.5 w-3.5" /> {mappingReviewCount} hubungan perlu ditinjau</div> : null}
                         </td>
                         <td className="px-4 py-3"><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${lifecycleClass(device.lifecycle)}`}>{lifecycleLabel(device.lifecycle)}</span></td>
@@ -342,9 +342,9 @@ export function AdminAdmsDevicesPage() {
                     </div>
                     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       <span>Aktivitas {fmt(health?.lastSeenAt ?? device.lastSeenAt)}</span>
-                      <span>{device.activeMappingCount ?? 0} mapping</span>
+                      <span>{device.activeMappingCount ?? 0} PIN terhubung</span>
                       {(device.unmappedPinCount ?? 0) > 0 ? <span className="text-warning-ink">{device.unmappedPinCount} PIN perlu ditinjau</span> : null}
-                      {mappingReviewCount === null ? <span>Status lifecycle mapping belum diketahui</span> : null}
+                      {mappingReviewCount === null ? <span>Hubungan pegawai belum diperiksa</span> : null}
                       {mappingReviewCount !== null && mappingReviewCount > 0 ? <span className="font-semibold text-warning-ink">{mappingReviewCount} hubungan pegawai perlu ditinjau</span> : null}
                     </div>
                   </a>
@@ -359,7 +359,7 @@ export function AdminAdmsDevicesPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4" role="dialog" aria-modal="true" aria-labelledby="add-device-title">
           <div className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-surface-raised p-5 shadow-xl">
             <div className="flex items-start justify-between gap-4">
-              <div><h2 id="add-device-title" className="text-base font-bold text-brand-heading">Tambah mesin</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">Utamakan mesin yang sudah terdeteksi dari traffic ADMS. Registrasi manual tersedia sebagai fallback saat serial sudah diverifikasi.</p></div>
+              <div><h2 id="add-device-title" className="text-base font-bold text-brand-heading">Tambah mesin</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">Utamakan mesin yang sudah terdeteksi otomatis. Daftarkan manual hanya bila nomor serinya sudah dipastikan benar.</p></div>
               <button type="button" onClick={() => setAddOpen(false)} className="rounded-lg p-2 hover:bg-surface" aria-label="Tutup"><X className="h-4 w-4" /></button>
             </div>
 
@@ -368,7 +368,7 @@ export function AdminAdmsDevicesPage() {
             <div className="mt-5">
               <div className="sq-eyebrow text-muted-foreground">Terdeteksi otomatis</div>
               {detectedLoading ? <div className="mt-2 flex items-center gap-2 rounded-xl bg-surface p-4 text-xs text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Memuat mesin terdeteksi…</div> : detected.length === 0 ? <div className="mt-2 rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground">Tidak ada mesin baru yang menunggu untuk ditambahkan.</div> : (
-                <div className="mt-2 space-y-2">{detected.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 p-3"><div><div className="font-mono text-sm font-bold text-brand-heading">{item.serialNumber}</div><div className="mt-1 text-2xs text-muted-foreground">IP {item.lastIp ?? "—"} · terakhir {fmt(item.lastSeenAt)} · {item.observedCount} request</div></div><button type="button" disabled={onboardingBusy !== null} onClick={() => void claim(item)} className="h-9 rounded-xl bg-brand-primary px-3 text-xs font-bold text-brand-foreground disabled:opacity-50">{onboardingBusy === `claim:${item.id}` ? "Menambahkan…" : "Tambahkan"}</button></div>)}</div>
+                <div className="mt-2 space-y-2">{detected.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 p-3"><div><div className="font-mono text-sm font-bold text-brand-heading">{item.serialNumber}</div><div className="mt-1 text-2xs text-muted-foreground">IP {item.lastIp ?? "—"} · terakhir {fmt(item.lastSeenAt)} · {item.observedCount} kali menghubungi HCIS</div></div><button type="button" disabled={onboardingBusy !== null} onClick={() => void claim(item)} className="h-9 rounded-xl bg-brand-primary px-3 text-xs font-bold text-brand-foreground disabled:opacity-50">{onboardingBusy === `claim:${item.id}` ? "Menambahkan…" : "Tambahkan"}</button></div>)}</div>
               )}
             </div>
 

@@ -116,7 +116,7 @@ export function AdminLeaveCalendarPage() {
     <AdminShell
       active="leave-calendar"
       title="Kalender Kerja Cuti"
-      description="Kalender ini dipakai backend untuk menghitung hari kerja. Tidak ada asumsi Senin-Jumat: hari kerja harus dikonfigurasi eksplisit."
+      description="Kalender ini dipakai untuk menghitung hari kerja. Hari kerja harus diisi di sini; HCIS tidak menganggapnya Senin–Jumat."
     >
       {error ? (
         <div className="mb-5 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div>
@@ -194,7 +194,7 @@ export function AdminLeaveCalendarPage() {
               checked={isWorkingDay}
               onChange={(event) => setIsWorkingDay(event.target.checked)}
             />
-            Tandai sebagai hari kerja khusus (default pengecualian = hari tidak bekerja)
+            Tandai sebagai hari kerja khusus (tanpa tanda ini, tanggal pengecualian adalah hari libur)
           </label>
 
           <div className="mt-5 divide-y divide-border/70 rounded-2xl border border-border/70">

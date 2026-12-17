@@ -87,7 +87,7 @@ export const employeeServices: EmployeeServiceDefinition[] = [
   },
   {
     key: "payslips", label: "Slip Gaji",
-    description: "Baca slip gaji yang sudah dipublikasikan untuk akun Anda.",
+    description: "Baca slip gaji yang sudah diterbitkan untuk akun Anda.",
     featureIds: ["PAY-002"], stage: "available", category: "finance", href: "/app/payslips",
   },
   {
@@ -172,7 +172,7 @@ export const employeeServices: EmployeeServiceDefinition[] = [
   },
   {
     key: "notifications", label: "Notifikasi",
-    description: "Pusat pemberitahuan transaksi HCIS yang ditujukan khusus untuk akun Anda.",
+    description: "Semua pemberitahuan HCIS untuk Anda.",
     featureIds: ["NOTIF-004"], stage: "available", category: "information", href: "/app/notifications",
   },
   {
@@ -208,7 +208,7 @@ export function getEmployeeService(key: string) {
 
 export function employeeServiceStageLabel(stage: EmployeeServiceStage) {
   if (stage === "available") return "Tersedia";
-  if (stage === "deferred") return "Setelah MVP";
+  if (stage === "deferred") return "Tahap berikutnya";
   if (stage === "planned") return "Direncanakan";
   return "Dalam perencanaan";
 }

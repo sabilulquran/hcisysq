@@ -348,7 +348,7 @@ async function hydrateApprovalChain(
         throw new EmployeeLeaveError(
           409,
           "APPROVER_ACCOUNT_NOT_READY",
-          "Akun governance approver belum aktif.",
+          "Akun penyetuju dari Organ Yayasan belum aktif.",
         );
       }
       return {
@@ -360,21 +360,21 @@ async function hydrateApprovalChain(
       };
     }
     if (!step.employeeId) {
-      throw new EmployeeLeaveError(409, "APPROVER_NOT_ACTIVE", "Principal approver tidak valid.");
+      throw new EmployeeLeaveError(409, "APPROVER_NOT_ACTIVE", "Data penyetuju tidak benar. Hubungi Human Capital.");
     }
     const actor = byId.get(step.employeeId);
     if (!actor || actor.status !== "active") {
       throw new EmployeeLeaveError(
         409,
         "APPROVER_NOT_ACTIVE",
-        "Rantai approval berisi approver yang tidak aktif.",
+        "Salah satu penyetuju pengajuan ini tidak aktif. Hubungi Human Capital.",
       );
     }
     if (!actor.accountId || actor.accountStatus !== "active") {
       throw new EmployeeLeaveError(
         409,
         "APPROVER_ACCOUNT_NOT_READY",
-        `Akun approver ${actor.fullName} belum aktif.`,
+        `Akun penyetuju ${actor.fullName} belum aktif.`,
       );
     }
     return {
@@ -413,7 +413,7 @@ export async function buildAnnualPreview(
     throw new EmployeeLeaveError(
       409,
       "EMPLOYMENT_START_MISSING",
-      "Tanggal mulai kerja belum tersedia pada employee master.",
+      "Tanggal mulai kerja belum tercatat di data pegawai.",
     );
   }
 
@@ -533,7 +533,7 @@ export async function assertGovernanceApprovalCapability(
     throw new EmployeeLeaveError(
       403,
       "APPROVAL_FORBIDDEN",
-      "Capability governance approval tidak tersedia.",
+      "Akun ini tidak berwenang menyetujui pengajuan.",
     );
   }
 }
@@ -747,7 +747,7 @@ export async function registerEmployeeLeaveRoutes(
     try {
       const session = await auth.getSession(readCookie(request.headers.cookie, AUTH_COOKIE_NAME));
       if (!session || !["EMPLOYEE", "FOUNDATION_BOARD"].includes(session.principal.principalType)) {
-        throw new AuthError(403, "FORBIDDEN", "Akun ini tidak memiliki akses approval.");
+        throw new AuthError(403, "FORBIDDEN", "Akun ini tidak memiliki akses persetujuan.");
       }
       return session.principal;
     } catch (error) {
@@ -1197,7 +1197,7 @@ export async function registerEmployeeLeaveRoutes(
     if (!params.success || !body.success) {
       return reply.status(400).send({
         code: "INVALID_APPROVAL_DECISION",
-        message: "Keputusan approval tidak valid.",
+        message: "Keputusan persetujuan tidak valid.",
       });
     }
 
@@ -1292,7 +1292,7 @@ export async function applyLeaveApprovalDecision(
   );
   const current = stepResult.rows[0];
   if (!current) {
-    throw new EmployeeLeaveError(404, "APPROVAL_STEP_NOT_FOUND", "Tahap approval tidak ditemukan.");
+    throw new EmployeeLeaveError(404, "APPROVAL_STEP_NOT_FOUND", "Tahap persetujuan tidak ditemukan.");
   }
   const ownsStep = actor
     ? current.approverEmployeeId === actor.id
@@ -1301,7 +1301,7 @@ export async function applyLeaveApprovalDecision(
     throw new EmployeeLeaveError(
       403,
       "APPROVAL_FORBIDDEN",
-      "Tahap approval ini bukan milik akun Anda.",
+      "Tahap persetujuan ini bukan milik akun Anda.",
     );
   }
 
@@ -1320,7 +1320,7 @@ export async function applyLeaveApprovalDecision(
       throw new EmployeeLeaveError(
         409,
         "APPROVAL_STEP_DECIDED",
-        "Tahap approval ini sudah diputuskan.",
+        "Tahap persetujuan ini sudah diputuskan.",
       );
     }
     // The same id asking for the other decision is not a resend of this action. Answering 200
@@ -1329,7 +1329,7 @@ export async function applyLeaveApprovalDecision(
       throw new EmployeeLeaveError(
         409,
         "APPROVAL_STEP_DECIDED",
-        "Tahap approval ini sudah diputuskan dengan keputusan yang berbeda.",
+        "Tahap persetujuan ini sudah diputuskan dengan keputusan yang berbeda.",
       );
     }
     const pending = await client.query<{ id: string }>(

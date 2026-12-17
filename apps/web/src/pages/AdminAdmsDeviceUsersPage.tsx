@@ -60,13 +60,13 @@ function fmtDate(value: string | null) {
 }
 
 const reassignRefusal: Record<Exclude<AdmsMappingReassignStatus, "change">, string> = {
-  not_found: "Mapping ini sudah tidak ada. Muat ulang halaman.",
+  not_found: "Hubungan PIN ini sudah tidak ada. Muat ulang halaman.",
   same_employee: "PIN ini sudah terpetakan ke pegawai tersebut.",
   employee_not_found: "Pegawai tidak ditemukan.",
-  employee_not_active: "Pegawai ini tidak aktif. Mapping hanya dapat dipindahkan ke pegawai aktif.",
+  employee_not_active: "Pegawai ini tidak aktif. PIN hanya dapat dipindahkan ke pegawai aktif.",
   missing_start_date: "Pegawai ini belum punya TMT. Isi TMT di data pegawai lebih dulu.",
-  invalid_range: "TMT pegawai ini jatuh setelah mapping berakhir, jadi mapping tidak bisa dipindahkan kepadanya.",
-  overlap: "Rentang berlaku baru bertumpuk dengan mapping lain untuk PIN ini.",
+  invalid_range: "TMT pegawai ini jatuh setelah masa berlaku PIN berakhir, jadi PIN tidak bisa dipindahkan kepadanya.",
+  overlap: "Masa berlaku baru bertumpuk dengan pegawai lain yang memakai PIN ini.",
 };
 
 function candidateLabel(kind: string) {
@@ -278,7 +278,7 @@ export function AdminAdmsDeviceUsersPage() {
 
   const mapEmployee = useCallback(async (row: UserRow, employee: Pick<AdminEmployeeListItem, "id" | "employeeNumber" | "fullName">) => {
     const confirmed = window.confirm(
-      `Hubungkan PIN ${row.pin} (${row.displayName ?? "nama mesin belum teramati"}) ke ${employee.fullName} (${employee.employeeNumber})?\n\nIni keputusan eksplisit Admin. Kemiripan nama hanya rekomendasi dan tidak pernah membuat mapping otomatis.`,
+      `Hubungkan PIN ${row.pin} (${row.displayName ?? "nama di mesin belum diketahui"}) ke ${employee.fullName} (${employee.employeeNumber})?\n\nPastikan orangnya benar. Kemiripan nama hanya saran.`,
     );
     if (!confirmed) return;
     setBusyKey(`map:${row.pin}`);
@@ -339,7 +339,7 @@ export function AdminAdmsDeviceUsersPage() {
 
   const syncEmployeeToDevice = useCallback(async (row: UserRow) => {
     if (!row.employeeId || !row.employeeName || !detail?.item || profileCapability?.state !== "available") return;
-    if (!window.confirm(`Perbarui data ${row.employeeName} pada mesin ini dari data master HCIS?`)) return;
+    if (!window.confirm(`Perbarui data ${row.employeeName} pada mesin ini dari data pegawai HCIS?`)) return;
     setBusyKey(`profile:${row.pin}`);
     try {
       await pushUserProfile(deviceId, row.employeeId, 1, `UPSERT USER ${detail.item.serialNumber} ${row.employeeId}`, "execute");
@@ -377,7 +377,7 @@ export function AdminAdmsDeviceUsersPage() {
 
   const disconnectMapping = useCallback(async (row: UserRow) => {
     if (!row.mappingId || !row.employeeName) return;
-    if (!window.confirm(`Akhiri hubungan PIN ${row.pin} dengan ${row.employeeName}? Riwayat mapping tetap dipertahankan.`)) return;
+    if (!window.confirm(`Akhiri hubungan PIN ${row.pin} dengan ${row.employeeName}? Riwayatnya tetap disimpan.`)) return;
     setBusyKey(`unmap:${row.pin}`);
     try {
       await endAdmsMapping(row.mappingId);
@@ -496,7 +496,7 @@ export function AdminAdmsDeviceUsersPage() {
           <div>
             <h2 className="text-base font-bold text-brand-heading">Pengguna mesin</h2>
             <p className="mt-1 max-w-3xl text-xs leading-5 text-muted-foreground">
-              Tinjau PIN yang pernah teramati atau sudah mempunyai hubungan eksplisit di HCIS, lalu kelola mapping tanpa menebak isi lengkap mesin.
+              Tinjau PIN yang pernah tercatat atau sudah terhubung ke pegawai di HCIS, lalu atur hubungannya.
             </p>
           </div>
           <button
@@ -548,7 +548,7 @@ export function AdminAdmsDeviceUsersPage() {
 
         {sessionResolved && !canOperate ? (
           <div className="mt-4 rounded-xl bg-surface p-3 text-xs leading-5 text-muted-foreground">
-            Mode baca saja. Menghubungkan PIN, sinkronisasi nama, koreksi PIN, dan mengakhiri mapping memerlukan izin operasi perangkat.
+            Hanya dapat dilihat. Menghubungkan PIN, sinkronisasi nama, koreksi PIN, dan mengakhiri hubungan memerlukan izin operasi perangkat.
           </div>
         ) : null}
         {notice ? <div className="mt-4 rounded-xl border border-success-line bg-success-soft p-3 text-xs leading-5 text-success-ink">{notice}</div> : null}
@@ -612,7 +612,7 @@ export function AdminAdmsDeviceUsersPage() {
                         {row.employeeId && canViewBiometrics ? biometricByEmployee.get(row.employeeId) ?? "Belum ada" : canViewBiometrics ? "Belum terhubung" : "Tidak ditampilkan"}
                       </td>
                       <td className="px-4 py-4">
-                        <div className="font-semibold text-brand-heading">{row.displayName ?? "Nama belum teramati"}</div>
+                        <div className="font-semibold text-brand-heading">{row.displayName ?? "Nama belum diketahui"}</div>
                         <div className="mt-1 text-xs text-muted-foreground">Kartu {row.cardNumber ?? "—"}</div>
                         <div className="mt-1 text-2xs text-muted-foreground">Terakhir {fmt(row.lastSeenAt)}</div>
                       </td>
@@ -641,7 +641,7 @@ export function AdminAdmsDeviceUsersPage() {
                                 <>
                                   {mappingReview ? (
                                     <div className="rounded-lg bg-warning-soft px-3 py-2 text-2xs leading-4 text-warning-ink">
-                                      Pegawai HCIS sudah tidak aktif. Akhiri hubungan jika mapping ini tidak lagi berlaku.
+                                      Pegawai HCIS sudah tidak aktif. Akhiri hubungan bila PIN ini tidak lagi dipakainya.
                                     </div>
                                   ) : null}
                                   <button
@@ -732,7 +732,7 @@ export function AdminAdmsDeviceUsersPage() {
           }}
         />
         <div className="border-t border-border/70 bg-surface/50 px-4 py-3 text-2xs leading-5 text-muted-foreground">
-          Workspace ini menggabungkan PIN dari punch, metadata pengguna aman yang pernah teramati secara pasif, dan mapping eksplisit HCIS. PIN yang tidak terlihat di sini tidak membuktikan pengguna sudah tidak ada di mesin.
+          Daftar ini berisi PIN dari scan, dari data pengguna yang pernah dikirim mesin, dan yang sudah dihubungkan di HCIS. PIN yang tidak tampil di sini belum tentu sudah dihapus dari mesin.
         </div>
       </section>
 
@@ -743,7 +743,7 @@ export function AdminAdmsDeviceUsersPage() {
               <div>
                 <h3 id="mapping-dialog-title" className="text-base font-bold text-brand-heading">Hubungkan PIN {mappingTarget.pin}</h3>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  Pilih pegawai secara eksplisit. Rekomendasi diurutkan hanya dari kemiripan nama; nomor PIN, kartu, NIP, unit, dan identifier lain tidak dipakai untuk menebak identitas.
+                  Pilih sendiri pegawainya. Saran diurutkan hanya dari kemiripan nama; nomor PIN, kartu, NIP, dan unit tidak dipakai untuk menebak.
                 </p>
               </div>
               <button type="button" onClick={() => setMappingTarget(null)} className="rounded-lg p-2 hover:bg-surface" aria-label="Tutup">
@@ -753,7 +753,7 @@ export function AdminAdmsDeviceUsersPage() {
 
             <div className="mt-4 rounded-xl border border-border/70 bg-surface p-3">
               <div className="text-xs text-muted-foreground">Nama di mesin</div>
-              <div className="mt-1 font-semibold text-brand-heading">{mappingTarget.displayName ?? "Belum teramati"}</div>
+              <div className="mt-1 font-semibold text-brand-heading">{mappingTarget.displayName ?? "Belum diketahui"}</div>
             </div>
 
             <div className="mt-5">

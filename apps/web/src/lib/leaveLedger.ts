@@ -45,7 +45,7 @@ export interface AnnualLedgerResponse extends AnnualLedgerBalance {
 }
 
 export const LEDGER_ENTRY_LABELS: Record<LeaveLedgerEntryType, string> = {
-  OPENING: "Saldo awal (pemakaian sebelum ledger)",
+  OPENING: "Saldo awal (pemakaian sebelum dicatat di HCIS)",
   ACCRUAL: "Hak periode",
   USAGE: "Pemakaian",
   USAGE_REVERSAL: "Pemakaian dikembalikan",

@@ -12,7 +12,7 @@ describe("ATT-005 biometric control-plane web safety", () => {
     const client = await source("./lib/admsBiometrics.ts");
     const combined = `${page}\n${client}`;
 
-    expect(combined).toContain("Protokol fisik belum dibuktikan aman");
+    expect(combined).toContain("Belum diuji aman pada mesin ini");
     expect(combined).toContain("rawPayloadExposed");
     expect(combined).not.toContain("DATA QUERY USERINFO");
     expect(combined).not.toMatch(/fetch\([^\n]*(template|enroll|restore|distribut|device-delete)/i);

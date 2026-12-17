@@ -372,7 +372,7 @@ export async function applyManagerAssignments(
       await client.query("ROLLBACK");
       throw new ManagerAssignmentBatchError(
         "MANAGER_ASSIGNMENT_PREVIEW_STALE",
-        "Berkas atau data pegawai sudah berbeda dari dry-run yang dikonfirmasi. Jalankan dry-run lagi lalu periksa hasilnya.",
+        "Berkas atau data pegawai sudah berubah sejak diperiksa. Periksa ulang berkasnya, lalu lihat hasilnya.",
         preview,
       );
     }

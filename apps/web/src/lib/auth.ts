@@ -30,7 +30,7 @@ async function readError(response: Response): Promise<AuthApiError> {
   return new AuthApiError(
     response.status,
     payload.code ?? "AUTH_REQUEST_FAILED",
-    payload.message ?? "Permintaan autentikasi gagal.",
+    payload.message ?? "Permintaan masuk gagal.",
   );
 }
 
@@ -42,7 +42,7 @@ export async function getAuthMode(): Promise<AuthMode> {
   if (!response.ok) throw await readError(response);
   const payload = (await response.json()) as { mode?: string };
   if (payload.mode !== "local" && payload.mode !== "oidc") {
-    throw new AuthApiError(500, "INVALID_AUTH_MODE", "Konfigurasi autentikasi tidak valid.");
+    throw new AuthApiError(500, "INVALID_AUTH_MODE", "Pengaturan masuk HCIS bermasalah. Hubungi pengelola HCIS.");
   }
   return payload.mode;
 }

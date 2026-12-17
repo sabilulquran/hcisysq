@@ -100,7 +100,7 @@ function ServiceTile({
         ) : null}
         {service.details?.length ? (
           <span className="mt-1.5 block text-2xs font-semibold leading-4 text-brand-primary-deep">
-            {service.details.length} capability direncanakan
+            {service.details.length} kemampuan direncanakan
           </span>
         ) : null}
       </span>

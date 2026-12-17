@@ -5,7 +5,7 @@ const APPROVAL_SOURCE_LABELS: Record<string, string> = {
   DIRECT_MANAGER: "Atasan langsung",
   /** ORG-016: the academic line, beside the administrative one. */
   ACADEMIC_SUPERVISOR: "Atasan akademik",
-  UNIT_APPROVER: "Approver unit",
+  UNIT_APPROVER: "Penyetuju unit",
   GOVERNANCE_APPROVER: "Penyetuju khusus",
 };
 

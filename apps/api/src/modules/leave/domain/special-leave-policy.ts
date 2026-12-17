@@ -160,7 +160,7 @@ export function validateSpecialLeaveRequest(
   ) {
     throw new SpecialLeavePolicyError(
       "DURATION_LIMIT_EXCEEDED",
-      `${policy.name} pada baseline saat ini maksimal ${supplement.maxWorkingDays} hari kerja untuk satu pengajuan.`,
+      `${policy.name} saat ini maksimal ${supplement.maxWorkingDays} hari kerja untuk satu pengajuan.`,
     );
   }
 
@@ -171,7 +171,7 @@ export function validateSpecialLeaveRequest(
         "DURATION_LIMIT_EXCEEDED",
         input.policyKey === "maternity"
           ? "Cuti Hamil dan Melahirkan pada alur normal mencakup hak dasar 3 bulan. Tambahan karena kondisi khusus memerlukan surat medis dan alur keputusan terpisah."
-          : `${policy.name} pada baseline saat ini tidak boleh melampaui total ${supplement.maxCalendarMonths} bulan tanpa kebijakan lanjutan yang terpisah.`,
+          : `${policy.name} saat ini tidak boleh melampaui total ${supplement.maxCalendarMonths} bulan tanpa kebijakan lanjutan yang terpisah.`,
       );
     }
   }

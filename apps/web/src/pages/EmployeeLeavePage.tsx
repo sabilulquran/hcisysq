@@ -82,7 +82,7 @@ export function EmployeeLeavePage() {
       position: employee?.positionName ?? "Pegawai",
       unit: employee?.unitName ?? "Yayasan Sabilul Qur'an",
       ...(summary?.pendingApprovalCount
-        ? { additionalRole: "Approver" }
+        ? { additionalRole: "Penyetuju" }
         : {}),
     };
   }, [summary]);
@@ -207,7 +207,7 @@ export function EmployeeLeavePage() {
             </div>
           ) : group === null ? (
             <div className="mt-6 rounded-2xl border border-warning-line bg-warning-soft p-4 text-sm text-warning-ink">
-              Kelompok hak cuti belum dikonfigurasi oleh Human Capital.
+              Kelompok hak cuti belum diatur oleh Human Capital.
             </div>
           ) : annual ? (
             <div className="mt-6 space-y-4">

@@ -106,7 +106,7 @@ export function AdminAdmsDeviceSettingsPage() {
   async function syncTime() {
     if (!device || timeCapability?.state !== "available") return;
     const phrase = `SYNC TIME ${device.serialNumber}`;
-    if (!confirmTypedPhrase("Sinkronkan waktu mesin dengan waktu server?", phrase)) return;
+    if (!confirmTypedPhrase("Sinkronkan waktu mesin dengan waktu HCIS?", phrase)) return;
     setBusy("time");
     try {
       await activeTimeSync(deviceId, phrase, "execute");
@@ -183,14 +183,14 @@ export function AdminAdmsDeviceSettingsPage() {
         <div className="mt-4 grid gap-4 lg:grid-cols-3">
           <div className="rounded-xl border border-border/70 p-4"><div className="text-sm font-bold text-brand-heading">Sinkronkan waktu</div><div className="mt-1 text-xs text-muted-foreground">{operatorCapabilityLabel(timeCapability)}</div><button type="button" disabled={busy !== null || !canConfigure || timeCapability?.state !== "available"} onClick={() => void syncTime()} className="mt-3 h-9 rounded-xl border border-border px-3 text-xs font-semibold disabled:opacity-50">Sinkronkan sekarang</button></div>
           <div className="rounded-xl border border-border/70 p-4"><div className="text-sm font-bold text-brand-heading">Jeda absensi ganda</div><div className="mt-1 text-xs text-muted-foreground">{operatorCapabilityLabel(duplicateCapability)}</div><div className="mt-3 flex gap-2"><input inputMode="numeric" value={duplicateSeconds} onChange={(e) => setDuplicateSeconds(e.target.value.replace(/\D/g, ""))} placeholder="Detik" className="h-9 min-w-0 flex-1 rounded-xl border border-border px-3 text-xs" /><button type="button" disabled={busy !== null || !canConfigure || duplicateCapability?.state !== "available"} onClick={() => void saveDuplicatePeriod()} className="h-9 rounded-xl border border-border px-3 text-xs font-semibold disabled:opacity-50">Terapkan</button></div></div>
-          <div className="rounded-xl border border-border/70 p-4"><div className="text-sm font-bold text-brand-heading">Sumber waktu otomatis</div><div className="mt-1 text-xs text-muted-foreground">{operatorCapabilityLabel(ntpCapability)}</div><div className="mt-3 flex gap-2"><input value={ntpHost} onChange={(e) => setNtpHost(e.target.value)} placeholder="Server waktu" className="h-9 min-w-0 flex-1 rounded-xl border border-border px-3 text-xs" /><button type="button" disabled={busy !== null || !canConfigure || ntpCapability?.state !== "available" || !ntpHost.trim()} onClick={() => void saveTimeSource()} className="h-9 rounded-xl border border-border px-3 text-xs font-semibold disabled:opacity-50">Terapkan</button></div></div>
+          <div className="rounded-xl border border-border/70 p-4"><div className="text-sm font-bold text-brand-heading">Sumber waktu otomatis</div><div className="mt-1 text-xs text-muted-foreground">{operatorCapabilityLabel(ntpCapability)}</div><div className="mt-3 flex gap-2"><input value={ntpHost} onChange={(e) => setNtpHost(e.target.value)} placeholder="Sumber waktu" className="h-9 min-w-0 flex-1 rounded-xl border border-border px-3 text-xs" /><button type="button" disabled={busy !== null || !canConfigure || ntpCapability?.state !== "available" || !ntpHost.trim()} onClick={() => void saveTimeSource()} className="h-9 rounded-xl border border-border px-3 text-xs font-semibold disabled:opacity-50">Terapkan</button></div></div>
         </div>
       </section>
 
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-base font-bold text-brand-heading">Pengiriman data</h2>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">Mesin ini dikelola untuk presensi dengan pengiriman data ke HCIS. Pengaturan alamat server dan detail protokol tidak ditampilkan pada konfigurasi harian.</p>
-        <div className="mt-3 rounded-xl bg-surface p-3 text-xs text-brand-heading">Mode operasional: <strong>Presensi · pengiriman otomatis</strong></div>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">Mesin ini dipakai untuk presensi dan mengirim datanya ke HCIS.</p>
+        <div className="mt-3 rounded-xl bg-surface p-3 text-xs text-brand-heading">Cara kerja: <strong>Presensi · pengiriman otomatis</strong></div>
       </section>
     </div>
   );

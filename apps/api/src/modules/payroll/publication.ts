@@ -445,8 +445,8 @@ export async function publishPayslipsOfPeriod(
         title: periodRow.kind === "THR" ? "Slip THR tersedia" : "Slip gaji tersedia",
         body:
           periodRow.kind === "THR"
-            ? `Slip THR periode ${periodRow.periodMonth} sudah dipublikasikan.`
-            : `Slip gaji periode ${periodRow.periodMonth} sudah dipublikasikan.`,
+            ? `Slip THR periode ${periodRow.periodMonth} sudah terbit.`
+            : `Slip gaji periode ${periodRow.periodMonth} sudah terbit.`,
         href: "/app/payslips",
         actorAccountId,
         metadata: { payslipId: slip.id, period: periodRow.periodMonth },

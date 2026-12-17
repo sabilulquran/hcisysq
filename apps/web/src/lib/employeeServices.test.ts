@@ -73,6 +73,6 @@ describe("employee service catalog", () => {
     expect(employeeServiceStageLabel("available")).toBe("Tersedia");
     expect(employeeServiceStageLabel("discovery")).toBe("Dalam perencanaan");
     expect(employeeServiceStageLabel("planned")).toBe("Direncanakan");
-    expect(employeeServiceStageLabel("deferred")).toBe("Setelah MVP");
+    expect(employeeServiceStageLabel("deferred")).toBe("Tahap berikutnya");
   });
 });

@@ -77,10 +77,10 @@ export function AdminAdmsDeviceOverviewPage() {
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard label="Pengguna terhubung" value={activeMappings} helper="Hubungan aktif dan eksplisit ke pegawai HCIS." />
-        <SummaryCard label="PIN belum termap" value={unmappedPins} helper="Perlu dihubungkan ke pegawai bila memang valid." />
-        <SummaryCard label="Transaksi ringkasan" value={detail.recentEvents.length} helper="Fakta transaksi terbaru pada detail mesin." />
-        <SummaryCard label="Masalah aktif" value={unmappedPins + detail.recentQuarantines.length} helper="Mapping atau catatan karantina yang perlu perhatian." />
+        <SummaryCard label="Pengguna terhubung" value={activeMappings} helper="PIN yang sedang terhubung ke pegawai HCIS." />
+        <SummaryCard label="PIN belum terhubung" value={unmappedPins} helper="Perlu dihubungkan ke pegawai bila PIN itu memang dipakai." />
+        <SummaryCard label="Transaksi ringkasan" value={detail.recentEvents.length} helper="Transaksi terbaru pada mesin ini." />
+        <SummaryCard label="Masalah aktif" value={unmappedPins + detail.recentQuarantines.length} helper="Hubungan PIN atau catatan tertahan yang perlu perhatian." />
       </section>
 
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
@@ -90,14 +90,14 @@ export function AdminAdmsDeviceOverviewPage() {
           <button type="button" disabled={busy !== null || !canOperate} onClick={() => void run("info", () => requestAdmsReadInformation(deviceId), "Permintaan pembaruan informasi mesin sudah dibuat.")} className="rounded-xl border border-border p-4 text-left hover:bg-surface disabled:opacity-50"><div className="flex items-center gap-2 font-semibold text-brand-heading">{busy === "info" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Perbarui informasi mesin</div></button>
           <button type="button" disabled={busy !== null || !canOperate} onClick={() => void run("latest", () => requestAdmsSyncNew(deviceId), "Permintaan transaksi terbaru sudah dibuat.")} className="rounded-xl border border-border p-4 text-left hover:bg-surface disabled:opacity-50"><div className="font-semibold text-brand-heading">Ambil transaksi terbaru</div></button>
           <a href={`/admin/attendance/devices/${deviceId}/transactions`} className="rounded-xl border border-border p-4 text-left hover:bg-surface"><div className="font-semibold text-brand-heading">Ambil ulang transaksi…</div><div className="mt-1 text-xs text-muted-foreground">Pilih rentang waktu pada halaman Transaksi.</div></a>
-          <button type="button" disabled={busy !== null || !canOperate || timeCapability?.state !== "available"} onClick={() => { const phrase = `SYNC TIME ${device.serialNumber}`; if (confirmTypedPhrase("Sinkronkan waktu mesin dengan waktu server?", phrase)) void run("time", () => activeTimeSync(deviceId, phrase, "execute"), "Waktu mesin dijadwalkan untuk disinkronkan."); }} className="rounded-xl border border-border p-4 text-left hover:bg-surface disabled:opacity-50"><div className="flex items-center gap-2 font-semibold text-brand-heading"><Clock3 className="h-4 w-4" /> Sinkronkan waktu</div><div className="mt-1 text-xs text-muted-foreground">{operatorCapabilityLabel(timeCapability)}</div></button>
+          <button type="button" disabled={busy !== null || !canOperate || timeCapability?.state !== "available"} onClick={() => { const phrase = `SYNC TIME ${device.serialNumber}`; if (confirmTypedPhrase("Sinkronkan waktu mesin dengan waktu HCIS?", phrase)) void run("time", () => activeTimeSync(deviceId, phrase, "execute"), "Waktu mesin dijadwalkan untuk disinkronkan."); }} className="rounded-xl border border-border p-4 text-left hover:bg-surface disabled:opacity-50"><div className="flex items-center gap-2 font-semibold text-brand-heading"><Clock3 className="h-4 w-4" /> Sinkronkan waktu</div><div className="mt-1 text-xs text-muted-foreground">{operatorCapabilityLabel(timeCapability)}</div></button>
           <a href="/admin/attendance/adms/jobs" className={`rounded-xl border border-border p-4 text-left hover:bg-surface ${employeeCapability?.state !== "available" ? "opacity-60" : ""}`}><div className="flex items-center gap-2 font-semibold text-brand-heading"><UsersRound className="h-4 w-4" /> Sinkronkan pegawai</div><div className="mt-1 text-xs text-muted-foreground">{operatorCapabilityLabel(employeeCapability)}</div></a>
           <button type="button" disabled={busy !== null || !canOperate || rebootCapability?.state !== "available"} onClick={() => { const phrase = `REBOOT ${device.serialNumber}`; if (confirmTypedPhrase("Mulai ulang mesin? Mesin tidak dapat dipakai beberapa saat.", phrase)) void run("reboot", () => rebootDevice(deviceId, phrase, "execute"), "Mulai ulang mesin sudah dijadwalkan."); }} className="rounded-xl border border-border p-4 text-left hover:bg-surface disabled:opacity-50"><div className="flex items-center gap-2 font-semibold text-brand-heading"><RotateCcw className="h-4 w-4" /> Mulai ulang mesin</div><div className="mt-1 text-xs text-muted-foreground">{operatorCapabilityLabel(rebootCapability)}</div></button>
         </div>
       </section>
 
       <section className="rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]">
-        <div className="border-b border-border/70 px-5 py-4"><h2 className="text-base font-bold text-brand-heading">Informasi mesin</h2><p className="mt-1 text-xs text-muted-foreground">Identitas dan metadata aman untuk kebutuhan operasional.</p></div>
+        <div className="border-b border-border/70 px-5 py-4"><h2 className="text-base font-bold text-brand-heading">Informasi mesin</h2><p className="mt-1 text-xs text-muted-foreground">Identitas mesin.</p></div>
         <dl className="grid gap-x-8 p-5 sm:grid-cols-2">
           {[
             ["Nama mesin", device.displayName || "Belum diisi"],

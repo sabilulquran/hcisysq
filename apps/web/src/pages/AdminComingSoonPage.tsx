@@ -55,12 +55,12 @@ export function AdminComingSoonPage() {
           {!sessionResolved ? (
             <>
               <p className="text-sm font-bold text-brand-heading">Memeriksa akses {service.label}…</p>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">Tautan lama ini hanya diteruskan jika akun Anda memang memiliki izin ke workspace tujuan.</p>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">Tautan lama ini hanya diteruskan bila akun Anda memiliki izin membuka halaman tujuannya.</p>
             </>
           ) : canOpenAvailable ? (
             <>
               <p className="text-sm font-bold text-brand-heading">{service.label} sudah tersedia</p>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">Tautan lama ini akan diarahkan ke workspace operasional yang aktif.</p>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">Tautan lama ini akan diarahkan ke halaman yang sekarang dipakai.</p>
               <a href={service.href} className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground">
                 Buka {service.label}
               </a>
@@ -68,7 +68,7 @@ export function AdminComingSoonPage() {
           ) : (
             <>
               <p className="text-sm font-bold text-brand-heading">{service.label} tersedia di HCIS</p>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">Akun ini belum memiliki izin untuk membuka workspace tersebut. Tidak ada hak akses yang ditambahkan melalui katalog modul.</p>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">Akun ini belum memiliki izin untuk membuka halaman tersebut.</p>
               <a href="/admin/services" className="mt-5 inline-flex min-h-11 items-center rounded-xl border border-border bg-surface-raised px-4 text-sm font-bold text-brand-heading">
                 Kembali ke katalog modul
               </a>
@@ -87,7 +87,7 @@ export function AdminComingSoonPage() {
     >
       <div className="max-w-2xl">
         <a href="/admin/services" className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Roadmap modul
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Katalog modul
         </a>
 
         <section className="mt-5 rounded-3xl border border-border/70 bg-surface-raised p-6 shadow-[var(--shadow-soft)] sm:p-8">
@@ -97,7 +97,7 @@ export function AdminComingSoonPage() {
           <p className="sq-eyebrow mt-6 text-brand-primary-deep">{adminServiceStageLabel(service.stage)}</p>
           <h2 className="mt-2 text-2xl font-bold tracking-[-0.02em] text-brand-heading">Belum tersedia untuk digunakan</h2>
           <p className="mt-3 text-sm leading-6 text-muted-foreground">
-            Modul ini sudah masuk arah produk HCIS, tetapi workflow operasionalnya belum aktif. Belum ada tanggal peluncuran yang dijanjikan.
+            Modul ini sudah direncanakan, tetapi belum dapat dipakai. Tanggal mulainya belum ditetapkan.
           </p>
 
           {service.details?.length ? (
@@ -115,7 +115,7 @@ export function AdminComingSoonPage() {
           ) : null}
 
           <div className="mt-6 rounded-2xl bg-surface p-4">
-            <p className="text-xs font-semibold text-muted-foreground">Roadmap / specification</p>
+            <p className="text-xs font-semibold text-muted-foreground">Kode rencana</p>
             <p className="mt-1 text-sm font-bold text-brand-heading">{service.featureIds.join(" · ")}</p>
           </div>
         </section>

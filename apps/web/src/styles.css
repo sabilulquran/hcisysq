@@ -289,6 +289,11 @@
 /* Base rules live in the base layer so Tailwind utilities (e.g. text-brand-foreground on buttons) win. */
 @layer base {
   * { box-sizing: border-box; }
+  /*
+   * Tailwind v4 draws a border without a colour class in the text colour, which made the lines of
+   * tables and cards almost black. Every line uses the theme line colour unless a class says otherwise.
+   */
+  *, ::before, ::after, ::backdrop, ::file-selector-button { border-color: var(--border); }
   html { background: var(--surface); }
   body {
     margin: 0;

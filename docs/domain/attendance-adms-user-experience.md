@@ -105,7 +105,7 @@ Content:
 - terakhir terhubung;
 - model dan versi firmware bila terobservasi;
 - jumlah pengguna terhubung;
-- jumlah PIN belum termap;
+- jumlah PIN belum terhubung;
 - transaksi terakhir;
 - masalah aktif.
 

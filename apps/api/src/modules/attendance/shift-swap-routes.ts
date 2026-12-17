@@ -364,7 +364,7 @@ async function publishSwapRoster(
     throw new ShiftSwapError(
       409,
       "SHIFT_SWAP_ROSTER_DRAFT_EXISTS",
-      "Ada draft roster pada minggu ini. Selesaikan atau publish draft tersebut sebelum menyetujui tukar shift.",
+      "Ada draf jadwal pada minggu ini. Selesaikan atau terbitkan draf itu sebelum menyetujui tukar shift.",
     );
   }
 
@@ -1045,7 +1045,7 @@ export async function registerAttendanceShiftSwapRoutes(
         eventKey: `shift-swap:${item.id}:hc_approved:requester`,
         category: "attendance",
         title: "Tukar shift disetujui",
-        body: `Tukar shift ${item.workDate} disetujui dan roster baru sudah dipublish.`,
+        body: `Tukar shift ${item.workDate} disetujui dan jadwal barunya sudah terbit.`,
         href: "/app/attendance/shift-swap",
         actorAccountId: principal.id,
         metadata: { shiftSwapId: item.id, workDate: item.workDate, rosterId: roster.rosterId },
@@ -1054,7 +1054,7 @@ export async function registerAttendanceShiftSwapRoutes(
         eventKey: `shift-swap:${item.id}:hc_approved:counterpart`,
         category: "attendance",
         title: "Tukar shift disetujui",
-        body: `Tukar shift ${item.workDate} disetujui dan roster baru sudah dipublish.`,
+        body: `Tukar shift ${item.workDate} disetujui dan jadwal barunya sudah terbit.`,
         href: "/app/attendance/shift-swap",
         actorAccountId: principal.id,
         metadata: { shiftSwapId: item.id, workDate: item.workDate, rosterId: roster.rosterId },

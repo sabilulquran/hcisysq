@@ -100,7 +100,7 @@ export function historyCells(item: HistoryRow, day?: MyTransactionDay | null) {
 }
 
 function ResultFacts({ result }: { result: WorkforceResult | null }) {
-  if (!result) return <span className="text-xs text-muted-foreground">Menit kerja, telat dan lembur keluar setelah Human Capital menjalankan Kalkulasi.</span>;
+  if (!result) return <span className="text-xs text-muted-foreground">Menit kerja, telat, dan lembur tampil setelah dihitung Human Capital.</span>;
   return <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
     <span>Kerja {result.workedMinutes} mnt</span><span>Istirahat {result.breakMinutes} mnt</span>
     {result.lateMinutes > 0 ? <span>Telat {result.lateMinutes} mnt{result.lateJustified ? " · beralasan" : ""}</span> : null}
@@ -156,12 +156,12 @@ function TransactionResultNote({ row, day }: { row: HistoryRow | null; day: MyTr
   if (!row) return null;
   const result = row.result;
   return <div className="mt-4 rounded-xl bg-surface p-3 text-xs text-muted-foreground">
-    <p className="font-semibold text-brand-heading">Hasil kehadiran (kalkulasi)</p>
+    <p className="font-semibold text-brand-heading">Hasil kehadiran</p>
     <p className="mt-1">Jadwal {formatTime(row.schedule.scheduledStartAt)}–{formatTime(row.schedule.scheduledEndAt)}</p>
     {result ? <>
       <p className="mt-1">{statusLabel(result.status)} · Masuk {formatTime(result.firstCheckInAt)} · Keluar {formatTime(result.lastCheckOutAt)} · Kerja {result.workedMinutes} mnt · Telat {result.lateMinutes} mnt · Lembur {result.overtimeMinutes} mnt</p>
-      {day?.newSinceCalculation ? <p className="mt-1 font-semibold text-warning-ink">Ada scan baru sejak dihitung; angka ini bisa berubah setelah Human Capital mengkalkulasi ulang.</p> : null}
-    </> : <p className="mt-1">Belum dihitung. Menit kerja, telat dan lembur keluar setelah Human Capital menjalankan Kalkulasi.</p>}
+      {day?.newSinceCalculation ? <p className="mt-1 font-semibold text-warning-ink">Ada scan baru sejak dihitung; angka ini bisa berubah setelah Human Capital menghitung ulang.</p> : null}
+    </> : <p className="mt-1">Belum dihitung. Menit kerja, telat, dan lembur tampil setelah dihitung Human Capital.</p>}
   </div>;
 }
 
@@ -399,7 +399,7 @@ export function EmployeeAttendancePage() {
               </li>;})}</ul>
               <PaginationBar page={historyPage} pageSize={HISTORY_PAGE_SIZE} total={totalHistory} onPageChange={setHistoryPage}/>
             </>}
-            {history.some(item=>historyCells(item,dayFor(item.workDate)).marker)?<p className="border-t px-4 py-3 text-xs text-muted-foreground"><b>Belum dihitung</b>: scan Anda sudah diterima tetapi tanggalnya belum dikalkulasi Human Capital. <b>Ada scan baru</b>: angka pada baris itu dihitung sebelum scan terbaru masuk dan bisa berubah.</p>:null}
+            {history.some(item=>historyCells(item,dayFor(item.workDate)).marker)?<p className="border-t px-4 py-3 text-xs text-muted-foreground"><b>Belum dihitung</b>: scan Anda sudah diterima tetapi tanggalnya belum dihitung Human Capital. <b>Ada scan baru</b>: angka pada baris itu dihitung sebelum scan terbaru masuk dan bisa berubah.</p>:null}
           </div>
         </AttendancePanel>
 

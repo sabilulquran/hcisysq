@@ -79,9 +79,9 @@ const roleAssignmentSchema = z.object({
 
 const ACTIVATION_NOT_READY_MESSAGES: Record<Extract<ActivationReadiness, { ready: false }>["code"], string> = {
   ACCOUNT_ACTIVATION_NOT_READY:
-    "Account belum memiliki metode masuk. Petakan identitas Akun SQ-nya terlebih dahulu, atau gunakan link aktivasi.",
-  OIDC_ISSUER_MISMATCH: "Identitas Akun SQ pada account ini bukan dari realm login HCIS yang aktif.",
-  EMPLOYEE_NOT_ACTIVE: "Account pegawai hanya dapat diaktifkan untuk pegawai aktif.",
+    "Akun belum bisa dipakai masuk. Hubungkan dulu Akun SQ-nya, atau gunakan tautan aktivasi.",
+  OIDC_ISSUER_MISMATCH: "Akun SQ yang terhubung ke akun ini bukan yang dipakai HCIS untuk masuk.",
+  EMPLOYEE_NOT_ACTIVE: "Akun pegawai hanya dapat diaktifkan untuk pegawai aktif.",
 };
 
 interface UnitRow {
@@ -295,7 +295,7 @@ export async function registerOrgAccessAdminRoutes(
 
     const parsed = employeeIdSchema.safeParse(request.params);
     if (!parsed.success) {
-      return reply.status(400).send({ code: "INVALID_EMPLOYEE_ID", message: "Employee ID tidak valid." });
+      return reply.status(400).send({ code: "INVALID_EMPLOYEE_ID", message: "Pegawai tidak valid." });
     }
 
     const employeeId = parsed.data.employeeId;
@@ -500,7 +500,7 @@ export async function registerOrgAccessAdminRoutes(
 
     const query = accessListQuerySchema.safeParse(request.query);
     if (!query.success) {
-      return reply.status(400).send({ code: "INVALID_QUERY", message: "Pencarian atau halaman account tidak valid." });
+      return reply.status(400).send({ code: "INVALID_QUERY", message: "Pencarian atau halaman akun tidak valid." });
     }
     // ENG-LIST-001: accounts are searched and paged in SQL; inactive ones stay out unless asked for.
     // % and _ typed by the admin are matched literally, not as wildcards.
@@ -693,7 +693,7 @@ export async function registerOrgAccessAdminRoutes(
 
     const parsed = createEmployeeAccountSchema.safeParse(request.body);
     if (!parsed.success) {
-      return reply.status(400).send({ code: "INVALID_ACCOUNT_INPUT", message: "Data account pegawai tidak valid." });
+      return reply.status(400).send({ code: "INVALID_ACCOUNT_INPUT", message: "Data akun pegawai tidak valid." });
     }
 
     const employee = await pool.query<{
@@ -711,7 +711,7 @@ export async function registerOrgAccessAdminRoutes(
     if (row.status !== "active") {
       return reply.status(409).send({
         code: "EMPLOYEE_NOT_ACTIVE",
-        message: "Account baru hanya dapat disiapkan untuk pegawai aktif.",
+        message: "Akun baru hanya dapat disiapkan untuk pegawai aktif.",
       });
     }
 
@@ -720,7 +720,7 @@ export async function registerOrgAccessAdminRoutes(
     if (!validEmail.success) {
       return reply.status(409).send({
         code: "EMPLOYEE_EMAIL_REQUIRED",
-        message: "Email valid diperlukan sebelum account pegawai dapat disiapkan.",
+        message: "Email valid diperlukan sebelum akun pegawai dapat disiapkan.",
       });
     }
 
@@ -739,7 +739,7 @@ export async function registerOrgAccessAdminRoutes(
       if (pgError.code === "23505") {
         return reply.status(409).send({
           code: "ACCOUNT_ALREADY_EXISTS",
-          message: "Pegawai atau email tersebut sudah memiliki account.",
+          message: "Pegawai atau email tersebut sudah memiliki akun.",
         });
       }
       throw error;
@@ -765,7 +765,7 @@ export async function registerOrgAccessAdminRoutes(
     const params = accountIdSchema.safeParse(request.params);
     const body = accountStatusSchema.safeParse(request.body);
     if (!params.success || !body.success) {
-      return reply.status(400).send({ code: "INVALID_ACCOUNT_STATUS", message: "Status account tidak valid." });
+      return reply.status(400).send({ code: "INVALID_ACCOUNT_STATUS", message: "Status akun tidak valid." });
     }
 
     const client = await pool.connect();
@@ -790,13 +790,13 @@ export async function registerOrgAccessAdminRoutes(
       );
       const row = account.rows[0];
       if (!row) {
-        return reply.status(404).send({ code: "ACCOUNT_NOT_FOUND", message: "Account tidak ditemukan." });
+        return reply.status(404).send({ code: "ACCOUNT_NOT_FOUND", message: "Akun tidak ditemukan." });
       }
       await assertAccountManagementTarget(client, principal, row.id);
       if (row.principalType === "SUPER_ADMIN") {
         return reply.status(403).send({
           code: "SUPER_ADMIN_STATUS_PROTECTED",
-          message: "Status Super Admin tidak diubah melalui employee access administration.",
+          message: "Status Super Admin tidak dapat diubah dari halaman ini.",
         });
       }
       const readiness = body.data.status === "active"
@@ -871,7 +871,7 @@ export async function registerOrgAccessAdminRoutes(
     const params = accountIdSchema.safeParse(request.params);
     const body = roleAssignmentSchema.safeParse(request.body);
     if (!params.success || !body.success) {
-      return reply.status(400).send({ code: "INVALID_ROLE_ASSIGNMENT", message: "Role assignment tidak valid." });
+      return reply.status(400).send({ code: "INVALID_ROLE_ASSIGNMENT", message: "Penugasan peran tidak valid." });
     }
 
     try {
@@ -891,7 +891,7 @@ export async function registerOrgAccessAdminRoutes(
 
     const params = assignmentIdSchema.safeParse(request.params);
     if (!params.success) {
-      return reply.status(400).send({ code: "INVALID_ASSIGNMENT_ID", message: "Assignment ID tidak valid." });
+      return reply.status(400).send({ code: "INVALID_ASSIGNMENT_ID", message: "Penugasan peran tidak valid." });
     }
 
     try {

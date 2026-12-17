@@ -78,7 +78,7 @@ export function EmployeeAttendanceResolutionPage() {
       initials: initials(employee?.fullName ?? "P"),
       position: employee?.positionName ?? "Pegawai",
       unit: employee?.unitName ?? "Yayasan Sabilul Qur'an",
-      ...(summary?.pendingApprovalCount ? { additionalRole: "Approver" } : {}),
+      ...(summary?.pendingApprovalCount ? { additionalRole: "Penyetuju" } : {}),
     };
   }, [summary]);
 

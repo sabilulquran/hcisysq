@@ -281,7 +281,7 @@ export function EmployeePayslipsPage() {
       .catch((cause: unknown) => {
         if (!mounted) return;
         setItems([]);
-        setError(cause instanceof Error ? cause.message : "Payslip tidak dapat dimuat.");
+        setError(cause instanceof Error ? cause.message : "Slip gaji tidak dapat dimuat.");
       });
 
     void getEmployeeLeaveSummary()
@@ -315,7 +315,7 @@ export function EmployeePayslipsPage() {
       setYear(result.year);
       setYears(result.years);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Payslip tidak dapat dimuat.");
+      setError(cause instanceof Error ? cause.message : "Slip gaji tidak dapat dimuat.");
     }
   };
 
@@ -344,7 +344,7 @@ export function EmployeePayslipsPage() {
     try {
       setSelected(await getMyPayslip(match.id));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Payslip tidak dapat dibuka.");
+      setError(cause instanceof Error ? cause.message : "Slip gaji tidak dapat dibuka.");
     } finally {
       setLoadingDetail(false);
     }
@@ -409,12 +409,12 @@ export function EmployeePayslipsPage() {
         {error ? <div className="print:hidden rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
 
         {items === null ? (
-          <div className="print:hidden flex min-h-36 items-center justify-center rounded-2xl border border-border bg-surface-raised"><Loader2 className="h-6 w-6 animate-spin text-brand-primary" aria-label="Memuat payslip" /></div>
+          <div className="print:hidden flex min-h-36 items-center justify-center rounded-2xl border border-border bg-surface-raised"><Loader2 className="h-6 w-6 animate-spin text-brand-primary" aria-label="Memuat slip gaji" /></div>
         ) : items.length === 0 ? (
           <div className="print:hidden rounded-2xl border border-border bg-surface-raised p-8 text-center shadow-[var(--shadow-soft)]">
             <FileText className="mx-auto h-10 w-10 text-muted-foreground" />
-            <h2 className="mt-4 text-base font-bold">Belum ada slip gaji yang dipublikasikan</h2>
-            <p className="mt-2 text-sm text-muted-foreground">Draft atau batch yang masih direview tidak ditampilkan di sini.</p>
+            <h2 className="mt-4 text-base font-bold">Belum ada slip gaji yang diterbitkan</h2>
+            <p className="mt-2 text-sm text-muted-foreground">Slip gaji tampil di sini setelah diterbitkan.</p>
           </div>
         ) : (
           <>

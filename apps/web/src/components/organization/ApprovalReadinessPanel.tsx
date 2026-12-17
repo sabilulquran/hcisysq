@@ -58,9 +58,9 @@ const CATEGORY_FIX: Record<ApprovalReadinessCategory, string> = {
 };
 
 export const MODE_LABELS: Record<RolloutMode, string> = {
-  LEGACY: "Data atasan lama (LEGACY)",
-  SHADOW: "Uji banding (SHADOW) — tetap memakai data lama",
-  STRUCTURE: "Bagan organisasi (STRUCTURE)",
+  LEGACY: "Data atasan lama",
+  SHADOW: "Uji banding — tetap memakai data lama",
+  STRUCTURE: "Bagan organisasi",
 };
 
 const LEGACY_BLOCKER_LABELS: Record<string, string> = {
@@ -156,7 +156,7 @@ function SourceCell({ row }: { row: ApprovalReadinessRow }) {
             {row.legacy.blocker
               ? `Pengajuan hari ini ditolak: ${LEGACY_BLOCKER_LABELS[row.legacy.blocker] ?? row.legacy.blocker}`
               : row.legacy.assignedByHc
-                ? "Tidak ditolak: atasan lama kosong, jadi item disimpan tanpa penilai dan HC menugaskannya"
+                ? "Tidak ditolak: atasan lama kosong, jadi penilaian disimpan tanpa penilai dan HC menugaskannya"
                 : "Data lama cukup untuk alur ini"}
           </span>
         </>
@@ -243,10 +243,10 @@ export function ApprovalReadinessPanel({ asOf }: { asOf: string }) {
         <select
           value={mode}
           onChange={(event) => { setMode(event.target.value as RolloutMode | ""); setPage(1); }}
-          aria-label="Saring sumber approval"
+          aria-label="Saring sumber penyetuju"
           className={inputClass}
         >
-          <option value="">Semua sumber approval</option>
+          <option value="">Semua sumber penyetuju</option>
           {(["LEGACY", "SHADOW", "STRUCTURE"] as const).map((key) => <option key={key} value={key}>{MODE_LABELS[key]}</option>)}
         </select>
       </div>
@@ -323,9 +323,9 @@ export function ApprovalReadinessResult({ data, onPageChange }: { data: Approval
           </div>
 
           <div>
-            <h3 className="text-sm font-bold text-brand-heading">Sumber approval alur ini sekarang</h3>
+            <h3 className="text-sm font-bold text-brand-heading">Sumber penyetuju alur ini sekarang</h3>
             <p className="text-2xs leading-4 text-muted-foreground">
-              Diatur saklar rollout per unit, terpisah dari isi bagan. Selama LEGACY atau SHADOW, pengajuan memakai data atasan lama.
+              Diatur per unit, terpisah dari isi bagan. Selama unit belum dipindahkan ke bagan organisasi, pengajuan memakai data atasan lama.
             </p>
             <div className="mt-2 grid gap-2 sm:grid-cols-4">
               {(["LEGACY", "SHADOW", "STRUCTURE"] as const).map((key) => (
@@ -357,7 +357,7 @@ export function ApprovalReadinessResult({ data, onPageChange }: { data: Approval
                     <tr className="sq-eyebrow border-b border-border/70 text-muted-foreground">
                       <th className="py-2 pr-3 font-bold">Pegawai</th>
                       <th className="py-2 pr-3 font-bold">Calon dari bagan, per langkah</th>
-                      <th className="py-2 font-bold">Sumber approval</th>
+                      <th className="py-2 font-bold">Sumber penyetuju</th>
                     </tr>
                   </thead>
                   <tbody>

@@ -572,7 +572,7 @@ export async function registerPayslipRoutes(
       reply.header("Cache-Control", "no-store");
       await reply.status(403).send({
         code: "FORBIDDEN",
-        message: "Akun ini tidak memiliki capability payslip yang diperlukan.",
+        message: "Akun ini tidak memiliki izin slip gaji yang diperlukan.",
       });
       return null;
     }
@@ -586,7 +586,7 @@ export async function registerPayslipRoutes(
       reply.header("Cache-Control", "no-store");
       await reply.status(403).send({
         code: "FORBIDDEN",
-        message: "Payslip pribadi hanya tersedia untuk employee.",
+        message: "Slip gaji pribadi hanya tersedia untuk pegawai.",
       });
       return null;
     }
@@ -607,7 +607,7 @@ export async function registerPayslipRoutes(
       reply.header("Cache-Control", "no-store");
       await reply.status(403).send({
         code: "EMPLOYEE_LINK_REQUIRED",
-        message: "Account employee tidak terhubung ke employee aktif.",
+        message: "Akun ini tidak terhubung ke pegawai aktif.",
       });
       return null;
     }
@@ -621,7 +621,7 @@ export async function registerPayslipRoutes(
     if (!page.success) {
       return reply.status(400).send({
         code: "INVALID_QUERY",
-        message: "Halaman riwayat batch tidak valid.",
+        message: "Halaman riwayat impor tidak valid.",
       });
     }
     const [result, count] = await Promise.all([pool.query(
@@ -666,7 +666,7 @@ export async function registerPayslipRoutes(
       if (!Buffer.isBuffer(request.body)) {
         return reply.status(400).send({
           code: "INVALID_IMPORT_FILE",
-          message: "Body upload harus berupa file CSV.",
+          message: "Yang diunggah harus berupa berkas CSV.",
         });
       }
 
@@ -677,7 +677,7 @@ export async function registerPayslipRoutes(
       if (!filename.toLowerCase().endsWith(".csv")) {
         return reply.status(400).send({
           code: "INVALID_IMPORT_FILE",
-          message: "Payslip MVP hanya menerima CSV sesuai contract terdokumentasi.",
+          message: "Impor slip gaji hanya menerima berkas CSV dengan format yang ditentukan.",
         });
       }
 
@@ -698,7 +698,7 @@ export async function registerPayslipRoutes(
       } catch (error) {
         return reply.status(400).send({
           code: "IMPORT_PREVIEW_FAILED",
-          message: error instanceof Error ? error.message : "CSV tidak dapat dipreview.",
+          message: error instanceof Error ? error.message : "CSV tidak dapat diperiksa.",
         });
       }
       if (parsedDocument.rows.length === 0) {
@@ -809,14 +809,14 @@ export async function registerPayslipRoutes(
     if (!parsed.success) {
       return reply.status(400).send({
         code: "INVALID_BATCH_ID",
-        message: "Batch ID tidak valid.",
+        message: "Impor tidak valid.",
       });
     }
     const query = batchRowsQuerySchema.safeParse(request.query);
     if (!query.success) {
       return reply.status(400).send({
         code: "INVALID_QUERY",
-        message: "Halaman atau saringan baris batch tidak valid.",
+        message: "Halaman atau saringan baris tidak valid.",
       });
     }
 
@@ -851,7 +851,7 @@ export async function registerPayslipRoutes(
     if (!batch.rows[0]) {
       return reply.status(404).send({
         code: "BATCH_NOT_FOUND",
-        message: "Batch payslip tidak ditemukan.",
+        message: "Impor slip gaji tidak ditemukan.",
       });
     }
 
@@ -933,14 +933,14 @@ export async function registerPayslipRoutes(
         await client.query("ROLLBACK");
         return reply.status(404).send({
           code: "BATCH_NOT_FOUND",
-          message: "Batch payslip tidak ditemukan.",
+          message: "Impor slip gaji tidak ditemukan.",
         });
       }
       if (batch.rows[0].status === "published") {
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "BATCH_ALREADY_PUBLISHED",
-          message: "Batch yang sudah dipublish tidak dapat dikoreksi.",
+          message: "Slip yang sudah terbit tidak dapat dikoreksi.",
         });
       }
 
@@ -965,7 +965,7 @@ export async function registerPayslipRoutes(
         await client.query("ROLLBACK");
         return reply.status(404).send({
           code: "IMPORT_ROW_NOT_FOUND",
-          message: "Satu atau lebih baris import tidak ditemukan.",
+          message: "Satu atau lebih baris impor tidak ditemukan.",
         });
       }
       if (locked.rows.some((row) => row.resolutionStatus !== "pending")) {
@@ -1049,7 +1049,7 @@ export async function registerPayslipRoutes(
     if (!params.success || !body.success) {
       return reply.status(400).send({
         code: "INVALID_BULK_IMPORT_ROW_EXCLUSION",
-        message: "Pilih 1 sampai 500 nomor baris unik untuk dihapus dari batch.",
+        message: "Pilih 1 sampai 500 nomor baris berbeda untuk dihapus dari berkas.",
       });
     }
 
@@ -1067,14 +1067,14 @@ export async function registerPayslipRoutes(
         await client.query("ROLLBACK");
         return reply.status(404).send({
           code: "BATCH_NOT_FOUND",
-          message: "Batch payslip tidak ditemukan.",
+          message: "Impor slip gaji tidak ditemukan.",
         });
       }
       if (batch.rows[0].status === "published") {
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "BATCH_ALREADY_PUBLISHED",
-          message: "Batch yang sudah dipublish tidak dapat diubah.",
+          message: "Slip yang sudah terbit tidak dapat diubah.",
         });
       }
 
@@ -1090,14 +1090,14 @@ export async function registerPayslipRoutes(
         await client.query("ROLLBACK");
         return reply.status(404).send({
           code: "IMPORT_ROW_NOT_FOUND",
-          message: "Satu atau lebih baris import tidak ditemukan.",
+          message: "Satu atau lebih baris impor tidak ditemukan.",
         });
       }
       if (locked.rows.some((row) => row.resolutionStatus !== "pending")) {
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "IMPORT_ROW_NOT_EXCLUDABLE",
-          message: "Hanya baris pending yang dapat dihapus dari batch.",
+          message: "Hanya baris yang belum diproses yang dapat dihapus dari berkas.",
         });
       }
 
@@ -1154,14 +1154,14 @@ export async function registerPayslipRoutes(
         await client.query("ROLLBACK");
         return reply.status(404).send({
           code: "BATCH_NOT_FOUND",
-          message: "Batch payslip tidak ditemukan.",
+          message: "Impor slip gaji tidak ditemukan.",
         });
       }
       if (batch.rows[0].status === "published") {
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "BATCH_ALREADY_PUBLISHED",
-          message: "Batch yang sudah dipublish tidak dapat dikoreksi.",
+          message: "Slip yang sudah terbit tidak dapat dikoreksi.",
         });
       }
 
@@ -1183,14 +1183,14 @@ export async function registerPayslipRoutes(
         await client.query("ROLLBACK");
         return reply.status(404).send({
           code: "IMPORT_ROW_NOT_FOUND",
-          message: "Baris import tidak ditemukan.",
+          message: "Baris impor tidak ditemukan.",
         });
       }
       if (current.resolutionStatus !== "pending") {
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "IMPORT_ROW_NOT_EDITABLE",
-          message: "Hanya baris yang masih Perlu tindakan/Siap draft yang dapat diperbaiki.",
+          message: "Hanya baris yang masih Perlu tindakan/Siap draf yang dapat diperbaiki.",
         });
       }
 
@@ -1253,7 +1253,7 @@ export async function registerPayslipRoutes(
     if (!params.success) {
       return reply.status(400).send({
         code: "INVALID_IMPORT_ROW",
-        message: "Batch ID atau nomor baris tidak valid.",
+        message: "Impor atau nomor baris tidak valid.",
       });
     }
 
@@ -1271,14 +1271,14 @@ export async function registerPayslipRoutes(
         await client.query("ROLLBACK");
         return reply.status(404).send({
           code: "BATCH_NOT_FOUND",
-          message: "Batch payslip tidak ditemukan.",
+          message: "Impor slip gaji tidak ditemukan.",
         });
       }
       if (batch.rows[0].status === "published") {
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "BATCH_ALREADY_PUBLISHED",
-          message: "Batch yang sudah dipublish tidak dapat diubah.",
+          message: "Slip yang sudah terbit tidak dapat diubah.",
         });
       }
 
@@ -1302,7 +1302,7 @@ export async function registerPayslipRoutes(
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "IMPORT_ROW_NOT_EXCLUDABLE",
-          message: "Baris tidak ditemukan atau sudah masuk draft/dihapus dari batch.",
+          message: "Baris tidak ditemukan atau sudah masuk draf/dihapus dari berkas.",
         });
       }
       await refreshBatchValidationCounts(client, params.data.batchId);
@@ -1328,7 +1328,7 @@ export async function registerPayslipRoutes(
     if (!parsed.success) {
       return reply.status(400).send({
         code: "INVALID_BATCH_ID",
-        message: "Batch ID tidak valid.",
+        message: "Impor tidak valid.",
       });
     }
 
@@ -1347,14 +1347,14 @@ export async function registerPayslipRoutes(
         await client.query("ROLLBACK");
         return reply.status(404).send({
           code: "BATCH_NOT_FOUND",
-          message: "Batch payslip tidak ditemukan.",
+          message: "Impor slip gaji tidak ditemukan.",
         });
       }
       if (!["previewed", "committed"].includes(current.status)) {
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "INVALID_BATCH_STATE",
-          message: "Batch yang sudah dipublish tidak dapat di-commit lagi.",
+          message: "Slip yang sudah terbit tidak dapat dimasukkan ke draf lagi.",
         });
       }
 
@@ -1399,7 +1399,7 @@ export async function registerPayslipRoutes(
         await client.query("COMMIT");
         return reply.status(409).send({
           code: "NO_READY_PAYSLIP_ROWS",
-          message: "Tidak ada baris valid yang siap dimasukkan ke draft.",
+          message: "Tidak ada baris benar yang siap dimasukkan ke draf.",
         });
       }
 
@@ -1508,7 +1508,7 @@ export async function registerPayslipRoutes(
     if (!parsed.success) {
       return reply.status(400).send({
         code: "INVALID_BATCH_ID",
-        message: "Batch ID tidak valid.",
+        message: "Impor tidak valid.",
       });
     }
 
@@ -1523,14 +1523,14 @@ export async function registerPayslipRoutes(
         await client.query("ROLLBACK");
         return reply.status(404).send({
           code: "BATCH_NOT_FOUND",
-          message: "Batch payslip tidak ditemukan.",
+          message: "Impor slip gaji tidak ditemukan.",
         });
       }
       if (batch.rows[0].status !== "committed") {
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "INVALID_BATCH_STATE",
-          message: "Hanya batch committed yang dapat dipublish.",
+          message: "Hanya slip yang sudah masuk draf yang dapat diterbitkan.",
         });
       }
 
@@ -1549,8 +1549,8 @@ export async function registerPayslipRoutes(
           code: "BATCH_HAS_PENDING_ROWS",
           message:
             (pending.rows[0]?.unresolved ?? 0) > 0
-              ? "Masih ada baris Perlu tindakan. Perbaiki atau Hapus dari batch sebelum publish."
-              : "Masih ada baris valid yang belum masuk draft. Masukkan ke draft sebelum publish.",
+              ? "Masih ada baris Perlu tindakan. Perbaiki atau hapus barisnya sebelum menerbitkan."
+              : "Masih ada baris benar yang belum masuk draf. Masukkan ke draf sebelum menerbitkan.",
         });
       }
 
@@ -1565,7 +1565,7 @@ export async function registerPayslipRoutes(
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "BATCH_HAS_NO_DRAFTS",
-          message: "Batch tidak memiliki slip draft untuk dipublish.",
+          message: "Tidak ada draf slip untuk diterbitkan.",
         });
       }
 
@@ -1592,7 +1592,7 @@ export async function registerPayslipRoutes(
           eventKey: `payslip:${payslip.id}:published`,
           category: "payslip",
           title: "Slip gaji tersedia",
-          body: `Slip gaji periode ${payslip.period} sudah dipublikasikan.`,
+          body: `Slip gaji periode ${payslip.period} sudah terbit.`,
           href: "/app/payslips",
           actorAccountId: principal.id,
           metadata: { payslipId: payslip.id, period: payslip.period },
@@ -1662,7 +1662,7 @@ export async function registerPayslipRoutes(
     if (!parsed.success) {
       return reply.status(400).send({
         code: "INVALID_PAYSLIP_ID",
-        message: "Payslip ID tidak valid.",
+        message: "Slip gaji tidak valid.",
       });
     }
 
@@ -1693,7 +1693,7 @@ export async function registerPayslipRoutes(
     if (!payslip) {
       return reply.status(404).send({
         code: "PAYSLIP_NOT_FOUND",
-        message: "Payslip tidak ditemukan.",
+        message: "Slip gaji tidak ditemukan.",
       });
     }
 

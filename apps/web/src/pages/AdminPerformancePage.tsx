@@ -718,6 +718,10 @@ function RubricVersionsSection({ canManage, creating, onOpenForm, onCloseForm }:
   onCloseForm: () => void;
 }) {
   const [items, setItems] = useState<RubricVersion[]>([]);
+  // The newest version, kept from page 1 only: the list is ordered version DESC, so items[0] on a
+  // later page is an old version and would seed the form with the wrong rubric and the wrong
+  // earliest date (the server would then refuse it as backdated, with no hint why).
+  const [latest, setLatest] = useState<RubricVersion | null>(null);
   const [paging, setPaging] = useState<Pagination | null>(null);
   const [defaultVersion, setDefaultVersion] = useState<number | null>(null);
   const [page, setPage] = useState(1);
@@ -731,6 +735,7 @@ function RubricVersionsSection({ canManage, creating, onOpenForm, onCloseForm }:
     try {
       const result = await getRubricVersions(page);
       setItems(result.items);
+      if (page === 1) setLatest(result.items[0] ?? null);
       setPaging(result.pagination);
       setDefaultVersion(result.defaultVersion);
       setError(null);
@@ -753,8 +758,9 @@ function RubricVersionsSection({ canManage, creating, onOpenForm, onCloseForm }:
       const created = await createRubricVersion(input);
       setNotice(`Versi rubrik ${created.version} tersimpan dan tidak dapat diubah lagi.`);
       onCloseForm();
-      setPage(1);
-      await load();
+      // One reload, never two: off page 1 the page change itself reloads the list.
+      if (page === 1) await load();
+      else setPage(1);
     } catch (cause) {
       setError(message(cause, "Versi rubrik belum dapat disimpan."));
     } finally {
@@ -839,10 +845,10 @@ function RubricVersionsSection({ canManage, creating, onOpenForm, onCloseForm }:
         <PaginationBar page={paging.page} pageSize={paging.pageSize} total={paging.total} onPageChange={setPage} />
       ) : null}
 
-      {creating && canManage ? (
+      {creating && canManage && !loading ? (
         <DetailDialog title="Versi rubrik baru" onClose={onCloseForm}>
           {banners}
-          <RubricVersionForm busy={busy} starter={items[0]?.rubric ?? STARTER_RUBRIC} earliestDate={items[0]?.effectiveFrom ?? null} onSubmit={save} />
+          <RubricVersionForm busy={busy} starter={latest?.rubric ?? STARTER_RUBRIC} earliestDate={latest?.effectiveFrom ?? null} onSubmit={save} />
         </DetailDialog>
       ) : null}
     </section>
@@ -865,24 +871,37 @@ function RubricVersionForm({ busy, starter, earliestDate, onSubmit }: {
   const [codes, setCodes] = useState<string[]>([]);
   const [catalog, setCatalog] = useState<JobClassification[] | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogTotal, setCatalogTotal] = useState(0);
   const [manualCodes, setManualCodes] = useState("");
   const total = rubricWeightTotal(rubric);
 
   useEffect(() => {
     void getJobClassifications()
-      .then((result) => setCatalog(result.classifications.filter((item) => item.active)))
+      .then((result) => {
+        setCatalog(result.classifications.filter((item) => item.active));
+        setCatalogTotal(result.pagination.total);
+      })
       .catch(() => {
-        // §9: without job_classifications.read the picker falls back to typing the codes; the
-        // screen keeps working because the API validates the codes either way.
+        // §9: without job_classifications.read the picker falls back to typing the codes. The
+        // screen keeps working, but nothing can check the codes then — see `unknown` below.
         setCatalog([]);
-        setCatalogError("Katalog klasifikasi jabatan tidak dapat dibaca, jadi kode jabatan diketik manual.");
+        setCatalogError("Katalog klasifikasi jabatan tidak dapat dibaca, jadi kode jabatan diketik manual dan tidak dapat diperiksa di sini.");
       });
   }, []);
 
-  const chosen = scope === "JOB_GROUP"
-    ? [...new Set([...codes, ...manualCodes.split(/[\s,]+/).map((item) => item.trim().toUpperCase()).filter(Boolean)])]
+  const typed = manualCodes.split(/[\s,]+/).map((item) => item.trim().toUpperCase()).filter(Boolean);
+  const chosen = scope === "JOB_GROUP" ? [...new Set([...codes, ...typed])] : [];
+  /**
+   * A typed code the catalog does not know never matches an employee, so the version would be
+   * saved, look right, and quietly score nobody — and versions are append-only, so the typo
+   * cannot be edited away. Neither the API nor the database checks this (migration 0175 leaves
+   * out the foreign key on purpose), so the check belongs here, while the catalog is readable.
+   */
+  const unknown = catalog && catalog.length > 0
+    ? typed.filter((code) => !catalog.some((item) => item.code === code))
     : [];
-  const ready = name.trim().length >= 3 && source.trim().length > 0 && (scope === "DEFAULT" ? chosen.length === 0 : chosen.length > 0);
+  const ready = name.trim().length >= 3 && source.trim().length > 0 && unknown.length === 0
+    && (scope === "DEFAULT" ? chosen.length === 0 : chosen.length > 0);
 
   return (
     <form onSubmit={(event) => {
@@ -952,10 +971,21 @@ function RubricVersionForm({ busy, starter, earliestDate, onSubmit }: {
           ) : (
             <p className="mt-2 text-xs text-muted-foreground">Katalog klasifikasi jabatan masih kosong.</p>
           )}
+          {catalog !== null && catalogTotal > catalog.length ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Menampilkan {catalog.length} dari {catalogTotal} klasifikasi. Kode yang tidak tampil dapat diketik di bawah.
+            </p>
+          ) : null}
           <label className="mt-3 block text-xs font-semibold text-muted-foreground">
             Kode lain, dipisah koma
             <input value={manualCodes} onChange={(event) => setManualCodes(event.target.value)} placeholder="GURU_TAHFIZH, GURU_KELAS" className={field} />
           </label>
+          {unknown.length > 0 ? (
+            <p className="mt-2 text-xs text-danger-ink">
+              Kode ini tidak ada di katalog jabatan, jadi tidak akan cocok dengan pegawai mana pun: {unknown.join(", ")}. Perbaiki
+              ejaannya atau tambahkan klasifikasinya lebih dulu di Klasifikasi Jabatan.
+            </p>
+          ) : null}
           <p className="mt-2 text-xs text-muted-foreground">Dipilih: {chosen.length > 0 ? chosen.join(", ") : "belum ada"}</p>
         </div>
       ) : (

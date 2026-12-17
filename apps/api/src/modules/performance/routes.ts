@@ -1023,10 +1023,10 @@ export async function registerPerformanceRoutes(
           // only the cycle's codes silently dropped those reviews, so the label and the boundary are
           // read back from the rubric frozen on the review itself.
           `SELECT review.predicate_code AS code, count(*)::int AS count,
-                  min(predicate.label) AS label, min(predicate."minScore") AS "minScore"
+                  min(predicate.label) AS label, min(predicate."minScore")::numeric AS "minScore"
              FROM performance_reviews review
              LEFT JOIN LATERAL (
-               SELECT item->>'label' AS label, item->>'minScore' AS "minScore"
+               SELECT item->>'label' AS label, (item->>'minScore')::numeric AS "minScore"
                  FROM jsonb_array_elements(review.rubric->'predicates') AS item
                 WHERE item->>'code' = review.predicate_code
                 LIMIT 1

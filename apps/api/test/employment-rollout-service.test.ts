@@ -13,6 +13,9 @@ import {
 interface FakeState {
   mode: string;
   permitted: boolean;
+  principalType?: string;
+  accountStatus?: string;
+  missingAccount?: boolean;
 }
 
 function fakePool(state: FakeState) {
@@ -29,6 +32,12 @@ function fakePool(state: FakeState) {
   };
   const pool = {
     query: vi.fn(async (text: string) => {
+      if (text.includes("FROM accounts WHERE id")) {
+        return state.missingAccount
+          ? { rows: [] }
+          : { rows: [{ id: base.actorAccountId, email: "aktor@example.test",
+              principalType: state.principalType ?? "EMPLOYEE", status: state.accountStatus ?? "active" }] };
+      }
       if (text.includes("hcis_seat_permissions")) return { rows: [{ allowed: state.permitted }] };
       if (text.includes("employment_rollout_settings")) {
         return { rows: [{ mode: state.mode, changedAt: new Date("2026-12-17T10:00:00Z") }] };
@@ -75,6 +84,27 @@ describe("EMP-005 server rollout switch", () => {
     await expect(
       runRolloutChange(pool, { ...base, mode: "SHADOW", apply: false }),
     ).rejects.toMatchObject({ code: "EMPLOYMENT_ROLLOUT_ACTOR_NOT_PERMITTED" });
+  });
+
+  it("accepts the Super Admin the screen accepts, which today is the only holder", async () => {
+    const { pool } = fakePool({ mode: "OFF", permitted: false, principalType: "SUPER_ADMIN" });
+    const summary = await runRolloutChange(pool, { ...base, mode: "SHADOW", apply: false });
+    expect(summary).toMatchObject({ from: "OFF", to: "SHADOW", applied: false });
+  });
+
+  it("refuses an account that is not active", async () => {
+    const { pool, writes } = fakePool({ mode: "OFF", permitted: true, accountStatus: "inactive" });
+    await expect(
+      runRolloutChange(pool, { ...base, mode: "SHADOW", apply: true }),
+    ).rejects.toMatchObject({ code: "EMPLOYMENT_ROLLOUT_ACTOR_INACTIVE" });
+    expect(writes).toEqual([]);
+  });
+
+  it("refuses an account id that does not exist", async () => {
+    const { pool } = fakePool({ mode: "OFF", permitted: true, missingAccount: true });
+    await expect(
+      runRolloutChange(pool, { ...base, mode: "SHADOW", apply: true }),
+    ).rejects.toMatchObject({ code: "EMPLOYMENT_ROLLOUT_ACTOR_NOT_FOUND" });
   });
 
   it("writes nothing on a dry run and reports the move it would make", async () => {

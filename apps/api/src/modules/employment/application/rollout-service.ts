@@ -12,7 +12,8 @@
 
 import type { Pool } from "pg";
 
-import { hasOrganizationPermission } from "../../auth/permissions.js";
+import { hasEffectiveOrganizationPermission } from "../../auth/permissions.js";
+import type { AuthPrincipal, PrincipalType } from "../../auth/service.js";
 import {
   getRolloutMode,
   setRolloutMode,
@@ -49,6 +50,20 @@ export class RolloutChangeError extends Error {
   }
 }
 
+/** An active account, as the principal the permission check needs. A session would carry one. */
+async function loadActor(pool: Pool, accountId: string): Promise<AuthPrincipal> {
+  const result = await pool.query<{ id: string; email: string; principalType: PrincipalType; status: string }>(
+    `SELECT id, email, principal_type AS "principalType", status FROM accounts WHERE id = $1`,
+    [accountId],
+  );
+  const row = result.rows[0];
+  if (!row) throw new RolloutChangeError("EMPLOYMENT_ROLLOUT_ACTOR_NOT_FOUND", "Akun aktor tidak ditemukan.");
+  if (row.status !== "active") {
+    throw new RolloutChangeError("EMPLOYMENT_ROLLOUT_ACTOR_INACTIVE", "Akun aktor tidak aktif.");
+  }
+  return { id: row.id, email: row.email, principalType: row.principalType };
+}
+
 export async function readRolloutMode(pool: Pool): Promise<{ mode: EmploymentRolloutMode; changedAt: string | null }> {
   return getRolloutMode(pool);
 }
@@ -67,13 +82,18 @@ export async function runRolloutChange(pool: Pool, input: RolloutChangeInput): P
       `Alasan wajib ${REASON_MIN}–${REASON_MAX} karakter.`,
     );
   }
-  // The same permission the route demands. Checked before the dry-run answer too, so a dry run
-  // cannot report a change that the apply would then refuse.
-  const permitted = await hasOrganizationPermission(pool, input.actorAccountId, "access.governance.manage");
+  // The same permission, resolved the same way as the route: `hasEffectiveOrganizationPermission`
+  // is what the session guard ends up asking, legacy Super Admin compatibility included. Asking
+  // only `hasOrganizationPermission` would have been stricter than the screen in a way that
+  // matters: today `access.governance.manage` is held through that compatibility alone, by one
+  // account, so the stricter check refused everybody and the command could never be used.
+  // Checked before the dry-run answer too, so a dry run cannot report a change apply would refuse.
+  const actor = await loadActor(pool, input.actorAccountId);
+  const permitted = await hasEffectiveOrganizationPermission(pool, actor, "access.governance.manage");
   if (!permitted) {
     throw new RolloutChangeError(
       "EMPLOYMENT_ROLLOUT_ACTOR_NOT_PERMITTED",
-      "Akun aktor tidak memegang access.governance.manage pada lingkup organisasi.",
+      "Akun aktor tidak memegang access.governance.manage.",
     );
   }
 

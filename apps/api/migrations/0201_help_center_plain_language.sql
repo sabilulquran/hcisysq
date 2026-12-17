@@ -85,7 +85,7 @@ draft_audit AS (
   INSERT INTO help_audit_events (id, event_type, article_id, reason, metadata)
   SELECT gen_random_uuid(), 'help.article.seed_corrected', draft.id, draft.change_note,
          jsonb_build_object('kind', draft.kind, 'topic', draft.topic, 'title', draft.title,
-                            'version', 1, 'origin', 'SEED', 'migration', '0199')
+                            'version', 1, 'origin', 'SEED', 'migration', '0201')
     FROM draft
   RETURNING id
 )
@@ -93,5 +93,5 @@ INSERT INTO help_audit_events (id, event_type, article_id, reason, metadata)
 SELECT gen_random_uuid(), 'help.article.edited', live.id, live.change_note,
        jsonb_build_object('kind', live.kind, 'topic', live.topic, 'title', live.title,
                           'version', live.version, 'status', live.status, 'previousTitle', live.old_title,
-                          'origin', 'SEED', 'migration', '0199')
+                          'origin', 'SEED', 'migration', '0201')
   FROM live;

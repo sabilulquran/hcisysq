@@ -297,9 +297,9 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     return { sql, changes };
   }
 
-  /** UI-LANG-001: 0199 runs last and replaces words, so the stored text is the older text in those words. */
-  async function read0199() {
-    const sql = (await readFile(new URL("../migrations/0199_help_center_plain_language.sql", import.meta.url), "utf8"))
+  /** UI-LANG-001: 0201 runs last and replaces words, so the stored text is the older text in those words. */
+  async function read0201() {
+    const sql = (await readFile(new URL("../migrations/0201_help_center_plain_language.sql", import.meta.url), "utf8"))
       .replace(/\r\n/g, "\n");
     const phrases = [...sql.matchAll(/^ {2}\(\d+, \$help\$(.*?)\$help\$, \$help\$(.*?)\$help\$\)/gm)].map((match) => [match[1]!, match[2]!] as const);
     return { sql, phrases, plain: (text: string) => phrases.reduce((result, [old, next]) => result.replaceAll(old, next), text) };
@@ -307,7 +307,7 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
 
   it("HELP-001 §8.3: migration 0188 follows the running HP attendance flow and stays unreviewed", async () => {
     const { changes } = await read0188();
-    const { plain } = await read0199();
+    const { plain } = await read0201();
     expect(changes.map((change) => change.id)).toEqual(ATTENDANCE_0188);
     const rows = await client.query<{ id: string; version: number; status: string; origin: string; title: string; body: string; revisionBody: string; revisionTitle: string; audits: number }>(
       `SELECT a.id, a.version, a.status, a.origin, a.title, a.body, r.body AS "revisionBody", r.title AS "revisionTitle",
@@ -392,14 +392,14 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     expect((await client.query("SELECT 1 FROM help_article_revisions WHERE article_id = ANY($1::uuid[])", [NEW_0188])).rowCount).toBe(2);
   });
 
-  it("UI-LANG-001: migration 0199 leaves no old screen word in the initial content and stays unreviewed", async () => {
-    const { phrases } = await read0199();
+  it("UI-LANG-001: migration 0201 leaves no old screen word in the initial content and stays unreviewed", async () => {
+    const { phrases } = await read0201();
     expect(phrases).toHaveLength(13);
     const rows = await client.query<{ id: string; version: number; status: string; title: string; body: string; revisionTitle: string; revisionBody: string; audits: number }>(
       `SELECT a.id, a.version, a.status, a.title, a.body, r.title AS "revisionTitle", r.body AS "revisionBody",
               (SELECT count(*)::int FROM help_audit_events e
                 WHERE e.article_id = a.id AND e.event_type = 'help.article.seed_corrected'
-                  AND e.metadata->>'migration' = '0199' AND e.reason IS NOT NULL) AS audits
+                  AND e.metadata->>'migration' = '0201' AND e.reason IS NOT NULL) AS audits
          FROM help_articles a
          JOIN help_article_revisions r ON r.article_id = a.id AND r.version = 1
         WHERE a.origin = 'SEED'`,
@@ -415,8 +415,8 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     expect(bodies).toContain("Belum ada slip gaji yang diterbitkan");
   });
 
-  it("UI-LANG-001: migration 0199 edits a published untouched seed, never overrides HC, and re-runs cleanly", async () => {
-    const { sql } = await read0199();
+  it("UI-LANG-001: migration 0201 edits a published untouched seed, never overrides HC, and re-runs cleanly", async () => {
+    const { sql } = await read0201();
     const seeds = await client.query<{ id: string }>("SELECT id FROM help_articles WHERE origin = 'SEED' ORDER BY id LIMIT 4");
     const [published, saved, archived, draft] = seeds.rows.map((row) => row.id) as [string, string, string, string];
     const old = "Disetujui atasan langsung lalu approver unit.\r\nSetelah itu HC diberi tahu.";
@@ -429,7 +429,7 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
        SELECT $2, id, 2, kind, topic, title, body, status, $3 FROM help_articles WHERE id = $1`,
       [saved, randomUUID(), accounts.hc],
     );
-    await client.query("DELETE FROM help_audit_events WHERE metadata->>'migration' = '0199'");
+    await client.query("DELETE FROM help_audit_events WHERE metadata->>'migration' = '0201'");
 
     await client.query(sql);
     const rows = await client.query<{ id: string; version: number; body: string }>(
@@ -447,7 +447,7 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     );
     expect(revisions.rows).toEqual([{ version: 2, body: next }]);
     const audits = async () => (await client.query<{ article_id: string; event_type: string }>(
-      "SELECT article_id, event_type FROM help_audit_events WHERE metadata->>'migration' = '0199' ORDER BY event_type",
+      "SELECT article_id, event_type FROM help_audit_events WHERE metadata->>'migration' = '0201' ORDER BY event_type",
     )).rows;
     const expected = [
       { article_id: published, event_type: "help.article.edited" },

@@ -824,7 +824,7 @@ export async function registerOrgAccessAdminRoutes(
       }
       // AUTH-002-INVITE: after any status change, a later sign-in can no longer activate by invitation.
       const invitationsClosed = row.status !== body.data.status
-        ? await closeOpenInvitations(client, row.id, body.data.status)
+        ? await closeOpenInvitations(client, row.id)
         : 0;
       await audit(client, principal, "account.status.updated", "account", row.id, {
         status: body.data.status,

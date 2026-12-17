@@ -26,11 +26,22 @@ export function assertLocalDatabase(databaseUrl: string, flagName: string): void
     throw new Error("DATABASE_URL is not a URL, so the script cannot check that it is local.");
   }
 
-  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  const local = host === "127.0.0.1" || host === "localhost" || host === "::1";
-  if (!local) {
+  // node-postgres parses the connection string with pg-connection-string, where a `host` or
+  // `hostaddr` query parameter wins over the host in the URL. Reading url.hostname alone would
+  // let `postgres://localhost/db?host=mi8` through — the one thing this guard exists to stop.
+  // libpq also accepts a comma-separated list, so every entry has to be local.
+  const override = url.searchParams.get("host") ?? url.searchParams.get("hostaddr");
+  const hosts = (override ?? url.hostname)
+    .split(",")
+    .map((entry) => entry.trim().replace(/^\[|\]$/g, "").toLowerCase())
+    .filter((entry) => entry.length > 0);
+
+  const LOCAL = new Set(["127.0.0.1", "localhost", "::1"]);
+  const remote = hosts.filter((entry) => !LOCAL.has(entry));
+  if (!hosts.length || remote.length) {
     throw new Error(
-      `Refusing to run: DATABASE_URL points at "${host}". The demo scripts only run against 127.0.0.1, localhost or ::1.`,
+      `Refusing to run: DATABASE_URL points at "${remote.join(", ") || "no host"}". ` +
+        "The demo scripts only run against 127.0.0.1, localhost or ::1.",
     );
   }
 }
@@ -62,13 +73,25 @@ export type NumberFormat =
 export function detectFormat(raw: string): NumberFormat | null {
   const value = raw.trim();
   if (/^-?\d+$/.test(value)) return { style: "plain", decimals: 0 };
-  const plainDecimal = /^-?\d+\.(\d+)$/.exec(value);
-  if (plainDecimal) return { style: "plain", decimals: plainDecimal[1]!.length };
+  // Indonesian grouping comes first: "796.000" is 796 thousand rupiah, and reading it as a
+  // number with three decimals would write every dummy back as a bare "2600000.000".
   const grouped = /^-?\d{1,3}(?:\.\d{3})+(?:,(\d+))?$/.exec(value);
   if (grouped) return { style: "grouped", decimals: grouped[1]?.length ?? 0 };
+  const plainDecimal = /^-?\d+\.(\d+)$/.exec(value);
+  if (plainDecimal) return { style: "plain", decimals: plainDecimal[1]!.length };
   const groupedSmall = /^-?\d+,(\d+)$/.exec(value);
   if (groupedSmall) return { style: "grouped", decimals: groupedSmall[1]!.length };
   return null;
+}
+
+/** Reads a figure back out of the way it was written, to tell a zero from an amount. */
+export function parseAmount(raw: string, format: NumberFormat): number {
+  const value = raw.trim();
+  const digits = format.style === "grouped"
+    ? value.replace(/\./g, "").replace(",", ".")
+    : value;
+  const parsed = Number(digits);
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
 export function formatNumber(amount: number, format: NumberFormat): string {
@@ -157,7 +180,11 @@ export function anonymizePayslipLines(
       continue;
     }
     const negative = raw.trim().startsWith("-");
-    const amount = amountFor(label, section, 0) * (negative ? -1 : 1);
+    // A line that carried nothing keeps carrying nothing. Inventing an allowance where the
+    // employee had none would make the slip look wrong, and a zero reveals no figure.
+    const amount = parseAmount(raw, format) === 0
+      ? 0
+      : amountFor(label, section, 0) * (negative ? -1 : 1);
     if (section === "deduction") deduction += amount;
     else income += amount;
     rewritten.push({ ...line, value: formatNumber(amount, format) });
@@ -197,9 +224,14 @@ export function roundToHundred(amount: number): number {
  * money. Rates, shares, month counts and other small numbers are left alone, so
  * the demo still behaves like the real rules.
  */
+const NOT_MONEY = /(count|month|year|version|days?|weeks?|hours?|divisor|limit|order|rows?|number)$/i;
+
 export function anonymizePayload(value: unknown, path: string, threshold = 1_000): unknown {
   if (typeof value === "number") {
     if (!Number.isFinite(value) || Math.abs(value) < threshold) return value;
+    // A period written as 202612, or a row count, is not an amount; replacing it would only
+    // make the audit trail read as nonsense.
+    if (NOT_MONEY.test(path.split(/[.[]/).filter(Boolean).pop() ?? "")) return value;
     const sign = value < 0 ? -1 : 1;
     return sign * pick(250_000, 7_500_000, 25_000, "payload", path);
   }

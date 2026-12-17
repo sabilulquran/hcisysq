@@ -145,3 +145,11 @@ Hal-hal berikut diputuskan tanpa dasar dokumen dan boleh diubah owner.
   disentuh sama sekali.
 - Skrip tidak ikut dibangun ke `dist/`: keduanya berada di `apps/api/scripts/demo/`,
   di luar `src/`.
+
+## 7. Catatan tambahan
+
+- Menjalankan ulang `demo:logins` **tidak** mengganti rahasia autentikator Super Admin, jadi
+  aplikasi autentikator yang sudah dipindai tetap berlaku setelah data disegarkan. Untuk
+  sengaja mengganti rahasianya: `$env:HCIS_DEMO_ROTATE_TOTP="1"` sebelum menjalankan perintah.
+- Baris slip yang di production bernilai nol tetap nol, supaya slip tidak terlihat seolah
+  semua orang menerima semua tunjangan.

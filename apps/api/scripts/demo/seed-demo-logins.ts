@@ -20,6 +20,7 @@ import { Pool, type PoolClient } from "pg";
 
 import {
   buildTotpUri,
+  decryptSecret,
   encryptSecret,
   generateTotp,
   generateTotpSecret,
@@ -159,12 +160,22 @@ async function seedSuperAdmin(
   passwordHash: string,
   encryptionKey: string,
 ): Promise<{ email: string; totpSecret: string; totpUri: string }> {
-  const totpSecret = generateTotpSecret();
-  const sealed = encryptSecret(totpSecret, encryptionKey);
-
-  const existing = await client.query<{ id: string; email: string }>(
-    `SELECT id, email FROM accounts WHERE principal_type = 'SUPER_ADMIN' ORDER BY created_at LIMIT 1`,
+  const existing = await client.query<{
+    id: string;
+    email: string;
+    mfa_secret_ciphertext: string | null;
+    mfa_secret_iv: string | null;
+    mfa_secret_tag: string | null;
+  }>(
+    `SELECT id, email, mfa_secret_ciphertext, mfa_secret_iv, mfa_secret_tag
+       FROM accounts WHERE principal_type = 'SUPER_ADMIN' ORDER BY created_at LIMIT 1`,
   );
+
+  // Refreshing the demo data must not silently break an authenticator that is already set up
+  // on a telephone. The secret is kept unless it cannot be opened with the local key, or
+  // HCIS_DEMO_ROTATE_TOTP=1 asks for a new one.
+  const totpSecret = reusableSecret(existing.rows[0], encryptionKey) ?? generateTotpSecret();
+  const sealed = encryptSecret(totpSecret, encryptionKey);
 
   const email = existing.rows[0]?.email ?? SUPER_ADMIN_EMAIL;
   if (existing.rows[0]) {
@@ -227,6 +238,24 @@ async function seedDirectorRole(client: PoolClient): Promise<string | null> {
     );
   }
   return row.email;
+}
+
+/** The secret already on the account, when it still opens and no rotation was asked for. */
+function reusableSecret(
+  row: { mfa_secret_ciphertext: string | null; mfa_secret_iv: string | null; mfa_secret_tag: string | null } | undefined,
+  encryptionKey: string,
+): string | null {
+  if (process.env.HCIS_DEMO_ROTATE_TOTP === "1") return null;
+  if (!row?.mfa_secret_ciphertext || !row.mfa_secret_iv || !row.mfa_secret_tag) return null;
+  try {
+    return decryptSecret(
+      { ciphertext: row.mfa_secret_ciphertext, iv: row.mfa_secret_iv, tag: row.mfa_secret_tag },
+      encryptionKey,
+    );
+  } catch {
+    // Sealed with the production key, or with an older local key: it is of no use here.
+    return null;
+  }
 }
 
 /** Keeps the unique index on lower(email) happy without inventing a second address for anyone. */

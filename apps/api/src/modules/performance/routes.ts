@@ -1017,9 +1017,22 @@ export async function registerPerformanceRoutes(
           `SELECT status, count(*)::int AS count FROM performance_reviews WHERE cycle_id = $1 GROUP BY status`,
           [cycle.id],
         ),
-        pool.query<{ code: string; count: number }>(
-          `SELECT predicate_code AS code, count(*)::int AS count FROM performance_reviews
-            WHERE cycle_id = $1 AND status = 'FINALIZED' GROUP BY predicate_code`,
+        pool.query<{ code: string; count: number; label: string | null; minScore: string | null }>(
+          // PERF-002 P-B2 (PERF-001 §15.1 TL-1): since D-20 one cycle may be scored against several
+          // rubrics, and a rubric may name predicate codes the cycle's own rubric does not. Counting
+          // only the cycle's codes silently dropped those reviews, so the label and the boundary are
+          // read back from the rubric frozen on the review itself.
+          `SELECT review.predicate_code AS code, count(*)::int AS count,
+                  min(predicate.label) AS label, min(predicate."minScore") AS "minScore"
+             FROM performance_reviews review
+             LEFT JOIN LATERAL (
+               SELECT item->>'label' AS label, item->>'minScore' AS "minScore"
+                 FROM jsonb_array_elements(review.rubric->'predicates') AS item
+                WHERE item->>'code' = review.predicate_code
+                LIMIT 1
+             ) predicate ON true
+            WHERE review.cycle_id = $1 AND review.status = 'FINALIZED' AND review.predicate_code IS NOT NULL
+            GROUP BY review.predicate_code`,
           [cycle.id],
         ),
         pool.query<{ version: number | null; name: string | null; count: number }>(
@@ -1062,12 +1075,26 @@ export async function registerPerformanceRoutes(
       const statusCounts = Object.fromEntries(REVIEW_STATUSES.map((status) => [status, 0])) as Record<ReviewStatus, number>;
       for (const row of byStatus.rows) statusCounts[row.status] = row.count;
       const predicateCounts = new Map(byPredicate.rows.map((row) => [row.code, row.count]));
+      // Codes scored on this cycle that the cycle's own rubric does not name (P-B2). They follow the
+      // cycle's own predicates, highest boundary first, so the recap still reads top to bottom.
+      const extraPredicates = byPredicate.rows
+        .filter((row) => !cycle.rubric.predicates.some((predicate) => predicate.code === row.code))
+        .map((row) => ({
+          code: row.code,
+          label: row.label ?? row.code,
+          minScore: row.minScore === null ? 0 : Number(row.minScore),
+          count: row.count,
+        }))
+        .sort((left, right) => right.minScore - left.minScore || left.code.localeCompare(right.code));
       return send(reply, 200, {
         ...cycle,
         recap: {
           participants: REVIEW_STATUSES.filter((status) => status !== "REMOVED").reduce((sum, status) => sum + statusCounts[status], 0),
           byStatus: statusCounts,
-          byPredicate: cycle.rubric.predicates.map((predicate) => ({ ...predicate, count: predicateCounts.get(predicate.code) ?? 0 })),
+          byPredicate: [
+            ...cycle.rubric.predicates.map((predicate) => ({ ...predicate, count: predicateCounts.get(predicate.code) ?? 0 })),
+            ...extraPredicates,
+          ],
           byRubricVersion: byRubric.rows.map(listItem),
           objectionsOpen: objections.rows[0]?.open ?? 0,
           raterMissing: raters.rows[0]?.missing ?? 0,

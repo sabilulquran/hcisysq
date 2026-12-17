@@ -31,6 +31,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { Pool, type PoolClient } from "pg";
+import { z } from "zod";
 
 import {
   AccountActivationService,
@@ -113,10 +114,14 @@ async function main(): Promise<void> {
     console.log(`Peran demo Direktur         : ${director ?? "tidak ada pegawai aktif berjabatan Direktur"}`);
     if (failures.length) {
       console.log("");
-      console.log(`Gagal diaktifkan: ${failures.length}`);
+      console.log(
+        `Gagal diaktifkan: ${failures.length}. Akun berikut sekarang tanpa kata sandi ` +
+          "dan tidak bisa masuk sampai perintah ini dijalankan ulang:",
+      );
       for (const failure of failures.slice(0, 10)) {
         console.log(`  - ${failure.email}: ${failure.reason}`);
       }
+      if (failures.length > 10) console.log(`  … dan ${failures.length - 10} lagi`);
     }
     console.log("");
     console.log("Kode authenticator Super Admin: npm --workspace @hcis/api run demo:totp");
@@ -190,6 +195,9 @@ async function ensureSuperAdminCredential(
       },
     },
   );
+  if (result.error) {
+    throw new Error(`Break-glass credential rotation could not start: ${result.error.message}`);
+  }
   if (result.status !== 0) {
     throw new Error("Break-glass credential rotation failed; see the error above.");
   }
@@ -294,7 +302,14 @@ async function seedDirectorRole(pool: Pool): Promise<string | null> {
   return row.email;
 }
 
-/** Keeps the unique index on lower(email) happy without inventing a second address for anyone. */
+/**
+ * Keeps the unique index on lower(email) happy without inventing a second address for anyone.
+ *
+ * The employee's own address is used only when it really is an address: the
+ * administration route refuses anything else, and an HR import that left a dash
+ * or a telephone number behind would otherwise become an account nobody can
+ * type at the sign-in form, with the usable fallback never reached.
+ */
 async function freeEmail(
   pool: Pool | PoolClient,
   preferred: string | null,
@@ -302,7 +317,7 @@ async function freeEmail(
   employeeId: string,
 ): Promise<string> {
   const candidates = [
-    preferred?.trim().toLowerCase() || null,
+    emailOrNull(preferred),
     employeeNumber ? `pegawai-${employeeNumber.toLowerCase()}@demo.hcis.local` : null,
     `pegawai-${employeeId}@demo.hcis.local`,
   ].filter((value): value is string => Boolean(value));
@@ -312,6 +327,13 @@ async function freeEmail(
     if (taken.rowCount === 0) return candidate;
   }
   throw new Error(`No free email address for employee ${employeeId}.`);
+}
+
+/** The same shape check the administration route makes before it creates an account. */
+function emailOrNull(value: string | null): string | null {
+  const candidate = value?.trim().toLowerCase();
+  if (!candidate) return null;
+  return z.string().email().max(254).safeParse(candidate).success ? candidate : null;
 }
 
 main().catch((error: unknown) => {

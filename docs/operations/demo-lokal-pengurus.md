@@ -39,9 +39,15 @@ Mematikan database setelah selesai:
 
 ## 2. Akun demo
 
-Semua akun memakai **kata sandi seragam yang disepakati**. Kata sandi itu tidak
-ditulis di repository; nilainya ada di `apps/api/.env.local` pada laptop
-(`HCIS_DEMO_PASSWORD`), yang tidak pernah masuk git.
+Semua akun pegawai dan organ memakai **kata sandi seragam 12 karakter yang
+disepakati**. Panjangnya 12 karena itulah minimum yang sudah berlaku di HCIS
+untuk kata sandi aktivasi; aturannya tidak diubah sedikit pun untuk demo.
+Akun **Super Admin** memakai kata sandi sendiri sepanjang **14 karakter**, karena
+jalur break-glass Super Admin memang menuntut minimum yang lebih panjang.
+
+Kedua kata sandi itu tidak ditulis di repository; nilainya ada di
+`apps/api/.env.local` pada laptop (`HCIS_DEMO_PASSWORD` dan
+`HCIS_DEMO_SUPER_ADMIN_PASSWORD`), yang tidak pernah masuk git.
 
 | Email | Peran saat demo | Yang terlihat |
 | --- | --- | --- |
@@ -55,6 +61,10 @@ akun lain boleh dipakai bila ingin menunjukkan unit tertentu. Emailnya sama deng
 email pegawai di HCIS; pegawai yang di data tidak punya email memakai
 `pegawai-<nomor induk>@demo.hcis.local`.
 
+Akun-akun itu diaktifkan lewat **alur aktivasi akun yang sesungguhnya** — persis
+yang dilalui pegawai ketika mengikuti tautan aktivasinya. Skrip demo tidak menulis
+`password_hash` sendiri.
+
 ### Kode autentikator Super Admin
 
 Akun Super Admin tetap wajib memakai autentikator — aturan itu dijaga oleh database
@@ -64,8 +74,13 @@ dan tidak dilonggarkan untuk demo. Kode enam digit yang sedang berlaku dicetak o
 $env:HCIS_DEMO_SEED="1"; npm run demo:totp
 ```
 
-Kode berganti tiap 30 detik. Bila ingin memakai ponsel, URI untuk dipindai ke
-aplikasi autentikator dicetak oleh `npm run demo:logins`.
+Kode berganti tiap 30 detik, dan perintah ini cukup untuk seluruh demo — tidak
+perlu memindai apa pun ke ponsel. Bila tetap ingin memakai aplikasi autentikator di
+ponsel, rotasikan kredensialnya sendiri dan pindai URI yang dicetaknya:
+
+```powershell
+$env:HCIS_ALLOW_BREAK_GLASS="1"; $env:HCIS_BREAK_GLASS_PASSWORD="<kata sandi Super Admin 14 karakter>"; npm run auth:break-glass -- --rotate-credential --reason "menyiapkan autentikator demo" --apply
+```
 
 ## 3. Yang tidak muncul di mode lokal
 
@@ -117,6 +132,12 @@ menolak jalan bila `DATABASE_URL` bukan localhost.
 
 Hal-hal berikut diputuskan tanpa dasar dokumen dan boleh diubah owner.
 
+- **Isi kata sandi demo dipilih sendiri** (keputusan owner 17 Desember 2026: "kalau
+  memang harus 12 ya sudah buat 12 sesuai aturan"). Yang 12 karakter mengulang pola
+  angka yang diminta owner di awal sampai cukup panjang, dan yang 14 karakter untuk
+  Super Admin meneruskan pola angka yang sama — keduanya hanya angka berurutan,
+  supaya tidak ada salah ketik di depan hadirin. Nilainya hanya ada di
+  `apps/api/.env.local`.
 - **Peran Direktur dipasang khusus untuk demo.** Production tidak memiliki satu pun
   penugasan peran `director`, jadi akun Direktur akan terlihat persis seperti pegawai
   biasa. Skrip `demo:logins` memberi peran `director` dan `management` (cakupan
@@ -139,17 +160,24 @@ Hal-hal berikut diputuskan tanpa dasar dokumen dan boleh diubah owner.
 - Skrip `demo:anonymize` dan `demo:logins` menolak berjalan kecuali `DATABASE_URL`
   menunjuk `127.0.0.1`, `localhost` atau `::1`, **dan** flag `HCIS_DEMO_ANONYMIZE=1`
   atau `HCIS_DEMO_SEED=1` dipasang secara eksplisit.
-- Tidak ada aturan panjang kata sandi yang dilonggarkan. Kata sandi demo ditulis
-  langsung sebagai hash melalui `hashPassword` milik aplikasi; validator aktivasi
-  (minimal 12 karakter) dan bootstrap Super Admin (minimal 14 karakter) tidak
-  disentuh sama sekali.
+- Tidak ada aturan panjang kata sandi yang dilonggarkan, **dan tidak ada yang
+  dilewati**. Akun pegawai dan organ diaktifkan lewat
+  `AccountActivationService.issue` / `.activate` yang sama dengan yang dipakai
+  halaman aktivasi, sehingga kata sandi demo harus lolos `assertActivationPassword`
+  (minimal 12 karakter) seperti kata sandi siapa pun. Kredensial Super Admin
+  dirotasi lewat perintah break-glass AUTH-014 §3.2 yang sebenarnya, dengan
+  minimum 14 karakternya sendiri. Skrip demo tidak pernah menulis `password_hash`.
+- Perintah break-glass mencetak rahasia autentikator dan kode pemulihan. Skrip demo
+  membuang stdout-nya dengan sengaja, supaya rahasia itu tidak pernah mampir ke log,
+  transkrip, atau laporan. Rahasianya hanya ada tersegel di database.
 - Skrip tidak ikut dibangun ke `dist/`: keduanya berada di `apps/api/scripts/demo/`,
   di luar `src/`.
 
 ## 7. Catatan tambahan
 
-- Menjalankan ulang `demo:logins` **tidak** mengganti rahasia autentikator Super Admin, jadi
-  aplikasi autentikator yang sudah dipindai tetap berlaku setelah data disegarkan. Untuk
-  sengaja mengganti rahasianya: `$env:HCIS_DEMO_ROTATE_TOTP="1"` sebelum menjalankan perintah.
+- Menjalankan ulang `demo:logins` **tidak** mengganti rahasia autentikator Super Admin selama
+  kata sandinya masih cocok, jadi aplikasi autentikator yang sudah dipindai tetap berlaku
+  setelah data disegarkan. Rotasi hanya terjadi bila kata sandinya berubah atau akunnya
+  belum punya autentikator sama sekali.
 - Baris slip yang di production bernilai nol tetap nol, supaya slip tidak terlihat seolah
   semua orang menerima semua tunjangan.

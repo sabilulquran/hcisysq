@@ -153,6 +153,37 @@ Bagian dari temuan security review `SEC-REV-2026-10-16`.
 - Klien tanpa `Sec-Fetch-Site` dan tanpa `Origin` (perangkat, token mesin, skrip) tidak membawa risiko cookie browser dan tetap diterima; route-nya tetap dijaga autentikasi masing-masing.
 - Frontend tidak berubah: SPA memanggil `/api` dari origin yang sama.
 
+## AUTH-016 — Keluar dari Akun SQ ikut menutup HCIS
+
+**Status:** ACCEPTED (owner, 2026-12-17: "Kerjakan sekarang, jangan sampai bagian lain rusak").
+
+Temuan (2026-12-16): pegawai keluar dari SQ Hub, akun lain masuk di browser yang sama, lalu HCIS terbuka sebagai pegawai tadi. Sesi HCIS berdiri sendiri sampai 8 jam dan tidak ada yang memberitahunya bahwa sesi Akun SQ sudah berakhir. Akun kedua tidak mendapat akses; sesi lama di browser itu yang terpakai lagi.
+
+**Lapis 1 — pemberitahuan keluar (OpenID Connect Back-Channel Logout 1.0).**
+
+- Saat masuk lewat Akun SQ, `auth_sessions.oidc_sid` menyimpan klaim `sid` dari ID token (migration `0202`, nullable).
+- Akun SQ memanggil `POST /auth/oidc/backchannel-logout` antar-server dengan `logout_token`. Token harus ditandatangani realm (asimetris), `iss`/`aud` cocok, berumur paling lama 2 menit, membawa `jti`, `sid`, dan event back-channel logout, serta tidak membawa `nonce`. Karena itu ID token tidak bisa dipakai untuk mengeluarkan orang.
+- Yang ditutup **hanya** sesi dengan `sid` yang persis sama. Perangkat lain milik orang yang sama, sesi lokal, dan sesi sebelum migration tidak disentuh. Token tanpa `sid` ditolak, tidak diperluas ke semua sesi orang itu.
+- Sesi aplikasi seluler yang lahir dari sesi Akun SQ yang sama ikut tertutup; itu memang login yang sama.
+- Sesi Akun SQ yang habis waktu **tidak** mengirim pemberitahuan (diuji pada Keycloak 26.7.2), jadi tidak menambah login ulang.
+
+**Lapis 2 — orang lain masuk di browser yang sama.** Begitu callback membuktikan siapa yang masuk, sesi HCIS lama di browser itu ditutup bila milik identitas lain, sebelum pemeriksaan akses. Orang baru yang tidak punya akses HCIS karenanya tidak mewarisi sesi lama. Identitas yang sama tidak memutus tab yang sudah terbuka.
+
+**Setelan Akun SQ (wajib, klien `hcis`).** `backchannel.logout.url` menunjuk endpoint di atas, `backchannel.logout.session.required=true`, dan **`frontchannelLogout=false`**: selama `frontchannelLogout` menyala, Keycloak 26.7.2 tidak memanggil alamat back-channel pada logout dari browser (diuji). Di Mi8 alamatnya loopback API, sehingga tidak bergantung pada tunnel.
+
+- Audit: `auth.backchannel_logout` dan `auth.session.identity_changed`, masing-masing pada akun yang sesinya ditutup. `sid` dan token tidak ditulis ke log.
+- Failure: HCIS mati atau menolak tidak menggagalkan logout di Akun SQ; sesi HCIS lalu ditutup oleh lapis 2 atau habis waktu. Kunci realm tidak terbaca: `503`. Token tidak sah: `400`.
+- Batas yang diketahui: (1) logout yang jatuh tepat di sela penukaran kode dan pembuatan sesi (paling lama beberapa detik) tidak menutup sesi yang baru lahir itu; (2) sesi HCIS bisa hidup lebih lama daripada sesi Akun SQ asalnya yang habis waktu, dan logout dari sesi Akun SQ berikutnya tidak mengenal HCIS. Keduanya ditutup lapis 2 begitu orang lain masuk HCIS lewat Akun SQ, atau habis pada TTL sesi.
+- Rollback: kosongkan `backchannel.logout.url` dan kembalikan `frontchannelLogout`; kolom boleh tetap ada.
+
+Acceptance:
+
+- AUTH-016-A: keluar dari SQ Hub membuat sesi HCIS di browser itu tidak berlaku.
+- AUTH-016-B: sesi HCIS orang yang sama di perangkat lain tetap berlaku.
+- AUTH-016-C: login identitas lain menutup sesi lama, termasuk bila loginnya ditolak.
+- AUTH-016-D: token palsu, basi, milik klien lain, atau ID token ditolak tanpa menyentuh sesi.
+- AUTH-016-E: sesi Akun SQ yang habis waktu tidak mengakhiri sesi HCIS.
+
 ## Permission dan authorization
 
 Account menu tidak memberikan capability baru. Menampilkan `Akun Saya` atau `Keluar` tidak mengubah role, scope, Application Access, maupun permission domain.

@@ -77,6 +77,8 @@ const EXPECTED_PUBLIC_URLS = [
   "/auth/mobile/exchange",
   "/auth/mobile/start",
   "/auth/mode",
+  // AUTH-016: Akun SQ posts a signed logout token here; the signature is the credential.
+  "/auth/oidc/backchannel-logout",
   "/auth/oidc/start",
   "/health",
   "/iclock/*",

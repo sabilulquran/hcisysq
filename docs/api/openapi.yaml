@@ -401,6 +401,37 @@ paths:
         '404':
           description: App sign-in is not configured on this environment
 
+  # AUTH-016: called by Akun SQ, server to server, never by a browser.
+  /auth/oidc/backchannel-logout:
+    post:
+      tags: [Session]
+      operationId: receiveBackchannelLogout
+      summary: End the HCIS sessions of an Akun SQ session that has ended
+      description: >-
+        OpenID Connect Back-Channel Logout 1.0. Ends exactly the HCIS sessions created from the Akun
+        SQ session named by the token's `sid`; other devices of the same person are untouched. The
+        signed token is the only credential. Repeating a call is harmless.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [logout_token]
+              properties:
+                logout_token:
+                  type: string
+      responses:
+        '200':
+          description: Accepted, whether or not a session was still open
+        '400':
+          description: Missing, malformed, wrongly signed, expired, or sid-less logout token
+        '404':
+          description: Akun SQ sign-in is not enabled on this environment
+        '503':
+          description: Akun SQ signing keys could not be read
+
   /auth/launcher:
     get:
       tags: [Session]

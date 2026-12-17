@@ -170,6 +170,8 @@ export class AuthService {
     accountId: string,
     context: RequestContext,
     auditEvent = "auth.session.created",
+    /** AUTH-016: the Akun SQ session this sign-in came from; null when there is none. */
+    oidcSid: string | null = null,
   ): Promise<{ session: AuthSessionResult; setCookie: string; token: string }> {
     const account = await this.findAccountById(accountId);
     if (!account || account.status !== "active") {
@@ -181,7 +183,7 @@ export class AuthService {
       await this.audit("auth.login.employment_ended", context, account.id, account.email);
       throw new AuthError(403, "EMPLOYMENT_ENDED", "Hubungan kerja sudah berakhir, sehingga akun HCIS tidak aktif.");
     }
-    return this.createSession(account, context, auditEvent);
+    return this.createSession(account, context, auditEvent, oidcSid);
   }
 
   async getSession(token: string | null): Promise<AuthSessionResult | null> {
@@ -293,6 +295,58 @@ export class AuthService {
   }
 
   /**
+   * AUTH-016: Akun SQ ended one of its sessions, so every HCIS session that came from it ends too.
+   * Only an exact `sid` matches: the same person's sessions on other devices, and sessions older
+   * than the column, are left alone. Repeating the call changes nothing.
+   */
+  async endSessionsOfOidcSid(sid: string, context: RequestContext): Promise<number> {
+    return this.revokeAndAudit("s.oidc_sid = $1", [sid], "auth.backchannel_logout", context);
+  }
+
+  /**
+   * AUTH-016: ends the session behind `token` when it belongs to anyone but `identity`. The same
+   * person signing in again keeps it, so their other open tabs are not interrupted.
+   */
+  async endSessionOfOtherIdentity(
+    token: string,
+    identity: { issuer: string; subject: string },
+    context: RequestContext,
+  ): Promise<boolean> {
+    return (await this.revokeAndAudit(
+      `s.token_hash = $1
+        AND (a.identity_issuer IS DISTINCT FROM $2 OR a.identity_subject IS DISTINCT FROM $3)`,
+      [hashSessionToken(token), identity.issuer, identity.subject],
+      "auth.session.identity_changed",
+      context,
+    )) > 0;
+  }
+
+  /** `condition` is always one of the two literals above, never anything from a request. */
+  private async revokeAndAudit(
+    condition: string,
+    params: string[],
+    eventType: string,
+    context: RequestContext,
+  ): Promise<number> {
+    const result = await this.pool.query<{ accountId: string; email: string }>(
+      `
+        UPDATE auth_sessions s
+        SET revoked_at = now(),
+          oidc_id_token_ciphertext = NULL, oidc_id_token_iv = NULL, oidc_id_token_tag = NULL
+        FROM accounts a
+        WHERE s.account_id = a.id
+          AND s.revoked_at IS NULL
+          AND s.expires_at > now()
+          AND ${condition}
+        RETURNING a.id AS "accountId", a.email
+      `,
+      params,
+    );
+    for (const row of result.rows) await this.audit(eventType, context, row.accountId, row.email);
+    return result.rows.length;
+  }
+
+  /**
    * MOBILE-002 M-08: keeps the ID token of a session that has no browser to hold it, encrypted
    * like the MFA secret. What this buys is narrow and worth stating exactly: the token is not
    * stored on the device BETWEEN sign-in and sign-out. It does reach the app at sign-out, inside
@@ -320,6 +374,7 @@ export class AuthService {
     account: AccountRow,
     context: RequestContext,
     auditEvent: string,
+    oidcSid: string | null = null,
   ): Promise<{ session: AuthSessionResult; setCookie: string; token: string }> {
     const { token, hash } = generateSessionToken();
     const sessionId = randomUUID();
@@ -328,10 +383,10 @@ export class AuthService {
     await this.pool.query(
       `
         INSERT INTO auth_sessions (
-          id, account_id, token_hash, expires_at, ip_address, user_agent
-        ) VALUES ($1, $2, $3, $4, $5, $6)
+          id, account_id, token_hash, expires_at, ip_address, user_agent, oidc_sid
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)
       `,
-      [sessionId, account.id, hash, expiresAt, context.ipAddress, context.userAgent],
+      [sessionId, account.id, hash, expiresAt, context.ipAddress, context.userAgent, oidcSid],
     );
 
     await this.audit(auditEvent, context, account.id, account.email);

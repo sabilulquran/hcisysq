@@ -19,6 +19,8 @@ export interface OidcIdentity {
   subject: string;
   /** Raw ID token, kept only so RP-initiated logout can send it as id_token_hint. */
   idToken?: string;
+  /** AUTH-016: the Akun SQ session behind this sign-in; back-channel logout names it again. */
+  sid?: string;
 }
 
 export class OidcProvider {
@@ -75,6 +77,7 @@ export class OidcProvider {
       issuer: this.issuer,
       subject: claims.sub,
       ...(typeof tokens.id_token === "string" && tokens.id_token ? { idToken: tokens.id_token } : {}),
+      ...(typeof claims.sid === "string" && claims.sid ? { sid: claims.sid } : {}),
     };
   }
 

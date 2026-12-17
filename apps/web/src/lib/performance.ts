@@ -10,6 +10,8 @@ export type ReviewAction =
   | "rate" | "finalize" | "return" | "uphold-objection" | "reject-objection" | "assign-rater" | "remove";
 /** D-17: the employee's single objection to the rater's score, before HC validates it. */
 export type ObjectionStatus = "OPEN" | "UPHELD" | "REJECTED" | "WAIVED";
+/** D-20: a rubric version covers every job (`DEFAULT`) or a named group of them (`JOB_GROUP`). */
+export type RubricScope = "DEFAULT" | "JOB_GROUP";
 
 export interface Pagination {
   page: number;
@@ -138,6 +140,53 @@ export interface CycleInput {
   rubric?: Rubric;
 }
 
+/** D-19/D-20: a dated rubric version. Append-only — the row itself is the audit record. */
+export interface RubricVersion {
+  id: string;
+  version: number;
+  scope: RubricScope;
+  name: string;
+  effectiveFrom: string;
+  jobClassificationCodes: string[];
+  rubric: Rubric;
+  /** Where the numbers come from: the decision, decree, or meeting HC typed in. */
+  source: string;
+  note: string | null;
+  createdAt: string;
+  createdByName: string | null;
+  /** How many reviews are already scored against it, so HC sees what is in use. */
+  reviewCount: number;
+}
+
+export interface RubricVersionPage {
+  items: RubricVersion[];
+  pagination: Pagination;
+  /** The version an employee with no covered job is scored against today. */
+  defaultVersion: number | null;
+}
+
+export interface RubricVersionInput {
+  name: string;
+  scope: RubricScope;
+  effectiveFrom: string;
+  indicators: Indicator[];
+  predicates: Predicate[];
+  source: string;
+  jobClassificationCodes?: string[];
+  note?: string | null;
+}
+
+/** ORG-011 catalog entry, used only to pick the codes a JOB_GROUP version covers. */
+export interface JobClassification {
+  id: string;
+  code: string;
+  name: string;
+  family: "FUNCTIONAL" | "STRUCTURAL" | "SUPPORT";
+  active: boolean;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+}
+
 export class PerformanceApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
     super(message);
@@ -192,6 +241,14 @@ export const getTeamReviews = (page = 1, status?: ReviewStatus | "") =>
 export const getTeamReview = (id: string) => get<ReviewDetail>(`/performance/team/${id}`);
 export const submitRating = (id: string, input: { scores: Scores; strengths: string | null; improvements: string | null; note: string | null }) =>
   send<{ status: ReviewStatus; predicateLabel: string; finalScore: number }>("POST", `/performance/team/${id}/rating`, input);
+
+export const getRubricVersions = (page = 1) =>
+  get<RubricVersionPage>(`/admin/performance/rubric-versions${query({ page })}`);
+export const createRubricVersion = (input: RubricVersionInput) =>
+  send<{ id: string; version: number }>("POST", "/admin/performance/rubric-versions", input);
+/** ORG-011 catalog, for picking the job classification codes a JOB_GROUP version covers. */
+export const getJobClassifications = (page = 1) =>
+  get<{ classifications: JobClassification[]; pagination: Pagination }>(`/admin/job-classifications${query({ page, pageSize: 100 })}`);
 
 export const getCycles = (page = 1, status?: CycleStatus | "") =>
   get<Page<CycleSummary>>(`/admin/performance/cycles${query({ page, status })}`);
@@ -359,7 +416,8 @@ export function periodDefaultsFor(kind: CycleKind, from = jakartaToday()): { per
   return { periodStart: `${from.slice(0, 7)}-01`, periodEnd: last, name: `Penilaian kinerja ${label}` };
 }
 
-function jakartaToday() {
+/** Today in Jakarta, the date the API also reasons with. */
+export function jakartaToday() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 

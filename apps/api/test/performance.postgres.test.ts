@@ -699,6 +699,46 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
     expect((await rate(reviewId, { TASK_RESULT: 4, AKHLAK: 2 })).json()).toMatchObject({ finalScore: 3, predicateCode: "B" });
   });
 
+  it("PERF-002-E/F: the recap counts predicates that only a job-group rubric names", async () => {
+    const suffix = randomUUID().slice(0, 8).toUpperCase().replace(/[^A-Z0-9]/g, "X");
+    const guru = `GURU_${suffix}`;
+    await bindJob(people.employee.employeeId, guru);
+
+    actAs("hc", HC);
+    // A group rubric whose predicate codes are its own, which is exactly what the cycle recap
+    // used to drop: it only knew the codes of the cycle's own rubric (PERF-001 §15.1 TL-1).
+    const created = await app.inject({
+      method: "POST", url: "/admin/performance/rubric-versions",
+      payload: {
+        name: "Rubrik guru dengan predikat sendiri", scope: "JOB_GROUP", effectiveFrom: "2026-11-18",
+        source: "PERF-002", jobClassificationCodes: [guru],
+        indicators: [{ code: "AKHLAK", label: "Akhlak dan adab", description: "", weight: 100 }],
+        predicates: [
+          { code: "ISTIMEWA", label: "Istimewa", minScore: 3.5 },
+          { code: "LAYAK", label: "Layak", minScore: 1 },
+        ],
+      },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+
+    const { cycleId, reviewOf } = await openCycleWith(0, ["employee", "other"]);
+    const mine = reviewOf("employee");
+    // D-08: the rater may only score once the self-assessment is in or its deadline has passed.
+    expect((await selfAssess(mine, { AKHLAK: 3 })).statusCode).toBe(200);
+    expect((await rate(mine, { AKHLAK: 4 })).json()).toMatchObject({ predicateCode: "ISTIMEWA" });
+    expect((await waiveObjection(mine)).statusCode).toBe(200);
+    actAs("hc", HC);
+    expect((await app.inject({ method: "POST", url: `/admin/performance/reviews/${mine}/finalize` })).statusCode).toBe(200);
+
+    const recap = (await app.inject({ method: "GET", url: `/admin/performance/cycles/${cycleId}` })).json().recap;
+    const rows = recap.byPredicate as Array<{ code: string; label: string; count: number }>;
+    // Every finalized review is in some row, and the extra code carries its own label.
+    expect(rows.reduce((sum, row) => sum + row.count, 0)).toBe(1);
+    expect(rows.find((row) => row.code === "ISTIMEWA")).toMatchObject({ label: "Istimewa", count: 1 });
+    // The cycle's own predicates stay listed, at zero.
+    expect(rows.find((row) => row.code === "A")).toMatchObject({ count: 0 });
+  });
+
   it("PERF-001-O/D-17: the employee objects once, HC decides, and nothing is finalized meanwhile", async () => {
     const { cycleId, reviewOf } = await openCycleWith(0, ["employee"]);
     const reviewId = reviewOf("employee");

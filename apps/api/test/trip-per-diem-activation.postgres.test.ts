@@ -131,10 +131,25 @@ describe.skipIf(!allowed)("TRIP-002 D-22: saklar uang saku perjalanan dinas (Pos
     //
     // Nothing outside this transaction changes, and a parallel suite's own people are invisible
     // to it anyway.
-    await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
-    await client.query(
-      "UPDATE employees SET status = 'resigned' WHERE status = 'active' AND removed_at IS NULL",
-    );
+    //
+    // Those same parallel suites are why this is attempted more than once. Under REPEATABLE
+    // READ the UPDATE raises 40001 ("could not serialize access due to concurrent delete") when
+    // it waits on a row that another suite then commits — a race the shared database makes
+    // unavoidable and that only widens as the suite grows. Nothing is at stake when it happens:
+    // the transaction holds this one statement and nothing else, so it simply starts again.
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+        await client.query(
+          "UPDATE employees SET status = 'resigned' WHERE status = 'active' AND removed_at IS NULL",
+        );
+        break;
+      } catch (error) {
+        if (attempt >= 5 || (error as { code?: string }).code !== "40001") throw error;
+        await client.query("ROLLBACK");
+        await client.query("BEGIN");
+      }
+    }
     const transactionPool = savepointPool(client);
 
     // Production runs LEGACY everywhere; the leave half of this file depends on that.

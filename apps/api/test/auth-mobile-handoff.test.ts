@@ -33,6 +33,7 @@ import {
   MobileHandoffStore,
   mobileFlowCookieName,
 } from "../src/modules/auth/mobile-handoff.js";
+import { gateMarker } from "../src/modules/auth/gate.js";
 import { OidcLoginService } from "../src/modules/auth/oidc-service.js";
 import { registerAuthRoutes } from "../src/modules/auth/routes.js";
 import { AuthService } from "../src/modules/auth/service.js";
@@ -210,6 +211,7 @@ describe("the sign-in a native app starts", () => {
     `${mobileFlowCookieName(stateHash(state), false)}=${value}`;
   const setCookies = (value: string | string[] | undefined) => [value ?? []].flat();
 
+  const SID = "sso-synthetic";
   const principal = {
     id: "synthetic-account",
     email: "staff@example.org",
@@ -221,6 +223,9 @@ describe("the sign-in a native app starts", () => {
     token: TOKEN,
     idToken: null,
     returnTo: null,
+    // SQ-GATE: a successful callback always writes the shared marker; the account did not change.
+    accountChanged: false,
+    gateMarker: gateMarker(SID),
   };
 
   let app: FastifyInstance;
@@ -322,12 +327,13 @@ describe("the sign-in a native app starts", () => {
     );
   });
 
-  it("leaves a browser sign-in exactly as it was", async () => {
+  it("leaves a browser sign-in exactly as it was, plus the gate marker", async () => {
     vi.spyOn(OidcLoginService.prototype, "complete").mockResolvedValue(success);
     const response = await callback("state-1", stateCookie("state-1"));
     expect(response.headers.location).toBe("/");
     expect(setCookies(response.headers["set-cookie"])).toEqual([
       "hcis_session=opaque; HttpOnly",
+      `sq_gerbang=${gateMarker(SID)}; Path=/; HttpOnly; SameSite=Lax`,
       "hcis_oidc_id_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
       `hcis_oidc_state_${stateHash("state-1").slice(0, 32)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
     ]);

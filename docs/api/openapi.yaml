@@ -456,6 +456,41 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
+  /auth/sesi:
+    get:
+      tags: [Session]
+      operationId: getSessionIdentity
+      summary: The account this browser is signed in as, for a refusal screen
+      description: >-
+        SQ Suite app-shell rule ("Wajib untuk aplikasi baru"): a refusal screen must name the
+        account it is refusing. Reads the session cookie and nothing else — no Application Access
+        check and no permission check — so it still answers while every other route is refusing.
+        The SQ-GATE per-request check still applies, so it never names an account whose Akun SQ
+        session has been replaced. Carries no NIP, NIK or e-mail address.
+      responses:
+        '200':
+          description: Display name and Akun SQ username of the session behind the cookie
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [displayName, username]
+                properties:
+                  displayName:
+                    type: string
+                    description: The employee's name, or the local part of the account e-mail when there is no employee record.
+                  username:
+                    type: string
+                    nullable: true
+                    description: >-
+                      `preferred_username` of the Akun SQ session. Null for a local sign-in and
+                      for sessions created before migration 0203.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
   /leave/me/summary:
     $ref: './leave.openapi.yaml#/paths/~1leave~1me~1summary'
   /leave/me/annual/preview:

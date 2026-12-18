@@ -8,7 +8,8 @@ import type { AuthService } from "../src/modules/auth/service.js";
 
 // AUTH-002-INVITE §5: first Akun SQ sign-in of an invited account with an open invitation.
 const context = { ipAddress: "127.0.0.1", userAgent: "vitest" };
-const identity = { issuer: "https://login.example.test/realms/sq-staff", subject: "kc-subject-1" };
+// SQ-GATE: Keycloak always sends `sid`, and the callback refuses an ID token without one.
+const identity = { issuer: "https://login.example.test/realms/sq-staff", subject: "kc-subject-1", sid: "sso-1" };
 const invitedAccount = {
   id: "00000000-0000-4000-8000-000000000031",
   email: "staff@example.org",

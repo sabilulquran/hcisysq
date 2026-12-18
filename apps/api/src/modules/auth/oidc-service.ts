@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 
 import { activateInvitedAccountOnSignIn, INVITATION_VALID_DAYS } from "./activation-invitation.js";
 import { ApplicationAccessError, SqHubApplicationAccessClient } from "./application-access.js";
+import { gateMarker } from "./gate.js";
 import { OidcProvider, type OidcIdentity } from "./oidc-provider.js";
 import { safeReturnTo } from "./return-to.js";
 import {
@@ -22,13 +23,32 @@ export type OidcCallbackRefusal =
   | "MISSING_STATE"
   | "UNBOUND_BROWSER"
   | "TRANSACTION_NOT_FOUND"
-  | "PROVIDER_REJECTED";
+  | "PROVIDER_REJECTED"
+  /** SQ-GATE §4.2.2: the ID token carried no `sid`. */
+  | "SID_MISSING";
 
 interface OidcTransactionRow {
   codeVerifier: string;
   nonce: string;
   returnTo: string | null;
+  /** SQ-GATE §4.1: this request went out with `prompt=none`. */
+  silent: boolean;
 }
+
+/**
+ * SQ-GATE §4.2.3: the silent check found no Akun SQ session. Nobody is signed in to this browser
+ * any more, so the local session is revoked and the browser goes to the ordinary start route.
+ * It is not a failure and never reaches a screen.
+ */
+export class OidcSilentLoginRequired extends Error {
+  constructor(readonly returnTo: string | null) {
+    super("the silent gate check found no Akun SQ session");
+    this.name = "OidcSilentLoginRequired";
+  }
+}
+
+/** Akun SQ's answers to `prompt=none` that mean "there is no session here", not "this failed". */
+const SILENT_NO_SESSION_ERRORS = new Set(["login_required", "interaction_required"]);
 
 interface MappedAccountRow {
   id: string;
@@ -45,17 +65,22 @@ export class OidcLoginService {
     private readonly auth: AuthService,
   ) {}
 
-  /** `returnTo` is validated again here; an unsafe value is dropped, not stored. */
-  async begin(returnTo?: string | null): Promise<{ url: URL; stateHash: string }> {
-    const { url, transaction } = await this.provider.createAuthorizationRequest();
+  /**
+   * `returnTo` is validated again here; an unsafe value is dropped, not stored.
+   * SQ-GATE §4.1: `silent` sends `prompt=none` and marks the transaction, so the callback can
+   * tell a gate check that found nobody from a sign-in that failed.
+   */
+  async begin(returnTo?: string | null, options: { silent?: boolean } = {}): Promise<{ url: URL; stateHash: string }> {
+    const silent = options.silent === true;
+    const { url, transaction } = await this.provider.createAuthorizationRequest({ silent });
     const stateHash = this.hashState(transaction.state);
 
     await this.pool.query("DELETE FROM auth_oidc_transactions WHERE expires_at <= now()");
     await this.pool.query(
       `
         INSERT INTO auth_oidc_transactions (
-          state_hash, code_verifier, nonce, return_to, expires_at
-        ) VALUES ($1, $2, $3, $4, now() + ($5 * interval '1 minute'))
+          state_hash, code_verifier, nonce, return_to, expires_at, silent
+        ) VALUES ($1, $2, $3, $4, now() + ($5 * interval '1 minute'), $6)
       `,
       [
         stateHash,
@@ -63,6 +88,7 @@ export class OidcLoginService {
         transaction.nonce,
         safeReturnTo(returnTo),
         TRANSACTION_TTL_MINUTES,
+        silent,
       ],
     );
 
@@ -89,6 +115,10 @@ export class OidcLoginService {
     token: string;
     idToken: string | null;
     returnTo: string | null;
+    /** SQ-GATE §4.2.5: the browser's previous session belonged to another account. */
+    accountChanged: boolean;
+    /** SQ-GATE §4.2.5: the marker to write into `sq_gerbang`. */
+    gateMarker: string;
   }> {
     const state = callbackUrl.searchParams.get("state");
     if (!state) {
@@ -114,6 +144,15 @@ export class OidcLoginService {
       );
     }
 
+    // SQ-GATE §4.2.3: `prompt=none` with no Akun SQ session behind the browser. Nobody is signed
+    // in here any more, which is an answer, not a failure: the caller revokes the local session
+    // and starts an ordinary sign-in. Checked before the code exchange, which has nothing to work
+    // with anyway.
+    const providerError = callbackUrl.searchParams.get("error");
+    if (transaction.silent && providerError && SILENT_NO_SESSION_ERRORS.has(providerError)) {
+      throw new OidcSilentLoginRequired(safeReturnTo(transaction.returnTo));
+    }
+
     let identity: OidcIdentity;
     try {
       identity = await this.provider.completeAuthorization(callbackUrl, {
@@ -130,10 +169,27 @@ export class OidcLoginService {
       );
     }
 
-    // AUTH-016: Akun SQ has just said who is at this browser. A session HCIS still holds here for
-    // somebody else ends now, before any check below can refuse the newcomer and send them back to
-    // a page that would open that other person's account.
-    if (previousToken) await this.auth.endSessionOfOtherIdentity(previousToken, identity, context);
+    // SQ-GATE §4.2.2: without `sid` there is no Akun SQ session to bind this session to, and the
+    // one-browser-one-account rule cannot be enforced at all. No session is created.
+    // `backchannel.logout.session.required=true` makes Keycloak always send it.
+    if (!identity.sid) {
+      await this.audit("auth.oidc.callback.invalid", context, null, null, "SID_MISSING");
+      throw new AuthError(
+        401,
+        "OIDC_SID_MISSING",
+        "Respons Akun SQ tidak menyertakan sesi, sehingga masuk tidak dapat dilanjutkan.",
+      );
+    }
+
+    // SQ-GATE §4.2.4: the session this browser already holds ends now, whoever it belonged to —
+    // before any check below can refuse the newcomer and send them back to a page that would open
+    // somebody else's account. `previous` also says whether the account really changed, which is
+    // what decides the one-time notice.
+    const previous = previousToken
+      ? await this.auth.revokePreviousBrowserSession(previousToken, context)
+      : null;
+    const accountChanged = previous !== null
+      && (previous.issuer !== identity.issuer || previous.subject !== identity.subject);
 
     const account = await this.findMappedAccount(identity);
     if (!account) {
@@ -199,13 +255,16 @@ export class OidcLoginService {
       account.id,
       context,
       auditEvent,
-      identity.sid ?? null,
+      identity.sid,
+      identity.username ?? null,
     );
     return {
       ...result,
       idToken: identity.idToken ?? null,
       // Taken from the server-side transaction only, never from the callback query.
       returnTo: safeReturnTo(transaction.returnTo),
+      accountChanged,
+      gateMarker: gateMarker(identity.sid),
     };
   }
 
@@ -219,7 +278,7 @@ export class OidcLoginService {
         DELETE FROM auth_oidc_transactions
         WHERE state_hash = $1
           AND expires_at > now()
-        RETURNING code_verifier AS "codeVerifier", nonce, return_to AS "returnTo"
+        RETURNING code_verifier AS "codeVerifier", nonce, return_to AS "returnTo", silent
       `,
       [this.hashState(state)],
     );

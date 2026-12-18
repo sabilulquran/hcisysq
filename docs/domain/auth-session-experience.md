@@ -184,6 +184,44 @@ Acceptance:
 - AUTH-016-D: token palsu, basi, milik klien lain, atau ID token ditolak tanpa menyentuh sesi.
 - AUTH-016-E: sesi Akun SQ yang habis waktu tidak mengakhiri sesi HCIS.
 
+## SQ-GATE — satu peramban, satu akun
+
+**Status:** ACCEPTED. Spesifikasi lintas aplikasi: SQ-Hub `docs/specs/HUB-IMPL-025-satu-peramban-satu-akun.md` (revisi 2, 18 Desember 2026), ADR-0019 revisi 3. Rancangan sebelumnya (sidik akun di tautan peluncur, layar "Akun berbeda") dicabut dan tidak pernah sampai production.
+
+Temuan 18 Desember 2026: cookie Keycloak hilang karena peramban ditutup, pemilik masuk sebagai akun lain, dan sesi aplikasi akun lama tetap hidup berdampingan dengan sesi SSO yang baru. AUTH-016 tidak menangkapnya, karena Keycloak tidak mengirim apa pun pada kejadian itu.
+
+**Penanda gerbang.** `penanda = base64url(SHA-256("sq-gerbang/v1\n" + sid))` dipotong 16 karakter; `sid` adalah klaim ID token. Penanda bukan identitas: tidak menyebut siapa pun dan berganti juga ketika orang yang sama masuk lagi. Vektor ujinya dikunci di `apps/api/test/auth-gate.test.ts`.
+
+**Cookie.** `sq_gerbang` (dibagi se-domain `sabilulquran.or.id`, tanpa `Max-Age`), `hcis_oidc_id_token` (ID token terakhir, tanpa `Max-Age`), `hcis_gerbang_cek` (`Max-Age=120`, pengaman putaran) dan `hcis_kabar_akun` (`Max-Age=60`, bukan HttpOnly, isinya hanya `1`). **Cookie sesi HCIS menjadi cookie sesi peramban**, tanpa `Max-Age`, seperti cookie identitas Keycloak; batas idle dan batas maksimum di server tidak berubah. Di pengembangan `Domain` dan `Secure` tidak dipasang.
+
+> Nama cookie ID token tetap `hcis_oidc_id_token` dan bukan `hcis_idt` seperti tabel §3 spesifikasi: namanya sudah dipakai sejak AUTH-012, dan mengganti nama hanya membuat sesi yang sedang berjalan kehilangan `id_token_hint`-nya tanpa manfaat apa pun. Sifatnya (tanpa `Max-Age`) mengikuti spesifikasi.
+
+**Pemeriksaan tiap permintaan.** Satu fungsi bersama di `AuthService.getSession`, yang dilewati setiap route HCIS, jadi tidak ada route yang bisa lupa. Konteksnya dipasang satu hook `onRequest` sebelum hook bearer MOBILE-001 menulis ulang header cookie, sehingga hanya sesi yang benar-benar datang dari cookie peramban yang diukur; sesi aplikasi seluler (token pembawa), perangkat ADMS, CLI dan runner tidak punya peramban dan tidak disentuh.
+
+| keadaan | hasil |
+| --- | --- |
+| `sq_gerbang` cocok dengan penanda `oidc_sid` sesi | sesi dipakai seperti biasa |
+| `sq_gerbang` ada tetapi berbeda | sesi dicabut, `401 GERBANG_BERUBAH`, audit `auth.gate.session_revoked` |
+| `sq_gerbang` tidak ada, atau `oidc_sid` kosong (sesi sebelum rilis ini) | `401 GERBANG_PERLU_DIPERIKSA`, sesi tidak dicabut |
+| `hcis_gerbang_cek` ada | sesi dipakai, dicatat `gate.recheck_suppressed` |
+
+**Rute mulai dan callback.** `GET /auth/oidc/start?periksa=1` menjalankan pemeriksaan senyap: `prompt=none` dan transaksinya ditandai `silent` (`auth_oidc_transactions.silent`). `hcis_gerbang_cek` dipasang pada **setiap** start, bukan hanya yang senyap: spesifikasi memasangnya pada pemeriksaan senyap saja, tetapi §4.4 mengirim `GERBANG_BERUBAH` ke rute mulai biasa, dan cookie `sq_gerbang` palsu milik host HCIS menutupi cookie domain yang ditulis callback — tanpa pengaman itu peramban berputar selamanya tepat di jalur yang hendak dilindungi. Callback menolak ID token tanpa `sid` (`OIDC_SID_MISSING`, alasan audit `SID_MISSING`) dan tidak membuat sesi. Bila pemeriksaan senyap dijawab `login_required`/`interaction_required`, sesi lokal dicabut, `sq_gerbang` dihapus, dan peramban diarahkan ke rute mulai biasa tanpa layar apa pun. Callback yang berhasil mencabut sesi lama peramban ini apa pun akunnya (audit `auth.session.replaced_by_gate`, menggantikan `auth.session.identity_changed`), lalu memasang cookie sesi, `sq_gerbang`, ID token, dan — hanya bila akunnya benar-benar berganti — `hcis_kabar_akun=1`.
+
+**Di peramban.** `401 GERBANG_PERLU_DIPERIKSA` → `location.replace` ke rute mulai dengan `periksa=1`; 401 lainnya → rute mulai biasa. Tidak ada lagi layar bertombol "Masuk dengan Akun SQ" pada jalur normal; layar gagal yang sudah ada tetap muncul bila peramban kembali membawa `?authError=…`, dengan jeda pengaman sessionStorage 60 detik seperti sebelumnya. Bila `hcis_kabar_akun` ada, satu pemberitahuan ditampilkan di atas isi halaman — "Anda sekarang masuk sebagai {Nama}. Akun SQ di peramban ini berganti, jadi HCIS mengikutinya." — bisa ditutup, hilang sendiri sesudah 8 detik, tanpa NIP, NIK, email atau nama pengguna.
+
+**Keluar.** Cookie sesi, `hcis_oidc_id_token` dan `sq_gerbang` dihapus bersama, lalu `end_session` Keycloak dengan `id_token_hint` seperti sebelumnya.
+
+**Migration.** `0203_sq_gate_session_columns.sql`: `auth_sessions.oidc_username` (nullable) dan `auth_oidc_transactions.silent` (boolean, default `false`). Aditif, tanpa back-fill. Rollback tidak butuh down migration; kolomnya boleh tetap ada tidak terpakai.
+
+## Aturan rangka aplikasi — peluncur, menu akun, dan layar tolak
+
+Aturan: SQ-Hub `docs/design/sq-core-app-shell.md` bagian "Wajib untuk aplikasi baru" dan `docs/development/daftar-periksa-aplikasi-baru.md` (18 Desember 2026).
+
+- Peluncur dan menu akun ada di baris kanan header **di semua keadaan layar** — saat memuat, saat ditolak, dan saat gagal — bukan hanya saat sesi sah. Peluncur tidak bergantung pada hasil pemeriksaan akses sama sekali.
+- Layar tolak menyebut akun yang sedang dipakai: "Anda masuk sebagai *nama* (*nama pengguna*)", lalu cara pindah akun. **Tanpa NIP dan NIK.**
+- `GET /auth/sesi` hanya membaca cookie sesi — tanpa Application Access dan tanpa permission — dan menjawab `{ displayName, username }`, atau `401` bila tidak ada sesi. Pemeriksaan gerbang tetap berlaku padanya, supaya ia tidak pernah menyebut akun yang sesinya sudah digantikan. Nama pengguna diambil dari `preferred_username` ID token yang disimpan di `auth_sessions.oidc_username`.
+- `apps/web/src/app-shell.test.ts` menggagalkan CI bila sebuah rangka aplikasi kehilangan peluncur atau menu akun; pengecualian ditulis eksplisit beserta alasannya di dalam berkas uji itu.
+
 ## Permission dan authorization
 
 Account menu tidak memberikan capability baru. Menampilkan `Akun Saya` atau `Keluar` tidak mengubah role, scope, Application Access, maupun permission domain.

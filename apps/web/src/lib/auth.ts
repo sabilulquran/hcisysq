@@ -58,16 +58,50 @@ export async function login(credentials: LoginCredentials): Promise<AuthSession>
   return (await response.json()) as AuthSession;
 }
 
-export async function getCurrentSession(): Promise<AuthSession | null> {
+/**
+ * SQ-GATE §4.4: what /api/auth/me answered. The refusal code matters, because
+ * `GERBANG_PERLU_DIPERIKSA` is answered with a silent check and everything else with an
+ * ordinary sign-in.
+ */
+export type SessionOutcome =
+  | { kind: "session"; session: AuthSession }
+  | { kind: "refused"; code: string };
+
+export async function getCurrentSessionOutcome(): Promise<SessionOutcome> {
   try {
     const response = await fetch("/api/auth/me", {
       method: "GET",
       headers: { Accept: "application/json" },
     });
 
-    if (response.status === 401) return null;
+    if (response.ok) return { kind: "session", session: (await response.json()) as AuthSession };
+    if (response.status !== 401) return { kind: "refused", code: "AUTH_REQUEST_FAILED" };
+    const payload = (await response.json().catch(() => ({}))) as ErrorPayload;
+    return { kind: "refused", code: payload.code ?? "UNAUTHENTICATED" };
+  } catch {
+    return { kind: "refused", code: "AUTH_REQUEST_FAILED" };
+  }
+}
+
+export async function getCurrentSession(): Promise<AuthSession | null> {
+  const outcome = await getCurrentSessionOutcome();
+  return outcome.kind === "session" ? outcome.session : null;
+}
+
+/**
+ * App-shell rule: who this browser is signed in as, for a refusal screen. Reads only the session
+ * cookie on the server side — no access check — and carries no NIP, NIK or e-mail.
+ */
+export interface SessionIdentity {
+  displayName: string;
+  username: string | null;
+}
+
+export async function getSessionIdentity(): Promise<SessionIdentity | null> {
+  try {
+    const response = await fetch("/api/auth/sesi", { method: "GET", headers: { Accept: "application/json" } });
     if (!response.ok) return null;
-    return (await response.json()) as AuthSession;
+    return (await response.json()) as SessionIdentity;
   } catch {
     return null;
   }
@@ -149,9 +183,39 @@ export function isSafeReturnTo(value: string | null | undefined): value is strin
   return !/^\/(api|auth)(\/|[?#]|$)/i.test(value);
 }
 
-export function oidcStartHref(returnTo?: string | null): string {
-  if (!isSafeReturnTo(returnTo) || returnTo === "/") return OIDC_START_PATH;
-  return `${OIDC_START_PATH}?${new URLSearchParams({ returnTo }).toString()}`;
+/**
+ * SQ-GATE §4.1: the start route takes `returnTo` and, for the silent check, `periksa=1`.
+ * There is no third parameter, and none of them ends a session.
+ */
+export function oidcStartHref(returnTo?: string | null, options: { periksa?: boolean } = {}): string {
+  const query = new URLSearchParams();
+  if (options.periksa) query.set("periksa", "1");
+  if (isSafeReturnTo(returnTo) && returnTo !== "/") query.set("returnTo", returnTo);
+  const search = query.toString();
+  return search ? `${OIDC_START_PATH}?${search}` : OIDC_START_PATH;
+}
+
+/** SQ-GATE §4.3 / §4.4: the refusal that is settled by one silent check rather than a sign-in. */
+export const GATE_NEEDS_CHECK_CODE = "GERBANG_PERLU_DIPERIKSA";
+
+/**
+ * SQ-GATE §4.4: what the browser does with a refused session route.
+ *
+ * `failure` only when the browser has just come back from Akun SQ carrying a failure marker —
+ * then the existing failure screen is shown and nothing is started again, which is the guard
+ * that keeps a broken sign-in from looping. Everything else goes straight to the start route,
+ * so there is no screen with a "Masuk dengan Akun SQ" button on the ordinary path.
+ */
+export type SessionRefusalAction = { kind: "start"; href: string } | { kind: "failure" };
+
+export function sessionRefusalAction(
+  code: string,
+  returnTo: string,
+  currentSearch: string,
+): SessionRefusalAction {
+  const search = new URLSearchParams(currentSearch.startsWith("?") ? currentSearch.slice(1) : currentSearch);
+  if (search.has("authError") || search.get("masuk") === "gagal") return { kind: "failure" };
+  return { kind: "start", href: oidcStartHref(returnTo, { periksa: code === GATE_NEEDS_CHECK_CODE }) };
 }
 
 /**

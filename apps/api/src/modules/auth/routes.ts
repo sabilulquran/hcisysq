@@ -7,7 +7,7 @@ import { SqHubApplicationAccessClient } from "./application-access.js";
 import { hashSessionToken } from "./crypto.js";
 import { LauncherService, type LauncherIdentity } from "./launcher.js";
 import { OidcProvider } from "./oidc-provider.js";
-import { OidcLoginService, TRANSACTION_TTL_MINUTES } from "./oidc-service.js";
+import { OidcLoginService, OidcSilentLoginRequired, TRANSACTION_TTL_MINUTES } from "./oidc-service.js";
 import { safeReturnTo } from "./return-to.js";
 import { readBearerSessionToken } from "./bearer-session.js";
 import { createLogoutTokenVerifier, LogoutTokenError, type VerifyLogoutToken } from "./logout-token.js";
@@ -32,6 +32,16 @@ function requestContext(request: FastifyRequest): RequestContext {
     ipAddress: request.ip || null,
     userAgent: request.headers["user-agent"]?.slice(0, 500) ?? null,
   };
+}
+
+/**
+ * The browser-facing path of the start route. The edge serves the API under `/api`, so a redirect
+ * meant for the browser carries that prefix; `/auth/callback` is the one exception it proxies.
+ */
+export const OIDC_START_PATH = "/api/auth/oidc/start";
+
+export function oidcStartPath(returnTo: string | null): string {
+  return returnTo ? `${OIDC_START_PATH}?${new URLSearchParams({ returnTo }).toString()}` : OIDC_START_PATH;
 }
 
 function sendAuthError(reply: FastifyReply, error: AuthError) {
@@ -234,9 +244,23 @@ export async function registerAuthRoutes(
 
     try {
       // An unsafe or missing returnTo is ignored: sign-in still starts and lands on "/".
-      const { returnTo } = (request.query ?? {}) as { returnTo?: unknown };
-      const { url, stateHash } = await oidcLogin.begin(safeReturnTo(returnTo));
-      reply.header("Set-Cookie", auth.buildOidcStateCookie(stateHash, TRANSACTION_TTL_MINUTES * 60));
+      // SQ-GATE §4.1: `periksa=1` is the silent check, and the only other parameter there is.
+      const { returnTo, periksa } = (request.query ?? {}) as { returnTo?: unknown; periksa?: unknown };
+      const silent = periksa === "1";
+      const { url, stateHash } = await oidcLogin.begin(safeReturnTo(returnTo), { silent });
+      reply.header("Set-Cookie", [
+        auth.buildOidcStateCookie(stateHash, TRANSACTION_TTL_MINUTES * 60),
+        // SQ-GATE §4.3, the loop guard. Set when the trip to Akun SQ starts, not when it ends,
+        // so a forged `sq_gerbang` costs one trip and no more whatever happens on the way back.
+        //
+        // The specification arms it on the silent check only; HCIS arms it on every start,
+        // because §4.4 sends GERBANG_BERUBAH to the ORDINARY start route. A forged host cookie
+        // on hcis.sabilulquran.or.id shadows the real domain cookie that the callback writes,
+        // so without this the browser would bounce between HCIS and Akun SQ for ever on exactly
+        // the path the guard exists to protect. Arming it earlier only ever suppresses the check
+        // for 120 seconds after a real round trip, which is what it is for.
+        auth.gateCookies.recheck(),
+      ]);
       return reply.redirect(url.href);
     } catch {
       return reply.status(503).send({
@@ -302,14 +326,30 @@ export async function registerAuthRoutes(
         return reply.redirect(target.href);
       }
 
-      reply.header(
-        "Set-Cookie",
-        result.idToken
-          ? [result.setCookie, auth.buildOidcIdTokenCookie(result.idToken), ...clearState]
-          : [result.setCookie, auth.clearOidcIdTokenCookie(), ...clearState],
-      );
+      // SQ-GATE §4.2.5: the session cookie, the shared gate marker, the ID token hint, and —
+      // only when the account behind this browser really changed — the one-time notice.
+      reply.header("Set-Cookie", [
+        result.setCookie,
+        auth.gateCookies.gate(result.gateMarker),
+        result.idToken ? auth.buildOidcIdTokenCookie(result.idToken) : auth.clearOidcIdTokenCookie(),
+        ...(result.accountChanged ? [auth.gateCookies.accountNotice()] : []),
+        ...clearState,
+      ]);
       return reply.redirect(result.returnTo ?? "/");
     } catch (error) {
+      // SQ-GATE §4.2.3: the silent check found no Akun SQ session. Drop everything this browser
+      // held and start an ordinary sign-in at the same destination. No screen, no message.
+      if (error instanceof OidcSilentLoginRequired) {
+        const token = readCookie(request.headers.cookie, AUTH_COOKIE_NAME);
+        if (token) await auth.logout(token, requestContext(request));
+        reply.header("Set-Cookie", [
+          auth.clearSessionCookie(),
+          auth.gateCookies.clearGate(),
+          auth.clearOidcIdTokenCookie(),
+          ...clearState,
+        ]);
+        return reply.redirect(oidcStartPath(error.returnTo));
+      }
       if (clearState.length > 0) reply.header("Set-Cookie", clearState);
       if (challenge && config.MOBILE_APP_REDIRECT_URI) {
         const target = new URL(config.MOBILE_APP_REDIRECT_URI);
@@ -339,6 +379,29 @@ export async function registerAuthRoutes(
       authorization: await auth.getSessionAuthorization(session.principal),
       ...(organPortalUrl ? { organPortalUrl } : {}),
     });
+  });
+
+  /**
+   * The app-shell rule (SQ-Hub docs/design/sq-core-app-shell.md, "Wajib untuk aplikasi baru"):
+   * a refusal screen must name the account it is refusing. This route reads the session cookie
+   * and nothing else — no Application Access check, no permissions — so the screen can say who is
+   * signed in even while every other route is answering 403. Display name and Akun SQ username
+   * only: never NIP, NIK or e-mail.
+   */
+  app.get("/auth/sesi", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const token = readCookie(request.headers.cookie, AUTH_COOKIE_NAME);
+    // The gate still applies, through the same shared check as everywhere else: a session whose
+    // Akun SQ session is gone must not name its account here either.
+    const session = await auth.getSession(token);
+    const identity = session ? await auth.getSessionIdentity(token) : null;
+    if (!identity) {
+      return reply.status(401).send({
+        code: "UNAUTHENTICATED",
+        message: "Sesi tidak ditemukan atau sudah berakhir.",
+      });
+    }
+    return reply.send(identity);
   });
 
   // AUTH-013: the SQ Hub applications this session's Akun SQ identity may open.
@@ -428,7 +491,13 @@ export async function registerAuthRoutes(
     // the wrong person's, and leave the asker with no way to end their own. With no hint, Akun SQ
     // shows its confirmation page, where they still can. Both HCIS sessions are revoked either way.
     const idTokenHint = cookieHint ?? storedHint;
-    reply.header("Set-Cookie", [auth.clearSessionCookie(), auth.clearOidcIdTokenCookie()]);
+    // SQ-GATE §4.5: the shared marker goes with the session. Leaving it behind would make the
+    // next sign-in in this browser look like a gate change to every other SQ Suite application.
+    reply.header("Set-Cookie", [
+      auth.clearSessionCookie(),
+      auth.clearOidcIdTokenCookie(),
+      auth.gateCookies.clearGate(),
+    ]);
 
     if (!oidcLogin) return reply.status(204).send();
 

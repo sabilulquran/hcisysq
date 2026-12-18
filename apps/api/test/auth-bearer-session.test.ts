@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 
 import { createApp } from "../src/app.js";
+import { gateMarker } from "../src/modules/auth/gate.js";
 import type { ApiConfig } from "../src/config/env.js";
 import {
   authorizationHeaderCount,
@@ -14,6 +15,7 @@ import {
 // MOBILE-001 §2A.2: the native app presents the HCIS session token in Authorization: Bearer.
 const TOKEN = "mobile".padEnd(43, "A");
 const BROWSER_TOKEN = "browser".padEnd(43, "B");
+const BROWSER_SID = "sso-browser";
 
 function carrier(authorization?: string, cookie?: unknown) {
   return { headers: { ...(authorization === undefined ? {} : { authorization }), ...(cookie === undefined ? {} : { cookie }) } };
@@ -119,6 +121,8 @@ describe("the API accepts a bearer session end to end", () => {
                 email: "pegawai@example.invalid",
                 principalType: "EMPLOYEE",
                 expiresAt: new Date(Date.now() + 3_600_000),
+                // SQ-GATE: the browser session is bound to an Akun SQ session; the app's is not.
+                oidcSid: accounts.get(hash) === "account-browser" ? BROWSER_SID : null,
               },
             ],
           };
@@ -157,7 +161,10 @@ describe("the API accepts a bearer session end to end", () => {
     const response = await app.inject({
       method: "GET",
       url: "/auth/me",
-      headers: { authorization: `Bearer ${TOKEN}`, cookie: `hcis_session=${BROWSER_TOKEN}` },
+      headers: {
+        authorization: `Bearer ${TOKEN}`,
+        cookie: `hcis_session=${BROWSER_TOKEN}; sq_gerbang=${gateMarker(BROWSER_SID)}`,
+      },
     });
     expect(response.json().principal).toMatchObject({ id: "account-browser" });
     await app.close();

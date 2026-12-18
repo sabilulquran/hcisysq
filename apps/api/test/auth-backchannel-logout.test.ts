@@ -183,9 +183,11 @@ describe("a sign-in by somebody else on the same browser", () => {
     const { service, query, order } = build(false);
     await expect(run(service, "left-behind")).rejects.toMatchObject({ code: "OIDC_ACCOUNT_NOT_MAPPED" });
     expect(order).toEqual(["revoke"]);
+    // SQ-GATE section 4.2.4: the previous session of this browser ends whoever it belonged to,
+    // so the token hash is the whole condition.
     const call = query.mock.calls.find(([sql]) => sql.includes("UPDATE auth_sessions")) as unknown as [string, unknown[]];
-    expect(call[0]).toContain("IS DISTINCT FROM");
-    expect(call[1]).toEqual([createHash("sha256").update("left-behind").digest("hex"), ISSUER, "newcomer"]);
+    expect(call[0]).toContain("s.token_hash = $1");
+    expect(call[1]).toEqual([createHash("sha256").update("left-behind").digest("hex")]);
   });
 
   it("touches no session when the browser held none", async () => {
@@ -199,6 +201,6 @@ describe("a sign-in by somebody else on the same browser", () => {
     await run(service, "left-behind");
     expect(order).toEqual(["revoke", "create"]);
     const insert = query.mock.calls.find(([sql]) => sql.includes("INSERT INTO auth_sessions")) as unknown as [string, unknown[]];
-    expect(insert[1].at(-1)).toBe("sso-2");
+    expect(insert[1].at(-2)).toBe("sso-2");
   });
 });

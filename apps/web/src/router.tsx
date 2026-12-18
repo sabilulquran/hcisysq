@@ -9,7 +9,14 @@ import {
 } from "@tanstack/react-router";
 
 import { legacyAttendanceRedirects } from "@/lib/attendanceNavigation";
-import { getCurrentSession, landingPath, loginSearch, type LoginSearch } from "@/lib/auth";
+import {
+  getCurrentSession,
+  getCurrentSessionOutcome,
+  landingPath,
+  loginSearch,
+  sessionRefusalAction,
+  type LoginSearch,
+} from "@/lib/auth";
 import { canAccessAdminPath, canAccessBoard, canAccessEmployeeHcPath } from "@/lib/authorization";
 import { AccountActivationPage } from "@/pages/AccountActivationPage";
 import { AdminAccessPage } from "@/pages/AdminAccessPage";
@@ -134,36 +141,46 @@ const rootRoute = createRootRoute({
   notFoundComponent: NotFoundPage,
 });
 
-// Signed-out visitors go to the login entry with the page they asked for, so that Akun SQ
-// sign-in can bring them back to it.
-function signInRedirect(location: ParsedLocation) {
+/**
+ * SQ-GATE §4.4: a refused session route goes straight to the start route — with `periksa=1`
+ * when the gate only has to be re-checked, without it otherwise. There is no screen with a
+ * "Masuk dengan Akun SQ" button on this path any more. The one exception is a browser that has
+ * just come back from Akun SQ carrying a failure marker: then the existing failure screen is
+ * shown and nothing starts again, which is what keeps a broken sign-in from looping.
+ */
+function signInRedirect(location: ParsedLocation, code: string) {
+  const action = sessionRefusalAction(code, location.href, typeof window === "undefined" ? "" : window.location.search);
+  if (action.kind === "start" && typeof window !== "undefined") window.location.replace(action.href);
   return redirect({ to: "/", search: { returnTo: location.href } });
 }
 
+/** The session behind this route, or a redirect; a refusal carries its code to the gate rule. */
+async function requireSession(location: ParsedLocation) {
+  const outcome = await getCurrentSessionOutcome();
+  if (outcome.kind !== "session") throw signInRedirect(location, outcome.code);
+  return outcome.session;
+}
+
 async function requirePrincipal(location: ParsedLocation, expected: PrincipalType) {
-  const session = await getCurrentSession();
-  if (!session) throw signInRedirect(location);
+  const session = await requireSession(location);
   if (session.principal.principalType !== expected) throw notFound();
   return session;
 }
 
 async function requireAdminPath(location: ParsedLocation, path: string) {
-  const session = await getCurrentSession();
-  if (!session) throw signInRedirect(location);
+  const session = await requireSession(location);
   if (!canAccessAdminPath(session, path)) throw notFound();
   return session;
 }
 
 async function requireBoardAccess(location: ParsedLocation) {
-  const session = await getCurrentSession();
-  if (!session) throw signInRedirect(location);
+  const session = await requireSession(location);
   if (!canAccessBoard(session)) throw notFound();
   return session;
 }
 
 async function requireEmployeeHcPath(location: ParsedLocation, path: string) {
-  const session = await getCurrentSession();
-  if (!session) throw signInRedirect(location);
+  const session = await requireSession(location);
   if (!canAccessEmployeeHcPath(session, path)) throw notFound();
   return session;
 }

@@ -20,6 +20,8 @@ import {
 import { pageOffset, pageQuerySchema, pagination } from "../../lib/pagination.js";
 import { requirePermissionsFromCookie } from "../auth/authorization.js";
 import { closeOpenInvitations } from "../auth/activation-invitation.js";
+import { SqHubStaffActivationClient, staffActivationInviteUrl } from "../auth/sq-hub-staff-activation.js";
+import { getOidcRuntimeConfig } from "../../config/env.js";
 import {
   AUTH_COOKIE_NAME,
   AuthError,
@@ -152,6 +154,56 @@ interface AssignmentRow {
   createdAt: Date;
 }
 
+interface ContactStatus {
+  emailVerified: boolean;
+  emailPresent: boolean;
+  whatsappVerified: boolean;
+}
+
+/**
+ * AUTH-003-WA: Akun SQ holds the verification of both contacts, so the HC panel asks for them in
+ * one call per page. Unreachable means unknown, never "not verified": a wrong badge would send HC
+ * chasing a problem that is not there.
+ */
+let contactStatusClient: { url: string; client: SqHubStaffActivationClient } | null = null;
+
+async function readContactStatus(
+  config: ApiConfig,
+  identitySubjects: string[],
+): Promise<Map<string, ContactStatus> | null> {
+  if (config.AUTH_MODE !== "oidc" || identitySubjects.length === 0) return null;
+  const inviteUrl = staffActivationInviteUrl(config);
+  if (!inviteUrl) return null;
+  try {
+    if (contactStatusClient?.url !== inviteUrl) {
+      // One client per process: it caches the OIDC discovery and the machine token.
+      const oidc = getOidcRuntimeConfig(config);
+      contactStatusClient = {
+        url: inviteUrl,
+        client: new SqHubStaffActivationClient(
+          oidc.issuer,
+          oidc.machineClientId,
+          oidc.machineClientSecret,
+          inviteUrl,
+        ),
+      };
+    }
+    const contacts = await contactStatusClient.client.contactStatus([...new Set(identitySubjects)]);
+    return new Map(
+      contacts.map((contact) => [
+        contact.identitySubject,
+        {
+          emailVerified: contact.emailVerified,
+          emailPresent: contact.emailPresent,
+          whatsappVerified: contact.whatsappVerified,
+        },
+      ]),
+    );
+  } catch {
+    return null;
+  }
+}
+
 interface AccessAccountRow {
   id: string;
   employeeId: string | null;
@@ -163,6 +215,9 @@ interface AccessAccountRow {
   employeeStatus: "active" | "inactive" | "resigned" | null;
   unitName: string | null;
   createdAt: Date;
+  /** AUTH-003-WA: Akun SQ exists for this account, so a WhatsApp activation link can be made. */
+  akunSqPrepared: boolean;
+  identitySubject: string | null;
 }
 
 interface RoleRow {
@@ -526,7 +581,9 @@ export async function registerOrgAccessAdminRoutes(
             e.full_name AS "employeeName",
             e.status AS "employeeStatus",
             u.name AS "unitName",
-            a.created_at AS "createdAt"
+            a.created_at AS "createdAt",
+            (a.identity_subject IS NOT NULL) AS "akunSqPrepared",
+            a.identity_subject AS "identitySubject"
           FROM accounts a
           LEFT JOIN employees e ON e.id = a.employee_id
           LEFT JOIN organizational_units u ON u.id = e.organizational_unit_id
@@ -652,13 +709,21 @@ export async function registerOrgAccessAdminRoutes(
       revokedAt: row.revokedAt?.toISOString() ?? null,
     }]));
 
+    // AUTH-003-WA: which contacts Akun SQ has seen proved. Best effort: the access page must keep
+    // working when SQ Hub is unreachable, so a failure leaves every badge unknown.
+    const contactStatus = await readContactStatus(
+      config,
+      accounts.rows.map((row) => row.identitySubject).filter((subject): subject is string => Boolean(subject)),
+    );
+
     const canDelegate = await hasEffectiveOrganizationPermission(pool, principal, "access.roles.delegate");
     const counts = summaryCounts.rows[0] ?? { accounts: 0, active: 0, invited: 0 };
     reply.header("Cache-Control", "no-store");
     return reply.send({
-      accounts: accounts.rows.map((row) => ({
+      accounts: accounts.rows.map(({ identitySubject, ...row }) => ({
         ...row,
         createdAt: row.createdAt.toISOString(),
+        contacts: identitySubject ? (contactStatus?.get(identitySubject) ?? null) : null,
         latestInvitation: latestInvitation.get(row.id) ?? null,
         assignments: assignments.rows
           .filter((assignment) => assignment.accountId === row.id)

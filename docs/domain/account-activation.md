@@ -188,6 +188,59 @@ Di `AUTH_MODE=oidc` tidak ada yang dapat masuk HCIS dengan kata sandi lokal (`PO
 
 Token lokal yang pernah diterbitkan tetap tersimpan sampai kedaluwarsa tetapi tidak dapat dipakai. Rollback: kembalikan kode; tidak ada perubahan database.
 
+## AUTH-003-WA — tautan aktivasi yang HC kirim lewat WhatsApp
+
+Status: **ACCEPTED** 2026-12-18. Pasangannya di SQ Hub: HUB-IMPL-027.
+
+### Mengapa
+
+Empat undangan aktivasi 17–18 Desember 2026 tercatat terkirim (`email_status=sent`; baris
+`admin_event_entity` Keycloak `execute-actions-email` tanpa `error`) tetapi surelnya tidak sampai ke
+kotak masuk pegawai. Rantainya putus **setelah** server surel menerima pesannya, bukan di HCIS dan
+bukan di Keycloak. Tanpa jalur lain, pegawai itu tidak punya cara membuat kata sandi.
+
+Keputusan owner 2026-12-18: *"ya ga masalah sih aktivasi hcis tapi linknya pake akun SQ untuk
+awal"*. Tombolnya tetap di panel HC di HCIS; tautan yang dibuka pegawai adalah tautan Akun SQ.
+
+### Apa yang HCIS lakukan, dan apa yang tidak
+
+HCIS **meminta** satu tautan ke SQ Hub dan **menampilkannya sekali** beserta pesan siap salin. HCIS
+tidak menyimpan tokennya, tidak membuat laman kata sandi, dan tidak menulis apa pun ke Keycloak —
+ADR-0006 R-1 menaruh `manage-users` pada principal SQ Hub, bukan HCIS.
+
+| Titik | Perilaku |
+|---|---|
+| `POST /admin/access/accounts/:accountId/activation-link` | izin `access.manage`; hanya `EMPLOYEE` berstatus Disiapkan, pegawai aktif, NIP terisi, **nomor WhatsApp terisi**, dan `identity_subject` sudah ada (Kirim aktivasi sudah pernah dijalankan). Menjawab `{url, expiresAt, expiresInHours, maskedPhone, message}`. |
+| Panel Akun & Akses | tombol **Buat tautan aktivasi (untuk WhatsApp)** berdiri **di samping** Kirim aktivasi, bukan menggantikannya. Tautan tampil sekali, dengan peringatan bahwa tautan itu memberi kemampuan membuat kata sandi sehingga hanya boleh dikirim ke nomor pegawai itu sendiri. |
+| Pengiriman WhatsApp | **manual, satu per satu, oleh HC**. HCIS menyiapkan teksnya; HCIS tidak mengirimkannya. |
+| Audit | `account.activation.link.issued` — siapa, untuk akun mana, nomor tersamar, kapan kedaluwarsa. Tidak pernah tautannya, tidak pernah tokennya, tidak pernah nomor utuhnya. |
+
+Angka jam di pesan berasal dari `expiresInHours` jawaban SQ Hub, bukan angka yang diketik di HCIS,
+jadi teksnya tidak bisa menjanjikan masa berlaku yang berbeda dari tautannya.
+
+### Jalur `password_hash` lama: tetap tertutup
+
+Jalur aktivasi lokal HCIS **tidak dihidupkan kembali**. Ia tetap ditolak persis seperti sebelumnya
+(§Link aktivasi lokal ditutup di mode Akun SQ): `POST /auth/login` menjawab `LOCAL_AUTH_DISABLED`,
+`POST /admin/access/accounts/:accountId/activation` menolak dengan `ACTIVATION_USES_INVITATION`
+untuk pegawai, dan `/auth/activation/*` menolak sebelum token dibaca. Kolom `accounts.password_hash`
+tidak ditulis oleh jalur mana pun di mode `oidc` kecuali *break-glass* yang memang disengaja.
+Pilihan ini (menutup, bukan menghapus) diambil karena mode `local` masih dipakai untuk pengembangan
+dan uji; menghapus kodenya akan mematikan mode itu tanpa alasan.
+
+### Verifikasi kontak di panel HC
+
+Status verifikasi WhatsApp dan surel dipegang Akun SQ. Panel membacanya sekali per halaman lewat
+`POST /internal/v1/staff-activation/contact-status`. Bila SQ Hub tidak terjangkau, penandanya
+**tidak ditampilkan** — bukan ditampilkan sebagai "belum terverifikasi", karena penanda keliru akan
+mengirim HC mengejar masalah yang tidak ada.
+
+### Asumsi DRAFT
+
+1. Verifikasi nomor WhatsApp hanya terjadi lewat tautan aktivasi ini; penggantian nomor tetap lewat HC.
+2. Pegawai yang aktif lewat WhatsApp mengurus lupa kata sandi lewat HC sampai ia memverifikasi surelnya dari laman Akun SQ.
+3. Penanda di panel berbunyi "terverifikasi" / "belum terverifikasi", bukan istilah teknis Keycloak.
+
 ### Temuan email Keycloak (kegagalan 2026-10-17)
 
 Kegagalan `staff_identity.password_initialization` pada 2026-10-17 00:15 WIB (uji HUB-IMPL-013) dan `organ_identity.activation_email` pada 2026-10-18 00:08 WIB **bukan kegagalan SMTP**: log Keycloak pada kedua waktu itu tidak memuat percobaan kirim maupun galat email. Penyebabnya, realm `sq-staff` tidak memiliki konfigurasi *user profile* sendiri, sehingga Keycloak 26 memakai bawaan *unmanaged attributes disabled* dan **membuang** atribut `hcisEmployeeId` yang dikirim SQ Hub saat membuat Akun SQ (2026-11-11: 0 pengguna `sq-staff` memiliki atribut itu). SQ Hub mensyaratkan atribut itu sebelum meminta email aktivasi (`IDENTITY_ACTION_NOT_PENDING`), jadi Keycloak tidak pernah diminta mengirim. Untuk Organ Yayasan, penanda `sqProvisionedFor` terbuang dengan cara yang sama (sudah dikoreksi SQ Hub 2026-10-18).

@@ -51,6 +51,28 @@ export async function issueAccountActivation(accountId: string): Promise<{
   return readJson(response);
 }
 
+export interface ActivationLinkResult {
+  url: string;
+  expiresAt: string;
+  expiresInHours: number;
+  maskedPhone: string;
+  /** Ready to copy into WhatsApp; the hours in it come from the same value as the link's. */
+  message: string;
+}
+
+/**
+ * AUTH-003-WA: one Akun SQ activation link for HC to send over WhatsApp, as a fallback when the
+ * activation e-mail does not arrive. HC sends it; HCIS never sends it.
+ */
+export async function createActivationLink(accountId: string): Promise<ActivationLinkResult> {
+  const response = await fetch(`/api/admin/access/accounts/${accountId}/activation-link`, {
+    method: "POST",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  return readJson(response);
+}
+
 export interface ActivationInvitationResult {
   invitationId: string;
   emailStatus: InvitationEmailStatus;

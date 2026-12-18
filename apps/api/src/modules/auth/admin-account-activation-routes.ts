@@ -8,6 +8,7 @@ import { z } from "zod";
 import { getOidcRuntimeConfig, type ApiConfig } from "../../config/env.js";
 import { createWhatsAppSender, whatsappAllowlist } from "../meetings/whatsapp.js";
 import { ActivationInvitationError, ActivationInvitationService } from "./activation-invitation.js";
+import { ActivationLinkError, ActivationLinkService } from "./activation-link.js";
 import { requirePermissionsFromCookie } from "./authorization.js";
 import { publicOrigin } from "./csrf.js";
 import { SqHubStaffActivationClient, staffActivationInviteUrl } from "./sq-hub-staff-activation.js";
@@ -60,6 +61,8 @@ export async function registerAccountActivationAdminRoutes(
   const activation = new AccountActivationService(pool);
   // AUTH-002-INVITE: only in OIDC mode; local mode keeps the activation link.
   const invitations = createInvitationService(pool, config);
+  // AUTH-003-WA: the fallback beside it, for when the activation e-mail does not arrive.
+  const activationLinks = createActivationLinkService(pool, config);
 
   async function authenticateAdmin(
     request: FastifyRequest,
@@ -174,6 +177,24 @@ export async function registerAccountActivationAdminRoutes(
     }
   });
 
+  app.post("/admin/access/accounts/:accountId/activation-link", async (request, reply) => {
+    const principal = await authenticateAdmin(request, reply, "access.manage");
+    if (!principal) return;
+    reply.header("Cache-Control", "no-store");
+    const params = accountIdSchema.safeParse(request.params);
+    if (!params.success) {
+      return reply.status(400).send({ code: "INVALID_ACCOUNT_ID", message: "Akun tidak valid." });
+    }
+    try {
+      return reply.status(201).send(await activationLinks.create(params.data.accountId, principal));
+    } catch (error) {
+      if (error instanceof ActivationLinkError || error instanceof AuthError) {
+        return reply.status(error.statusCode).send({ code: error.code, message: error.message });
+      }
+      throw error;
+    }
+  });
+
   app.post("/admin/access/accounts/:accountId/activation-invitation", async (request, reply) => {
     const principal = await authenticateAdmin(request, reply, "access.manage");
     if (!principal) return;
@@ -207,6 +228,16 @@ function createInvitationService(pool: Pool, config: ApiConfig): ActivationInvit
     ? new SqHubStaffActivationClient(oidc.issuer, oidc.machineClientId, oidc.machineClientSecret, inviteUrl)
     : null;
   return new ActivationInvitationService(pool, inviter, whatsapp, oidc.issuer);
+}
+
+function createActivationLinkService(pool: Pool, config: ApiConfig): ActivationLinkService {
+  if (config.AUTH_MODE !== "oidc") return new ActivationLinkService(pool, null, publicOrigin(config));
+  const oidc = getOidcRuntimeConfig(config);
+  const inviteUrl = staffActivationInviteUrl(config);
+  const hub = inviteUrl
+    ? new SqHubStaffActivationClient(oidc.issuer, oidc.machineClientId, oidc.machineClientSecret, inviteUrl)
+    : null;
+  return new ActivationLinkService(pool, hub, publicOrigin(config));
 }
 
 /** Why a local activation link is refused, or null when local links are the activation path. */

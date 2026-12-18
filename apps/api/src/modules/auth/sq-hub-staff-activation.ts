@@ -16,6 +16,29 @@ const inviteResponseSchema = z.object({
 
 export type StaffActivationInviteResult = z.infer<typeof inviteResponseSchema>;
 
+// AUTH-003-WA / SQ Hub HUB-IMPL-027: the link HC sends over WhatsApp. HCIS never sees the token
+// twice and never stores it: SQ Hub mints it, HCIS shows it once, HC pastes it.
+const linkResponseSchema = z.object({
+  url: z.string().url().max(2048),
+  expiresAt: z.string().datetime(),
+  expiresInHours: z.number().int().positive().max(168),
+});
+
+export type StaffActivationLink = z.infer<typeof linkResponseSchema>;
+
+const contactStatusResponseSchema = z.object({
+  contacts: z.array(
+    z.object({
+      identitySubject: z.string().min(1).max(512),
+      emailVerified: z.boolean(),
+      emailPresent: z.boolean(),
+      whatsappVerified: z.boolean(),
+    }),
+  ).max(200),
+});
+
+export type StaffContactStatus = z.infer<typeof contactStatusResponseSchema>["contacts"][number];
+
 /** SQ Hub answered with a stable refusal (4xx); `code` is SQ Hub's `error` value. */
 export class StaffActivationRejectedError extends Error {
   constructor(readonly status: number, readonly code: string) {
@@ -36,9 +59,19 @@ export interface StaffActivationInviter {
   invite(input: { employeeNumber: string; accountId: string }): Promise<StaffActivationInviteResult>;
 }
 
+export interface StaffActivationLinkMaker {
+  requestLink(input: {
+    employeeNumber: string;
+    identitySubject: string;
+    whatsapp: string;
+    accountId: string;
+  }): Promise<StaffActivationLink>;
+  contactStatus(identitySubjects: string[]): Promise<StaffContactStatus[]>;
+}
+
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{1,63}$/;
 
-export class SqHubStaffActivationClient implements StaffActivationInviter {
+export class SqHubStaffActivationClient implements StaffActivationInviter, StaffActivationLinkMaker {
   private configurationPromise: Promise<oidc.Configuration> | null = null;
   private readonly issuer: string;
 
@@ -53,6 +86,47 @@ export class SqHubStaffActivationClient implements StaffActivationInviter {
   }
 
   async invite(input: { employeeNumber: string; accountId: string }): Promise<StaffActivationInviteResult> {
+    const body = await this.post(this.inviteUrl, {
+      employeeNumber: input.employeeNumber,
+      requestedBy: { accountId: input.accountId },
+    });
+    const parsed = inviteResponseSchema.safeParse(body);
+    if (!parsed.success) throw new StaffActivationUnavailableError("invalid_response");
+    return parsed.data;
+  }
+
+  /** AUTH-003-WA: one activation link for HC to paste into WhatsApp, minted by Akun SQ. */
+  async requestLink(input: {
+    employeeNumber: string;
+    identitySubject: string;
+    whatsapp: string;
+    accountId: string;
+  }): Promise<StaffActivationLink> {
+    const body = await this.post(this.siblingUrl("link"), {
+      employeeNumber: input.employeeNumber,
+      identitySubject: input.identitySubject,
+      whatsapp: input.whatsapp,
+      requestedBy: { accountId: input.accountId },
+    });
+    const parsed = linkResponseSchema.safeParse(body);
+    if (!parsed.success) throw new StaffActivationUnavailableError("invalid_response");
+    return parsed.data;
+  }
+
+  /** AUTH-003-WA: which of an account's two contacts Akun SQ has seen proved. */
+  async contactStatus(identitySubjects: string[]): Promise<StaffContactStatus[]> {
+    if (identitySubjects.length === 0) return [];
+    const body = await this.post(this.siblingUrl("contact-status"), { identitySubjects }, 5_000);
+    const parsed = contactStatusResponseSchema.safeParse(body);
+    if (!parsed.success) throw new StaffActivationUnavailableError("invalid_response");
+    return parsed.data.contacts;
+  }
+
+  private siblingUrl(name: string): string {
+    return new URL(`/internal/v1/staff-activation/${name}`, new URL(this.inviteUrl).origin).toString();
+  }
+
+  private async post(url: string, payload: unknown, timeoutMs = 30_000): Promise<unknown> {
     let accessToken: string;
     try {
       const configuration = await this.getConfiguration();
@@ -65,17 +139,17 @@ export class SqHubStaffActivationClient implements StaffActivationInviter {
 
     let response: Response;
     try {
-      response = await this.fetchImpl(this.inviteUrl, {
+      response = await this.fetchImpl(url, {
         method: "POST",
         headers: {
           Accept: "application/json",
           Authorization: `Bearer ${accessToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ employeeNumber: input.employeeNumber, requestedBy: { accountId: input.accountId } }),
+        body: JSON.stringify(payload),
         redirect: "error",
         // SQ Hub calls HCIS and Keycloak (and Keycloak sends mail) before answering.
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
       throw new StaffActivationUnavailableError("network");
@@ -91,9 +165,7 @@ export class SqHubStaffActivationClient implements StaffActivationInviter {
       const code = typeof body?.error === "string" && ERROR_CODE.test(body.error) ? body.error : `http_${response.status}`;
       throw new StaffActivationUnavailableError(code);
     }
-    const parsed = inviteResponseSchema.safeParse(await response.json().catch(() => null));
-    if (!parsed.success) throw new StaffActivationUnavailableError("invalid_response");
-    return parsed.data;
+    return await response.json().catch(() => null);
   }
 
   private async getConfiguration(): Promise<oidc.Configuration> {

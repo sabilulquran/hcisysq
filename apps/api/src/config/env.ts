@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { assertGateCookieName, DEFAULT_GATE_COOKIE_NAME } from "../modules/auth/gate.js";
 import { deriveLauncherUrl } from "../modules/auth/launcher.js";
 
 const envSchema = z
@@ -22,6 +23,27 @@ const envSchema = z
       (value) => value === "" ? undefined : value,
       z.string().min(1).optional(),
     ),
+    /**
+     * SQ-GATE (HUB-IMPL-025 §3): the name of the shared marker cookie. Configurable because the
+     * marker is shared by domain and not by deployment — HCIS staging on
+     * `hcis-staging.sabilulquran.or.id` writes into the same parent domain as production, and two
+     * unrelated SSO sessions under one cookie name revoke each other without end. Every
+     * application of one environment uses the same name; two environments on one parent domain
+     * use different ones. A `__Host-`/`__Secure-` name is refused: the browser would drop the
+     * cookie in silence and the gate would see nothing, for ever.
+     */
+    HCIS_GATE_COOKIE_NAME: z
+      .string()
+      .trim()
+      .min(1)
+      .default(DEFAULT_GATE_COOKIE_NAME)
+      .superRefine((value, ctx) => {
+        try {
+          assertGateCookieName(value);
+        } catch (error) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: (error as Error).message });
+        }
+      }),
     OIDC_ISSUER: z.string().url().optional(),
     OIDC_CLIENT_ID: z.string().trim().min(1).optional(),
     OIDC_CLIENT_SECRET: z.string().min(1).optional(),

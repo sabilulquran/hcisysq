@@ -124,9 +124,11 @@ export class AuthService {
     private readonly encryptionKey: string,
     sessionTtlHours: number,
     private readonly secureCookies: boolean,
+    /** SQ-GATE §3: `HCIS_GATE_COOKIE_NAME`; one name per environment, never `__Host-`. */
+    gateCookieName?: string,
   ) {
     this.sessionTtlSeconds = sessionTtlHours * 60 * 60;
-    this.gateCookies = new GateCookieWriter(secureCookies);
+    this.gateCookies = new GateCookieWriter(secureCookies, gateCookieName);
   }
 
   async login(input: LoginInput, context: RequestContext): Promise<{
@@ -288,9 +290,18 @@ export class AuthService {
   }
 
   /**
-   * SQ-GATE §4.2.4: the session this browser already held ends at every successful callback,
-   * whoever it belonged to, and its account identity is returned so the callback can tell whether
-   * the account actually changed (§4.2.5, the one-time notice). Returns null when there was none.
+   * SQ-GATE §4.2.4 and §4.2.5: the session this browser already held ends at every successful
+   * callback, whoever it belonged to, and its account identity is returned so the callback can
+   * tell whether the account actually changed (§5, the one-time notice). Returns null only when
+   * the token names no session row at all.
+   *
+   * **The row is matched without a "still alive" filter, deliberately.** On the ordinary path the
+   * gate check has already revoked this very row moments earlier — `GERBANG_BERUBAH` revokes, then
+   * sends the browser to the start route, and the callback arrives here afterwards. A filter on
+   * `revoked_at IS NULL AND expires_at > now()` would find nothing on exactly the journey §5
+   * exists for, and the person would silently become somebody else with no word of explanation.
+   * `revoked_at` keeps its first value, so the audit trail still says when the session really
+   * ended; only issuer and subject are read — never a name, an e-mail or a token.
    */
   async revokePreviousBrowserSession(
     token: string,
@@ -304,12 +315,10 @@ export class AuthService {
     }>(
       `
         UPDATE auth_sessions s
-        SET revoked_at = now(),
+        SET revoked_at = COALESCE(s.revoked_at, now()),
           oidc_id_token_ciphertext = NULL, oidc_id_token_iv = NULL, oidc_id_token_tag = NULL
         FROM accounts a
         WHERE s.account_id = a.id
-          AND s.revoked_at IS NULL
-          AND s.expires_at > now()
           AND s.token_hash = $1
         RETURNING a.id AS "accountId", a.email,
           a.identity_issuer AS "issuer", a.identity_subject AS "subject"
@@ -682,7 +691,6 @@ export class AuthService {
     const secure = this.secureCookies ? "; Secure" : "";
     return `${AUTH_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax${secure}`;
   }
-
 
   private assertRateLimit(key: string): void {
     const now = Date.now();

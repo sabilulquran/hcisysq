@@ -3,8 +3,9 @@ import type { Pool } from "pg";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../src/app.js";
-import type { ApiConfig } from "../src/config/env.js";
+import { loadConfig, type ApiConfig } from "../src/config/env.js";
 import {
+  assertGateCookieName,
   GATE_CHANGED_CODE,
   GATE_NEEDS_CHECK_CODE,
   GateCookieWriter,
@@ -12,6 +13,7 @@ import {
   encodeGateSnapshot,
   gateOutcome,
   readCookieValues,
+  readGateCookies,
   withGateContext,
 } from "../src/modules/auth/gate.js";
 import { OidcProvider } from "../src/modules/auth/oidc-provider.js";
@@ -32,6 +34,7 @@ const SESSION_TOKEN = "browser".padEnd(43, "B");
 const config = {
   NODE_ENV: "test", HOST: "127.0.0.1", PORT: 3001, DATABASE_URL: "postgres://unused",
   AUTH_MODE: "oidc", AUTH_ENCRYPTION_KEY: KEY, AUTH_SESSION_TTL_HOURS: 8,
+  HCIS_GATE_COOKIE_NAME: "sq_gerbang",
   OIDC_ISSUER: ISSUER, OIDC_CLIENT_ID: "hcis", OIDC_CLIENT_SECRET: "synthetic-secret",
   OIDC_REDIRECT_URI: "https://hcis.example.invalid/auth/callback",
   OIDC_POST_LOGOUT_REDIRECT_URI: "https://hcis.example.invalid/",
@@ -60,7 +63,7 @@ describe("§3 penanda gerbang", () => {
 describe("§4.3 pemeriksaan tiap permintaan", () => {
   const marker = gateMarker("sso-1");
 
-  const noGuard = (gate: string[]) => ({ gate, recheckOf: null });
+  const noGuard = (gate: string[]) => ({ gate, recheckOf: [] });
 
   it("uses a session whose marker matches", () => {
     expect(gateOutcome(noGuard([marker]), "sso-1")).toEqual({ kind: "pass", recheckSuppressed: false });
@@ -93,32 +96,50 @@ describe("§4.3 pemeriksaan tiap permintaan", () => {
   // §6.8 — the loop guard, and only while the gate it was taken against has not moved.
   describe("the loop guard", () => {
     it("suppresses a forged constant marker, which is what it is for", () => {
-      expect(gateOutcome({ gate: ["forged-marker"], recheckOf: encodeGateSnapshot(["forged-marker"]) }, "sso-1"))
+      expect(gateOutcome({ gate: ["forged-marker"], recheckOf: [encodeGateSnapshot(["forged-marker"])] }, "sso-1"))
         .toEqual({ kind: "pass", recheckSuppressed: true });
     });
 
     it("suppresses nothing once sq_gerbang has moved on", () => {
       // 10:00:00 sign in; 10:00:40 somebody else signs in elsewhere; 10:00:45 this tab asks.
       // The guard was taken against the old value, so it has no say and the session is revoked.
-      expect(gateOutcome({ gate: [gateMarker("sso-of-account-b")], recheckOf: gateMarker("sso-1") }, "sso-1"))
+      expect(gateOutcome({ gate: [gateMarker("sso-of-account-b")], recheckOf: [gateMarker("sso-1")] }, "sso-1"))
         .toEqual({ kind: "changed" });
       // The same when the neighbour's rubbish is alongside: the set is not what was recorded.
-      expect(gateOutcome({ gate: ["rubbish", gateMarker("sso-of-account-b")], recheckOf: encodeGateSnapshot(["rubbish"]) }, "sso-1"))
+      expect(gateOutcome({ gate: ["rubbish", gateMarker("sso-of-account-b")], recheckOf: [encodeGateSnapshot(["rubbish"])] }, "sso-1"))
         .toEqual({ kind: "changed" });
     });
 
     it("never lets a session with no sid through, guard or no guard", () => {
       // HCIS cannot show this session belongs to this gate, so it is not used — and it cannot
       // loop, because one silent check always replaces it with a session that carries a sid.
-      expect(gateOutcome({ gate: [], recheckOf: encodeGateSnapshot([]) }, null)).toEqual({ kind: "needs_check" });
-      expect(gateOutcome({ gate: [marker], recheckOf: encodeGateSnapshot([marker]) }, null)).toEqual({ kind: "needs_check" });
+      expect(gateOutcome({ gate: [], recheckOf: [encodeGateSnapshot([])] }, null)).toEqual({ kind: "needs_check" });
+      expect(gateOutcome({ gate: [marker], recheckOf: [encodeGateSnapshot([marker])] }, null)).toEqual({ kind: "needs_check" });
     });
 
     it("records the absence of a marker as such, and honours that", () => {
-      const none = encodeGateSnapshot([]);
+      const none = [encodeGateSnapshot([])];
       expect(gateOutcome({ gate: [], recheckOf: none }, "sso-1")).toEqual({ kind: "pass", recheckSuppressed: true });
       // …but a marker that has appeared since is not the absence that was recorded.
       expect(gateOutcome({ gate: [gateMarker("sso-2")], recheckOf: none }, "sso-1")).toEqual({ kind: "changed" });
+    });
+
+    /**
+     * §4.3 again, for the guard cookie itself: `hcis_gerbang_cek` is a host cookie, but a sibling
+     * subdomain may still set one for `Domain=sabilulquran.or.id` at a deeper path, which the
+     * browser sends first. Reading only the first value would let a neighbour hide the real guard
+     * and send every member of staff round Akun SQ every 120 seconds — the same denial of service
+     * the `sq_gerbang` reader already refuses.
+     */
+    it("accepts the guard when ANY value the browser sent matches", () => {
+      const real = encodeGateSnapshot(["forged-marker"]);
+      expect(gateOutcome({ gate: ["forged-marker"], recheckOf: ["planted-by-a-neighbour", real] }, "sso-1"))
+        .toEqual({ kind: "pass", recheckSuppressed: true });
+      expect(gateOutcome({ gate: ["forged-marker"], recheckOf: [real, "planted-by-a-neighbour"] }, "sso-1"))
+        .toEqual({ kind: "pass", recheckSuppressed: true });
+      // And a header that carries only a neighbour's value still suppresses nothing.
+      expect(gateOutcome({ gate: ["forged-marker"], recheckOf: ["planted-by-a-neighbour"] }, "sso-1"))
+        .toEqual({ kind: "changed" });
     });
 
     it("reads the same gate the same way however the browser orders or repeats it", () => {
@@ -133,7 +154,7 @@ describe("§4.3 pemeriksaan tiap permintaan", () => {
       // Fixed width, so a subdomain planting many markers cannot grow the cookie without bound.
       expect(encodeGateSnapshot(Array.from({ length: 100 }, (_, i) => gateMarker(`sso-${i}`)))).toHaveLength(16);
       // And the guard still holds across a reordering of the very same gate.
-      expect(gateOutcome({ gate: [b, a], recheckOf: encodeGateSnapshot([a, b]) }, "sso-x")).toEqual({
+      expect(gateOutcome({ gate: [b, a], recheckOf: [encodeGateSnapshot([a, b])] }, "sso-x")).toEqual({
         kind: "pass",
         recheckSuppressed: true,
       });
@@ -147,6 +168,56 @@ describe("reading every value of a repeated cookie", () => {
     expect(readCookieValues("sq_gerbang=; sq_gerbang=b", "sq_gerbang")).toEqual(["b"]);
     expect(readCookieValues("other=x", "sq_gerbang")).toEqual([]);
     expect(readCookieValues(undefined, "sq_gerbang")).toEqual([]);
+  });
+
+  it("reads both gate cookies as lists, under the configured marker name", () => {
+    expect(readGateCookies("sq_gerbang_staging=a; sq_gerbang=b; hcis_gerbang_cek=w1; hcis_gerbang_cek=w2",
+      "sq_gerbang_staging")).toEqual({ gate: ["a"], recheckOf: ["w1", "w2"] });
+    expect(readGateCookies("sq_gerbang=b", "sq_gerbang_staging")).toEqual({ gate: [], recheckOf: [] });
+  });
+});
+
+// §6.12 — the marker cookie name is configuration, and a name a browser would silently drop is
+// refused before anything is written with it.
+describe("§3 nama cookie penanda yang bisa diatur", () => {
+  it("writes and clears under the configured name", () => {
+    const writer = new GateCookieWriter(true, "sq_gerbang_staging");
+    expect(writer.markerCookieName).toBe("sq_gerbang_staging");
+    expect(writer.gate("marker-1"))
+      .toBe("sq_gerbang_staging=marker-1; Path=/; HttpOnly; SameSite=Lax; Domain=sabilulquran.or.id; Secure");
+    expect(writer.clearGate()).toContain("sq_gerbang_staging=; Path=/");
+    // The host cookies are not the shared marker and keep their HCIS prefix (§7).
+    expect(writer.recheck([])).toContain("hcis_gerbang_cek=");
+    expect(writer.accountNotice()).toContain("hcis_kabar_akun=1");
+  });
+
+  it("defaults to sq_gerbang", () => {
+    expect(new GateCookieWriter(true).markerCookieName).toBe("sq_gerbang");
+    expect(assertGateCookieName("sq_gerbang")).toBe("sq_gerbang");
+  });
+
+  /**
+   * `__Host-` forbids a `Domain` attribute by definition, and the marker is pinned to the parent
+   * domain on purpose. A browser does not complain about the contradiction — it drops the cookie
+   * in silence, which in this design reads as "no gate at all" on every request, for ever.
+   */
+  it.each(["__Host-sq_gerbang", "__Secure-sq_gerbang", "sq gerbang", "sq_gerbang;x", ""])(
+    "refuses %s outright rather than writing a cookie nobody will ever see",
+    (name) => {
+      expect(() => assertGateCookieName(name)).toThrow();
+      expect(() => new GateCookieWriter(true, name)).toThrow();
+    },
+  );
+
+  it("is what loadConfig hands the application, and a bad one stops the boot", () => {
+    const base = {
+      NODE_ENV: "test", DATABASE_URL: "postgres://unused",
+      AUTH_MODE: "local", AUTH_ENCRYPTION_KEY: KEY,
+    } as unknown as NodeJS.ProcessEnv;
+    expect(loadConfig(base).HCIS_GATE_COOKIE_NAME).toBe("sq_gerbang");
+    expect(loadConfig({ ...base, HCIS_GATE_COOKIE_NAME: "sq_gerbang_staging" }).HCIS_GATE_COOKIE_NAME)
+      .toBe("sq_gerbang_staging");
+    expect(() => loadConfig({ ...base, HCIS_GATE_COOKIE_NAME: "__Host-sq_gerbang" })).toThrow();
   });
 });
 
@@ -307,6 +378,49 @@ describe("§6.2 a browser session against the gate", () => {
   });
 
   /**
+   * §4.3 says "every place that resolves a staff session from a cookie", not "every GET". The
+   * check rides on an `AsyncLocalStorage` context bound in an `onRequest` hook, and a write route
+   * puts Fastify's body parsing between that hook and the session lookup. This keeps that path
+   * covered: if the context did not survive the parse, the gate would not run at all and this
+   * request would be answered as account A instead of refused.
+   */
+  it("checks the gate on a write route with a body, not only on reads", async () => {
+    const { pool, revoked, audited } = sessionPool({ sid: "sso-of-account-a", accountId: "account-a" });
+    app = await createApp(config, pool);
+    const response = await app.inject({
+      method: "POST",
+      url: "/documents/me/requests",
+      headers: {
+        cookie: `hcis_session=${SESSION_TOKEN}; sq_gerbang=${gateMarker("sso-of-account-b")}`,
+        "content-type": "application/json",
+      },
+      payload: { documentCode: "SURAT_KETERANGAN_KERJA", purpose: "Keperluan sintetis" },
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.json().code).toBe(GATE_CHANGED_CODE);
+    expect(revoked).toHaveLength(1);
+    expect(audited).toContain("auth.gate.session_revoked");
+  });
+
+  /**
+   * §6.12: the configured name is the one actually read and written, everywhere. Staging shares
+   * the parent domain with production, so a hard-coded `sq_gerbang` would have the two revoking
+   * each other without end.
+   */
+  it("reads and writes the marker under the configured cookie name only", async () => {
+    const staging = { ...config, HCIS_GATE_COOKIE_NAME: "sq_gerbang_staging" } as ApiConfig;
+    const { pool, revoked } = sessionPool({ sid: "sso-1" });
+    app = await createApp(staging, pool);
+    const matched = await call(`hcis_session=${SESSION_TOKEN}; sq_gerbang_staging=${gateMarker("sso-1")}`);
+    expect(matched.statusCode).toBe(200);
+    // Production's cookie sits in the same header and is simply not this environment's gate.
+    const productionOnly = await call(`hcis_session=${SESSION_TOKEN}; sq_gerbang=${gateMarker("sso-1")}`);
+    expect(productionOnly.statusCode).toBe(401);
+    expect(productionOnly.json().code).toBe(GATE_NEEDS_CHECK_CODE);
+    expect(revoked).toEqual([]);
+  });
+
+  /**
    * MOBILE-001/002: the native app presents the same token in `Authorization: Bearer`. It has no
    * browser, therefore no shared cookie, and must not be measured against one.
    */
@@ -339,7 +453,7 @@ describe("§6.2 a browser session against the gate", () => {
     const auth = new AuthService(pool, KEY, 8, true);
     const served = await withGateContext(
       {
-        cookies: { gate: [gateMarker("sso-of-account-b")], recheckOf: null },
+        cookies: { gate: [gateMarker("sso-of-account-b")], recheckOf: [] },
         // No browser session token: the gate check has nothing to act on, as if it were off.
         browserSessionToken: null,
         ipAddress: null,
@@ -348,6 +462,46 @@ describe("§6.2 a browser session against the gate", () => {
       () => auth.getSession(SESSION_TOKEN),
     );
     expect(served?.principal.id).toBe("account-a");
+  });
+});
+
+/**
+ * §4.2 step 5: the previous session's identity is read **before** it is revoked and **without** a
+ * "still alive" filter, because the gate check has very likely ended that row a moment earlier.
+ *
+ * This is the ordinary "the account changed" path, not an edge case: §4.4 answers
+ * `GERBANG_BERUBAH` — which revokes the row — with the plain start route, so the callback always
+ * arrives to find the row it needs already revoked. With a liveness filter the lookup finds
+ * nothing, `accountChanged` is false, `hcis_kabar_akun` is never written, and somebody silently
+ * becomes another person. The Postgres proof is in auth011-postgres.integration.test.ts; this
+ * keeps the filter from creeping back where there is no database to run against.
+ */
+describe("§4.2.5 identitas sesi lama dibaca tanpa saringan \"masih hidup\"", () => {
+  it("reports the account of a row the gate has already revoked", async () => {
+    const statements: string[] = [];
+    const query = vi.fn(async (sql: string) => {
+      statements.push(sql);
+      if (sql.includes("UPDATE auth_sessions s") && sql.includes("SET revoked_at")) {
+        return {
+          rows: [{
+            accountId: "account-a", email: "a@example.invalid",
+            issuer: ISSUER, subject: "opaque:a",
+          }],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+    const auth = new AuthService({ query } as unknown as Pool, KEY, 8, true);
+
+    await expect(auth.revokePreviousBrowserSession(SESSION_TOKEN, { ipAddress: null, userAgent: null }))
+      .resolves.toEqual({ issuer: ISSUER, subject: "opaque:a" });
+
+    const update = statements.find((sql) => sql.includes("UPDATE auth_sessions s"))!;
+    expect(update).not.toContain("revoked_at IS NULL");
+    expect(update).not.toContain("expires_at > now()");
+    // Revoking twice must not move the moment the session actually ended.
+    expect(update).toContain("COALESCE(s.revoked_at, now())");
   });
 });
 
@@ -392,17 +546,67 @@ describe("§4.1 rute mulai dan §4.2 callback", () => {
   });
 
   /**
-   * An ordinary start stays interactive. It arms the loop guard all the same: §4.4 sends
-   * GERBANG_BERUBAH here, and a forged host cookie that shadows the real domain cookie would
-   * otherwise bounce the browser between HCIS and Akun SQ for ever.
+   * An ordinary start stays interactive and arms NO loop guard. §4.3 names exactly two places for
+   * the witness — a silent check leaving, and every successful callback — and an ordinary start is
+   * neither. See the five-step case below for what arming it here would cost.
    */
-  it("leaves an ordinary start interactive, and still arms the loop guard", async () => {
+  it("leaves an ordinary start interactive, and arms no loop guard", async () => {
     await startApp();
-    const response = await app.inject({ method: "GET", url: "/auth/oidc/start?returnTo=/app/leave" });
+    const response = await app.inject({
+      method: "GET",
+      url: "/auth/oidc/start?returnTo=/app/leave",
+      headers: { cookie: `sq_gerbang=${gateMarker("sso-of-account-b")}` },
+    });
     expect(response.headers.location).not.toContain("prompt=none");
-    // Nothing seen is recorded as such, and honoured only while nothing is still what there is.
-    expect([response.headers["set-cookie"] ?? []].flat().join("\n"))
-      .toContain(`hcis_gerbang_cek=${encodeGateSnapshot([])};`);
+    expect([response.headers["set-cookie"] ?? []].flat().join("\n")).not.toContain("hcis_gerbang_cek");
+  });
+
+  /**
+   * §4.3, the five-step case the independent review found, end to end.
+   *
+   * 1. A signs in to HCIS and leaves a tab open and idle.
+   * 2. A walks away; B signs in at SQ Hub, so `sq_gerbang` becomes B's marker. HCIS has not been
+   *    called, so A's session row is still alive.
+   * 3. B opens HCIS: `GET /api/auth/oidc/start` — an ordinary start, no `periksa`.
+   * 4. The OIDC round trip never finishes: Back on the Keycloak page, a dropped network, an error.
+   * 5. B returns to the HCIS tab, which still holds A's session cookie.
+   *
+   * If step 3 planted a witness, step 5 would be answered **200 as A** — A's write access to
+   * payroll, approvals and employee data — because row 3 of §4.3 passes a session whose marker
+   * does NOT match as long as the gate is still what the witness recorded. Worse, the start route
+   * is a GET with no CSRF protection, so any page on the parent domain could refresh that window
+   * with an `<img src=…>` every two minutes for as long as A's session lived.
+   */
+  it("does not let an abandoned ordinary start hand the old account a fresh 120-second window", async () => {
+    await startApp();
+    const gateOfB = gateMarker("sso-of-account-b");
+    // Step 3: B's browser, still carrying A's HCIS session cookie, hits the ordinary start route.
+    const started = await app.inject({
+      method: "GET",
+      url: "/auth/oidc/start?returnTo=/app",
+      headers: { cookie: `hcis_session=${SESSION_TOKEN}; sq_gerbang=${gateOfB}` },
+    });
+    const armed = [started.headers["set-cookie"] ?? []].flat().join("\n");
+
+    // Step 5: back on the tab after the round trip was abandoned, carrying whatever the start
+    // route left behind. Whatever that is, A's row must not be served.
+    await app.close();
+    const { pool } = sessionPool({ sid: "sso-of-account-a", accountId: "account-a" });
+    app = await createApp(config, pool);
+    const guard = /hcis_gerbang_cek=([^;]*)/.exec(armed)?.[1];
+    const back = await app.inject({
+      method: "GET",
+      url: "/auth/me",
+      headers: {
+        cookie: `hcis_session=${SESSION_TOKEN}; sq_gerbang=${gateOfB}`
+          + (guard ? `; hcis_gerbang_cek=${guard}` : ""),
+      },
+    });
+    expect(back.statusCode).toBe(401);
+    expect(back.json().code).toBe(GATE_CHANGED_CODE);
+    expect(JSON.stringify(back.json())).not.toContain("account-a");
+    // And the reason it holds: the ordinary start planted no witness for row 3 to honour.
+    expect(armed).not.toContain("hcis_gerbang_cek");
   });
 
   // §6.5
@@ -442,6 +646,9 @@ describe("§4.1 rute mulai dan §4.2 callback", () => {
     const cookies = [response.headers["set-cookie"] ?? []].flat().join("\n");
     expect(cookies).toContain(`sq_gerbang=${gateMarker("sso-of-account-b")}`);
     expect(cookies).toContain("hcis_kabar_akun=1");
+    // §4.2.5: the guard is armed here, carrying the gate as it was BEFORE this callback — this
+    // browser carried none — never the marker being written beside it.
+    expect(cookies).toContain(`hcis_gerbang_cek=${encodeGateSnapshot([])};`);
 
     await app.close();
     await startApp(async () => ({ ...result, accountChanged: false }));

@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { accountNoticeText, accountNoticeTitle, hasAccountNotice } from "@/lib/accountNotice";
-import { GATE_NEEDS_CHECK_CODE, oidcStartHref, sessionRefusalAction } from "@/lib/auth";
+import {
+  GATE_NEEDS_CHECK_CODE,
+  getCurrentSessionOutcome,
+  oidcStartHref,
+  sessionRefusalAction,
+} from "@/lib/auth";
 import { accountInUseSentence, SWITCH_ACCOUNT_SENTENCE } from "@/components/shell/AccountInUseNote";
 
 // SQ-GATE §4.4 and §5 (SQ Hub HUB-IMPL-025): what the browser does with a refused session route,
@@ -87,5 +92,45 @@ describe("the account a refusal screen names (aturan rangka aplikasi)", () => {
     const sentence = accountInUseSentence({ displayName: "Nama Sintetis", username: null });
     expect(sentence).toBe("Anda masuk sebagai Nama Sintetis.");
     expect(sentence).not.toContain("(");
+  });
+});
+
+/**
+ * §4.4 governs 401 and nothing else. Everything that is not an answer about this session — a 500,
+ * an edge error, a dropped connection — must not be read as a refusal: the browser stays on the
+ * HCIS login entry, as it did before SQ-GATE. Sending it to Akun SQ instead takes somebody whose
+ * API is merely down out of HCIS altogether, and leaves them looking at raw JSON in a browser
+ * window when Akun SQ cannot be reached either.
+ */
+describe("§4.4 what /api/auth/me answered, and what is not an answer at all", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const answering = (response: unknown) =>
+    vi.stubGlobal("fetch", vi.fn(async () => response as Response));
+
+  it("passes a 401 on with its code", async () => {
+    answering({ ok: false, status: 401, json: async () => ({ code: GATE_NEEDS_CHECK_CODE }) });
+    expect(await getCurrentSessionOutcome()).toEqual({ kind: "refused", code: GATE_NEEDS_CHECK_CODE });
+  });
+
+  it("falls back to UNAUTHENTICATED for a 401 with no readable body", async () => {
+    answering({ ok: false, status: 401, json: async () => { throw new Error("not json"); } });
+    expect(await getCurrentSessionOutcome()).toEqual({ kind: "refused", code: "UNAUTHENTICATED" });
+  });
+
+  it.each([500, 502, 503, 404])("reports %s as unavailable, never as a refusal", async (status) => {
+    answering({ ok: false, status, json: async () => ({}) });
+    expect(await getCurrentSessionOutcome()).toEqual({ kind: "unavailable" });
+  });
+
+  it("reports a dropped connection as unavailable too", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    expect(await getCurrentSessionOutcome()).toEqual({ kind: "unavailable" });
+  });
+
+  it("still returns the session when there is one", async () => {
+    const session = { principal: { id: "a", email: "a@example.invalid", principalType: "EMPLOYEE" } };
+    answering({ ok: true, status: 200, json: async () => session });
+    expect(await getCurrentSessionOutcome()).toEqual({ kind: "session", session });
   });
 });

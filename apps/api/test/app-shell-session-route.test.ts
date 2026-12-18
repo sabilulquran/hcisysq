@@ -21,6 +21,7 @@ const config = {
   NODE_ENV: "test", HOST: "127.0.0.1", PORT: 3001, DATABASE_URL: "postgres://unused",
   // oidc, because the gate only exists where Akun SQ does, and this route must obey it.
   AUTH_MODE: "oidc", AUTH_ENCRYPTION_KEY: "11".repeat(32), AUTH_SESSION_TTL_HOURS: 8,
+  HCIS_GATE_COOKIE_NAME: "sq_gerbang",
   OIDC_ISSUER: "https://login.example.invalid/realms/sq-staff", OIDC_CLIENT_ID: "hcis",
   OIDC_CLIENT_SECRET: "synthetic-secret",
   OIDC_REDIRECT_URI: "https://hcis.example.invalid/auth/callback",

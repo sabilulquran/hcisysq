@@ -3,6 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
+import { hashSessionToken } from "../src/modules/auth/crypto.js";
 import { AuthService, type AuthPrincipal } from "../src/modules/auth/service.js";
 import { ADMIN_PERMISSIONS, HC_ADMIN_PERMISSIONS, HC_LEAD_PERMISSIONS, HC_LEAD_ROLE_KEY, HC_OPERATIONAL_PERMISSIONS, hasOrganizationPermission } from "../src/modules/auth/permissions.js";
 import { createRoleAssignment, removeRoleAssignment } from "../src/modules/auth/role-assignment.js";
@@ -590,8 +591,26 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     await pool.query("UPDATE accounts SET identity_issuer=$2, identity_subject=$3 WHERE id=$1", [accountId, own.issuer, own.subject]);
     expect(await auth.revokePreviousBrowserSession(otherDevice, context)).toEqual(own);
     expect(await auth.getSession(otherDevice)).toBeNull();
-    // Asked again for a session that is already gone it reports nobody and ends nothing.
-    expect(await auth.revokePreviousBrowserSession(otherDevice, context)).toBeNull();
+
+    /*
+     * SQ-GATE §4.2 step 5: the identity is read WITHOUT a "still alive" filter, and this is the
+     * ordinary path, not an edge case. `GERBANG_BERUBAH` revokes the row and only then sends the
+     * browser to the start route, so by the time the callback asks, the row it wants is already
+     * revoked. A filter here would answer "nobody", the callback would conclude the account had
+     * not changed, `hcis_kabar_akun` would never be written — and somebody would silently become
+     * another person with no word of explanation, which is the confusion this release exists for.
+     */
+    const revokedAt = async (token: string) => (await pool.query<{ revokedAt: Date | null }>(
+      `SELECT revoked_at AS "revokedAt" FROM auth_sessions WHERE token_hash = $1`,
+      [hashSessionToken(token)],
+    )).rows[0]!.revokedAt;
+    const firstRevocation = await revokedAt(otherDevice);
+    expect(firstRevocation).not.toBeNull();
+    expect(await auth.revokePreviousBrowserSession(otherDevice, context)).toEqual(own);
+    // Asking again ends nothing twice over: the first revocation time is what the audit keeps.
+    expect(await revokedAt(otherDevice)).toEqual(firstRevocation);
+    // A token that names no session row at all is still nobody.
+    expect(await auth.revokePreviousBrowserSession(`${"z".repeat(43)}`, context)).toBeNull();
     // An account with no Akun SQ identity (emergency sign-in) is ended too, and names nobody,
     // so the callback treats it as a change rather than as the same person.
     await pool.query("UPDATE accounts SET identity_issuer=NULL, identity_subject=NULL WHERE id=$1", [accountId]);

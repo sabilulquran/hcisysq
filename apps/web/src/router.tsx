@@ -142,10 +142,10 @@ const rootRoute = createRootRoute({
 });
 
 /**
- * SQ-GATE §4.4: a refused session route goes straight to the start route — with `periksa=1`
- * when the gate only has to be re-checked, without it otherwise. There is no screen with a
- * "Masuk dengan Akun SQ" button on this path any more. The one exception is a browser that has
- * just come back from Akun SQ carrying a failure marker: then the existing failure screen is
+ * SQ-GATE §4.4: a session route REFUSED with a 401 goes straight to the start route — with
+ * `periksa=1` when the gate only has to be re-checked, without it otherwise. There is no screen
+ * with a "Masuk dengan Akun SQ" button on this path any more. The one exception is a browser that
+ * has just come back from Akun SQ carrying a failure marker: then the existing failure screen is
  * shown and nothing starts again, which is what keeps a broken sign-in from looping.
  */
 function signInRedirect(location: ParsedLocation, code: string) {
@@ -154,9 +154,17 @@ function signInRedirect(location: ParsedLocation, code: string) {
   return redirect({ to: "/", search: { returnTo: location.href } });
 }
 
-/** The session behind this route, or a redirect; a refusal carries its code to the gate rule. */
+/**
+ * The session behind this route, or a redirect.
+ *
+ * A 401 carries its code to the gate rule above. Anything else — a 500, an edge error, a dropped
+ * connection — is not an answer about this session and is not a refusal: the browser stays on the
+ * HCIS login entry, exactly as it did before SQ-GATE. §4.4 governs 401s only, and throwing a
+ * broken API at Akun SQ would strand people on raw JSON when Akun SQ is unreachable too.
+ */
 async function requireSession(location: ParsedLocation) {
   const outcome = await getCurrentSessionOutcome();
+  if (outcome.kind === "unavailable") throw redirect({ to: "/", search: { returnTo: location.href } });
   if (outcome.kind !== "session") throw signInRedirect(location, outcome.code);
   return outcome.session;
 }

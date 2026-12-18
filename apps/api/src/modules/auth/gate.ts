@@ -11,8 +11,35 @@ import { createHash } from "node:crypto";
  * It says nothing about who is signed in, and it changes when the same person signs in again.
  */
 
-/** Shared across every SQ Suite application on the registrable domain. */
-export const GATE_COOKIE_NAME = "sq_gerbang";
+/**
+ * Shared across every SQ Suite application on the registrable domain.
+ *
+ * The name is configurable (`HCIS_GATE_COOKIE_NAME`) because the marker is shared by **domain**,
+ * not by deployment: HCIS staging lives on `hcis-staging.sabilulquran.or.id` with its own realm, so
+ * a browser holding staging and production at once would see two unrelated SSO sessions writing
+ * the same parent-domain cookie, and the two would revoke each other without end. Every
+ * application of one environment must use the same name; two environments that share a parent
+ * domain must use different ones (HUB-IMPL-025 §3).
+ */
+export const DEFAULT_GATE_COOKIE_NAME = "sq_gerbang";
+
+/**
+ * §3: a configured marker-cookie name is checked before anything is written with it.
+ *
+ * `__Host-` and `__Secure-` are refused outright. `__Host-` forbids a `Domain` attribute by
+ * definition, and the marker is pinned to the parent domain on purpose — a browser does not
+ * complain about the contradiction, it drops the cookie in silence, which in this design reads as
+ * "no gate at all" on every single request, for ever. A boot failure is the smaller harm.
+ */
+export function assertGateCookieName(name: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(name)) {
+    throw new Error("Nama cookie penanda gerbang hanya boleh huruf, angka, garis bawah, dan tanda hubung.");
+  }
+  if (name.startsWith("__Host-") || name.startsWith("__Secure-")) {
+    throw new Error("Nama cookie penanda gerbang tidak boleh memakai awalan __Host- atau __Secure-.");
+  }
+  return name;
+}
 /** HCIS cookie prefix of HUB-IMPL-025 §7. */
 export const GATE_RECHECK_COOKIE_NAME = "hcis_gerbang_cek";
 export const ACCOUNT_NOTICE_COOKIE_NAME = "hcis_kabar_akun";
@@ -48,10 +75,21 @@ export interface GateCookies {
    */
   gate: string[];
   /**
-   * The `sq_gerbang` the browser was holding when the OIDC round trip started, as recorded by
-   * the loop guard cookie, or null when there is no guard in force.
+   * EVERY witness the browser sent under the loop-guard cookie name: the gate as it looked when
+   * an OIDC round trip left for Keycloak. Empty when no guard is in force.
+   *
+   * Read as a list for the same reason `gate` is. The guard cookie is a host cookie, but a
+   * sibling subdomain may still set one for `Domain=sabilulquran.or.id; Path=/api/...`, and the
+   * browser sends the deeper path first; a reader that stopped at the first value would let a
+   * neighbour hide the real guard and send every member of staff round Akun SQ every 120 seconds.
+   *
+   * TODO (HUB-IMPL-025 §4.3): reading every value does NOT close this on its own. `sq_gerbang` is
+   * a parent-domain cookie, so a neighbouring subdomain server sees it, can compute the witness
+   * itself and plant a guard that matches. The close is a `__Host-` prefix on the pause cookie,
+   * which is being raised as a cross-application change to the specification; it is deliberately
+   * not done here, because the four applications must move together or not at all.
    */
-  recheckOf: string | null;
+  recheckOf: string[];
 }
 
 /**
@@ -98,9 +136,8 @@ export function gateOutcome(cookies: GateCookies, sessionSid: string | null): Ga
   const marker = gateMarker(sessionSid);
   if (cookies.gate.includes(marker)) return { kind: "pass", recheckSuppressed: false };
 
-  if (cookies.recheckOf !== null && cookies.recheckOf === encodeGateSnapshot(cookies.gate)) {
-    return { kind: "pass", recheckSuppressed: true };
-  }
+  const witness = encodeGateSnapshot(cookies.gate);
+  if (cookies.recheckOf.includes(witness)) return { kind: "pass", recheckSuppressed: true };
 
   if (cookies.gate.length > 0) return { kind: "changed" };
   return { kind: "needs_check" };
@@ -149,13 +186,10 @@ export function readCookieValues(cookieHeader: string | undefined, name: string)
   return values;
 }
 
-export function readGateCookies(
-  cookieHeader: string | undefined,
-  readCookie: (header: string | undefined, name: string) => string | null,
-): GateCookies {
+export function readGateCookies(cookieHeader: string | undefined, gateCookieName: string): GateCookies {
   return {
-    gate: readCookieValues(cookieHeader, GATE_COOKIE_NAME),
-    recheckOf: readCookie(cookieHeader, GATE_RECHECK_COOKIE_NAME),
+    gate: readCookieValues(cookieHeader, gateCookieName),
+    recheckOf: readCookieValues(cookieHeader, GATE_RECHECK_COOKIE_NAME),
   };
 }
 
@@ -165,7 +199,19 @@ export function readGateCookies(
  * host cookie.
  */
 export class GateCookieWriter {
-  constructor(private readonly secure: boolean) {}
+  private readonly gateCookieName: string;
+
+  constructor(
+    private readonly secure: boolean,
+    gateCookieName: string = DEFAULT_GATE_COOKIE_NAME,
+  ) {
+    this.gateCookieName = assertGateCookieName(gateCookieName);
+  }
+
+  /** The configured marker-cookie name, so a caller reads back exactly what this will write. */
+  get markerCookieName(): string {
+    return this.gateCookieName;
+  }
 
   private suffix(domain = false): string {
     if (!this.secure) return "";
@@ -174,11 +220,11 @@ export class GateCookieWriter {
 
   /** Shared, no Max-Age: it dies with the browser session, like the Keycloak identity cookie. */
   gate(marker: string): string {
-    return `${GATE_COOKIE_NAME}=${marker}; Path=/; HttpOnly; SameSite=Lax${this.suffix(true)}`;
+    return `${this.gateCookieName}=${marker}; Path=/; HttpOnly; SameSite=Lax${this.suffix(true)}`;
   }
 
   clearGate(): string {
-    return `${GATE_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${this.suffix(true)}`;
+    return `${this.gateCookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${this.suffix(true)}`;
   }
 
   /**

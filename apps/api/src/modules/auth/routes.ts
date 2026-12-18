@@ -7,7 +7,7 @@ import { SqHubApplicationAccessClient } from "./application-access.js";
 import { hashSessionToken } from "./crypto.js";
 import { LauncherService, type LauncherIdentity } from "./launcher.js";
 import { OidcProvider } from "./oidc-provider.js";
-import { GATE_COOKIE_NAME, readCookieValues } from "./gate.js";
+import { readCookieValues } from "./gate.js";
 import { OidcLoginService, OidcSilentLoginRequired, TRANSACTION_TTL_MINUTES } from "./oidc-service.js";
 import { safeReturnTo } from "./return-to.js";
 import { readBearerSessionToken } from "./bearer-session.js";
@@ -95,7 +95,11 @@ export async function registerAuthRoutes(
     config.AUTH_ENCRYPTION_KEY,
     config.AUTH_SESSION_TTL_HOURS,
     config.NODE_ENV === "production",
+    config.HCIS_GATE_COOKIE_NAME,
   );
+  /** Every `sq_gerbang` this request carried, under whatever name this environment uses. */
+  const gateMarkersOf = (request: { headers: { cookie?: string | undefined } }): string[] =>
+    readCookieValues(request.headers.cookie, auth.gateCookies.markerCookieName);
 
   let oidcLogin: OidcLoginService | null = null;
   let verifyLogoutToken: VerifyLogoutToken | null = null;
@@ -103,6 +107,23 @@ export async function registerAuthRoutes(
   let launcher = options.launcher ?? new LauncherService(null);
   // MOBILE-002: one-time codes for the native app's sign-in, held in memory for two minutes.
   const mobileHandoff = new MobileHandoffStore();
+  /*
+   * AUTH-016 / SQ-GATE §4.6: the back-channel receiver is registered wherever an Akun SQ issuer is
+   * configured, break-glass `AUTH_MODE=local` included.
+   *
+   * In local mode the gate does not run — there is no Akun SQ to be on the wrong side of and no
+   * start route to be sent to — so sessions already carrying an `oidc_sid` stay alive and nothing
+   * re-checks them. If the receiver went away with the gate, both safety nets would fall at once
+   * and Akun SQ would have no way whatsoever of ending an HCIS session. It keeps its own
+   * credential (a signed logout token) and reads no cookie, so it needs nothing from OIDC mode.
+   */
+  if (config.OIDC_ISSUER && config.OIDC_CLIENT_ID) {
+    verifyLogoutToken = options.verifyLogoutToken
+      ?? createLogoutTokenVerifier({
+        issuer: config.OIDC_ISSUER.replace(/\/$/, ""),
+        clientId: config.OIDC_CLIENT_ID,
+      });
+  }
   if (config.AUTH_MODE === "oidc") {
     const oidcConfig = getOidcRuntimeConfig(config);
     const provider = new OidcProvider({
@@ -120,8 +141,6 @@ export async function registerAuthRoutes(
       oidcConfig.applicationLauncherUrl,
     );
     oidcLogin = new OidcLoginService(pool, provider, applicationAccess, auth);
-    verifyLogoutToken = options.verifyLogoutToken
-      ?? createLogoutTokenVerifier({ issuer: oidcConfig.issuer, clientId: oidcConfig.clientId });
     launcher = options.launcher ?? new LauncherService(applicationAccess);
   }
 
@@ -251,12 +270,23 @@ export async function registerAuthRoutes(
       const { url, stateHash } = await oidcLogin.begin(safeReturnTo(returnTo), { silent });
       reply.header("Set-Cookie", [
         auth.buildOidcStateCookie(stateHash, TRANSACTION_TTL_MINUTES * 60),
-        // SQ-GATE §4.3, the loop guard. Set when the trip to Akun SQ starts, not when it ends,
-        // so a forged `sq_gerbang` costs one trip and no more whatever happens on the way back,
-        // and bound to the `sq_gerbang` seen right now, so it suppresses nothing once the gate
-        // has genuinely moved. §4.4 sends GERBANG_BERUBAH to the ORDINARY start route too, so
-        // HCIS arms it on every start and not on the silent check alone.
-        auth.gateCookies.recheck(readCookieValues(request.headers.cookie, GATE_COOKIE_NAME)),
+        /*
+         * SQ-GATE §4.3: the loop guard is armed at the two places the specification names — here,
+         * when a SILENT check leaves, and at every successful callback. Nowhere else.
+         *
+         * An ordinary start must not arm it. A start settles no session: it can plant a witness
+         * for the gate as it stands now while the previous account's session row is still alive,
+         * and row 3 of §4.3 then passes that row on a gate it does not match. Account B opening
+         * HCIS, abandoning the Keycloak page and going back to the tab would be served as account
+         * A, with A's write access to payroll, approvals and employee data — and the start route
+         * is a GET with no CSRF protection, so any page on the parent domain could keep that
+         * window open with an `<img src=…>` every two minutes. The silent check cannot do that:
+         * it either comes back with a matching session or leaves a state no guard can rescue.
+         *
+         * The loop the guard exists to break is unaffected: `GERBANG_BERUBAH` sends the browser
+         * to the ordinary start route, and the callback at the end of that trip arms it.
+         */
+        ...(silent ? [auth.gateCookies.recheck(gateMarkersOf(request))] : []),
       ]);
       return reply.redirect(url.href);
     } catch {
@@ -328,6 +358,11 @@ export async function registerAuthRoutes(
       reply.header("Set-Cookie", [
         result.setCookie,
         auth.gateCookies.gate(result.gateMarker),
+        // §4.2.5 and §4.3: the guard carries the gate as it was BEFORE this callback — the header
+        // this request arrived with, not the marker being written beside it. §4.4 answers
+        // GERBANG_BERUBAH with the ORDINARY start route, so without arming it here that journey
+        // would never claim a guard and a forged constant marker would loop for ever.
+        auth.gateCookies.recheck(gateMarkersOf(request)),
         result.idToken ? auth.buildOidcIdTokenCookie(result.idToken) : auth.clearOidcIdTokenCookie(),
         ...(result.accountChanged ? [auth.gateCookies.accountNotice()] : []),
         ...clearState,

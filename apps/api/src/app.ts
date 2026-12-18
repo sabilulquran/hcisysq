@@ -179,7 +179,7 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
     if (config.AUTH_MODE !== "oidc") return done();
     withGateContext(
       {
-        cookies: readGateCookies(request.headers.cookie, readCookie),
+        cookies: readGateCookies(request.headers.cookie, config.HCIS_GATE_COOKIE_NAME),
         browserSessionToken: readCookie(request.headers.cookie, AUTH_COOKIE_NAME),
         ipAddress: request.ip || null,
         userAgent: request.headers["user-agent"]?.slice(0, 500) ?? null,

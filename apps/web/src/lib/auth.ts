@@ -59,13 +59,18 @@ export async function login(credentials: LoginCredentials): Promise<AuthSession>
 }
 
 /**
- * SQ-GATE §4.4: what /api/auth/me answered. The refusal code matters, because
- * `GERBANG_PERLU_DIPERIKSA` is answered with a silent check and everything else with an
- * ordinary sign-in.
+ * SQ-GATE §4.4: what /api/auth/me answered.
+ *
+ * `refused` is a 401 and nothing else, because §4.4 speaks about 401 and nothing else: the code
+ * decides between a silent check and an ordinary sign-in. `unavailable` is everything that is not
+ * an answer about this session at all — a 500, a 502 from the edge, a dropped Wi-Fi — and it must
+ * never be treated as a refusal. Sending it to Akun SQ would take somebody whose API is down out
+ * of HCIS entirely, and if Akun SQ is unreachable too they land on raw JSON in a browser window.
  */
 export type SessionOutcome =
   | { kind: "session"; session: AuthSession }
-  | { kind: "refused"; code: string };
+  | { kind: "refused"; code: string }
+  | { kind: "unavailable" };
 
 export async function getCurrentSessionOutcome(): Promise<SessionOutcome> {
   try {
@@ -75,11 +80,11 @@ export async function getCurrentSessionOutcome(): Promise<SessionOutcome> {
     });
 
     if (response.ok) return { kind: "session", session: (await response.json()) as AuthSession };
-    if (response.status !== 401) return { kind: "refused", code: "AUTH_REQUEST_FAILED" };
+    if (response.status !== 401) return { kind: "unavailable" };
     const payload = (await response.json().catch(() => ({}))) as ErrorPayload;
     return { kind: "refused", code: payload.code ?? "UNAUTHENTICATED" };
   } catch {
-    return { kind: "refused", code: "AUTH_REQUEST_FAILED" };
+    return { kind: "unavailable" };
   }
 }
 

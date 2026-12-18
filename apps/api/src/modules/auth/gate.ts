@@ -54,9 +54,23 @@ export interface GateCookies {
   recheckOf: string | null;
 }
 
-/** How the recheck cookie records a set of observed markers, and how it is read back. */
-export function encodeGateSnapshot(markers: string[]): string {
-  return markers.length > 0 ? markers.join(".") : "-";
+/**
+ * §4.3: what the loop guard remembers — the gate exactly as it looked when an OIDC round trip
+ * left for Keycloak. A digest rather than the values themselves, for two reasons. The browser can
+ * send `sq_gerbang` more than once, since a sibling subdomain may plant one at another `Path`, so
+ * what has to be compared is the whole set, order-independent: the browser's send order is not
+ * ours to rely on, and a reordering must not look like a gate that moved. And a digest is a fixed
+ * 16 characters, so a subdomain that plants a hundred markers cannot grow this cookie until the
+ * request header is refused.
+ *
+ * Same formula as SQ Hub's `gateWitness`, so the seven applications stay readable side by side.
+ */
+export function encodeGateSnapshot(markers: readonly string[]): string {
+  const distinct = [...new Set(markers)].sort();
+  return createHash("sha256")
+    .update(`sq-gerbang-cek/v1\n${distinct.join("\n")}`, "utf8")
+    .digest("base64url")
+    .slice(0, 16);
 }
 
 /**

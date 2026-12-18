@@ -28,6 +28,7 @@ import { AuthService, type AuthPrincipal } from "../src/modules/auth/service.js"
 import { encodeWorkingWeekdays } from "../src/modules/leave/domain/working-calendar.js";
 import { registerEmployeeLeaveRoutes } from "../src/modules/leave/employee-routes.js";
 import { registerTripAdvanceRoutes } from "../src/modules/trip-advances/routes.js";
+import { createBrowserSession } from "./support/browser-session.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const allowed = (() => {
@@ -276,10 +277,10 @@ describe.skipIf(!allowed)("TRIP-002 D-22: saklar uang saku perjalanan dinas (Pos
     // The leave routes build their own AuthService and read a cookie, so the leave half of this
     // file signs in for real rather than injecting a principal.
     const realAuth = new AuthService(transactionPool, config.AUTH_ENCRYPTION_KEY!, 8, false);
-    const session = await realAuth.createSessionForAccountId(employeeAccountId, {
+    const session = await createBrowserSession(realAuth, employeeAccountId, {
       ipAddress: "127.0.0.1", userAgent: "rollback-only-trip002-activation-test",
     });
-    employeeCookie = session.setCookie.split(";")[0]!;
+    employeeCookie = session.cookie;
 
     app = Fastify({ logger: false });
     await registerTripAdvanceRoutes(app, transactionPool, config, auth);

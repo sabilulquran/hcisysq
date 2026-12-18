@@ -10,6 +10,7 @@ import { OidcLoginService } from "../src/modules/auth/oidc-service.js";
 import { PostgresOrganizationRepository } from "../src/modules/organization/repository.js";
 import type { OidcProvider } from "../src/modules/auth/oidc-provider.js";
 import type { SqHubApplicationAccessClient } from "../src/modules/auth/application-access.js";
+import { createBrowserSession } from "./support/browser-session.js";
 
 const databaseUrl = process.env.HCIS_AUTH011_TEST_DATABASE_URL;
 const schema = `auth011_${randomUUID().replaceAll("-", "")}`;
@@ -56,8 +57,8 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
         VALUES($1,$2,$3,$4,'active',CASE WHEN $4='SUPER_ADMIN' THEN now() END,
         CASE WHEN $4='SUPER_ADMIN' THEN 'synthetic' END,CASE WHEN $4='SUPER_ADMIN' THEN 'synthetic' END,
         CASE WHEN $4='SUPER_ADMIN' THEN 'synthetic' END)`, [id, employeeId, `${name}@example.invalid`, principalType]);
-      const result = await auth.createSessionForAccountId(id, context);
-      actors.set(name, { principal: result.session.principal, cookie: result.setCookie.split(";")[0]!, employeeId });
+      const result = await createBrowserSession(auth, id, context);
+      actors.set(name, { principal: result.session.principal, cookie: result.cookie, employeeId });
     }
     for (const [name, roleId, scope, unit] of [["hc", hcRoleId, "organization", null], ["unit_hc", hcRoleId, "unit", unitId], ["admin", adminRoleId, "organization", null], ["unit_admin", adminRoleId, "unit", unitId]] as const) {
       await pool.query(`INSERT INTO account_role_assignments(id,account_id,role_id,scope_type,organizational_unit_id)
@@ -548,7 +549,7 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
 
   it("resolves an exact OIDC identity into the existing account ID and local RBAC", async () => {
     const principal = actors.get("admin")!.principal;
-    const identity = { issuer: "https://identity.example.invalid/realms/synthetic", subject: "opaque:auth011" };
+    const identity = { issuer: "https://identity.example.invalid/realms/synthetic", subject: "opaque:auth011", sid: "sso-auth011" };
     await pool.query("UPDATE accounts SET identity_issuer=$2, identity_subject=$3 WHERE id=$1", [principal.id, identity.issuer, identity.subject]);
     const state = randomUUID();
     await pool.query("INSERT INTO auth_oidc_transactions(state_hash,code_verifier,nonce,expires_at) VALUES($1,'synthetic','synthetic',now()+interval '1 minute')",
@@ -559,7 +560,9 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     const result = await oidc.complete(new URL(`https://hcis.example.invalid/auth/callback?state=${state}`), context, () => true);
     expect(result.session.principal.id).toBe(principal.id);
     expect(access.isAllowed).toHaveBeenCalledWith(identity);
-    const me = await app.inject({ method: "GET", url: "/auth/me", headers: { cookie: result.setCookie.split(";")[0]! } });
+    // SQ-GATE: the browser leaves the callback holding the marker the callback wrote.
+    const me = await app.inject({ method: "GET", url: "/auth/me",
+      headers: { cookie: `${result.setCookie.split(";")[0]}; sq_gerbang=${result.gateMarker}` } });
     expect(me.json().authorization.organizationPermissions).toContain("access.manage");
     expect(result.setCookie).toContain("HttpOnly; SameSite=Lax");
     expect(result.setCookie).toContain("Secure");

@@ -71,6 +71,21 @@ export interface StaffActivationLinkMaker {
 
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{1,63}$/;
 
+/** Rejects once `ms` have passed, whatever the work is still waiting on. */
+async function withDeadline<T>(ms: number, work: () => Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      work(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("deadline")), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export class SqHubStaffActivationClient implements StaffActivationInviter, StaffActivationLinkMaker {
   private configurationPromise: Promise<oidc.Configuration> | null = null;
   private readonly issuer: string;
@@ -129,10 +144,15 @@ export class SqHubStaffActivationClient implements StaffActivationInviter, Staff
   private async post(url: string, payload: unknown, timeoutMs = 30_000): Promise<unknown> {
     let accessToken: string;
     try {
-      const configuration = await this.getConfiguration();
-      const tokens = await oidc.clientCredentialsGrant(configuration);
-      if (!tokens.access_token) throw new Error("no access token");
-      accessToken = tokens.access_token;
+      // The deadline covers the Keycloak round trips too, not only the call to SQ Hub. Without it
+      // a Keycloak that accepts a connection and never answers would hold the caller forever --
+      // and one caller is the admin access page, which asks for contact status on every load.
+      accessToken = await withDeadline(timeoutMs, async () => {
+        const configuration = await this.getConfiguration();
+        const tokens = await oidc.clientCredentialsGrant(configuration);
+        if (!tokens.access_token) throw new Error("no access token");
+        return tokens.access_token;
+      });
     } catch {
       throw new StaffActivationUnavailableError("machine_token");
     }

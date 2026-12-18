@@ -133,8 +133,21 @@ describe("POST /auth/oidc/backchannel-logout", () => {
     }
   });
 
-  it("is off in local mode", async () => {
-    await start({ AUTH_MODE: "local" });
+  /**
+   * SQ-GATE §4.6: break-glass `AUTH_MODE=local` switches the gate off — sessions that already
+   * carry an `oidc_sid` stay alive and nothing re-checks them. If the receiver went away with it,
+   * both safety nets would fall at once and Akun SQ would have no way whatsoever of ending an
+   * HCIS session. The receiver carries its own credential and reads no cookie, so it stays.
+   */
+  it("stays registered in break-glass local mode, because the gate does not", async () => {
+    const query = await start({ AUTH_MODE: "local" }, async () => "sso-1");
+    const response = await app.inject({ method: "POST", url, headers: form, payload: "logout_token=signed" });
+    expect(response.statusCode).toBe(200);
+    expect((query.mock.calls[0] as unknown as [string])[0]).toContain("s.oidc_sid = $1");
+  });
+
+  it("is off only where there is no Akun SQ issuer at all", async () => {
+    await start({ AUTH_MODE: "local", OIDC_ISSUER: undefined, OIDC_CLIENT_ID: undefined });
     expect((await app.inject({ method: "POST", url, headers: form, payload: "logout_token=x" })).statusCode).toBe(404);
   });
 
@@ -183,9 +196,11 @@ describe("a sign-in by somebody else on the same browser", () => {
     const { service, query, order } = build(false);
     await expect(run(service, "left-behind")).rejects.toMatchObject({ code: "OIDC_ACCOUNT_NOT_MAPPED" });
     expect(order).toEqual(["revoke"]);
+    // SQ-GATE section 4.2.4: the previous session of this browser ends whoever it belonged to,
+    // so the token hash is the whole condition.
     const call = query.mock.calls.find(([sql]) => sql.includes("UPDATE auth_sessions")) as unknown as [string, unknown[]];
-    expect(call[0]).toContain("IS DISTINCT FROM");
-    expect(call[1]).toEqual([createHash("sha256").update("left-behind").digest("hex"), ISSUER, "newcomer"]);
+    expect(call[0]).toContain("s.token_hash = $1");
+    expect(call[1]).toEqual([createHash("sha256").update("left-behind").digest("hex")]);
   });
 
   it("touches no session when the browser held none", async () => {
@@ -199,6 +214,6 @@ describe("a sign-in by somebody else on the same browser", () => {
     await run(service, "left-behind");
     expect(order).toEqual(["revoke", "create"]);
     const insert = query.mock.calls.find(([sql]) => sql.includes("INSERT INTO auth_sessions")) as unknown as [string, unknown[]];
-    expect(insert[1].at(-1)).toBe("sso-2");
+    expect(insert[1].at(-2)).toBe("sso-2");
   });
 });

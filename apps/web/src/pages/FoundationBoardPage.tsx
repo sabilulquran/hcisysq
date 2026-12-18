@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -8,7 +7,6 @@ import {
   Clock3,
   ExternalLink,
   Loader2,
-  LogOut,
   ShieldCheck,
   UserRoundCheck,
   UsersRound,
@@ -18,7 +16,9 @@ import { useEffect, useMemo, useState } from "react";
 
 import { BoardApprovalsSection } from "@/components/board/BoardApprovalsSection";
 import { BrandLockup } from "@/components/BrandLockup";
-import { logout } from "@/lib/auth";
+import { AccountMenu } from "@/components/hcis/AccountMenu";
+import { AppLauncher } from "@/components/shell/AppLauncher";
+import { getSessionIdentity, type SessionIdentity } from "@/lib/auth";
 import { loadBoardPage, type BoardDashboardData } from "@/lib/boardDashboard";
 
 function percent(value: number, total: number) {
@@ -67,8 +67,9 @@ export function OrganApprovalsOnly({ organPortalUrl }: { organPortalUrl: string 
 }
 
 export function FoundationBoardPage() {
-  const navigate = useNavigate();
   const [data, setData] = useState<BoardDashboardData | null>(null);
+  // App-shell rule: the account menu names who is signed in, in every state of this screen.
+  const [identity, setIdentity] = useState<SessionIdentity | null>(null);
   const [error, setError] = useState<string | null>(null);
   // ORG-010 §1.4: an Employee with board.read keeps /app; offer the way back.
   // ORG-013-3: null until the session answers, so the approvals section never loads for an Employee.
@@ -79,6 +80,7 @@ export function FoundationBoardPage() {
   const [organPortalUrl, setOrganPortalUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    void getSessionIdentity().then(setIdentity);
     void loadBoardPage().then((state) => {
       setPrincipalType(state.principalType);
       if (state.kind === "approvals-only") {
@@ -92,14 +94,6 @@ export function FoundationBoardPage() {
       }
     });
   }, []);
-
-  const handleLogout = async () => {
-    try {
-      await logout();
-    } finally {
-      await navigate({ to: "/" });
-    }
-  };
 
   const managerCoverage = data
     ? percent(data.approvalReadiness.withDirectManager, data.approvalReadiness.activeEmployees)
@@ -125,6 +119,13 @@ export function FoundationBoardPage() {
             <BrandLockup compact />
             <span className="hidden truncate border-l border-border pl-3 text-2xs font-semibold text-muted-foreground sm:inline">Organ Yayasan</span>
           </div>
+          {/*
+            App-shell rule (SQ-Hub docs/design/sq-core-app-shell.md): the launcher and the
+            account menu are the right-hand row of every frame, in that order, and the account
+            menu is the only place for Keluar. They are drawn before the dashboard has loaded and
+            whether or not it loads at all, so the way back to the other applications never
+            disappears on a screen where somebody is stuck.
+          */}
           <div className="flex items-center gap-2">
             {isEmployee ? (
               <a
@@ -135,13 +136,16 @@ export function FoundationBoardPage() {
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" /> <span className="hidden sm:inline">Beranda HCIS</span>
               </a>
             ) : null}
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface-raised px-3.5 text-xs font-bold text-muted-foreground"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" /> Keluar
-            </button>
+            <AppLauncher />
+            <AccountMenu
+              user={{
+                name: identity?.displayName ?? "Akun SQ",
+                initials: (identity?.displayName ?? "SQ").slice(0, 2).toUpperCase(),
+                detail: identity?.username ?? "Organ Yayasan",
+                roles: ["Organ Yayasan"],
+                ...(isEmployee ? { profileHref: "/app/profile" } : {}),
+              }}
+            />
           </div>
         </div>
       </header>

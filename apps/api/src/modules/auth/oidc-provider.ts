@@ -21,6 +21,8 @@ export interface OidcIdentity {
   idToken?: string;
   /** AUTH-016: the Akun SQ session behind this sign-in; back-channel logout names it again. */
   sid?: string;
+  /** `preferred_username`, shown on a refusal screen beside the display name. Never a NIP or NIK. */
+  username?: string;
 }
 
 export class OidcProvider {
@@ -31,7 +33,11 @@ export class OidcProvider {
     this.issuer = options.issuer.replace(/\/$/, "");
   }
 
-  async createAuthorizationRequest(): Promise<{
+  /**
+   * SQ-GATE §4.1: `silent` asks with `prompt=none`, so Akun SQ answers with a code when its
+   * session is alive and with `error=login_required` when it is not, and never shows a page.
+   */
+  async createAuthorizationRequest(options: { silent?: boolean } = {}): Promise<{
     url: URL;
     transaction: OidcAuthorizationTransaction;
   }> {
@@ -48,6 +54,7 @@ export class OidcProvider {
       code_challenge_method: "S256",
       state,
       nonce,
+      ...(options.silent ? { prompt: "none" } : {}),
     });
 
     return {
@@ -78,6 +85,9 @@ export class OidcProvider {
       subject: claims.sub,
       ...(typeof tokens.id_token === "string" && tokens.id_token ? { idToken: tokens.id_token } : {}),
       ...(typeof claims.sid === "string" && claims.sid ? { sid: claims.sid } : {}),
+      ...(typeof claims.preferred_username === "string" && claims.preferred_username
+        ? { username: claims.preferred_username.slice(0, 255) }
+        : {}),
     };
   }
 

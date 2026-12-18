@@ -43,8 +43,14 @@ export class ApplicationAccessError extends Error {
   }
 }
 
+/** A machine token is replaced this long before it expires, so a call never races the clock. */
+const TOKEN_EARLY_REFRESH_MS = 30_000;
+const DEFAULT_TOKEN_LIFETIME_MS = 60_000;
+
 export class SqHubApplicationAccessClient {
   private configurationPromise: Promise<oidc.Configuration> | null = null;
+  private cachedToken: { value: string; expiresAt: number } | null = null;
+  private pendingToken: Promise<string> | null = null;
   private readonly issuer: string;
 
   constructor(
@@ -53,8 +59,22 @@ export class SqHubApplicationAccessClient {
     private readonly machineClientSecret: string,
     private readonly accessCheckUrl: string,
     private readonly launcherUrl: string | null = deriveLauncherUrl(accessCheckUrl),
+    private readonly now: () => number = Date.now,
   ) {
     this.issuer = issuer.replace(/\/$/, "");
+  }
+
+  /**
+   * A rejected token is worth throwing away; a refused request is not.
+   *
+   * 401 says the credential itself is no longer accepted — a rotated secret, a revoked client —
+   * so the next call mints a fresh one. 403 says the credential was read and understood and this
+   * machine client is simply not allowed to ask: a new token would be identical and refused the
+   * same way. Dropping the cache on 403 turns one misconfiguration on SQ Hub into a token request
+   * per sign-in, against the same Keycloak that every application depends on.
+   */
+  private forgetTokenIfRejected(status: number): void {
+    if (status === 401) this.cachedToken = null;
   }
 
   async isAllowed(identity: OidcIdentity): Promise<boolean> {
@@ -78,6 +98,7 @@ export class SqHubApplicationAccessClient {
       });
 
       if (!response.ok) {
+        this.forgetTokenIfRejected(response.status);
         throw new ApplicationAccessError(`SQ Hub access check returned HTTP ${response.status}`);
       }
 
@@ -116,6 +137,7 @@ export class SqHubApplicationAccessClient {
       });
 
       if (!response.ok) {
+        this.forgetTokenIfRejected(response.status);
         throw new ApplicationAccessError(`SQ Hub launcher returned HTTP ${response.status}`);
       }
 
@@ -130,13 +152,32 @@ export class SqHubApplicationAccessClient {
     }
   }
 
+  /**
+   * One machine token serves every access check and launcher read until it nears expiry. Before
+   * this, HCIS asked Keycloak for a new one on every single sign-in.
+   */
   private async getMachineAccessToken(): Promise<string> {
+    const cached = this.cachedToken;
+    if (cached && this.now() < cached.expiresAt - TOKEN_EARLY_REFRESH_MS) return cached.value;
+    // Concurrent sign-ins share one request rather than racing for separate tokens.
+    this.pendingToken ??= this.fetchMachineAccessToken().finally(() => {
+      this.pendingToken = null;
+    });
+    return this.pendingToken;
+  }
+
+  private async fetchMachineAccessToken(): Promise<string> {
     const configuration = await this.getConfiguration();
     const machineTokens = await oidc.clientCredentialsGrant(configuration);
     const accessToken = machineTokens.access_token;
     if (!accessToken) {
+      this.cachedToken = null;
       throw new ApplicationAccessError("machine token response has no access token");
     }
+    const lifetimeMs = typeof machineTokens.expires_in === "number"
+      ? machineTokens.expires_in * 1_000
+      : DEFAULT_TOKEN_LIFETIME_MS;
+    this.cachedToken = { value: accessToken, expiresAt: this.now() + lifetimeMs };
     return accessToken;
   }
 

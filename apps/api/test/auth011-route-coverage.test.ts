@@ -80,6 +80,9 @@ const EXPECTED_PUBLIC_URLS = [
   // AUTH-016: Akun SQ posts a signed logout token here; the signature is the credential.
   "/auth/oidc/backchannel-logout",
   "/auth/oidc/start",
+  // App-shell rule: the display name and Akun SQ username behind the session cookie, so a
+  // refusal screen can say which account it is refusing. No access check, 401 without a session.
+  "/auth/sesi",
   "/health",
   "/iclock/*",
   "/iclock/file",

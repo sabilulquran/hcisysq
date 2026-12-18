@@ -3,6 +3,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { BrandLockup } from "@/components/BrandLockup";
 import { AccountMenu, type AccountMenuUser } from "@/components/hcis/AccountMenu";
+import { AccountChangedNotice } from "@/components/shell/AccountChangedNotice";
 import { AppLauncher } from "@/components/shell/AppLauncher";
 import { SpaceSwitcher, type ShellSpace } from "@/components/shell/SpaceSwitcher";
 import { useDismiss } from "@/components/shell/useDismiss";
@@ -108,6 +109,8 @@ export function CoreShell({
 
       <div className="md:pl-14 lg:pl-sidebar">
         <main className="mx-auto w-full max-w-7xl px-4 pb-32 pt-5 sm:px-6 sm:pt-7 md:pb-12 lg:px-8">
+          {/* SQ-GATE §5: one-time notice that HCIS followed a changed Akun SQ account. */}
+          <AccountChangedNotice />
           {breadcrumb && breadcrumb.length > 0 ? (
             <nav aria-label="Breadcrumb" className="mb-3">
               <ol className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-muted-foreground">

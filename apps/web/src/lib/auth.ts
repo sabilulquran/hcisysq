@@ -58,16 +58,61 @@ export async function login(credentials: LoginCredentials): Promise<AuthSession>
   return (await response.json()) as AuthSession;
 }
 
-export async function getCurrentSession(): Promise<AuthSession | null> {
+/**
+ * SQ-GATE §4.4: what /api/auth/me answered.
+ *
+ * `refused` is a 401 and nothing else, because §4.4 speaks about 401 and nothing else: the code
+ * decides between a silent check and an ordinary sign-in. `unavailable` is everything that is not
+ * an answer about this session at all — a 500, a 502 from the edge, a dropped Wi-Fi — and it must
+ * never be treated as a refusal. Sending it to Akun SQ would take somebody whose API is down out
+ * of HCIS entirely, and if Akun SQ is unreachable too they land on raw JSON in a browser window.
+ */
+export type SessionOutcome =
+  | { kind: "session"; session: AuthSession }
+  | { kind: "refused"; code: string }
+  | { kind: "unavailable" };
+
+export async function getCurrentSessionOutcome(): Promise<SessionOutcome> {
   try {
     const response = await fetch("/api/auth/me", {
       method: "GET",
       headers: { Accept: "application/json" },
     });
 
-    if (response.status === 401) return null;
+    if (response.ok) return { kind: "session", session: (await response.json()) as AuthSession };
+    if (response.status !== 401) return { kind: "unavailable" };
+    const payload = (await response.json().catch(() => ({}))) as ErrorPayload;
+    return { kind: "refused", code: payload.code ?? "UNAUTHENTICATED" };
+  } catch {
+    return { kind: "unavailable" };
+  }
+}
+
+export async function getCurrentSession(): Promise<AuthSession | null> {
+  const outcome = await getCurrentSessionOutcome();
+  return outcome.kind === "session" ? outcome.session : null;
+}
+
+/**
+ * App-shell rule: who this browser is signed in as, for a refusal screen. Reads only the session
+ * cookie on the server side — no access check — and carries no NIP, NIK or e-mail.
+ */
+export interface SessionIdentity {
+  /** For the refusal screen, which is allowed to name the account it refuses. */
+  displayName: string;
+  username: string | null;
+  /**
+   * The employee's own name, or null when there is none. SQ-GATE §5 forbids the one-time notice
+   * from falling back to a username or an e-mail, so the notice reads this field and no other.
+   */
+  directoryName: string | null;
+}
+
+export async function getSessionIdentity(): Promise<SessionIdentity | null> {
+  try {
+    const response = await fetch("/api/auth/sesi", { method: "GET", headers: { Accept: "application/json" } });
     if (!response.ok) return null;
-    return (await response.json()) as AuthSession;
+    return (await response.json()) as SessionIdentity;
   } catch {
     return null;
   }
@@ -149,9 +194,39 @@ export function isSafeReturnTo(value: string | null | undefined): value is strin
   return !/^\/(api|auth)(\/|[?#]|$)/i.test(value);
 }
 
-export function oidcStartHref(returnTo?: string | null): string {
-  if (!isSafeReturnTo(returnTo) || returnTo === "/") return OIDC_START_PATH;
-  return `${OIDC_START_PATH}?${new URLSearchParams({ returnTo }).toString()}`;
+/**
+ * SQ-GATE §4.1: the start route takes `returnTo` and, for the silent check, `periksa=1`.
+ * There is no third parameter, and none of them ends a session.
+ */
+export function oidcStartHref(returnTo?: string | null, options: { periksa?: boolean } = {}): string {
+  const query = new URLSearchParams();
+  if (options.periksa) query.set("periksa", "1");
+  if (isSafeReturnTo(returnTo) && returnTo !== "/") query.set("returnTo", returnTo);
+  const search = query.toString();
+  return search ? `${OIDC_START_PATH}?${search}` : OIDC_START_PATH;
+}
+
+/** SQ-GATE §4.3 / §4.4: the refusal that is settled by one silent check rather than a sign-in. */
+export const GATE_NEEDS_CHECK_CODE = "GERBANG_PERLU_DIPERIKSA";
+
+/**
+ * SQ-GATE §4.4: what the browser does with a refused session route.
+ *
+ * `failure` only when the browser has just come back from Akun SQ carrying a failure marker —
+ * then the existing failure screen is shown and nothing is started again, which is the guard
+ * that keeps a broken sign-in from looping. Everything else goes straight to the start route,
+ * so there is no screen with a "Masuk dengan Akun SQ" button on the ordinary path.
+ */
+export type SessionRefusalAction = { kind: "start"; href: string } | { kind: "failure" };
+
+export function sessionRefusalAction(
+  code: string,
+  returnTo: string,
+  currentSearch: string,
+): SessionRefusalAction {
+  const search = new URLSearchParams(currentSearch.startsWith("?") ? currentSearch.slice(1) : currentSearch);
+  if (search.has("authError") || search.get("masuk") === "gagal") return { kind: "failure" };
+  return { kind: "start", href: oidcStartHref(returnTo, { periksa: code === GATE_NEEDS_CHECK_CODE }) };
 }
 
 /**

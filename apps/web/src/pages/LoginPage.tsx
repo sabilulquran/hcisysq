@@ -2,6 +2,7 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { LoginForm } from "@/components/hcis/LoginForm";
+import { AccountInUseNote } from "@/components/shell/AccountInUseNote";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import {
   claimOidcRetry,
@@ -104,12 +105,14 @@ export function LoginPageView({
       {mode === "oidc" && (
         <div className="space-y-4">
           {authError ? (
-            <p
+            <div
               className="rounded-xl border border-destructive/15 bg-destructive/5 px-4 py-3 text-sm leading-6 text-destructive"
               role="alert"
             >
-              {authError}
-            </p>
+              <p>{authError}</p>
+              {/* App-shell rule: a refusal names the account it refused, when there is one. */}
+              <AccountInUseNote className="mt-2 text-sm leading-6 text-destructive/90" />
+            </div>
           ) : null}
           <a
             href={oidcStartHref(search.returnTo)}

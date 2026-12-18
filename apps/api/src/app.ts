@@ -27,6 +27,8 @@ import { registerAccountActivationAdminRoutes } from "./modules/auth/admin-accou
 import { registerAccountActivationRoutes } from "./modules/auth/activation-routes.js";
 import { cookieHeaderWithBearerSession } from "./modules/auth/bearer-session.js";
 import { isCrossSiteMutation, publicOrigin } from "./modules/auth/csrf.js";
+import { readGateCookies, withGateContext } from "./modules/auth/gate.js";
+import { AUTH_COOKIE_NAME, AuthError, readCookie } from "./modules/auth/service.js";
 import { registerChecklistRoutes } from "./modules/checklists/routes.js";
 import { registerChecklistRunner } from "./modules/checklists/runner.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
@@ -164,6 +166,29 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
     if (!reply.hasHeader("Vary")) reply.header("Vary", "Authorization, Cookie");
   });
 
+  // SQ-GATE (SQ Hub HUB-IMPL-025 §4.3): every request carries what the gate check needs, and the
+  // check itself lives in AuthService.getSession, which every route already goes through. Reading
+  // the cookies HERE, before the bearer hook below rewrites the cookie header, is what keeps the
+  // rule honest: `browserSessionToken` is the token a real browser sent, so a session resolved
+  // from a bearer token, a device or a job is never measured against a browser marker.
+  //
+  // In local auth mode there is no Akun SQ, so there is no gate to be on the wrong side of and no
+  // start route to be sent to: no context is bound, and the check does not run. That is the
+  // development and break-glass path only; production HCIS is AUTH_MODE=oidc.
+  app.addHook("onRequest", (request, _reply, done) => {
+    if (config.AUTH_MODE !== "oidc") return done();
+    withGateContext(
+      {
+        cookies: readGateCookies(request.headers.cookie, config.HCIS_GATE_COOKIE_NAME),
+        browserSessionToken: readCookie(request.headers.cookie, AUTH_COOKIE_NAME),
+        ipAddress: request.ip || null,
+        userAgent: request.headers["user-agent"]?.slice(0, 500) ?? null,
+        onRecheckSuppressed: () => request.log.info({ url: logUrl(request.url) }, "gate.recheck_suppressed"),
+      },
+      done,
+    );
+  });
+
   // MOBILE-001 §2A.2: accept the session token from `Authorization: Bearer` for clients with no
   // cookie jar (the native app), by presenting it to the rest of the API as the cookie it already
   // reads. A real session cookie always wins; see bearer-session.ts for why CSRF is unaffected.
@@ -290,6 +315,12 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   registerChecklistRunner(app, pool, config);
 
   app.setErrorHandler((error, request, reply) => {
+    // SQ-GATE: the gate check lives inside AuthService.getSession so that no route can forget it,
+    // which means it refuses by throwing. Routes that already catch AuthError are unaffected;
+    // this gives the same body `{ code, message }` to the ones that do not.
+    if (error instanceof AuthError) {
+      return reply.status(error.statusCode).send({ code: error.code, message: error.message });
+    }
     const databaseError = error as Error & { code?: string; constraint?: string };
     if (
       databaseError.code === "23514" &&

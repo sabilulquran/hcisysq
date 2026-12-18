@@ -19,6 +19,7 @@ import { ADMIN_PERMISSIONS, EMPLOYMENT_PERMISSIONS, HC_ADMIN_PERMISSIONS } from 
 import { AuthService, type AuthPrincipal } from "../src/modules/auth/service.js";
 import { registerGovernanceSummaryRoutes } from "../src/modules/governance/routes.js";
 import { createGovernanceTokenVerifier } from "../src/modules/governance/token-verifier.js";
+import { createBrowserSession } from "./support/browser-session.js";
 
 // ORG-010 §11 "Tests required". Isolated loopback database and a disposable schema; synthetic data only.
 const databaseUrl = process.env.HCIS_AUTH011_TEST_DATABASE_URL;
@@ -64,8 +65,8 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
         CASE WHEN $4='SUPER_ADMIN' THEN 'synthetic' END,CASE WHEN $4='SUPER_ADMIN' THEN 'synthetic' END,
         CASE WHEN $4='SUPER_ADMIN' THEN 'synthetic' END)`,
     [id, employeeId, `${name}@example.invalid`, principalType, issuer, subject]);
-    const session = await auth.createSessionForAccountId(id, context);
-    const actor = { principal: session.session.principal, cookie: session.setCookie.split(";")[0]!, employeeId, subject };
+    const session = await createBrowserSession(auth, id, context);
+    const actor = { principal: session.session.principal, cookie: session.cookie, employeeId, subject };
     actors.set(name, actor);
     return actor;
   }
@@ -782,7 +783,7 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
       await pool.query("INSERT INTO auth_oidc_transactions(state_hash,code_verifier,nonce,expires_at) VALUES($1,'synthetic','synthetic',now()+interval '1 minute')",
         [createHash("sha256").update(stateValue).digest("hex")]);
       const login = new OidcLoginService(pool,
-        { completeAuthorization: vi.fn(async () => ({ issuer, subject: member.subject })) } as unknown as OidcProvider,
+        { completeAuthorization: vi.fn(async () => ({ issuer, subject: member.subject, sid: "sso-handover" })) } as unknown as OidcProvider,
         { isAllowed: vi.fn(async () => true) } as unknown as SqHubApplicationAccessClient, auth);
       const result = await login.complete(new URL(`https://hcis.example.invalid/auth/callback?state=${stateValue}`), context, () => true);
       expect(result.session.principal).toMatchObject({ id: employee.principal.id, principalType: "EMPLOYEE" });

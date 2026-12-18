@@ -3,6 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
+import { hashSessionToken } from "../src/modules/auth/crypto.js";
 import { AuthService, type AuthPrincipal } from "../src/modules/auth/service.js";
 import { ADMIN_PERMISSIONS, HC_ADMIN_PERMISSIONS, HC_LEAD_PERMISSIONS, HC_LEAD_ROLE_KEY, HC_OPERATIONAL_PERMISSIONS, hasOrganizationPermission } from "../src/modules/auth/permissions.js";
 import { createRoleAssignment, removeRoleAssignment } from "../src/modules/auth/role-assignment.js";
@@ -10,6 +11,7 @@ import { OidcLoginService } from "../src/modules/auth/oidc-service.js";
 import { PostgresOrganizationRepository } from "../src/modules/organization/repository.js";
 import type { OidcProvider } from "../src/modules/auth/oidc-provider.js";
 import type { SqHubApplicationAccessClient } from "../src/modules/auth/application-access.js";
+import { createBrowserSession } from "./support/browser-session.js";
 
 const databaseUrl = process.env.HCIS_AUTH011_TEST_DATABASE_URL;
 const schema = `auth011_${randomUUID().replaceAll("-", "")}`;
@@ -56,8 +58,8 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
         VALUES($1,$2,$3,$4,'active',CASE WHEN $4='SUPER_ADMIN' THEN now() END,
         CASE WHEN $4='SUPER_ADMIN' THEN 'synthetic' END,CASE WHEN $4='SUPER_ADMIN' THEN 'synthetic' END,
         CASE WHEN $4='SUPER_ADMIN' THEN 'synthetic' END)`, [id, employeeId, `${name}@example.invalid`, principalType]);
-      const result = await auth.createSessionForAccountId(id, context);
-      actors.set(name, { principal: result.session.principal, cookie: result.setCookie.split(";")[0]!, employeeId });
+      const result = await createBrowserSession(auth, id, context);
+      actors.set(name, { principal: result.session.principal, cookie: result.cookie, employeeId });
     }
     for (const [name, roleId, scope, unit] of [["hc", hcRoleId, "organization", null], ["unit_hc", hcRoleId, "unit", unitId], ["admin", adminRoleId, "organization", null], ["unit_admin", adminRoleId, "unit", unitId]] as const) {
       await pool.query(`INSERT INTO account_role_assignments(id,account_id,role_id,scope_type,organizational_unit_id)
@@ -548,7 +550,7 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
 
   it("resolves an exact OIDC identity into the existing account ID and local RBAC", async () => {
     const principal = actors.get("admin")!.principal;
-    const identity = { issuer: "https://identity.example.invalid/realms/synthetic", subject: "opaque:auth011" };
+    const identity = { issuer: "https://identity.example.invalid/realms/synthetic", subject: "opaque:auth011", sid: "sso-auth011" };
     await pool.query("UPDATE accounts SET identity_issuer=$2, identity_subject=$3 WHERE id=$1", [principal.id, identity.issuer, identity.subject]);
     const state = randomUUID();
     await pool.query("INSERT INTO auth_oidc_transactions(state_hash,code_verifier,nonce,expires_at) VALUES($1,'synthetic','synthetic',now()+interval '1 minute')",
@@ -559,7 +561,9 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     const result = await oidc.complete(new URL(`https://hcis.example.invalid/auth/callback?state=${state}`), context, () => true);
     expect(result.session.principal.id).toBe(principal.id);
     expect(access.isAllowed).toHaveBeenCalledWith(identity);
-    const me = await app.inject({ method: "GET", url: "/auth/me", headers: { cookie: result.setCookie.split(";")[0]! } });
+    // SQ-GATE: the browser leaves the callback holding the marker the callback wrote.
+    const me = await app.inject({ method: "GET", url: "/auth/me",
+      headers: { cookie: `${result.setCookie.split(";")[0]}; sq_gerbang=${result.gateMarker}` } });
     expect(me.json().authorization.organizationPermissions).toContain("access.manage");
     expect(result.setCookie).toContain("HttpOnly; SameSite=Lax");
     expect(result.setCookie).toContain("Secure");
@@ -579,16 +583,39 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     expect(await auth.getSession(older)).not.toBeNull();
     expect(await auth.endSessionsOfOidcSid("sso-a", context)).toBe(0);
 
-    // The same person signing in again keeps the old session; anybody else ends it.
+    // SQ-GATE supersedes the old AUTH-016 layer 2. A new Akun SQ session ends the session this
+    // browser was holding whatever account it belonged to — the new `sid` always means the old
+    // row no longer stands for the gate — and reports whose it was, which is how the callback
+    // tells an account change from the same person signing in again.
     const own = { issuer: "https://identity.example.invalid/realms/synthetic", subject: "opaque:auth016" };
     await pool.query("UPDATE accounts SET identity_issuer=$2, identity_subject=$3 WHERE id=$1", [accountId, own.issuer, own.subject]);
-    expect(await auth.endSessionOfOtherIdentity(otherDevice, own, context)).toBe(false);
-    expect(await auth.getSession(otherDevice)).not.toBeNull();
-    expect(await auth.endSessionOfOtherIdentity(otherDevice, { ...own, subject: "someone-else" }, context)).toBe(true);
+    expect(await auth.revokePreviousBrowserSession(otherDevice, context)).toEqual(own);
     expect(await auth.getSession(otherDevice)).toBeNull();
-    // An account with no Akun SQ identity (emergency sign-in) never counts as the same person.
+
+    /*
+     * SQ-GATE §4.2 step 5: the identity is read WITHOUT a "still alive" filter, and this is the
+     * ordinary path, not an edge case. `GERBANG_BERUBAH` revokes the row and only then sends the
+     * browser to the start route, so by the time the callback asks, the row it wants is already
+     * revoked. A filter here would answer "nobody", the callback would conclude the account had
+     * not changed, `hcis_kabar_akun` would never be written — and somebody would silently become
+     * another person with no word of explanation, which is the confusion this release exists for.
+     */
+    const revokedAt = async (token: string) => (await pool.query<{ revokedAt: Date | null }>(
+      `SELECT revoked_at AS "revokedAt" FROM auth_sessions WHERE token_hash = $1`,
+      [hashSessionToken(token)],
+    )).rows[0]!.revokedAt;
+    const firstRevocation = await revokedAt(otherDevice);
+    expect(firstRevocation).not.toBeNull();
+    expect(await auth.revokePreviousBrowserSession(otherDevice, context)).toEqual(own);
+    // Asking again ends nothing twice over: the first revocation time is what the audit keeps.
+    expect(await revokedAt(otherDevice)).toEqual(firstRevocation);
+    // A token that names no session row at all is still nobody.
+    expect(await auth.revokePreviousBrowserSession(`${"z".repeat(43)}`, context)).toBeNull();
+    // An account with no Akun SQ identity (emergency sign-in) is ended too, and names nobody,
+    // so the callback treats it as a change rather than as the same person.
     await pool.query("UPDATE accounts SET identity_issuer=NULL, identity_subject=NULL WHERE id=$1", [accountId]);
-    expect(await auth.endSessionOfOtherIdentity(older, own, context)).toBe(true);
+    expect(await auth.revokePreviousBrowserSession(older, context)).toEqual({ issuer: null, subject: null });
+    expect(await auth.getSession(older)).toBeNull();
   });
 
   it("ORG-008-8: Super Admin grants Kepala HC only with organization scope and a mandate", async () => {

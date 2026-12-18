@@ -967,6 +967,10 @@
       "list": "single"
     },
     {
+      "url": "/auth/sesi",
+      "list": "single"
+    },
+    {
       "url": "/auth/oidc/start",
       "list": "single"
     },

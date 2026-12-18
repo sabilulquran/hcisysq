@@ -18,7 +18,7 @@ const mappedAccount = {
 };
 
 function buildHarness(options?: {
-  identity?: { issuer: string; subject: string };
+  identity?: { issuer: string; subject: string; sid?: string };
   accountRows?: Array<typeof mappedAccount>;
   allowed?: boolean;
   accessError?: boolean;
@@ -26,10 +26,11 @@ function buildHarness(options?: {
   transactionMissing?: boolean;
   providerRejects?: boolean;
 }) {
-  const identity = options?.identity ?? {
+  // SQ-GATE: every genuine Keycloak ID token carries `sid`, and the callback refuses one without.
+  const identity = { sid: "sso-1", ...(options?.identity ?? {
     issuer: "https://login-staging.sabilulquran.or.id/realms/sq-staff-staging",
     subject: "opaque-subject-1",
-  };
+  }) };
   const accountRows = options?.accountRows ?? [mappedAccount];
   const query = vi.fn(async (sql: string) => {
     if (sql.includes("DELETE FROM auth_oidc_transactions")) {
@@ -108,6 +109,7 @@ describe("OidcLoginService", () => {
       mappedAccount.id,
       context,
       "auth.oidc.login.succeeded",
+      "sso-1",
       null,
     );
     expect(result.session.principal.id).toBe(mappedAccount.id);

@@ -171,7 +171,12 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   // the cookies HERE, before the bearer hook below rewrites the cookie header, is what keeps the
   // rule honest: `browserSessionToken` is the token a real browser sent, so a session resolved
   // from a bearer token, a device or a job is never measured against a browser marker.
+  //
+  // In local auth mode there is no Akun SQ, so there is no gate to be on the wrong side of and no
+  // start route to be sent to: no context is bound, and the check does not run. That is the
+  // development and break-glass path only; production HCIS is AUTH_MODE=oidc.
   app.addHook("onRequest", (request, _reply, done) => {
+    if (config.AUTH_MODE !== "oidc") return done();
     withGateContext(
       {
         cookies: readGateCookies(request.headers.cookie, readCookie),

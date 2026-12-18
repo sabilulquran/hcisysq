@@ -326,7 +326,9 @@ export class AuthService {
    * SQ-GATE / app-shell rule: who this browser is signed in as, for the refusal screen. Display
    * name and Akun SQ username only — never NIP or NIK, which the refusal screen must not show.
    */
-  async getSessionIdentity(token: string | null): Promise<{ displayName: string; username: string | null } | null> {
+  async getSessionIdentity(
+    token: string | null,
+  ): Promise<{ displayName: string; username: string | null; directoryName: string | null } | null> {
     if (!token) return null;
     const result = await this.pool.query<{ fullName: string | null; email: string; username: string | null }>(
       `
@@ -344,11 +346,22 @@ export class AuthService {
     );
     const row = result.rows[0];
     if (!row) return null;
-    // An account with no employee record (a board member, a super admin) still has a name to
-    // show; the local part of the e-mail is the least revealing one available.
+    // Two different names, because two screens are allowed two different things.
+    //
+    // `displayName` is for the refusal screen, which exists to tell somebody which account is
+    // being refused: the app-shell rule lets it carry the username beside the name, and an
+    // account with no employee record (a board member, a super admin) still has to be named
+    // somehow, so the local part of the e-mail is the least revealing fallback left.
+    //
+    // `directoryName` is the employee's own name and nothing derived from anything else. It is
+    // null when there is none, because SQ-GATE §5 forbids the one-time notice from showing a
+    // username, an e-mail, a NIP or a NIK — so the notice would rather say nothing than
+    // substitute one of those.
+    const directoryName = row.fullName?.trim() || null;
     return {
-      displayName: row.fullName?.trim() || row.email.split("@")[0] || "Pengguna HCIS",
+      displayName: directoryName ?? (row.email.split("@")[0] || "Pengguna HCIS"),
       username: row.username,
+      directoryName,
     };
   }
 

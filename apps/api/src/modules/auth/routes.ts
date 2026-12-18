@@ -7,6 +7,7 @@ import { SqHubApplicationAccessClient } from "./application-access.js";
 import { hashSessionToken } from "./crypto.js";
 import { LauncherService, type LauncherIdentity } from "./launcher.js";
 import { OidcProvider } from "./oidc-provider.js";
+import { GATE_COOKIE_NAME, readCookieValues } from "./gate.js";
 import { OidcLoginService, OidcSilentLoginRequired, TRANSACTION_TTL_MINUTES } from "./oidc-service.js";
 import { safeReturnTo } from "./return-to.js";
 import { readBearerSessionToken } from "./bearer-session.js";
@@ -251,15 +252,11 @@ export async function registerAuthRoutes(
       reply.header("Set-Cookie", [
         auth.buildOidcStateCookie(stateHash, TRANSACTION_TTL_MINUTES * 60),
         // SQ-GATE §4.3, the loop guard. Set when the trip to Akun SQ starts, not when it ends,
-        // so a forged `sq_gerbang` costs one trip and no more whatever happens on the way back.
-        //
-        // The specification arms it on the silent check only; HCIS arms it on every start,
-        // because §4.4 sends GERBANG_BERUBAH to the ORDINARY start route. A forged host cookie
-        // on hcis.sabilulquran.or.id shadows the real domain cookie that the callback writes,
-        // so without this the browser would bounce between HCIS and Akun SQ for ever on exactly
-        // the path the guard exists to protect. Arming it earlier only ever suppresses the check
-        // for 120 seconds after a real round trip, which is what it is for.
-        auth.gateCookies.recheck(),
+        // so a forged `sq_gerbang` costs one trip and no more whatever happens on the way back,
+        // and bound to the `sq_gerbang` seen right now, so it suppresses nothing once the gate
+        // has genuinely moved. §4.4 sends GERBANG_BERUBAH to the ORDINARY start route too, so
+        // HCIS arms it on every start and not on the silent check alone.
+        auth.gateCookies.recheck(readCookieValues(request.headers.cookie, GATE_COOKIE_NAME)),
       ]);
       return reply.redirect(url.href);
     } catch {

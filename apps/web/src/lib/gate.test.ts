@@ -65,6 +65,15 @@ describe("§5 the one-time notice", () => {
     expect(accountNoticeTitle("Nama Sintetis")).toBe("Anda sekarang masuk sebagai Nama Sintetis.");
     expect(accountNoticeText()).toBe("Akun SQ di peramban ini berganti, jadi HCIS mengikutinya.");
   });
+
+  // §5 forbids a username, an e-mail, a NIP and a NIK. An account with no employee record has
+  // no name the notice may show, so it says so plainly instead of substituting one of those.
+  it("falls back to a general sentence, never to a username or an e-mail", () => {
+    const title = accountNoticeTitle(null);
+    expect(title).toBe("Akun yang dipakai di peramban ini berganti.");
+    expect(title).not.toContain("@");
+    expect(title).not.toContain("sebagai");
+  });
 });
 
 describe("the account a refusal screen names (aturan rangka aplikasi)", () => {

@@ -19,7 +19,14 @@ const SID = "sso-1";
 
 const config = {
   NODE_ENV: "test", HOST: "127.0.0.1", PORT: 3001, DATABASE_URL: "postgres://unused",
-  AUTH_MODE: "local", AUTH_ENCRYPTION_KEY: "11".repeat(32), AUTH_SESSION_TTL_HOURS: 8,
+  // oidc, because the gate only exists where Akun SQ does, and this route must obey it.
+  AUTH_MODE: "oidc", AUTH_ENCRYPTION_KEY: "11".repeat(32), AUTH_SESSION_TTL_HOURS: 8,
+  OIDC_ISSUER: "https://login.example.invalid/realms/sq-staff", OIDC_CLIENT_ID: "hcis",
+  OIDC_CLIENT_SECRET: "synthetic-secret",
+  OIDC_REDIRECT_URI: "https://hcis.example.invalid/auth/callback",
+  OIDC_POST_LOGOUT_REDIRECT_URI: "https://hcis.example.invalid/",
+  SQ_HUB_APPLICATION_ACCESS_URL: "https://hub.example.invalid/internal/v1/application-access/check",
+  SQ_HUB_MACHINE_CLIENT_ID: "machine", SQ_HUB_MACHINE_CLIENT_SECRET: "synthetic-secret",
 } as ApiConfig;
 
 function pool(options: { session: boolean; fullName?: string | null; username?: string | null }) {
@@ -67,7 +74,9 @@ describe("GET /auth/sesi", () => {
     const response = await app.inject({ method: "GET", url: "/auth/sesi", headers: { cookie } });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ displayName: "Nama Sintetis", username: "nama.sintetis" });
+    expect(response.json()).toEqual({
+      displayName: "Nama Sintetis", username: "nama.sintetis", directoryName: "Nama Sintetis",
+    });
     expect(response.headers["cache-control"]).toBe("no-store");
   });
 
@@ -82,7 +91,7 @@ describe("GET /auth/sesi", () => {
   it("answers the username as null for a session that predates the column", async () => {
     app = await createApp(config, pool({ session: true, fullName: "Nama Sintetis" }));
     expect((await app.inject({ method: "GET", url: "/auth/sesi", headers: { cookie } })).json())
-      .toEqual({ displayName: "Nama Sintetis", username: null });
+      .toEqual({ displayName: "Nama Sintetis", username: null, directoryName: "Nama Sintetis" });
   });
 
   it("answers 401 without a session", async () => {

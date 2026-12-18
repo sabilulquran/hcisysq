@@ -582,16 +582,21 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     expect(await auth.getSession(older)).not.toBeNull();
     expect(await auth.endSessionsOfOidcSid("sso-a", context)).toBe(0);
 
-    // The same person signing in again keeps the old session; anybody else ends it.
+    // SQ-GATE supersedes the old AUTH-016 layer 2. A new Akun SQ session ends the session this
+    // browser was holding whatever account it belonged to — the new `sid` always means the old
+    // row no longer stands for the gate — and reports whose it was, which is how the callback
+    // tells an account change from the same person signing in again.
     const own = { issuer: "https://identity.example.invalid/realms/synthetic", subject: "opaque:auth016" };
     await pool.query("UPDATE accounts SET identity_issuer=$2, identity_subject=$3 WHERE id=$1", [accountId, own.issuer, own.subject]);
-    expect(await auth.endSessionOfOtherIdentity(otherDevice, own, context)).toBe(false);
-    expect(await auth.getSession(otherDevice)).not.toBeNull();
-    expect(await auth.endSessionOfOtherIdentity(otherDevice, { ...own, subject: "someone-else" }, context)).toBe(true);
+    expect(await auth.revokePreviousBrowserSession(otherDevice, context)).toEqual(own);
     expect(await auth.getSession(otherDevice)).toBeNull();
-    // An account with no Akun SQ identity (emergency sign-in) never counts as the same person.
+    // Asked again for a session that is already gone it reports nobody and ends nothing.
+    expect(await auth.revokePreviousBrowserSession(otherDevice, context)).toBeNull();
+    // An account with no Akun SQ identity (emergency sign-in) is ended too, and names nobody,
+    // so the callback treats it as a change rather than as the same person.
     await pool.query("UPDATE accounts SET identity_issuer=NULL, identity_subject=NULL WHERE id=$1", [accountId]);
-    expect(await auth.endSessionOfOtherIdentity(older, own, context)).toBe(true);
+    expect(await auth.revokePreviousBrowserSession(older, context)).toEqual({ issuer: null, subject: null });
+    expect(await auth.getSession(older)).toBeNull();
   });
 
   it("ORG-008-8: Super Admin grants Kepala HC only with organization scope and a mandate", async () => {

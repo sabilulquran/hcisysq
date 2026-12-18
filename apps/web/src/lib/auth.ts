@@ -93,8 +93,14 @@ export async function getCurrentSession(): Promise<AuthSession | null> {
  * cookie on the server side — no access check — and carries no NIP, NIK or e-mail.
  */
 export interface SessionIdentity {
+  /** For the refusal screen, which is allowed to name the account it refuses. */
   displayName: string;
   username: string | null;
+  /**
+   * The employee's own name, or null when there is none. SQ-GATE §5 forbids the one-time notice
+   * from falling back to a username or an e-mail, so the notice reads this field and no other.
+   */
+  directoryName: string | null;
 }
 
 export async function getSessionIdentity(): Promise<SessionIdentity | null> {

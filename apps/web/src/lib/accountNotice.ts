@@ -26,6 +26,10 @@ export function accountNoticeText(application = "HCIS"): string {
   return `Akun SQ di peramban ini berganti, jadi ${application} mengikutinya.`;
 }
 
-export function accountNoticeTitle(displayName: string): string {
-  return `Anda sekarang masuk sebagai ${displayName}.`;
+/**
+ * §5: the notice may name the person and nothing else. Given no directory name it says so
+ * plainly rather than reaching for a username, an e-mail, a NIP or a NIK.
+ */
+export function accountNoticeTitle(directoryName: string | null): string {
+  return directoryName ? `Anda sekarang masuk sebagai ${directoryName}.` : "Akun yang dipakai di peramban ini berganti.";
 }

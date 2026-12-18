@@ -10,7 +10,7 @@ import { getSessionIdentity, type SessionIdentity } from "@/lib/auth";
  * that the session belonged to another account than the one at the gate. Display name and Akun SQ
  * username only — no NIP and no NIK on a refusal screen.
  */
-export function accountInUseSentence(identity: SessionIdentity): string {
+export function accountInUseSentence(identity: Pick<SessionIdentity, "displayName" | "username">): string {
   return identity.username
     ? `Anda masuk sebagai ${identity.displayName} (${identity.username}).`
     : `Anda masuk sebagai ${identity.displayName}.`;

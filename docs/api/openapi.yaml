@@ -477,17 +477,27 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [displayName, username]
+                required: [displayName, username, directoryName]
                 properties:
                   displayName:
                     type: string
-                    description: The employee's name, or the local part of the account e-mail when there is no employee record.
+                    description: >-
+                      For the refusal screen, which is allowed to name the account it refuses:
+                      the employee's name, or the local part of the account e-mail when there is
+                      no employee record.
                   username:
                     type: string
                     nullable: true
                     description: >-
                       `preferred_username` of the Akun SQ session. Null for a local sign-in and
                       for sessions created before migration 0203.
+                  directoryName:
+                    type: string
+                    nullable: true
+                    description: >-
+                      The employee's own name, and null when there is none. SQ-GATE section 5
+                      forbids the one-time account-changed notice from showing a username, an
+                      e-mail, a NIP or a NIK, so the notice reads this field and no other.
         '401':
           $ref: '#/components/responses/Unauthenticated'
 

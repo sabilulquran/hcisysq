@@ -179,8 +179,9 @@ describe("SEC-05 login bound to the starting browser", () => {
     const state = new URL(String(response.headers.location)).searchParams.get("state")!;
     expect(setCookies(response.headers["set-cookie"])).toEqual([
       `${cookieName(state)}=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`,
-      // SQ-GATE section 4.3: one trip to Akun SQ arms the loop guard for 120 seconds.
-      "hcis_gerbang_cek=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=120",
+      // SQ-GATE section 4.3: one trip to Akun SQ arms the loop guard for 120 seconds. It
+      // records the sq_gerbang it saw, and `-` is how "none at all" is recorded.
+      "hcis_gerbang_cek=-; Path=/; HttpOnly; SameSite=Lax; Max-Age=120",
     ]);
   });
 

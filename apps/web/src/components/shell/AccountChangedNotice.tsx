@@ -12,12 +12,15 @@ import { getSessionIdentity } from "@/lib/auth";
 
 /**
  * SQ-GATE §5: shown once, above the page, after HCIS has followed a changed Akun SQ account.
- * It names the display name of the new session and nothing else — no NIP, NIK, e-mail or
- * username. It closes on its own after eight seconds, and the cookie is dropped the moment it
+ * It names the person of the new session and nothing else — no NIP, NIK, e-mail or username,
+ * and no name at all when the account has no employee record. It closes on its own after eight seconds, and the cookie is dropped the moment it
  * is read, so a reload does not show it again.
  */
 export function AccountChangedNotice() {
-  const [displayName, setDisplayName] = useState<string | null>(null);
+  const [shown, setShown] = useState(false);
+  // Null is a real state here, not "not loaded yet": an account with no employee record has no
+  // name the notice is allowed to show, and the notice still appears, worded generically.
+  const [directoryName, setDirectoryName] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
@@ -25,7 +28,9 @@ export function AccountChangedNotice() {
     clearAccountNoticeCookie();
     let active = true;
     void getSessionIdentity().then((identity) => {
-      if (active && identity) setDisplayName(identity.displayName);
+      if (!active) return;
+      setDirectoryName(identity?.directoryName ?? null);
+      setShown(true);
     });
     return () => {
       active = false;
@@ -33,12 +38,12 @@ export function AccountChangedNotice() {
   }, []);
 
   useEffect(() => {
-    if (!displayName) return;
+    if (!shown) return;
     const timer = window.setTimeout(() => setDismissed(true), ACCOUNT_NOTICE_VISIBLE_MS);
     return () => window.clearTimeout(timer);
-  }, [displayName]);
+  }, [shown]);
 
-  if (!displayName || dismissed) return null;
+  if (!shown || dismissed) return null;
 
   return (
     <div
@@ -46,7 +51,7 @@ export function AccountChangedNotice() {
       className="mb-4 flex items-start gap-3 rounded-2xl border border-brand-primary/25 bg-brand-primary-pale px-4 py-3 text-sm leading-6 text-brand-primary-deep"
     >
       <p className="min-w-0 flex-1">
-        <strong className="font-bold">{accountNoticeTitle(displayName)}</strong>{" "}
+        <strong className="font-bold">{accountNoticeTitle(directoryName)}</strong>{" "}
         {accountNoticeText()}
       </p>
       <button

@@ -36,23 +36,59 @@ export type GateOutcome =
   | { kind: "needs_check" };
 
 export interface GateCookies {
-  /** Value of `sq_gerbang`, or null when the browser sent none. */
-  gate: string | null;
-  /** Whether `hcis_gerbang_cek` is present. */
-  recheck: boolean;
+  /**
+   * EVERY `sq_gerbang` value the browser sent, in header order, not merely the first.
+   *
+   * A cookie reader that stops at the first match can be beaten: any sibling subdomain may set
+   * `sq_gerbang=rubbish; Domain=sabilulquran.or.id; Path=/api`, and the browser sends a more
+   * specific path first. HCIS can never overwrite that cookie — a `Path=/` cookie of the same
+   * name is a different cookie — so every member of staff would be dragged through a full OIDC
+   * round trip every 120 seconds, for ever. The real marker is in the list too; finding it is
+   * enough, and that is all the gate asks.
+   */
+  gate: string[];
+  /**
+   * The `sq_gerbang` the browser was holding when the OIDC round trip started, as recorded by
+   * the loop guard cookie, or null when there is no guard in force.
+   */
+  recheckOf: string | null;
+}
+
+/** How the recheck cookie records a set of observed markers, and how it is read back. */
+export function encodeGateSnapshot(markers: string[]): string {
+  return markers.length > 0 ? markers.join(".") : "-";
 }
 
 /**
- * HUB-IMPL-025 §4.3, in the order the table has to be read: a matching marker passes, and only
- * then does the loop guard decide, because without it a forged `sq_gerbang` from a sibling
- * subdomain would bounce the browser between HCIS and Akun SQ forever.
+ * HUB-IMPL-025 §4.3.
+ *
+ * Read the order carefully — it is the whole security property of this function.
+ *
+ * 1. A session that cannot be shown to belong to this gate is never used, not even inside the
+ *    guard window. That is a session with no `oidc_sid`: one from before this release, or one
+ *    the gate simply cannot speak about. It cannot loop, because a single silent check always
+ *    replaces it with a session that does carry a `sid`.
+ * 2. A matching marker passes.
+ * 3. Only then does the loop guard get a say, and only while the gate has not moved: the guard
+ *    cookie records the `sq_gerbang` seen when the round trip began, and it is honoured only if
+ *    `sq_gerbang` is still exactly that. A forged constant marker therefore stays suppressed —
+ *    which is why the guard exists — while a gate that has genuinely moved to another account
+ *    is revoked at once, with no 120-second window in which the old account is still served.
+ *
+ * The window was the bug the owner reported: sign in at 10:00:00, somebody else signs in
+ * elsewhere at 10:00:40, and until 10:02:00 the still-open tab answered as the first account.
  */
 export function gateOutcome(cookies: GateCookies, sessionSid: string | null): GateOutcome {
-  if (cookies.gate && sessionSid && cookies.gate === gateMarker(sessionSid)) {
-    return { kind: "pass", recheckSuppressed: false };
+  if (!sessionSid) return { kind: "needs_check" };
+
+  const marker = gateMarker(sessionSid);
+  if (cookies.gate.includes(marker)) return { kind: "pass", recheckSuppressed: false };
+
+  if (cookies.recheckOf !== null && cookies.recheckOf === encodeGateSnapshot(cookies.gate)) {
+    return { kind: "pass", recheckSuppressed: true };
   }
-  if (cookies.recheck) return { kind: "pass", recheckSuppressed: true };
-  if (cookies.gate && sessionSid) return { kind: "changed" };
+
+  if (cookies.gate.length > 0) return { kind: "changed" };
   return { kind: "needs_check" };
 }
 
@@ -85,10 +121,27 @@ export function currentGateContext(): GateRequestContext | undefined {
   return storage.getStore();
 }
 
-export function readGateCookies(cookieHeader: string | undefined, readCookie: (header: string | undefined, name: string) => string | null): GateCookies {
+/** Every value the header carries under `name`, in the order the browser sent them. */
+export function readCookieValues(cookieHeader: string | undefined, name: string): string[] {
+  if (!cookieHeader) return [];
+  const values: string[] = [];
+  for (const chunk of cookieHeader.split(";")) {
+    const separator = chunk.indexOf("=");
+    if (separator < 0) continue;
+    if (chunk.slice(0, separator).trim() !== name) continue;
+    const value = chunk.slice(separator + 1).trim();
+    if (value) values.push(value);
+  }
+  return values;
+}
+
+export function readGateCookies(
+  cookieHeader: string | undefined,
+  readCookie: (header: string | undefined, name: string) => string | null,
+): GateCookies {
   return {
-    gate: readCookie(cookieHeader, GATE_COOKIE_NAME),
-    recheck: readCookie(cookieHeader, GATE_RECHECK_COOKIE_NAME) !== null,
+    gate: readCookieValues(cookieHeader, GATE_COOKIE_NAME),
+    recheckOf: readCookie(cookieHeader, GATE_RECHECK_COOKIE_NAME),
   };
 }
 
@@ -114,8 +167,13 @@ export class GateCookieWriter {
     return `${GATE_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${this.suffix(true)}`;
   }
 
-  recheck(): string {
-    return `${GATE_RECHECK_COOKIE_NAME}=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=${GATE_RECHECK_MAX_AGE_SECONDS}${this.suffix()}`;
+  /**
+   * The loop guard, bound to what it saw. It carries the `sq_gerbang` of the moment the round
+   * trip began, never a bare `1`: a guard that stands for "a check ran recently" would keep
+   * serving the old account for two minutes after the gate had already moved on.
+   */
+  recheck(seen: string[]): string {
+    return `${GATE_RECHECK_COOKIE_NAME}=${encodeGateSnapshot(seen)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${GATE_RECHECK_MAX_AGE_SECONDS}${this.suffix()}`;
   }
 
   /** Read by the page, so not HttpOnly. It carries `1` and never a name. */

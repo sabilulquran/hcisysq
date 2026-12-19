@@ -3936,9 +3936,11 @@ paths:
         access.manage. HCIS stores nothing of this: it forwards Akun SQ's delivery log, which already
         holds the address masked and never the link or its token. An account with no Akun SQ identity,
         an HCIS that is not wired to Akun SQ, and an Akun SQ that does not answer all give 200 with an
-        empty list; mode says which (keycloak = the mail still goes through Akun SQ, so only the
-        hand-off is known; unavailable = Akun SQ did not answer; smtp or log = Akun SQ sent it itself
-        and the mail server's reply is recorded).
+        empty list; mode says which (none = the account has no Akun SQ identity yet; unavailable =
+        HCIS is not wired to Akun SQ or it did not answer; keycloak = the mail still goes through Akun
+        SQ, so only the hand-off is known; smtp or log = Akun SQ sent it itself and the mail server's
+        reply is recorded). Ten newest per account, no paging (ENG-LIST-001 exception: a per-account
+        diagnostic read, not a growing list).
       parameters:
         - { name: accountId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -3950,7 +3952,7 @@ paths:
                 type: object
                 required: [mode, deliveries]
                 properties:
-                  mode: { type: string, enum: [smtp, keycloak, log, unavailable] }
+                  mode: { type: string, enum: [smtp, keycloak, log, none, unavailable] }
                   deliveries:
                     type: array
                     items:

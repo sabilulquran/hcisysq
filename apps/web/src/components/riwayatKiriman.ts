@@ -7,16 +7,9 @@
  * HCIS tidak menyimpan apa pun dari ini; isinya sudah tersamar di Akun SQ.
  */
 
-export interface KirimanSurel {
-  id: string;
-  kind: "activation" | "email_verification" | "test";
-  toMasked: string;
-  transport: "smtp" | "keycloak" | "log";
-  status: "sent" | "rejected" | "failed" | "handed_to_keycloak";
-  serverReply: string | null;
-  errorCode: string | null;
-  occurredAt: string;
-}
+import type { KirimanSurel } from "@/lib/mailDelivery";
+
+export type { KirimanSurel };
 
 export const JENIS: Record<KirimanSurel["kind"], string> = {
   activation: "Tautan aktivasi",

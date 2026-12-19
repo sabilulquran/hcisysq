@@ -341,8 +341,13 @@ menyimpan apa pun** dari ini: ia meneruskan catatan milik Akun SQ lewat
 disamarkan, tautan dan tokennya tidak pernah ikut.
 
 Tiga keadaan menjawab `200` dengan daftar kosong, bukan galat, supaya panelnya tetap bisa dibuka:
-akun yang belum punya Akun SQ, HCIS yang tidak tersambung ke Akun SQ, dan Akun SQ yang tidak
-menjawab. `mode` membedakannya (`unavailable` untuk yang terakhir).
+akun yang belum punya Akun SQ (`mode: none`), HCIS yang tidak tersambung ke Akun SQ dan Akun SQ
+yang tidak menjawab (keduanya `mode: unavailable`, dan yang kedua ditulis ke log server supaya
+salah konfigurasi tidak diam selamanya).
+
+**ENG-LIST-001:** sepuluh kiriman terbaru per akun, tanpa paging. Pengecualian yang disengaja —
+ini pembacaan diagnostik satu akun yang dibuka atas permintaan, bukan daftar yang bertumbuh, dan
+sepuluh sudah melewati batas pengiriman aktivasi mana pun yang masuk akal.
 
 ### Yang dibaca HC
 

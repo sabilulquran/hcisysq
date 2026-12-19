@@ -218,19 +218,30 @@ export async function registerAccountActivationAdminRoutes(
     if (!row) {
       return reply.status(404).send({ code: "ACCOUNT_NOT_FOUND", message: "Akun tidak ditemukan." });
     }
-    if (!row.identitySubject || !mailDeliveryReader) {
-      // Belum punya Akun SQ, atau HCIS tidak tersambung ke Akun SQ: kosong, bukan galat, supaya
-      // panelnya tetap bisa dibuka.
-      return reply.status(200).send({ mode: "keycloak", deliveries: [] });
+    if (!row.identitySubject) {
+      // Belum punya Akun SQ sama sekali, jadi memang belum ada surel yang bisa tercatat. Kosong,
+      // bukan galat, supaya panelnya tetap bisa dibuka.
+      return reply.status(200).send({ mode: "none", deliveries: [] });
+    }
+    if (!mailDeliveryReader) {
+      return reply.status(200).send({ mode: "unavailable", deliveries: [] });
     }
     try {
+      // ENG-LIST-001: sepuluh terbaru, tanpa paging. Ini pembacaan diagnostik satu akun, bukan
+      // daftar yang bertumbuh; pengecualiannya ditulis di docs/domain/account-activation.md.
       const answer = await mailDeliveryReader.mailDeliveries([row.identitySubject], 10);
       return reply.status(200).send({
         mode: answer.mode,
         deliveries: answer.deliveries[row.identitySubject] ?? [],
       });
-    } catch {
-      // Akun SQ tidak menjawab bukan alasan menutup panelnya; HC tetap melihat sisanya.
+    } catch (error) {
+      // Akun SQ tidak menjawab bukan alasan menutup panelnya; HC tetap melihat sisanya. Tapi
+      // dicatat: tanpa ini, mesin yang salah konfigurasi tidak bisa dibedakan dari Akun SQ yang
+      // sedang mati, dan keduanya diam selamanya.
+      request.log.warn(
+        { err: error, accountId: params.data.accountId },
+        "mail delivery log unavailable from Akun SQ",
+      );
       return reply.status(200).send({ mode: "unavailable", deliveries: [] });
     }
   });

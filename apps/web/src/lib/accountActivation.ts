@@ -1,4 +1,4 @@
-import type { KirimanSurel } from "../components/riwayatKiriman";
+import type { KirimanSurel } from "@/lib/mailDelivery";
 
 import type { InvitationEmailStatus, InvitationHubAccess, InvitationWhatsAppStatus } from "@/lib/adminOrgAccess";
 import type { PrincipalType } from "@/types/hcis";

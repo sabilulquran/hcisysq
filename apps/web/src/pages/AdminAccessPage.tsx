@@ -16,7 +16,7 @@ import {
   type ActivationInvitationResult,
 } from "@/lib/accountActivation";
 import { RiwayatKirimanSurel } from "@/components/RiwayatKirimanSurel";
-import type { KirimanSurel } from "@/components/riwayatKiriman";
+import type { KirimanSurel } from "@/lib/mailDelivery";
 import { AdminApiError } from "@/lib/adminEmployees";
 import {
   createRoleAssignment,

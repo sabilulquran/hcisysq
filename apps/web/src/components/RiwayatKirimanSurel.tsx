@@ -23,6 +23,12 @@ export function RiwayatKirimanSurel({ mode, kiriman }: { mode: string; kiriman: 
           Akun SQ sedang tidak menjawab, jadi riwayatnya belum bisa ditampilkan. Coba lagi nanti.
         </p>
       ) : null}
+      {mode === "none" ? (
+        <p className="mt-1 text-2xs text-muted-foreground">
+          Akun ini belum punya Akun SQ, jadi belum ada surel aktivasi yang bisa tercatat.
+          Kirim aktivasi dulu.
+        </p>
+      ) : null}
       {mode === "keycloak" ? (
         <p className="mt-1 text-2xs leading-4 text-muted-foreground">
           Surel masih dikirim oleh Akun SQ, jadi yang tercatat hanya bahwa permintaannya diserahkan.

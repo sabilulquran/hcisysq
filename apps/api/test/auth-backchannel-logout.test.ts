@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import Fastify, { type FastifyInstance } from "fastify";
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
+import { createLocalJWKSet, createRemoteJWKSet, customFetch, exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
 import type { Pool } from "pg";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -68,12 +68,66 @@ describe("logout token verification", () => {
   });
 
   it("tells unreadable signing keys apart from a bad token", async () => {
-    const offline = createLogoutTokenVerifier({
+    // No `keys` seam: this goes through the real `createRemoteJWKSet`, so the transport failure
+    // travels the same path production would -- port 1 refuses at once.
+    const offline = createLogoutTokenVerifier({ issuer: "http://127.0.0.1:1/realms/sq-staff", clientId: "hcis" });
+    await expect(offline(await sign({ iss: "http://127.0.0.1:1/realms/sq-staff" })))
+      .rejects.toMatchObject({ code: "JWKS_UNAVAILABLE" });
+  });
+
+  it("refuses an EC key used under an RSA alg as a bad token, not as an outage", async () => {
+    // `jose` reports a key whose type does not match `alg` as a plain `TypeError`. While every
+    // `TypeError` counted as "key set unreachable" this forgery answered 503: it looked like an
+    // outage, Keycloak was told to retry, and the refusal was never recorded as a refusal.
+    const ec = await generateKeyPair("ES256");
+    const verifier = createLogoutTokenVerifier({
       issuer: ISSUER,
       clientId: "hcis",
-      keys: async () => { throw new TypeError("fetch failed"); },
+      keys: async () => ec.publicKey,
     });
-    await expect(offline(await sign())).rejects.toMatchObject({ code: "JWKS_UNAVAILABLE" });
+    await expect(verifier(await sign())).rejects.toMatchObject({ code: "INVALID_LOGOUT_TOKEN" });
+  });
+
+  it("refuses a forged token through the real remote key set, not through the test seam", async () => {
+    // The seam above hands back a raw key and so skips the candidate filtering that production
+    // actually does: `createRemoteJWKSet` picks candidates by `kid` and by the `kty` implied by
+    // `alg`, so a token signed with the attacker's own key raises JWKSNoMatchingKey, never a
+    // TypeError. Classifying that as "key set unreachable" would answer 503 and put the forgery
+    // in the logs as an outage. This drives the real implementation over a stub transport.
+    const attacker = await generateKeyPair("RS256");
+    const realmJwk = { ...(await exportJWK((await generateKeyPair("RS256")).publicKey)), kid: "realm-1", alg: "RS256" };
+    let served = 0;
+    const remote = createRemoteJWKSet(new URL("https://keys.example.invalid/certs"), {
+      [customFetch]: async () => {
+        served += 1;
+        return new Response(JSON.stringify({ keys: [realmJwk] }), {
+          status: 200, headers: { "content-type": "application/json" },
+        });
+      },
+    });
+    const verifier = createLogoutTokenVerifier({ issuer: ISSUER, clientId: "hcis", keys: remote });
+    const forged = await new SignJWT({
+      iss: ISSUER, aud: "hcis", sub: "opaque", sid: "sso-1", jti: "jti-x", events: { [EVENT]: {} },
+    })
+      .setProtectedHeader({ alg: "RS256", kid: "tidak-ada-di-realm" })
+      .setIssuedAt(Math.floor(Date.now() / 1000))
+      .sign(attacker.privateKey);
+    await expect(verifier(forged)).rejects.toMatchObject({ code: "INVALID_LOGOUT_TOKEN" });
+    expect(served).toBeGreaterThan(0);
+  });
+
+  it("treats an aborted or timed-out key read as an outage, by the error's name", async () => {
+    // The name clause is narrow on purpose: `jose` never reports a bad signature or a bad claim
+    // under these names, so it cannot swallow a forgery. Without a test it was the one branch of
+    // the classification nothing held in place.
+    for (const name of ["AbortError", "TimeoutError"]) {
+      const verifier = createLogoutTokenVerifier({
+        issuer: ISSUER,
+        clientId: "hcis",
+        keys: async () => { throw Object.assign(new Error("aborted"), { name }); },
+      });
+      await expect(verifier(await sign())).rejects.toMatchObject({ code: "JWKS_UNAVAILABLE" });
+    }
   });
 });
 

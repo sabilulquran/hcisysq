@@ -47,13 +47,18 @@ function isKeySetUnavailable(error: unknown): boolean {
   return error instanceof errors.JWKSTimeout
     || error instanceof errors.JWKSInvalid
     /*
-     * `kid` yang tidak dikenal dilaporkan sama saja, baik ketika kunci realm baru dibaca ulang
-     * maupun ketika jeda pendinginan menghalangi pembacaan ulang itu. Menjawab 400 bersifat final:
-     * Keycloak tidak pernah mencoba ulang pemberitahuan yang ditolak, jadi rotasi kunci realm yang
-     * jatuh di dalam satu jeda akan meninggalkan sesi tetap hidup padahal orangnya sudah keluar.
+     * `JWKSNoMatchingKey` sengaja TIDAK ada di sini, jadi ia jatuh ke 400. `createRemoteJWKSet`
+     * sudah membaca ulang kunci realm dan mencoba sekali lagi sebelum melepas galat ini, kecuali
+     * ia baru saja membacanya dalam 30 detik terakhir (jose 6.2.10, `remote.js`). Jadi kumpulan
+     * kunci yang dipakai paling lama berumur 30 detik, dan `kid` yang tidak ada di dalamnya
+     * hampir selalu pemalsuan -- bukan gangguan. Menjawab 503 di sini akan mengembalikan persis
+     * cacat yang perbaikan ini tutup: pemalsuan tercatat sebagai gangguan.
+     *
+     * Harganya: bila kunci realm berotasi tepat di dalam jendela 30 detik itu, satu pemberitahuan
+     * keluar yang sah bisa ditolak dan sesinya bertahan sampai batas diam 8 jam. Rotasi kunci
+     * jarang dan jendelanya sempit, sementara pemalsuan bisa dikirim tanpa henti; memaksa baca
+     * ulang sendiri di luar jeda itu justru membuka jalan menghantam JWKS Keycloak.
      */
-    || error instanceof errors.JWKSNoMatchingKey
-    || error instanceof errors.JWKSMultipleMatchingKeys
     || (error instanceof errors.JOSEError && error.code === "ERR_JOSE_GENERIC")
     || error instanceof JwksFetchFailed
     /*

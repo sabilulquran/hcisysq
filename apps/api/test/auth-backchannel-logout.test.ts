@@ -115,6 +115,20 @@ describe("logout token verification", () => {
     await expect(verifier(forged)).rejects.toMatchObject({ code: "INVALID_LOGOUT_TOKEN" });
     expect(served).toBeGreaterThan(0);
   });
+
+  it("treats an aborted or timed-out key read as an outage, by the error's name", async () => {
+    // The name clause is narrow on purpose: `jose` never reports a bad signature or a bad claim
+    // under these names, so it cannot swallow a forgery. Without a test it was the one branch of
+    // the classification nothing held in place.
+    for (const name of ["AbortError", "TimeoutError"]) {
+      const verifier = createLogoutTokenVerifier({
+        issuer: ISSUER,
+        clientId: "hcis",
+        keys: async () => { throw Object.assign(new Error("aborted"), { name }); },
+      });
+      await expect(verifier(await sign())).rejects.toMatchObject({ code: "JWKS_UNAVAILABLE" });
+    }
+  });
 });
 
 describe("POST /auth/oidc/backchannel-logout", () => {

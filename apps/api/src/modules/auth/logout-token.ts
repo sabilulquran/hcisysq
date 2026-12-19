@@ -30,10 +30,15 @@ export type VerifyLogoutToken = (token: string) => Promise<string>;
 
 /**
  * Mengambil JWKS yang gagal dibungkus kelas sendiri supaya ia tidak tertukar dengan galat lain.
- * Sebelumnya setiap `TypeError` dianggap "kunci tidak terjangkau". Itu menelan juga galat yang
- * justru harus dijawab 400: `jose` melaporkan ketidakcocokan jenis kunci dengan `alg` -- kunci EC
- * dipakai di bawah `alg` RSA, misalnya -- sebagai `TypeError`. Token palsu jadi terjawab 503:
- * pemalsuan yang menyamar sebagai gangguan dan tidak pernah tercatat sebagai penolakan.
+ * Sebelumnya setiap `TypeError` dianggap "kunci tidak terjangkau", dan itu menyatukan dua hal
+ * yang berbeda di bawah satu jawaban. `jose` melaporkan ketidakcocokan jenis kunci dengan `alg`
+ * sebagai `TypeError` juga, jadi daftar itu memikul pemalsuan sekaligus gangguan.
+ *
+ * Lewat `createRemoteJWKSet`, ketidakcocokan itu sebenarnya tidak terjangkau: `jwks/local.js`
+ * menyaring kandidat dengan `kty` yang tersirat dari `alg`, jadi kunci EC tidak pernah diserahkan
+ * untuk `alg` RSA. Pemalsuan yang nyata berakhir sebagai `JWKSNoMatchingKey` atau
+ * `JWSSignatureVerificationFailed`, dan keduanya memang 400. Yang tersisa sebagai `TypeError`
+ * sungguhan di jalur ini hanyalah `fetch` yang gagal -- dan itulah yang kelas ini tangkap.
  */
 class JwksFetchFailed extends Error {
   constructor(cause: unknown) {
@@ -49,9 +54,10 @@ function isKeySetUnavailable(error: unknown): boolean {
     /*
      * `JWKSNoMatchingKey` sengaja TIDAK ada di sini, jadi ia jatuh ke 400. `createRemoteJWKSet`
      * sudah membaca ulang kunci realm dan mencoba sekali lagi sebelum melepas galat ini, kecuali
-     * ia baru saja membacanya dalam 30 detik terakhir (jose 6.2.10, `remote.js`). Jadi kumpulan
-     * kunci yang dipakai paling lama berumur 30 detik, dan `kid` yang tidak ada di dalamnya
-     * hampir selalu pemalsuan -- bukan gangguan. Menjawab 503 di sini akan mengembalikan persis
+     * ia baru saja membacanya dalam 30 detik terakhir (jose 6.2.10, `remote.js`). Jadi pada saat
+     * galat ini akhirnya dilepas, kumpulan kuncinya paling lama berumur 30 detik -- itu berlaku
+     * di sini, bukan untuk token ber-`kid` cocok, yang boleh memakai cache sampai `cacheMaxAge`.
+     * `kid` yang tidak ada di kumpulan sesegar itu hampir selalu pemalsuan, bukan gangguan. Menjawab 503 di sini akan mengembalikan persis
      * cacat yang perbaikan ini tutup: pemalsuan tercatat sebagai gangguan.
      *
      * Harganya: bila kunci realm berotasi tepat di dalam jendela 30 detik itu, satu pemberitahuan
@@ -80,7 +86,13 @@ export function createLogoutTokenVerifier(input: {
     cacheMaxAge: JWKS_CACHE_MAX_AGE_MS,
     [customFetch]: async (url: string, options: Record<string, unknown>) => {
       try {
-        return await fetch(url, { ...options, signal: AbortSignal.timeout(VERIFICATION_DEADLINE_MS) });
+        // Menimpa `signal` akan membuang tenggat `timeoutDuration` milik jose, sehingga konstanta
+        // JWKS_TRANSPORT_TIMEOUT_MS jadi kode mati dan `JWKSTimeout` tidak pernah terbentuk.
+        const bawaan = options.signal;
+        const signal = bawaan instanceof AbortSignal
+          ? AbortSignal.any([bawaan, AbortSignal.timeout(VERIFICATION_DEADLINE_MS)])
+          : AbortSignal.timeout(VERIFICATION_DEADLINE_MS);
+        return await fetch(url, { ...options, signal });
       } catch (cause) {
         throw new JwksFetchFailed(cause);
       }

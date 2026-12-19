@@ -3892,6 +3892,40 @@ paths:
         '429': { description: ACTIVATION_INVITE_RATE_LIMITED }
         '502': { description: SQ Hub answered for another realm or employee }
         '503': { description: SQ_HUB_UNAVAILABLE }
+  /admin/access/accounts/{accountId}/activation-link:
+    post:
+      tags: [Employees]
+      operationId: createAccountActivationLink
+      summary: Mint one Akun SQ activation link for HC to send over WhatsApp (AUTH-003-WA)
+      description: >
+        The fallback when the activation e-mail does not arrive. OIDC mode only, EMPLOYEE accounts in
+        status invited whose Akun SQ already exists (send the invitation first) and whose WhatsApp
+        number is on file. Requires access.manage. HCIS asks SQ Hub (HUB-IMPL-027) for the link; the
+        token, the password page and the write to Keycloak all live in Akun SQ. The link is single use,
+        expires in expiresInHours, and retires any earlier link for that account. HCIS shows it once
+        and keeps nothing; sending is manual, one employee at a time, by HC.
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201':
+          description: The link, when it expires, and a ready-to-send message with the number masked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expiresAt, expiresInHours, maskedPhone, message]
+                properties:
+                  url: { type: string, format: uri }
+                  expiresAt: { type: string, format: date-time }
+                  expiresInHours: { type: integer }
+                  maskedPhone: { type: string }
+                  message: { type: string }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Precondition failed or Akun SQ refused (code says which: AKUN_SQ_NOT_PREPARED, EMPLOYEE_PHONE_MISSING, ACCOUNT_NOT_INVITED, PASSWORD_ALREADY_SET, ...)' }
+        '503': { description: 'SQ_HUB_UNAVAILABLE or ACTIVATION_LINK_UNCONFIGURED' }
   /admin/employee-imports:
     get:
       tags: [Employees]

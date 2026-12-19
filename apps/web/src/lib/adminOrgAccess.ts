@@ -113,6 +113,10 @@ export interface AccessAccount {
   createdAt: string;
   /** AUTH-002-INVITE: latest "Kirim aktivasi" for this account, without contacts. */
   latestInvitation?: ActivationInvitationSummary | null;
+  /** AUTH-003-WA: an Akun SQ exists, so a WhatsApp activation link can be made for this account. */
+  akunSqPrepared?: boolean;
+  /** AUTH-003-WA: verification of the two contacts, from Akun SQ. Null when it could not answer. */
+  contacts?: { emailVerified: boolean; emailPresent: boolean; whatsappVerified: boolean } | null;
   assignments: RoleAssignment[];
   /** AUTH-015: roles held because of a seat, not granted directly. `effective` is false while the account is not active. */
   seatRoles?: Array<{

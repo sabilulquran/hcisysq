@@ -8,6 +8,7 @@ import { TemporaryReactivationPanel } from "@/components/employment/TemporaryRea
 import { AdminShell } from "@/layouts/AdminShell";
 import {
   AccountActivationApiError,
+  createActivationLink,
   issueAccountActivation,
   prepareBoardAccount,
   sendActivationInvitation,
@@ -154,6 +155,32 @@ export function perluPeringatanSetelAktif(
     && account.status === "invited";
 }
 
+/**
+ * AUTH-003-WA: the WhatsApp activation link sits beside "Kirim aktivasi", never in place of it.
+ * It is a fallback for an employee whose Akun SQ already exists -- "Kirim aktivasi" is what makes
+ * it -- but whose activation e-mail did not arrive.
+ */
+export function bolehBuatTautanWhatsApp(
+  account: Pick<AccessAdminResponse["accounts"][number], "principalType" | "status" | "akunSqPrepared">,
+  usesInvitation: boolean,
+): boolean {
+  return usesInvitation
+    && account.principalType === "EMPLOYEE"
+    && account.status === "invited"
+    && account.akunSqPrepared === true;
+}
+
+/** AUTH-003-WA: what HC reads about a contact. "Belum diketahui" when Akun SQ could not answer. */
+export function labelVerifikasiKontak(
+  contacts: { emailVerified: boolean; whatsappVerified: boolean } | null | undefined,
+): { whatsapp: string; email: string } | null {
+  if (!contacts) return null;
+  return {
+    whatsapp: contacts.whatsappVerified ? "WhatsApp terverifikasi" : "WhatsApp belum terverifikasi",
+    email: contacts.emailVerified ? "Email terverifikasi" : "Email belum terverifikasi",
+  };
+}
+
 function accountLabel(account: AccessAdminResponse["accounts"][number]) {
   return `${account.employeeName ?? account.email} · ${account.unitName ?? "Tanpa unit"}`;
 }
@@ -193,6 +220,9 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     accountId: string;
     url: string;
     expiresAt: string;
+    /** AUTH-003-WA: the ready-to-send WhatsApp text, or null for a local HCIS link. */
+    message: string | null;
+    maskedPhone: string | null;
   } | null>(null);
   const [invitationResult, setInvitationResult] = useState<{
     accountName: string;
@@ -269,6 +299,8 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
         accountId,
         url: new URL(result.activationPath, window.location.origin).toString(),
         expiresAt: result.expiresAt,
+        message: null,
+        maskedPhone: null,
       });
       setNotice("Tautan aktivasi baru dibuat. Tautan sebelumnya untuk akun ini otomatis tidak berlaku.");
     } catch (cause) {
@@ -323,6 +355,8 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
         accountId: account.id,
         url: new URL(activation.activationPath, window.location.origin).toString(),
         expiresAt: activation.expiresAt,
+        message: null,
+        maskedPhone: null,
       });
       setBoardEmail("");
       setNotice("Akun Organ Yayasan disiapkan dan tautan aktivasi siap dibagikan.");
@@ -335,6 +369,49 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       );
     } finally {
       setBusy(false);
+    }
+  };
+
+  /**
+   * AUTH-003-WA: the fallback when the activation e-mail does not arrive. HC makes the link here
+   * and sends it over WhatsApp itself, to that employee's own number, one at a time.
+   */
+  const publishWhatsAppLink = async (account: AccessAdminResponse["accounts"][number]) => {
+    const name = account.employeeName ?? account.email;
+    if (!window.confirm(
+      `Buat tautan aktivasi untuk ${name}?\n\nTautan ini memberi kemampuan membuat kata sandi Akun SQ, jadi kirimkan hanya ke nomor WhatsApp pegawai itu sendiri.`,
+    )) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await createActivationLink(account.id);
+      setActivationLink({
+        accountId: account.id,
+        url: result.url,
+        expiresAt: result.expiresAt,
+        message: result.message,
+        maskedPhone: result.maskedPhone,
+      });
+      setNotice(
+        `Tautan aktivasi dibuat. Kirim ke ${result.maskedPhone} sendiri lewat WhatsApp; tautan sebelumnya untuk akun ini sudah tidak berlaku.`,
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof AccountActivationApiError ? cause.message : "Tautan aktivasi gagal dibuat.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyActivationMessage = async () => {
+    if (!activationLink?.message) return;
+    try {
+      await navigator.clipboard.writeText(activationLink.message);
+      setNotice("Pesan aktivasi disalin. Tempelkan ke WhatsApp pegawai itu sendiri.");
+    } catch {
+      setNotice("Pilih dan salin pesan aktivasi secara manual.");
     }
   };
 
@@ -500,6 +577,12 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
             Berlaku sampai {new Date(activationLink.expiresAt).toLocaleString("id-ID")}. Membuat link baru akan menonaktifkan link sebelumnya.
           </p>
+          {activationLink.message ? (
+            <p className="mt-1 text-xs font-semibold leading-5 text-brand-heading">
+              Tautan ini memberi kemampuan membuat kata sandi Akun SQ. Kirim hanya ke nomor WhatsApp pegawai itu
+              sendiri{activationLink.maskedPhone ? ` (${activationLink.maskedPhone})` : ""}, satu per satu.
+            </p>
+          ) : null}
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <input
               readOnly
@@ -517,6 +600,29 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
               Salin tautan
             </button>
           </div>
+          {activationLink.message ? (
+            <div className="mt-3">
+              <label className="text-xs font-bold text-brand-heading" htmlFor="pesan-aktivasi">
+                Pesan siap kirim
+              </label>
+              <textarea
+                id="pesan-aktivasi"
+                readOnly
+                rows={9}
+                value={activationLink.message}
+                onFocus={(event) => event.currentTarget.select()}
+                className="mt-1 w-full rounded-xl border border-border bg-surface-raised p-3 text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => void copyActivationMessage()}
+                className="mt-2 inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-brand-primary/40 bg-surface-raised px-4 text-sm font-bold text-brand-primary-deep"
+              >
+                <Copy className="h-4 w-4" aria-hidden="true" />
+                Salin pesan
+              </button>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
@@ -674,6 +780,16 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
                 {account.latestInvitation ? (
                   <p className="mt-1 text-xs text-muted-foreground">{invitationSummaryLine(account.latestInvitation)}</p>
                 ) : null}
+                {account.principalType === "EMPLOYEE" && labelVerifikasiKontak(account.contacts) ? (
+                  <p className="mt-1 flex flex-wrap gap-2 text-2xs font-bold">
+                    <span className={account.contacts?.whatsappVerified ? "rounded-full bg-brand-primary-pale px-2.5 py-1 text-brand-primary-deep" : "rounded-full bg-muted px-2.5 py-1 text-muted-foreground"}>
+                      {labelVerifikasiKontak(account.contacts)!.whatsapp}
+                    </span>
+                    <span className={account.contacts?.emailVerified ? "rounded-full bg-brand-primary-pale px-2.5 py-1 text-brand-primary-deep" : "rounded-full bg-muted px-2.5 py-1 text-muted-foreground"}>
+                      {labelVerifikasiKontak(account.contacts)!.email}
+                    </span>
+                  </p>
+                ) : null}
               </div>
               {account.principalType !== "SUPER_ADMIN" ? (
                 <div className="flex flex-wrap gap-2">
@@ -695,6 +811,16 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
                       className="h-9 rounded-xl bg-brand-primary px-3 text-xs font-bold text-brand-foreground disabled:opacity-50"
                     >
                       {account.latestInvitation && !account.latestInvitation.revokedAt ? "Kirim ulang aktivasi" : "Kirim aktivasi"}
+                    </button>
+                  ) : null}
+                  {bolehBuatTautanWhatsApp(account, usesInvitation) ? (
+                    <button
+                      type="button"
+                      onClick={() => void publishWhatsAppLink(account)}
+                      disabled={busy}
+                      className="h-9 rounded-xl border border-brand-primary/40 bg-surface-raised px-3 text-xs font-bold text-brand-primary-deep disabled:opacity-50"
+                    >
+                      Buat tautan aktivasi (untuk WhatsApp)
                     </button>
                   ) : null}
                   {account.status === "invited" && !usesInvitation ? (

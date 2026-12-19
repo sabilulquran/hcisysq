@@ -2,7 +2,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { canManageRoleAssignments } from "@/lib/authorization";
 import type { AccessAdminResponse } from "@/lib/adminOrgAccess";
-import { AdminAccessWorkspace, perluPeringatanSetelAktif, ringkasanHasilAktivasi } from "@/pages/AdminAccessPage";
+import {
+  AdminAccessWorkspace,
+  bolehBuatTautanWhatsApp,
+  labelVerifikasiKontak,
+  perluPeringatanSetelAktif,
+  ringkasanHasilAktivasi,
+} from "@/pages/AdminAccessPage";
 import type { AuthSession, PrincipalType } from "@/types/hcis";
 
 function session(principalType: PrincipalType, permissions: string[]): AuthSession {
@@ -206,5 +212,38 @@ describe("AUTH-002-INVITE panel hasil aktivasi", () => {
   it("memperlakukan status yang dilewati seperti hasil biasa, bukan kegagalan", () => {
     // skipped berarti langkahnya tidak ditempuh, bukan bahwa pegawainya buntu.
     expect(ringkasanHasilAktivasi("skipped", "Synthetic Employee").gagal).toBe(false);
+  });
+});
+
+describe("AUTH-003-WA tombol tautan aktivasi untuk WhatsApp", () => {
+  const pegawaiDisiapkan = {
+    principalType: "EMPLOYEE" as const,
+    status: "invited" as const,
+    akunSqPrepared: true,
+  };
+
+  it("muncul di samping Kirim aktivasi untuk pegawai yang Akun SQ-nya sudah ada", () => {
+    expect(bolehBuatTautanWhatsApp(pegawaiDisiapkan, true)).toBe(true);
+  });
+
+  it("tidak muncul sebelum Kirim aktivasi membuat Akun SQ-nya", () => {
+    // Tanpa Akun SQ tidak ada kata sandi yang bisa dibuat; tombolnya hanya akan menipu HC.
+    expect(bolehBuatTautanWhatsApp({ ...pegawaiDisiapkan, akunSqPrepared: false }, true)).toBe(false);
+  });
+
+  it("tidak muncul untuk akun yang sudah aktif, bukan pegawai, atau di mode lokal", () => {
+    expect(bolehBuatTautanWhatsApp({ ...pegawaiDisiapkan, status: "active" }, true)).toBe(false);
+    expect(bolehBuatTautanWhatsApp({ ...pegawaiDisiapkan, principalType: "FOUNDATION_BOARD" }, true)).toBe(false);
+    expect(bolehBuatTautanWhatsApp(pegawaiDisiapkan, false)).toBe(false);
+  });
+
+  it("tidak menyebut kontak belum terverifikasi ketika Akun SQ tidak menjawab", () => {
+    // "Belum terverifikasi" yang keliru akan mengirim HC mengejar masalah yang tidak ada.
+    expect(labelVerifikasiKontak(null)).toBeNull();
+    expect(labelVerifikasiKontak(undefined)).toBeNull();
+    expect(labelVerifikasiKontak({ whatsappVerified: true, emailVerified: false })).toEqual({
+      whatsapp: "WhatsApp terverifikasi",
+      email: "Email belum terverifikasi",
+    });
   });
 });

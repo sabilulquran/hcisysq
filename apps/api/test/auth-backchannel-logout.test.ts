@@ -68,12 +68,24 @@ describe("logout token verification", () => {
   });
 
   it("tells unreadable signing keys apart from a bad token", async () => {
-    const offline = createLogoutTokenVerifier({
+    // No `keys` seam: this goes through the real `createRemoteJWKSet`, so the transport failure
+    // travels the same path production would -- port 1 refuses at once.
+    const offline = createLogoutTokenVerifier({ issuer: "http://127.0.0.1:1/realms/sq-staff", clientId: "hcis" });
+    await expect(offline(await sign({ iss: "http://127.0.0.1:1/realms/sq-staff" })))
+      .rejects.toMatchObject({ code: "JWKS_UNAVAILABLE" });
+  });
+
+  it("refuses an EC key used under an RSA alg as a bad token, not as an outage", async () => {
+    // `jose` reports a key whose type does not match `alg` as a plain `TypeError`. While every
+    // `TypeError` counted as "key set unreachable" this forgery answered 503: it looked like an
+    // outage, Keycloak was told to retry, and the refusal was never recorded as a refusal.
+    const ec = await generateKeyPair("ES256");
+    const verifier = createLogoutTokenVerifier({
       issuer: ISSUER,
       clientId: "hcis",
-      keys: async () => { throw new TypeError("fetch failed"); },
+      keys: async () => ec.publicKey,
     });
-    await expect(offline(await sign())).rejects.toMatchObject({ code: "JWKS_UNAVAILABLE" });
+    await expect(verifier(await sign())).rejects.toMatchObject({ code: "INVALID_LOGOUT_TOKEN" });
   });
 });
 

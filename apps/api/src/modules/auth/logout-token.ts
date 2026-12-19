@@ -28,11 +28,38 @@ export class LogoutTokenError extends Error {
 /** Resolves to the `sid` of the Akun SQ session that ended. */
 export type VerifyLogoutToken = (token: string) => Promise<string>;
 
+/**
+ * Mengambil JWKS yang gagal dibungkus kelas sendiri supaya ia tidak tertukar dengan galat lain.
+ * Sebelumnya setiap `TypeError` dianggap "kunci tidak terjangkau". Itu menelan juga galat yang
+ * justru harus dijawab 400: `jose` melaporkan ketidakcocokan jenis kunci dengan `alg` -- kunci EC
+ * dipakai di bawah `alg` RSA, misalnya -- sebagai `TypeError`. Token palsu jadi terjawab 503:
+ * pemalsuan yang menyamar sebagai gangguan dan tidak pernah tercatat sebagai penolakan.
+ */
+class JwksFetchFailed extends Error {
+  constructor(cause: unknown) {
+    super("JWKS tidak dapat diambil");
+    this.name = "JwksFetchFailed";
+    this.cause = cause;
+  }
+}
+
 function isKeySetUnavailable(error: unknown): boolean {
   return error instanceof errors.JWKSTimeout
     || error instanceof errors.JWKSInvalid
+    /*
+     * `kid` yang tidak dikenal dilaporkan sama saja, baik ketika kunci realm baru dibaca ulang
+     * maupun ketika jeda pendinginan menghalangi pembacaan ulang itu. Menjawab 400 bersifat final:
+     * Keycloak tidak pernah mencoba ulang pemberitahuan yang ditolak, jadi rotasi kunci realm yang
+     * jatuh di dalam satu jeda akan meninggalkan sesi tetap hidup padahal orangnya sudah keluar.
+     */
+    || error instanceof errors.JWKSNoMatchingKey
+    || error instanceof errors.JWKSMultipleMatchingKeys
     || (error instanceof errors.JOSEError && error.code === "ERR_JOSE_GENERIC")
-    || error instanceof TypeError
+    || error instanceof JwksFetchFailed
+    /*
+     * Dibatasi pada nama galat, bukan jenisnya: pembatalan dan tenggat waktu memang gangguan.
+     * `jose` tidak pernah melaporkan cacat tanda tangan atau klaim dengan nama-nama ini.
+     */
     || (error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name));
 }
 
@@ -46,8 +73,13 @@ export function createLogoutTokenVerifier(input: {
   const keys = input.keys ?? createRemoteJWKSet(new URL(`${issuer}/protocol/openid-connect/certs`), {
     timeoutDuration: JWKS_TRANSPORT_TIMEOUT_MS,
     cacheMaxAge: JWKS_CACHE_MAX_AGE_MS,
-    [customFetch]: (url, options) =>
-      fetch(url, { ...options, signal: AbortSignal.timeout(VERIFICATION_DEADLINE_MS) }),
+    [customFetch]: async (url: string, options: Record<string, unknown>) => {
+      try {
+        return await fetch(url, { ...options, signal: AbortSignal.timeout(VERIFICATION_DEADLINE_MS) });
+      } catch (cause) {
+        throw new JwksFetchFailed(cause);
+      }
+    },
   });
 
   return async (token) => {

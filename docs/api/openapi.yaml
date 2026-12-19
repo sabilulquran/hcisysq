@@ -3926,6 +3926,49 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: 'Precondition failed or Akun SQ refused (code says which: AKUN_SQ_NOT_PREPARED, EMPLOYEE_PHONE_MISSING, ACCOUNT_NOT_INVITED, PASSWORD_ALREADY_SET, ...)' }
         '503': { description: 'SQ_HUB_UNAVAILABLE or ACTIVATION_LINK_UNCONFIGURED' }
+  /admin/access/accounts/{accountId}/mail-deliveries:
+    get:
+      tags: [Employees]
+      operationId: readAccountMailDeliveries
+      summary: Read Akun SQ's own record of the e-mails sent to this account (HUB-IMPL-028)
+      description: >
+        Why an activation e-mail did or did not arrive, without opening cPanel. Requires
+        access.manage. HCIS stores nothing of this: it forwards Akun SQ's delivery log, which already
+        holds the address masked and never the link or its token. An account with no Akun SQ identity,
+        an HCIS that is not wired to Akun SQ, and an Akun SQ that does not answer all give 200 with an
+        empty list; mode says which (keycloak = the mail still goes through Akun SQ, so only the
+        hand-off is known; unavailable = Akun SQ did not answer; smtp or log = Akun SQ sent it itself
+        and the mail server's reply is recorded).
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The newest deliveries for this account, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mode, deliveries]
+                properties:
+                  mode: { type: string, enum: [smtp, keycloak, log, unavailable] }
+                  deliveries:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, toMasked, transport, status, serverReply, errorCode, occurredAt]
+                      properties:
+                        id: { type: string }
+                        kind: { type: string, enum: [activation, email_verification, test] }
+                        toMasked: { type: string }
+                        transport: { type: string, enum: [smtp, keycloak, log] }
+                        status: { type: string, enum: [sent, rejected, failed, handed_to_keycloak] }
+                        serverReply: { type: string, nullable: true }
+                        errorCode: { type: string, nullable: true }
+                        occurredAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /admin/employee-imports:
     get:
       tags: [Employees]

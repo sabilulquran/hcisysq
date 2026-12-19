@@ -11,9 +11,12 @@ import {
   createActivationLink,
   issueAccountActivation,
   prepareBoardAccount,
+  readMailDeliveries,
   sendActivationInvitation,
   type ActivationInvitationResult,
 } from "@/lib/accountActivation";
+import { RiwayatKirimanSurel } from "@/components/RiwayatKirimanSurel";
+import type { KirimanSurel } from "@/components/riwayatKiriman";
 import { AdminApiError } from "@/lib/adminEmployees";
 import {
   createRoleAssignment,
@@ -224,6 +227,12 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     message: string | null;
     maskedPhone: string | null;
   } | null>(null);
+  // HUB-IMPL-028: riwayat kiriman surel satu akun, dibuka atas permintaan HC.
+  const [riwayatKiriman, setRiwayatKiriman] = useState<{
+    accountId: string;
+    mode: string;
+    kiriman: KirimanSurel[];
+  } | null>(null);
   const [invitationResult, setInvitationResult] = useState<{
     accountName: string;
     result: ActivationInvitationResult;
@@ -376,6 +385,27 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
    * AUTH-003-WA: the fallback when the activation e-mail does not arrive. HC makes the link here
    * and sends it over WhatsApp itself, to that employee's own number, one at a time.
    */
+  /**
+   * HUB-IMPL-028 §5: jawaban atas "kenapa surelnya tidak sampai", tanpa membuka cPanel. Dibaca
+   * per akun saat HC memintanya, bukan ikut dimuat untuk seluruh halaman.
+   */
+  const bukaRiwayatKiriman = async (accountId: string) => {
+    if (riwayatKiriman?.accountId === accountId) {
+      setRiwayatKiriman(null);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const hasil = await readMailDeliveries(accountId);
+      setRiwayatKiriman({ accountId, mode: hasil.mode, kiriman: hasil.deliveries });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Riwayat kiriman surel tidak dapat dibaca.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const publishWhatsAppLink = async (account: AccessAdminResponse["accounts"][number]) => {
     const name = account.employeeName ?? account.email;
     if (!window.confirm(
@@ -813,6 +843,16 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
                       {account.latestInvitation && !account.latestInvitation.revokedAt ? "Kirim ulang aktivasi" : "Kirim aktivasi"}
                     </button>
                   ) : null}
+                  {usesInvitation && account.principalType === "EMPLOYEE" ? (
+                    <button
+                      type="button"
+                      onClick={() => void bukaRiwayatKiriman(account.id)}
+                      disabled={busy}
+                      className="h-9 rounded-xl border border-border bg-surface-raised px-3 text-xs font-bold text-foreground disabled:opacity-50"
+                    >
+                      {riwayatKiriman?.accountId === account.id ? "Tutup riwayat kiriman" : "Riwayat kiriman surel"}
+                    </button>
+                  ) : null}
                   {bolehBuatTautanWhatsApp(account, usesInvitation) ? (
                     <button
                       type="button"
@@ -847,6 +887,10 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
                 </div>
               ) : null}
             </div>
+
+            {riwayatKiriman?.accountId === account.id ? (
+              <RiwayatKirimanSurel mode={riwayatKiriman.mode} kiriman={riwayatKiriman.kiriman} />
+            ) : null}
 
             {account.assignments.length ? (
               <div className="mt-4 flex flex-wrap gap-2">

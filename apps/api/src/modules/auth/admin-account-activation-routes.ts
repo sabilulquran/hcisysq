@@ -63,6 +63,8 @@ export async function registerAccountActivationAdminRoutes(
   const invitations = createInvitationService(pool, config);
   // AUTH-003-WA: the fallback beside it, for when the activation e-mail does not arrive.
   const activationLinks = createActivationLinkService(pool, config);
+  // HUB-IMPL-028: dan catatan kirimannya, supaya "kenapa tidak sampai" punya jawaban.
+  const mailDeliveryReader = createHubClient(config);
 
   async function authenticateAdmin(
     request: FastifyRequest,
@@ -195,6 +197,44 @@ export async function registerAccountActivationAdminRoutes(
     }
   });
 
+  /**
+   * AUTH-003-WA lanjutan (HUB-IMPL-028 §5) — "kenapa surelnya tidak sampai", dibaca dari panel HC
+   * tanpa membuka cPanel. HCIS tidak menyimpan apa pun dari ini: ia hanya meneruskan catatan milik
+   * Akun SQ, yang isinya sudah tersamar di sana.
+   */
+  app.get("/admin/access/accounts/:accountId/mail-deliveries", async (request, reply) => {
+    const principal = await authenticateAdmin(request, reply, "access.manage");
+    if (!principal) return;
+    reply.header("Cache-Control", "no-store");
+    const params = accountIdSchema.safeParse(request.params);
+    if (!params.success) {
+      return reply.status(400).send({ code: "INVALID_ACCOUNT_ID", message: "Akun tidak valid." });
+    }
+    const target = await pool.query<{ identitySubject: string | null }>(
+      `SELECT identity_subject AS "identitySubject" FROM accounts WHERE id = $1`,
+      [params.data.accountId],
+    );
+    const row = target.rows[0];
+    if (!row) {
+      return reply.status(404).send({ code: "ACCOUNT_NOT_FOUND", message: "Akun tidak ditemukan." });
+    }
+    if (!row.identitySubject || !mailDeliveryReader) {
+      // Belum punya Akun SQ, atau HCIS tidak tersambung ke Akun SQ: kosong, bukan galat, supaya
+      // panelnya tetap bisa dibuka.
+      return reply.status(200).send({ mode: "keycloak", deliveries: [] });
+    }
+    try {
+      const answer = await mailDeliveryReader.mailDeliveries([row.identitySubject], 10);
+      return reply.status(200).send({
+        mode: answer.mode,
+        deliveries: answer.deliveries[row.identitySubject] ?? [],
+      });
+    } catch {
+      // Akun SQ tidak menjawab bukan alasan menutup panelnya; HC tetap melihat sisanya.
+      return reply.status(200).send({ mode: "unavailable", deliveries: [] });
+    }
+  });
+
   app.post("/admin/access/accounts/:accountId/activation-invitation", async (request, reply) => {
     const principal = await authenticateAdmin(request, reply, "access.manage");
     if (!principal) return;
@@ -228,6 +268,15 @@ function createInvitationService(pool: Pool, config: ApiConfig): ActivationInvit
     ? new SqHubStaffActivationClient(oidc.issuer, oidc.machineClientId, oidc.machineClientSecret, inviteUrl)
     : null;
   return new ActivationInvitationService(pool, inviter, whatsapp, oidc.issuer);
+}
+
+/** Klien Akun SQ untuk pembacaan saja; null di luar mode OIDC atau tanpa konfigurasi undangan. */
+function createHubClient(config: ApiConfig): SqHubStaffActivationClient | null {
+  if (config.AUTH_MODE !== "oidc") return null;
+  const oidc = getOidcRuntimeConfig(config);
+  const inviteUrl = staffActivationInviteUrl(config);
+  if (!inviteUrl) return null;
+  return new SqHubStaffActivationClient(oidc.issuer, oidc.machineClientId, oidc.machineClientSecret, inviteUrl);
 }
 
 function createActivationLinkService(pool: Pool, config: ApiConfig): ActivationLinkService {

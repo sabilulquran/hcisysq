@@ -39,6 +39,28 @@ const contactStatusResponseSchema = z.object({
 
 export type StaffContactStatus = z.infer<typeof contactStatusResponseSchema>["contacts"][number];
 
+/**
+ * HUB-IMPL-028: catatan kiriman surel milik Akun SQ. Isinya sudah tersamar di sana -- tidak ada
+ * tautan, token, atau alamat utuh yang bisa sampai ke sini.
+ */
+const mailDeliverySchema = z.object({
+  id: z.string().min(1).max(64),
+  kind: z.enum(["activation", "email_verification", "test"]),
+  toMasked: z.string().max(200),
+  transport: z.enum(["smtp", "keycloak", "log"]),
+  status: z.enum(["sent", "rejected", "failed", "handed_to_keycloak"]),
+  serverReply: z.string().max(500).nullable(),
+  errorCode: z.string().max(40).nullable(),
+  occurredAt: z.string().min(1).max(40),
+});
+
+const mailDeliveriesResponseSchema = z.object({
+  mode: z.string().min(1).max(40),
+  deliveries: z.record(z.string(), z.array(mailDeliverySchema).max(20)),
+});
+
+export type StaffMailDelivery = z.infer<typeof mailDeliverySchema>;
+
 /** SQ Hub answered with a stable refusal (4xx); `code` is SQ Hub's `error` value. */
 export class StaffActivationRejectedError extends Error {
   constructor(readonly status: number, readonly code: string) {
@@ -135,6 +157,22 @@ export class SqHubStaffActivationClient implements StaffActivationInviter, Staff
     const parsed = contactStatusResponseSchema.safeParse(body);
     if (!parsed.success) throw new StaffActivationUnavailableError("invalid_response");
     return parsed.data.contacts;
+  }
+
+  /** AUTH-003-WA lanjutan: kenapa surel aktivasi tidak sampai, dibaca dari panel HC. */
+  async mailDeliveries(
+    identitySubjects: string[],
+    perSubject = 5,
+  ): Promise<{ mode: string; deliveries: Record<string, StaffMailDelivery[]> }> {
+    if (identitySubjects.length === 0) return { mode: "keycloak", deliveries: {} };
+    const body = await this.post(
+      this.siblingUrl("mail-deliveries"),
+      { identitySubjects, perSubject },
+      5_000,
+    );
+    const parsed = mailDeliveriesResponseSchema.safeParse(body);
+    if (!parsed.success) throw new StaffActivationUnavailableError("invalid_response");
+    return parsed.data;
   }
 
   private siblingUrl(name: string): string {

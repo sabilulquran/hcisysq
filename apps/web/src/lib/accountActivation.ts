@@ -1,3 +1,5 @@
+import type { KirimanSurel } from "@/lib/mailDelivery";
+
 import type { InvitationEmailStatus, InvitationHubAccess, InvitationWhatsAppStatus } from "@/lib/adminOrgAccess";
 import type { PrincipalType } from "@/types/hcis";
 
@@ -118,6 +120,20 @@ export async function activateAccount(
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ token, password }),
+  });
+  return readJson(response);
+}
+
+/**
+ * HUB-IMPL-028 §5: catatan kiriman surel milik Akun SQ, untuk menjawab "kenapa tidak sampai"
+ * tanpa membuka cPanel. HCIS hanya meneruskannya; isinya sudah tersamar di Akun SQ.
+ */
+export async function readMailDeliveries(
+  accountId: string,
+): Promise<{ mode: string; deliveries: KirimanSurel[] }> {
+  const response = await fetch(`/api/admin/access/accounts/${accountId}/mail-deliveries`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
   });
   return readJson(response);
 }

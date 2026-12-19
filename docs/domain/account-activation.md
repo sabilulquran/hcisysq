@@ -321,3 +321,50 @@ Audit tidak boleh memuat token aktivasi, password, password hash, TOTP secret, a
 - Cross-principal route menampilkan 404, bukan silent redirect.
 - Di mode `oidc`, link kata sandi lokal tidak dapat diterbitkan maupun dipakai untuk jenis account apa pun, dan UI tidak menawarkannya (penutupan AUTH-002).
 - Pemulihan kata sandi tersedia lewat "Lupa kata sandi?" di Akun SQ; HCIS tidak menyimpan kata sandi.
+
+## AUTH-003-WA lanjutan — riwayat kiriman surel di panel HC
+
+Status: `DRAFT` 2026-12-19. Pasangannya di SQ Hub: HUB-IMPL-028.
+
+### Mengapa
+
+Pertanyaan yang tersisa dari kasus 17–18 Desember 2026 adalah "kenapa surelnya tidak sampai", dan
+sampai sekarang jawabannya hanya ada di cPanel → Email → Track Delivery, yang tidak bisa dibuka dari
+aplikasi dan hanya owner yang punya aksesnya. HUB-IMPL-028 memberi Akun SQ catatan kirimannya
+sendiri; bagian HCIS-nya adalah menampilkan catatan itu di tempat HC bekerja.
+
+### Rutenya
+
+`GET /admin/access/accounts/:accountId/mail-deliveries`, izin `access.manage`. HCIS **tidak
+menyimpan apa pun** dari ini: ia meneruskan catatan milik Akun SQ lewat
+`POST /internal/v1/staff-activation/mail-deliveries`, dan isinya sudah tersamar di sana — alamat
+disamarkan, tautan dan tokennya tidak pernah ikut.
+
+Tiga keadaan menjawab `200` dengan daftar kosong, bukan galat, supaya panelnya tetap bisa dibuka:
+akun yang belum punya Akun SQ (`mode: none`), HCIS yang tidak tersambung ke Akun SQ dan Akun SQ
+yang tidak menjawab (keduanya `mode: unavailable`, dan yang kedua ditulis ke log server supaya
+salah konfigurasi tidak diam selamanya).
+
+**ENG-LIST-001:** sepuluh kiriman terbaru per akun, tanpa paging. Pengecualian yang disengaja —
+ini pembacaan diagnostik satu akun yang dibuka atas permintaan, bukan daftar yang bertumbuh, dan
+sepuluh sudah melewati batas pengiriman aktivasi mana pun yang masuk akal.
+
+### Yang dibaca HC
+
+Tombol **Riwayat kiriman surel** pada baris akun pegawai, dibuka per akun saat diminta. Kalimatnya
+sengaja jujur tentang batasnya:
+
+| Keadaan | Kalimatnya |
+|---|---|
+| `keycloak` + diserahkan | "Diserahkan ke Akun SQ untuk dikirim. Akun SQ tidak menyimpan balasan server surat, jadi sampai atau tidaknya tidak terlihat dari sini." |
+| `smtp` + diterima | "Server surat menerima surel ini (250). Diterima server bukan berarti sudah dibaca pegawai; bisa jadi masuk folder spam." |
+| `smtp` + ditolak | "Server surat menolak surel ini (550). Alamatnya perlu diperiksa, lalu kirim ulang." |
+| `smtp` + gagal | "Pengiriman tidak berhasil. Coba kirim ulang; bila terus gagal, server suratnya yang bermasalah." |
+
+Balasan server suratnya ditampilkan apa adanya di baris kedua, untuk yang mau membacanya.
+
+### Catatan
+
+Selama `AKUN_MAIL_MODE` di SQ Hub masih `keycloak` (bawaannya), yang tercatat hanya penyerahan ke
+Akun SQ. Balasan server surat baru tersimpan setelah pengirimannya dipindahkan ke SQ Hub, dan itu
+satu perubahan env yang disengaja di sisi SQ Hub, bukan di HCIS.

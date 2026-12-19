@@ -6,6 +6,11 @@
       "list": "paged"
     },
     {
+      "url": "/admin/access/accounts/:accountId/mail-deliveries",
+      "list": "bounded",
+      "reason": "HUB-IMPL-028: sepuluh kiriman surel terbaru satu akun, dibaca atas permintaan HC untuk menjawab 'kenapa tidak sampai'. Pembacaan diagnostik satu akun, bukan daftar yang bertumbuh; sepuluh melewati batas pengiriman aktivasi mana pun yang masuk akal. Catatannya milik Akun SQ, HCIS hanya meneruskan."
+    },
+    {
       "url": "/admin/access/accounts/:accountId/temporary-reactivations",
       "list": "bounded",
       "reason": "Riwayat aktivasi sementara satu akun; satu grant aktif per akun dan jumlahnya kecil."

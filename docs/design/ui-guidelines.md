@@ -51,6 +51,35 @@ Do not hardcode status meaning per page. Status needs label/icon/text and may us
 - Do not reveal restricted data that is unnecessary for a decision.
 - Payslip employee views are read-only.
 
+## Umpan balik tindakan (UI-TOAST-001)
+
+Keputusan 20 Desember 2026, setelah pemakaian nyata: pemberitahuan hasil sebuah tindakan **tidak
+boleh ditaruh sebagai spanduk di puncak halaman**. Pada daftar yang panjang, pemakai yang menekan
+tombol di baris bawah tidak melihat apa pun terjadi, menyimpulkan tombolnya rusak, lalu
+menekannya lagi. Pada AUTH-003-WA tiap tekanan menggugurkan tautan aktivasi sebelumnya, jadi
+akibatnya bukan sekadar rasa bingung.
+
+Satu pola untuk seluruh HCIS: `apps/web/src/components/Toast.tsx`, dengan keputusannya di
+`apps/web/src/components/umpanBalik.ts`.
+
+- **Melayang, bukan mengalir.** Posisinya `fixed` di sudut layar (di atas bilah navigasi bawah
+  pada ponsel), jadi terlihat sejauh apa pun halaman sudah digulir.
+- **Terbaca pembaca layar.** `role="status"` untuk kabar berhasil, `role="alert"` untuk galat.
+- **Tidak berkelebat.** Kabar berhasil bertahan sekurangnya 6 detik dan lebih lama untuk pesan
+  yang panjang; **galat tidak pernah hilang sendiri** dan hanya tertutup oleh pemakai.
+- **Tekanan kedua terlihat.** Tiap penampilan memakai nomor baru, walau teksnya sama persis, agar
+  simpulnya diganti, hitungan mundurnya diulang, dan pembaca layar mengumumkannya lagi.
+- Jangan menambah pola kedua. Panel yang punya pemberitahuan sendiri di dalam dialog atau di
+  samping field tetap seperti adanya; yang diganti adalah spanduk hasil tindakan di puncak halaman.
+
+Kotak hasil yang muncul jauh dari tombolnya kena aturan yang sama: gulirkan ke dalam pandangan dan
+beri fokus. Pakai `useSorotHasil` di `apps/web/src/components/sorotHasil.ts`, beri simpulnya
+`tabIndex={-1}`, dan beri tanda yang berubah pada tiap kejadian — termasuk ketika tombol yang sama
+ditekan dua kali dengan hasil yang sama. Toast dan sorotan sama-sama menghormati
+`prefers-reduced-motion`.
+
+Halaman yang masih memakai spanduk puncak halaman diperbaiki saat disentuh.
+
 ## Screen language (UI-LANG-001)
 
 Everything an employee, HC, or board member reads on a main screen is everyday Indonesian: screen text, notifications, and the `message` of an API error, because the web shows that message as it is. No programming terms, no English enum, no slogan. Say what happened and what the reader can do next.

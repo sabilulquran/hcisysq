@@ -91,6 +91,16 @@ describe("UI-TOAST-001 pada halaman admin", () => {
     expect(masih.sort()).toEqual(Object.keys(BELUM_DIPINDAH).sort());
   });
 
+  it("kotak tautan aktivasi di detail pegawai menarik pandangan ke dirinya", () => {
+    // Tombolnya berdiri jauh di bawah halaman, kotaknya di puncak: tanpa sorotan ini pemakai yang
+    // sudah menggulir tidak melihat tautan yang baru saja ia buat, lalu menekan tombolnya lagi —
+    // dan tekanan kedua menggugurkan tautan yang pertama.
+    const isi = baca("AdminEmployeeDetailPage.tsx");
+    expect(isi).toContain('from "@/components/sorotHasil"');
+    expect(isi).toContain("useSorotHasil<HTMLElement>(activationLink ? activationLink.url : null)");
+    expect(isi).toMatch(/<section ref=\{kotakTautan\} tabIndex=\{-1\}/);
+  });
+
   it("setiap halaman yang ditinggalkan punya alasan tertulis", () => {
     for (const [nama, alasan] of Object.entries(BELUM_DIPINDAH)) {
       expect(alasan.length, nama).toBeGreaterThan(5);

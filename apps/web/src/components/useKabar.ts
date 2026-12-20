@@ -8,7 +8,7 @@
 
 import { useCallback, useRef, useState } from "react";
 
-import { toastBerikutnya, type NadaToast, type Toast } from "@/components/umpanBalik";
+import { toastBerikutnya, toastSesudahDikosongkan, type NadaToast, type Toast } from "@/components/umpanBalik";
 
 export function useKabar() {
   const [toast, setToast] = useState<Toast | null>(null);
@@ -21,7 +21,7 @@ export function useKabar() {
   // membuat apa pun berjalan ulang.
   const beri = useCallback((nada: NadaToast, pesan: string | null) => {
     if (pesan === null) {
-      setToast(null);
+      setToast((sekarang) => toastSesudahDikosongkan(sekarang, nada));
       return;
     }
     const berikut = toastBerikutnya(nomor.current, nada, pesan);

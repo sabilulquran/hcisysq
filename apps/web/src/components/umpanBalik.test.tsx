@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { Toast } from "@/components/Toast";
-import { lamaTampilToast, peranToast, toastBerikutnya } from "@/components/umpanBalik";
+import { lamaTampilToast, peranToast, toastBerikutnya, toastSesudahDikosongkan } from "@/components/umpanBalik";
 
 /**
  * UI-TOAST-001. Yang diuji di sini adalah cacat yang dilaporkan pemakai pada 20 Desember 2026:
@@ -106,5 +106,32 @@ describe("UI-TOAST-001 tekanan kedua terlihat seperti tekanan kedua", () => {
     const kedua = toastBerikutnya(pertama.id, "galat", "Peran gagal disimpan.");
     const ketiga = toastBerikutnya(kedua.id, "berhasil", "Peran berhasil ditambahkan.");
     expect(new Set([pertama.id, kedua.id, ketiga.id]).size).toBe(3);
+  });
+});
+
+/**
+ * Dua saluran lama (`notice` dan `error`) kini satu toast. Puluhan penangan menulis
+ * `setNotice("Tersimpan."); setError(null);` — kalau baris kedua menghapus apa pun yang sedang
+ * tampil, kabar berhasil tidak pernah terlihat, persis cacat yang hendak diperbaiki.
+ */
+describe("UI-TOAST-001 mengosongkan satu saluran", () => {
+  const berhasil = { id: 7, nada: "berhasil" as const, pesan: "Tersimpan." };
+  const galat = { id: 8, nada: "galat" as const, pesan: "Gagal menyimpan." };
+
+  it("tidak menghapus kabar berhasil ketika saluran galat dikosongkan", () => {
+    expect(toastSesudahDikosongkan(berhasil, "galat")).toBe(berhasil);
+  });
+
+  it("tidak menghapus kabar galat ketika saluran berhasil dikosongkan", () => {
+    expect(toastSesudahDikosongkan(galat, "berhasil")).toBe(galat);
+  });
+
+  it("menghapus kabar yang saluranNya memang dikosongkan", () => {
+    expect(toastSesudahDikosongkan(berhasil, "berhasil")).toBeNull();
+    expect(toastSesudahDikosongkan(galat, "galat")).toBeNull();
+  });
+
+  it("aman ketika tidak ada kabar yang tampil", () => {
+    expect(toastSesudahDikosongkan(null, "galat")).toBeNull();
   });
 });

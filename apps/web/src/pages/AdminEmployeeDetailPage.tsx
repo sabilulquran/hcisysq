@@ -40,6 +40,7 @@ import {
   type EmploymentView,
 } from "@/lib/employment";
 import { Toast } from "@/components/Toast";
+import { useSorotHasil } from "@/components/sorotHasil";
 import { useKabar } from "@/components/useKabar";
 
 export type EmployeeDetailTab = "ringkasan" | "kepegawaian" | "penempatan" | "pendidikan" | "keluarga" | "dokumen";
@@ -165,6 +166,9 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
   const [issuingActivation, setIssuingActivation] = useState(false);
   // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
   const { toast, setNotice, setError, hapusKabar } = useKabar();
+  // Tombol "Buat tautan aktivasi" berdiri jauh di bawah, kotak hasilnya di puncak halaman: tarik
+  // pandangan ke sana, sama seperti di Akun & Akses. Tiap tautan baru menghasilkan tanda baru.
+  const kotakTautan = useSorotHasil<HTMLElement>(activationLink ? activationLink.url : null);
   // EMP-011: the document worklist links straight to ?tab=dokumen. The open tab stays in the URL so a
   // link to a pop-up inside a tab (for example `?tab=pendidikan&pendidikan=<id>`) opens that tab too.
   const [tab, setTab] = useState<EmployeeDetailTab>(() => {
@@ -386,7 +390,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
       <Toast toast={toast} onTutup={hapusKabar} />
 
       {activationLink ? (
-        <section className="mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4">
+        <section ref={kotakTautan} tabIndex={-1} className="mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4">
           <p className="text-sm font-bold text-brand-heading">Tautan aktivasi</p>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
             Berlaku sampai {new Date(activationLink.expiresAt).toLocaleString("id-ID")}. Tautan hanya ditampilkan pada sesi halaman ini.

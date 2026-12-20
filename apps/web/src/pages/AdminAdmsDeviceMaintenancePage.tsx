@@ -142,8 +142,6 @@ export function AdminAdmsDeviceMaintenancePage() {
 
   return (
     <div className="space-y-5">
-      <Toast toast={toast} onTutup={hapusKabar} />
-
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="font-bold text-brand-heading">Perawatan aman</h2>
         <p className="mt-1 text-xs text-muted-foreground">Tindakan yang umum dibutuhkan saat merawat mesin.</p>
@@ -198,6 +196,8 @@ export function AdminAdmsDeviceMaintenancePage() {
       ) : (
         <div className="flex gap-2 rounded-xl border border-warning-line bg-warning-soft p-4 text-xs text-warning-ink"><AlertTriangle className="h-4 w-4 shrink-0" /> Tindakan berisiko tinggi hanya tersedia untuk petugas dengan izin khusus.</div>
       )}
+      <Toast toast={toast} onTutup={hapusKabar} />
+
     </div>
   );
 }

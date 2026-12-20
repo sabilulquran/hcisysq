@@ -156,8 +156,6 @@ export function AdminAdmsDeviceSettingsPage() {
 
   return (
     <div className="space-y-5">
-      <Toast toast={toast} onTutup={hapusKabar} />
-
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-base font-bold text-brand-heading">Identitas & lokasi</h2>
         <p className="mt-1 text-xs text-muted-foreground">Informasi operasional yang membantu Human Capital mengenali penempatan mesin.</p>
@@ -193,6 +191,8 @@ export function AdminAdmsDeviceSettingsPage() {
         <p className="mt-1 text-xs leading-5 text-muted-foreground">Mesin ini dipakai untuk presensi dan mengirim datanya ke HCIS.</p>
         <div className="mt-3 rounded-xl bg-surface p-3 text-xs text-brand-heading">Cara kerja: <strong>Presensi · pengiriman otomatis</strong></div>
       </section>
+      <Toast toast={toast} onTutup={hapusKabar} />
+
     </div>
   );
 }

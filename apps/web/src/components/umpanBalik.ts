@@ -55,3 +55,13 @@ export function lamaTampilToast(nada: NadaToast, pesan: string): number | null {
 export function toastBerikutnya(nomorTerakhir: number, nada: NadaToast, pesan: string): Toast {
   return { id: nomorTerakhir + 1, nada, pesan };
 }
+
+/**
+ * Mengosongkan satu saluran tidak boleh menghapus kabar saluran lain. Banyak penangan menulis
+ * `setNotice("Tersimpan."); setError(null);` — dulu itu dua state terpisah, sekarang satu toast,
+ * jadi tanpa penjagaan ini baris kedua menghapus kabar berhasil sebelum sempat terbaca.
+ */
+export function toastSesudahDikosongkan(sekarang: Toast | null, nada: NadaToast): Toast | null {
+  if (sekarang === null) return null;
+  return sekarang.nada === nada ? null : sekarang;
+}

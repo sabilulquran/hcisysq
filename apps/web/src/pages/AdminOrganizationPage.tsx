@@ -137,6 +137,8 @@ import { cn } from "@/lib/utils";
 import { selectableOrganizationParents } from "@/lib/organizationTree";
 import { jobFamilyLabels, listJobClassifications, type JobClassification } from "@/lib/jobClassifications";
 import type { AuthSession } from "@/types/hcis";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 type EditorAction =
   | { type: "draft" }
@@ -503,8 +505,8 @@ export function OrganizationDesignerWorkspace({
   const [action, setAction] = useState<EditorAction | null>(null);
   const [confirmation, setConfirmation] = useState<ConfirmAction | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
   const [validation, setValidation] = useState<OrganizationValidationReport | null>(null);
   const [impact, setImpact] = useState<OrganizationImpactPreview | null>(null);
   const [preview, setPreview] = useState<OrganizationResolutionPreview | null>(null);
@@ -1145,8 +1147,7 @@ export function OrganizationDesignerWorkspace({
         onChanged={async () => { await onRolloutChanged?.(); }}
       />
 
-      {error ? <div role="alert" className="mb-4 flex items-start gap-3 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span>{error}</span></div> : null}
-      {notice ? <div className="mb-4 flex items-start gap-3 rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /><span>{notice}</span></div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
       {employeesFailed ? (
         <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">
           <AlertTriangle className="h-4 w-4 shrink-0" />

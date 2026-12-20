@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Loader2, Plus, Search } from "lucide-react";
+import { Loader2, Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { CorrectionEntryForm } from "@/components/attendance/CorrectionEntryForm";
@@ -19,6 +19,8 @@ import { getCurrentSession } from "@/lib/auth";
 import { hasPermission } from "@/lib/authorization";
 import { decideAttendanceClarification } from "@/lib/workforceAttendance";
 import type { AuthSession } from "@/types/hcis";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 const STATUS_TABS: Array<{ value: CorrectionStatus; label: string }> = [
   { value: "submitted", label: "Menunggu keputusan" },
@@ -92,8 +94,8 @@ export function AdminAttendanceCorrectionsPage() {
   const [entering, openEntering, closeEntering] = useDialogParam("koreksi");
   const [note, setNote] = useState("");
   const [deciding, setDeciding] = useState<"approve" | "reject" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
   const [loading, setLoading] = useState(false);
 
   const selected = selectedId ? data?.items.find((item) => item.id === selectedId) ?? null : null;
@@ -110,7 +112,7 @@ export function AdminAttendanceCorrectionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [status, origin, mode, from, to, q, page]);
+  }, [setError, status, origin, mode, from, to, q, page]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -135,8 +137,7 @@ export function AdminAttendanceCorrectionsPage() {
 
   return (
     <AttendanceWorkforceShell tab="corrections" title="Perbaikan Absen" description="Pengajuan pegawai lewat HCIS dan koreksi yang diinput HC, dalam satu daftar. Data scan asli tidak pernah diubah; setiap perbaikan menjadi catatan baru beserta alasannya.">
-      {error ? <div className="mb-4 flex gap-2 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink" role="alert"><AlertTriangle className="h-4 w-4 shrink-0" />{error}</div> : null}
-      {notice ? <div className="mb-4 flex gap-2 rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink"><CheckCircle2 className="h-4 w-4 shrink-0" />{notice}</div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
 
       {canEnter ? (
         <section className="mb-4 rounded-2xl border border-border/70 bg-surface-raised p-4 shadow-[var(--shadow-soft)]">

@@ -78,7 +78,17 @@ beri fokus. Pakai `useSorotHasil` di `apps/web/src/components/sorotHasil.ts`, be
 ditekan dua kali dengan hasil yang sama. Toast dan sorotan sama-sama menghormati
 `prefers-reduced-motion`.
 
-Halaman yang masih memakai spanduk puncak halaman diperbaiki saat disentuh.
+Cara memindahkan sebuah halaman: ganti sepasang `useState` untuk `notice` dan `error` dengan
+`useKabar()` (`apps/web/src/components/useKabar.ts`), lalu ganti kedua spanduknya dengan
+`<Toast toast={toast} onTutup={hapusKabar} />`. Nama `setNotice` dan `setError` sengaja
+dipertahankan, jadi tidak satu pun penangan tindakan ikut berubah. Ketiga setter-nya tetap pada
+identitas yang sama seumur hidup komponen, seperti setter `useState` yang digantikan.
+
+Sapuan 20 Desember 2026 memindahkan 18 halaman admin. Daftar halaman yang sudah pindah dan yang
+sengaja ditinggalkan, lengkap dengan alasannya, dijaga oleh
+`apps/web/src/pages/kabar-admin.test.ts`: halaman admin baru yang memakai spanduk puncak halaman
+membuat uji itu merah. Halaman yang masih memakai spanduk diperbaiki saat disentuh, dan barisnya
+dihapus dari daftar itu dalam perubahan yang sama. Spanduk pada layar pegawai belum disentuh.
 
 ## Screen language (UI-LANG-001)
 

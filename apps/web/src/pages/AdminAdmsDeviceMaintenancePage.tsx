@@ -10,6 +10,8 @@ import { clearPhysicalData, rebootDevice } from "@/lib/admsPhysicalParity";
 import { hasPermission } from "@/lib/authorization";
 import { commandStatusLabel } from "@/lib/admsAdmin";
 import { listAdmsDevices, type AdmsDevice } from "@/lib/attendance";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 function fmt(value: string | null) {
   if (!value) return "—";
@@ -31,8 +33,8 @@ export function AdminAdmsDeviceMaintenancePage() {
   const [replacementDeviceId, setReplacementDeviceId] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
 
   const load = useCallback(async () => {
     const [operations, jobs, fleet] = await Promise.all([
@@ -50,7 +52,7 @@ export function AdminAdmsDeviceMaintenancePage() {
     void load().then(() => setError(null)).catch((cause: unknown) => {
       setError(cause instanceof Error ? cause.message : "Perawatan mesin tidak dapat dimuat.");
     }).finally(() => setLoading(false));
-  }, [load]);
+  }, [setError, load]);
 
   const rebootCapability = useMemo(() => capabilityByKey(capabilities, "reboot"), [capabilities]);
 
@@ -140,9 +142,6 @@ export function AdminAdmsDeviceMaintenancePage() {
 
   return (
     <div className="space-y-5">
-      {notice ? <div className="rounded-xl border border-success-line bg-success-soft p-3 text-sm text-success-ink">{notice}</div> : null}
-      {error ? <div className="rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger-ink">{error}</div> : null}
-
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="font-bold text-brand-heading">Perawatan aman</h2>
         <p className="mt-1 text-xs text-muted-foreground">Tindakan yang umum dibutuhkan saat merawat mesin.</p>
@@ -197,6 +196,8 @@ export function AdminAdmsDeviceMaintenancePage() {
       ) : (
         <div className="flex gap-2 rounded-xl border border-warning-line bg-warning-soft p-4 text-xs text-warning-ink"><AlertTriangle className="h-4 w-4 shrink-0" /> Tindakan berisiko tinggi hanya tersedia untuk petugas dengan izin khusus.</div>
       )}
+      <Toast toast={toast} onTutup={hapusKabar} />
+
     </div>
   );
 }

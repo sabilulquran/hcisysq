@@ -210,6 +210,12 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [listLoading, setListLoading] = useState(false);
+  /**
+   * Kegagalan memuat daftar berdiri di dekat daftarnya, bukan di toast: toast hanya memuat satu
+   * pesan, dan muat ulang yang gagal sesudah sebuah tindakan berhasil akan menghapus kabar
+   * keberhasilannya — pemakai lalu mengira tindakannya gagal dan mengulanginya.
+   */
+  const [listError, setListError] = useState<string | null>(null);
   const listRequest = useRef(0);
   const firstQuery = useRef(true);
   const [roleId, setRoleId] = useState(() => data.roles[0]?.id ?? "");
@@ -291,9 +297,10 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       onDataChange(result);
       if (!roleId) setRoleId(result.roles[0]?.id ?? "");
       if (!unitId) setUnitId(result.units[0]?.id ?? "");
+      setListError(null);
     } catch (cause) {
       if (request === listRequest.current) {
-        kabarGalat(cause instanceof AdminApiError ? cause.message : "Daftar akun tidak dapat dimuat.");
+        setListError(cause instanceof AdminApiError ? cause.message : "Daftar akun tidak dapat dimuat.");
       }
     } finally {
       if (request === listRequest.current) setListLoading(false);
@@ -727,6 +734,9 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
         <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-surface-raised p-4 shadow-[var(--shadow-soft)] sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-bold text-brand-heading">Daftar akun</p>
+            {listError ? (
+              <p role="alert" className="mt-1 text-xs font-semibold leading-5 text-danger-ink">{listError}</p>
+            ) : null}
             <p className="mt-1 text-xs text-muted-foreground">Akun nonaktif disembunyikan, tetapi riwayatnya tetap disimpan.</p>
           </div>
           <form

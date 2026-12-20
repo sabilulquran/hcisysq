@@ -26,7 +26,7 @@ export function peranToast(nada: NadaToast): "status" | "alert" {
   return nada === "galat" ? "alert" : "status";
 }
 
-/** Dibaca pelan-pelan: lima kata sedetik, sebelum ditambah jeda untuk menemukan toast-nya. */
+/** Dibaca pelan-pelan: sekitar tiga kata sedetik, sudah termasuk jeda menemukan toast-nya. */
 const MS_PER_KATA = 350;
 const MINIMUM_MS = 6_000;
 const MAKSIMUM_MS = 20_000;

@@ -23,8 +23,10 @@ describe("UI-TOAST-001 pemberitahuan terlihat tanpa menggulir", () => {
     expect(html).toContain('aria-label="Tutup pemberitahuan"');
   });
 
-  it("tidak menyisakan apa pun ketika tidak ada kabar", () => {
-    expect(renderToStaticMarkup(<Toast toast={null} onTutup={() => undefined} />)).toBe("");
+  it("belum memunculkan kotak apa pun sebelum ada kabar", () => {
+    const html = renderToStaticMarkup(<Toast toast={null} onTutup={() => undefined} />);
+    expect(html).not.toContain("fixed");
+    expect(html).not.toContain("Tutup pemberitahuan");
   });
 });
 
@@ -34,15 +36,37 @@ describe("UI-TOAST-001 terbaca pembaca layar", () => {
     expect(peranToast("berhasil")).toBe("status");
   });
 
-  it("memakai peran itu pada simpul yang benar-benar dirender", () => {
-    const galat = renderToStaticMarkup(
+  it("menyiapkan kedua wilayah hidupnya sebelum ada kabar apa pun", () => {
+    // Wilayah hidup yang disisipkan bersama teksnya kerap tidak diumumkan sama sekali, jadi
+    // keduanya sudah terpasang kosong sejak halaman dibuka.
+    const html = renderToStaticMarkup(<Toast toast={null} onTutup={() => undefined} />);
+    expect(html).toContain('role="status"></div>');
+    expect(html).toContain('role="alert"></div>');
+  });
+
+  it("menaruh galat di wilayah alert dan membiarkan wilayah status kosong", () => {
+    const html = renderToStaticMarkup(
       <Toast toast={{ id: 9, nada: "galat", pesan: "Tautan aktivasi gagal dibuat." }} onTutup={() => undefined} />,
     );
-    expect(galat).toContain('role="alert"');
-    const berhasil = renderToStaticMarkup(
+    expect(html).toContain('role="alert"><span>Tautan aktivasi gagal dibuat.</span></div>');
+    expect(html).toContain('role="status"></div>');
+  });
+
+  it("menaruh kabar berhasil di wilayah status dan membiarkan wilayah alert kosong", () => {
+    const html = renderToStaticMarkup(
       <Toast toast={{ id: 9, nada: "berhasil", pesan: "Pesan aktivasi disalin." }} onTutup={() => undefined} />,
     );
-    expect(berhasil).toContain('role="status"');
+    expect(html).toContain('role="status"><span>Pesan aktivasi disalin.</span></div>');
+    expect(html).toContain('role="alert"></div>');
+  });
+
+  it("tidak membacakan teks yang sama dua kali", () => {
+    // Teks di kotak yang terlihat disembunyikan dari pembaca layar; yang diumumkan hanya
+    // wilayah hidupnya.
+    const html = renderToStaticMarkup(
+      <Toast toast={{ id: 9, nada: "berhasil", pesan: "Pesan aktivasi disalin." }} onTutup={() => undefined} />,
+    );
+    expect(html).toMatch(/<p aria-hidden="true"[^>]*>Pesan aktivasi disalin\.<\/p>/);
   });
 });
 

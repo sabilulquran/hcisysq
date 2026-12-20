@@ -24,6 +24,8 @@ import {
   type JobGrade,
 } from "@/lib/jobClassifications";
 import type { AuthSession } from "@/types/hcis";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 /** The catalog is effective-dated, so every list is read as of a day. */
 function today(): string {
@@ -116,8 +118,8 @@ export function AdminJobClassificationsPage() {
   // an older response can land last and leave the count describing a list nobody is looking at.
   const requestId = useRef(0);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -156,7 +158,7 @@ export function AdminJobClassificationsPage() {
     } finally {
       if (ticket === requestId.current) setLoading(false);
     }
-  }, [tab, page, pageSize, onDate, includeHistory]);
+  }, [setError, tab, page, pageSize, onDate, includeHistory]);
 
   useEffect(() => { void reload(); }, [reload]);
 
@@ -307,8 +309,7 @@ export function AdminJobClassificationsPage() {
           </a>
         </div>
 
-        {error ? <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p> : null}
-        {notice ? <p role="status" className="rounded-md bg-info-soft px-3 py-2 text-sm text-info-ink">{notice}</p> : null}
+        <Toast toast={toast} onTutup={hapusKabar} />
 
         {loading ? <p className="text-sm text-muted-foreground">Memuat…</p> : null}
         {!loading && rows.length === 0 ? (

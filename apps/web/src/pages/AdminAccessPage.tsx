@@ -20,7 +20,7 @@ import { KotakTautanAktivasi } from "@/components/access/KotakTautanAktivasi";
 import type { TautanAktivasi } from "@/components/access/tautanAktivasi";
 import { Toast } from "@/components/Toast";
 import { useSorotHasil } from "@/components/sorotHasil";
-import { toastBerikutnya, type NadaToast, type Toast as IsiToast } from "@/components/umpanBalik";
+import { useKabar } from "@/components/useKabar";
 import type { KirimanSurel } from "@/lib/mailDelivery";
 import { AdminApiError } from "@/lib/adminEmployees";
 import {
@@ -251,18 +251,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
    * UI-TOAST-001: satu pemberitahuan melayang, bukan spanduk di puncak halaman. Pada daftar akun
    * yang panjang spanduk itu tidak pernah terlihat oleh pemakai yang sudah menggulir ke bawah.
    */
-  const [toast, setToast] = useState<IsiToast | null>(null);
-  // Nomor toast disimpan di luar state-nya supaya tetap naik walau toast sempat dikosongkan,
-  // sehingga pesan yang sama persis tetap tampil sebagai kejadian baru.
-  const nomorToast = useRef(0);
-  const beriKabar = (nada: NadaToast, pesan: string) => {
-    const berikut = toastBerikutnya(nomorToast.current, nada, pesan);
-    nomorToast.current = berikut.id;
-    setToast(berikut);
-  };
-  const kabarBerhasil = (pesan: string) => beriKabar("berhasil", pesan);
-  const kabarGalat = (pesan: string) => beriKabar("galat", pesan);
-  const hapusKabar = () => setToast(null);
+  const { toast, setNotice: kabarBerhasil, setError: kabarGalat, hapusKabar } = useKabar();
   // Kotak hasil "Kirim aktivasi" berdiri di atas daftar; tarik pandangan ke sana, seperti kotak
   // tautan aktivasi, supaya pemakai yang sudah menggulir tahu ke mana harus melihat.
   const kotakHasilKirim = useSorotHasil<HTMLElement>(invitationResult ? String(invitationResult.nomor) : null);

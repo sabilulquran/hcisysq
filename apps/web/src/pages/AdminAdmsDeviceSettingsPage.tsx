@@ -9,6 +9,8 @@ import { activeTimeSync, setDuplicatePunch, setNtp } from "@/lib/admsPhysicalPar
 import { hasPermission } from "@/lib/authorization";
 import { updateAdmsDevice, type AdmsDeviceLifecycle } from "@/lib/attendance";
 import { listAttendanceWorkLocations } from "@/lib/workforceAttendance";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 export function AdminAdmsDeviceSettingsPage() {
   const { deviceId, detail, session, refresh } = useDeviceAdmin();
@@ -31,8 +33,8 @@ export function AdminAdmsDeviceSettingsPage() {
   const [duplicateSeconds, setDuplicateSeconds] = useState("");
   const [ntpHost, setNtpHost] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
 
   const load = useCallback(async () => {
     const [profileResult, operations, employees] = await Promise.all([
@@ -62,7 +64,7 @@ export function AdminAdmsDeviceSettingsPage() {
     void load().then(() => setError(null)).catch((cause: unknown) => {
       setError(cause instanceof Error ? cause.message : "Konfigurasi mesin tidak dapat dimuat.");
     });
-  }, [load]);
+  }, [setError, load]);
 
   useEffect(() => {
     if (!profile) return;
@@ -154,8 +156,7 @@ export function AdminAdmsDeviceSettingsPage() {
 
   return (
     <div className="space-y-5">
-      {notice ? <div className="rounded-xl border border-success-line bg-success-soft p-3 text-sm text-success-ink">{notice}</div> : null}
-      {error ? <div className="rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger-ink">{error}</div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
 
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-base font-bold text-brand-heading">Identitas & lokasi</h2>

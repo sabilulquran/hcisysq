@@ -9,6 +9,8 @@ import { getAdmsOperations } from "@/lib/admsOperations";
 import { pushUserProfile } from "@/lib/admsPhysicalParity";
 import { listAdmsDevices, type AdmsDevice } from "@/lib/attendance";
 import { commandStatusLabel } from "@/lib/admsAdmin";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 type CapabilityState = "available" | "not_verified" | "blocked";
 
@@ -39,8 +41,8 @@ export function AdminAdmsJobsPage() {
   const [loading, setLoading] = useState(true);
   const [executing, setExecuting] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number; failed: number } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,7 +74,7 @@ export function AdminAdmsJobsPage() {
     } finally {
       setLoading(false);
     }
-  }, [query, unitId]);
+  }, [setError, query, unitId]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -148,8 +150,7 @@ export function AdminAdmsJobsPage() {
     <AdminShell active="attendance-adms" title="Manajemen ADMS" description="Kirim data pegawai dari HCIS ke mesin yang dipilih. Perubahannya dapat dilihat dulu sebelum dikirim.">
       <AdmsManagementNav active="jobs" />
 
-      {notice ? <div className="mb-4 rounded-xl border border-success-line bg-success-soft p-3 text-sm text-success-ink">{notice}</div> : null}
-      {error ? <div className="mb-4 rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger-ink">{error}</div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
 
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <div className="flex items-center gap-2"><UsersRound className="h-5 w-5 text-brand-primary" /><h2 className="font-bold text-brand-heading">Sinkronisasi pegawai</h2></div>

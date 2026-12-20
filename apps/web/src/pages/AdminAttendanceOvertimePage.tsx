@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { PaginationBar } from "@/components/PaginationBar";
@@ -21,6 +21,8 @@ import {
   type OvertimeStatusFilter,
   type OvertimeWarning,
 } from "@/lib/workforceAttendance";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 // ATT-011-6a §7.4: Menunggu · Disetujui · Ditolak/Dibatalkan.
 const TABS: Array<{ value: OvertimeStatusFilter; label: string }> = [
@@ -94,8 +96,8 @@ export function AdminAttendanceOvertimePage() {
   const [approvedMinutes, setApprovedMinutes] = useState<Record<string, string>>({});
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
   // ATT-011-6b-3: the on-behalf form is checked first (D-10 refusal, D-5b warnings) before it is sent.
   const [formWarnings, setFormWarnings] = useState<OvertimeWarning[] | null>(null);
   const [formBlocked, setFormBlocked] = useState<string | null>(null);
@@ -115,7 +117,7 @@ export function AdminAttendanceOvertimePage() {
     void listAttendanceOvertime(status, page)
       .then(apply)
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Data lembur tidak dapat dimuat."));
-  }, [status, page]);
+  }, [setError, status, page]);
 
   const run = async (key: string, action: () => Promise<unknown>, message: string) => {
     setBusy(key); setError(null); setNotice(null);
@@ -129,8 +131,7 @@ export function AdminAttendanceOvertimePage() {
 
   return (
     <AttendanceWorkforceShell tab="overtime" title="Lembur" description="Lembur hanya dihitung dari menit yang disetujui. Pulang lebih lambat dari jadwal tidak otomatis menjadi lembur.">
-      {error ? <div className="mb-4 flex gap-2 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink"><AlertTriangle className="h-4 w-4" />{error}</div> : null}
-      {notice ? <div className="mb-4 flex gap-2 rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink"><CheckCircle2 className="h-4 w-4" />{notice}</div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
 
       {canPickEmployee ? (
         <section className="mb-5 rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">

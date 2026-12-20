@@ -31,6 +31,8 @@ import {
   type PayslipSourceFormat,
 } from "@/lib/payslips";
 import type { AuthSession } from "@/types/hcis";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 type ReviewFilter = "errors" | "all";
 type RowValues = { employeeNumber: string; period: string };
@@ -87,8 +89,8 @@ export function AdminPayslipsPage() {
   const [fallbackPeriod, setFallbackPeriod] = useState("");
   const [session, setSession] = useState<AuthSession | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("errors");
   const [rowEdits, setRowEdits] = useState<Record<number, RowEdit>>({});
   const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set());
@@ -416,8 +418,7 @@ export function AdminPayslipsPage() {
           </div>
         </section>
 
-        {error ? <div className="rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
-        {notice ? <div className="rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink">{notice}</div> : null}
+        <Toast toast={toast} onTutup={hapusKabar} />
 
         {review ? (
           <section className="overflow-hidden rounded-2xl border border-border bg-surface-raised shadow-[var(--shadow-soft)]">

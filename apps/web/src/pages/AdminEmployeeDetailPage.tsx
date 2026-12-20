@@ -39,6 +39,8 @@ import {
   type EmploymentTimelineItem,
   type EmploymentView,
 } from "@/lib/employment";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 export type EmployeeDetailTab = "ringkasan" | "kepegawaian" | "penempatan" | "pendidikan" | "keluarga" | "dokumen";
 
@@ -161,8 +163,8 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
   const [savingManager, setSavingManager] = useState(false);
   const [preparingAccount, setPreparingAccount] = useState(false);
   const [issuingActivation, setIssuingActivation] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
   // EMP-011: the document worklist links straight to ?tab=dokumen. The open tab stays in the URL so a
   // link to a pop-up inside a tab (for example `?tab=pendidikan&pendidikan=<id>`) opens that tab too.
   const [tab, setTab] = useState<EmployeeDetailTab>(() => {
@@ -249,7 +251,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
     return () => {
       mounted = false;
     };
-  }, [employeeId]);
+  }, [setError, employeeId]);
 
   const saveContact = async (event: FormEvent) => {
     event.preventDefault();
@@ -381,8 +383,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
         Kembali ke daftar pegawai
       </a>
 
-      {error ? <div className="mb-4 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
-      {notice ? <div className="mb-4 rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink">{notice}</div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
 
       {activationLink ? (
         <section className="mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4">

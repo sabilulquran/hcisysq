@@ -19,6 +19,8 @@ import {
   type AdmsSafeLogs,
   type AdmsTelemetry,
 } from "@/lib/admsDiagnostics";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 function fmt(value: string | null) {
   if (!value) return "—";
@@ -56,8 +58,8 @@ export function AdminAdmsDeviceDiagnosticsPage() {
   const [inventory, setInventory] = useState<AdmsBiometricInventoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
 
   const load = useCallback(async () => {
     const [nextTelemetry, nextReconciliation, nextLogs] = await Promise.all([
@@ -93,7 +95,7 @@ export function AdminAdmsDeviceDiagnosticsPage() {
         setError(cause instanceof Error ? cause.message : "Diagnostik mesin tidak dapat dimuat.");
       })
       .finally(() => setLoading(false));
-  }, [load]);
+  }, [setError, load]);
 
   const refresh = useCallback(async () => {
     setBusy("refresh");
@@ -105,7 +107,7 @@ export function AdminAdmsDeviceDiagnosticsPage() {
     } finally {
       setBusy(null);
     }
-  }, [load]);
+  }, [setError, load]);
 
   const readInformation = useCallback(async () => {
     if (device?.lifecycle !== "active") return;
@@ -120,7 +122,7 @@ export function AdminAdmsDeviceDiagnosticsPage() {
     } finally {
       setBusy(null);
     }
-  }, [device?.lifecycle, deviceId, load]);
+  }, [setError, setNotice, device?.lifecycle, deviceId, load]);
 
   if (loading) {
     return (
@@ -147,8 +149,7 @@ export function AdminAdmsDeviceDiagnosticsPage() {
         </div>
       </section>
 
-      {notice ? <div className="rounded-xl border border-success-line bg-success-soft p-3 text-xs leading-5 text-success-ink">{notice}</div> : null}
-      {error ? <div className="rounded-xl border border-danger-line bg-danger-soft p-3 text-xs leading-5 text-danger-ink">{error}</div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
 
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <div className="flex flex-wrap items-start justify-between gap-3">

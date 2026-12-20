@@ -12,6 +12,8 @@ import {
 } from "@/lib/admsAdmin";
 import { admsTransactionExportUrl } from "@/lib/admsOperations";
 import { hasPermission } from "@/lib/authorization";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 function fmt(value: string) {
   return new Intl.DateTimeFormat("id-ID", {
@@ -32,8 +34,8 @@ export function AdminAdmsDeviceTransactionsPage() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [rangeStart, setRangeStart] = useState("");
   const [rangeEnd, setRangeEnd] = useState("");
@@ -49,7 +51,7 @@ export function AdminAdmsDeviceTransactionsPage() {
       .then(() => setError(null))
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Transaksi mesin tidak dapat dimuat."))
       .finally(() => setLoading(false));
-  }, [load]);
+  }, [setError, load]);
 
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
@@ -61,7 +63,7 @@ export function AdminAdmsDeviceTransactionsPage() {
     } finally {
       setRefreshing(false);
     }
-  }, [load, refreshDevice]);
+  }, [setError, load, refreshDevice]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("id-ID");
@@ -95,7 +97,7 @@ export function AdminAdmsDeviceTransactionsPage() {
     } finally {
       setBusy(null);
     }
-  }, [deviceId]);
+  }, [setError, setNotice, deviceId]);
 
   const requestRecovery = useCallback(async () => {
     if (!rangeStart || !rangeEnd) {
@@ -126,7 +128,7 @@ export function AdminAdmsDeviceTransactionsPage() {
     } finally {
       setBusy(null);
     }
-  }, [deviceId, rangeEnd, rangeStart]);
+  }, [setError, setNotice, deviceId, rangeEnd, rangeStart]);
 
   const applySavedFilter = useCallback((criteria: Record<string, unknown>) => {
     setQuery(typeof criteria.query === "string" ? criteria.query : "");
@@ -168,8 +170,7 @@ export function AdminAdmsDeviceTransactionsPage() {
         <SavedFilterBar deviceId={deviceId} viewKey="transactions" criteria={{ query, pageSize }} onApply={applySavedFilter} canManage={canOperate} />
 
         {sessionResolved && !canOperate ? <div className="mt-4 rounded-xl bg-surface p-3 text-xs leading-5 text-muted-foreground">Hanya dapat dilihat. Mengambil transaksi dari mesin memerlukan izin operasi perangkat.</div> : null}
-        {notice ? <div className="mt-4 rounded-xl border border-success-line bg-success-soft p-3 text-xs leading-5 text-success-ink">{notice}</div> : null}
-        {error ? <div className="mt-4 rounded-xl border border-danger-line bg-danger-soft p-3 text-xs leading-5 text-danger-ink">{error}</div> : null}
+        <Toast toast={toast} onTutup={hapusKabar} />
       </section>
 
       <section className="overflow-hidden rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]">

@@ -16,6 +16,8 @@ import {
 } from "@/lib/admsOperations";
 import { capabilityByKey, operatorCapabilityHint, operatorCapabilityLabel } from "@/lib/admsOperator";
 import { syncPhysicalMessage, syncPhysicalWorkCode } from "@/lib/admsPhysicalParity";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 function deliveryLabel(value: string) {
   if (value === "succeeded") return "Sinkron";
@@ -32,8 +34,8 @@ export function AdminAdmsDeviceDataPage() {
   const [capabilities, setCapabilities] = useState<OperationsCapability[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
   const [code, setCode] = useState("");
   const [codeName, setCodeName] = useState("");
   const [messageTitle, setMessageTitle] = useState("");
@@ -59,7 +61,7 @@ export function AdminAdmsDeviceDataPage() {
     void load().then(() => setError(null)).catch((cause: unknown) => {
       setError(cause instanceof Error ? cause.message : "Data mesin tidak dapat dimuat.");
     }).finally(() => setLoading(false));
-  }, [load]);
+  }, [setError, load]);
 
   useEffect(() => {
     if (audience !== "private" || employeeQuery.trim().length < 2) {
@@ -156,8 +158,7 @@ export function AdminAdmsDeviceDataPage() {
 
   return (
     <div className="space-y-5">
-      {notice ? <div className="rounded-xl border border-success-line bg-success-soft p-3 text-sm text-success-ink">{notice}</div> : null}
-      {error ? <div className="rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger-ink">{error}</div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
 
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <div className="flex flex-wrap items-start justify-between gap-4">

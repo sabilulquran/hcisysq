@@ -1,6 +1,6 @@
 import { getCurrentSession } from "@/lib/auth";
 import { canManageRoleAssignments, hasPermission } from "@/lib/authorization";
-import { Copy, KeyRound, ShieldCheck, UserPlus, UsersRound } from "lucide-react";
+import { KeyRound, ShieldCheck, UserPlus, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { PaginationBar } from "@/components/PaginationBar";
@@ -16,6 +16,11 @@ import {
   type ActivationInvitationResult,
 } from "@/lib/accountActivation";
 import { RiwayatKirimanSurel } from "@/components/RiwayatKirimanSurel";
+import { KotakTautanAktivasi } from "@/components/access/KotakTautanAktivasi";
+import type { TautanAktivasi } from "@/components/access/tautanAktivasi";
+import { Toast } from "@/components/Toast";
+import { useSorotHasil } from "@/components/sorotHasil";
+import { toastBerikutnya, type NadaToast, type Toast as IsiToast } from "@/components/umpanBalik";
 import type { KirimanSurel } from "@/lib/mailDelivery";
 import { AdminApiError } from "@/lib/adminEmployees";
 import {
@@ -205,6 +210,12 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [listLoading, setListLoading] = useState(false);
+  /**
+   * Kegagalan memuat daftar berdiri di dekat daftarnya, bukan di toast: toast hanya memuat satu
+   * pesan, dan muat ulang yang gagal sesudah sebuah tindakan berhasil akan menghapus kabar
+   * keberhasilannya — pemakai lalu mengira tindakannya gagal dan mengulanginya.
+   */
+  const [listError, setListError] = useState<string | null>(null);
   const listRequest = useRef(0);
   const firstQuery = useRef(true);
   const [roleId, setRoleId] = useState(() => data.roles[0]?.id ?? "");
@@ -219,14 +230,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
   const [endsOn, setEndsOn] = useState("");
   const [reason, setReason] = useState("");
   const [boardEmail, setBoardEmail] = useState("");
-  const [activationLink, setActivationLink] = useState<{
-    accountId: string;
-    url: string;
-    expiresAt: string;
-    /** AUTH-003-WA: the ready-to-send WhatsApp text, or null for a local HCIS link. */
-    message: string | null;
-    maskedPhone: string | null;
-  } | null>(null);
+  const [activationLink, setActivationLink] = useState<TautanAktivasi | null>(null);
   // HUB-IMPL-028: riwayat kiriman surel satu akun, dibuka atas permintaan HC.
   const [riwayatKiriman, setRiwayatKiriman] = useState<{
     accountId: string;
@@ -236,12 +240,32 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
   const [invitationResult, setInvitationResult] = useState<{
     accountName: string;
     result: ActivationInvitationResult;
+    /** UI-TOAST-001: naik tiap pengiriman, supaya hasil yang sama pun disorot lagi. */
+    nomor: number;
   } | null>(null);
+  const nomorHasilKirim = useRef(0);
   const usesInvitation = data.activationMethod === "invitation";
   const [busy, setBusy] = useState(false);
   const [includeInactive, setIncludeInactive] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  /**
+   * UI-TOAST-001: satu pemberitahuan melayang, bukan spanduk di puncak halaman. Pada daftar akun
+   * yang panjang spanduk itu tidak pernah terlihat oleh pemakai yang sudah menggulir ke bawah.
+   */
+  const [toast, setToast] = useState<IsiToast | null>(null);
+  // Nomor toast disimpan di luar state-nya supaya tetap naik walau toast sempat dikosongkan,
+  // sehingga pesan yang sama persis tetap tampil sebagai kejadian baru.
+  const nomorToast = useRef(0);
+  const beriKabar = (nada: NadaToast, pesan: string) => {
+    const berikut = toastBerikutnya(nomorToast.current, nada, pesan);
+    nomorToast.current = berikut.id;
+    setToast(berikut);
+  };
+  const kabarBerhasil = (pesan: string) => beriKabar("berhasil", pesan);
+  const kabarGalat = (pesan: string) => beriKabar("galat", pesan);
+  const hapusKabar = () => setToast(null);
+  // Kotak hasil "Kirim aktivasi" berdiri di atas daftar; tarik pandangan ke sana, seperti kotak
+  // tautan aktivasi, supaya pemakai yang sudah menggulir tahu ke mana harus melihat.
+  const kotakHasilKirim = useSorotHasil<HTMLElement>(invitationResult ? String(invitationResult.nomor) : null);
   const [seatChecks, setSeatChecks] = useState<RoleSeatChecksResponse | null>(null);
   const [seatError, setSeatError] = useState<string | null>(null);
 
@@ -273,9 +297,10 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       onDataChange(result);
       if (!roleId) setRoleId(result.roles[0]?.id ?? "");
       if (!unitId) setUnitId(result.units[0]?.id ?? "");
+      setListError(null);
     } catch (cause) {
       if (request === listRequest.current) {
-        setError(cause instanceof AdminApiError ? cause.message : "Daftar akun tidak dapat dimuat.");
+        setListError(cause instanceof AdminApiError ? cause.message : "Daftar akun tidak dapat dimuat.");
       }
     } finally {
       if (request === listRequest.current) setListLoading(false);
@@ -300,8 +325,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
 
   const publishActivationLink = async (accountId: string) => {
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
       const result = await issueAccountActivation(accountId);
       setActivationLink({
@@ -311,9 +335,9 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
         message: null,
         maskedPhone: null,
       });
-      setNotice("Tautan aktivasi baru dibuat. Tautan sebelumnya untuk akun ini otomatis tidak berlaku.");
+      kabarBerhasil("Tautan aktivasi baru dibuat. Tautan sebelumnya untuk akun ini otomatis tidak berlaku.");
     } catch (cause) {
-      setError(
+      kabarGalat(
         cause instanceof AccountActivationApiError
           ? cause.message
           : "Tautan aktivasi gagal dibuat.",
@@ -327,15 +351,15 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     const name = account.employeeName ?? account.email;
     if (!window.confirm(`Kirim aktivasi Akun SQ ke email dan WhatsApp ${name}?`)) return;
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     setInvitationResult(null);
     try {
       const result = await sendActivationInvitation(account.id);
-      setInvitationResult({ accountName: name, result });
+      nomorHasilKirim.current += 1;
+      setInvitationResult({ accountName: name, result, nomor: nomorHasilKirim.current });
       await reload();
     } catch (cause) {
-      setError(cause instanceof AccountActivationApiError ? cause.message : "Aktivasi gagal dikirim.");
+      kabarGalat(cause instanceof AccountActivationApiError ? cause.message : "Aktivasi gagal dikirim.");
     } finally {
       setBusy(false);
     }
@@ -345,15 +369,14 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     event.preventDefault();
     if (!boardEmail.trim()) return;
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
       const account = await prepareBoardAccount(boardEmail.trim());
       if (usesInvitation) {
         // AUTH-002: with Akun SQ an Organ Yayasan account is activated by mapping its Akun SQ
         // identity, never by a local password link.
         setBoardEmail("");
-        setNotice(
+        kabarBerhasil(
           "Akun Organ Yayasan disiapkan. Aktivasinya lewat Akun SQ: identitas Akun SQ dipetakan oleh Admin Platform, lalu status diubah menjadi Aktif.",
         );
         await reload();
@@ -368,10 +391,10 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
         maskedPhone: null,
       });
       setBoardEmail("");
-      setNotice("Akun Organ Yayasan disiapkan dan tautan aktivasi siap dibagikan.");
+      kabarBerhasil("Akun Organ Yayasan disiapkan dan tautan aktivasi siap dibagikan.");
       await reload();
     } catch (cause) {
-      setError(
+      kabarGalat(
         cause instanceof AccountActivationApiError
           ? cause.message
           : "Akun Organ Yayasan gagal disiapkan.",
@@ -395,12 +418,12 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       return;
     }
     setBusy(true);
-    setError(null);
+    hapusKabar();
     try {
       const hasil = await readMailDeliveries(accountId);
       setRiwayatKiriman({ accountId, mode: hasil.mode, kiriman: hasil.deliveries });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Riwayat kiriman surel tidak dapat dibaca.");
+      kabarGalat(cause instanceof Error ? cause.message : "Riwayat kiriman surel tidak dapat dibaca.");
     } finally {
       setBusy(false);
     }
@@ -412,8 +435,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       `Buat tautan aktivasi untuk ${name}?\n\nTautan ini memberi kemampuan membuat kata sandi Akun SQ, jadi kirimkan hanya ke nomor WhatsApp pegawai itu sendiri.`,
     )) return;
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
       const result = await createActivationLink(account.id);
       setActivationLink({
@@ -423,11 +445,11 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
         message: result.message,
         maskedPhone: result.maskedPhone,
       });
-      setNotice(
+      kabarBerhasil(
         `Tautan aktivasi dibuat. Kirim ke ${result.maskedPhone} sendiri lewat WhatsApp; tautan sebelumnya untuk akun ini sudah tidak berlaku.`,
       );
     } catch (cause) {
-      setError(
+      kabarGalat(
         cause instanceof AccountActivationApiError ? cause.message : "Tautan aktivasi gagal dibuat.",
       );
     } finally {
@@ -439,9 +461,9 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     if (!activationLink?.message) return;
     try {
       await navigator.clipboard.writeText(activationLink.message);
-      setNotice("Pesan aktivasi disalin. Tempelkan ke WhatsApp pegawai itu sendiri.");
+      kabarBerhasil("Pesan aktivasi disalin. Tempelkan ke WhatsApp pegawai itu sendiri.");
     } catch {
-      setNotice("Pilih dan salin pesan aktivasi secara manual.");
+      kabarGalat("Papan klip ditolak peramban. Pilih dan salin pesan aktivasi secara manual.");
     }
   };
 
@@ -449,9 +471,9 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     if (!activationLink) return;
     try {
       await navigator.clipboard.writeText(activationLink.url);
-      setNotice("Tautan aktivasi disalin.");
+      kabarBerhasil("Tautan aktivasi disalin.");
     } catch {
-      setNotice("Pilih dan salin tautan aktivasi secara manual.");
+      kabarGalat("Papan klip ditolak peramban. Pilih dan salin tautan aktivasi secara manual.");
     }
   };
 
@@ -459,8 +481,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     event.preventDefault();
     if (!selectedAccountId || !roleId) return;
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
       await createRoleAssignment(selectedAccountId, {
         roleId,
@@ -470,11 +491,11 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
         endsOn: endsOn || null,
         reason: reason.trim() || null,
       });
-      setNotice("Peran berhasil ditambahkan.");
+      kabarBerhasil("Peran berhasil ditambahkan.");
       setReason("");
       await reload();
     } catch (cause) {
-      setError(cause instanceof AdminApiError ? cause.message : "Peran gagal disimpan.");
+      kabarGalat(cause instanceof AdminApiError ? cause.message : "Peran gagal disimpan.");
     } finally {
       setBusy(false);
     }
@@ -498,15 +519,14 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       }
     }
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
       await updateAccountStatus(accountId, status);
       if (status === "inactive" && accountId === selectedAccountId) setSelectedAccount(null);
-      setNotice("Status akun berhasil diperbarui.");
+      kabarBerhasil("Status akun berhasil diperbarui.");
       await reload();
     } catch (cause) {
-      setError(cause instanceof AdminApiError ? cause.message : "Status akun gagal diperbarui.");
+      kabarGalat(cause instanceof AdminApiError ? cause.message : "Status akun gagal diperbarui.");
     } finally {
       setBusy(false);
     }
@@ -514,14 +534,13 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
 
   const removeAssignment = async (assignmentId: string) => {
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
       await removeRoleAssignment(assignmentId);
-      setNotice("Peran berhasil dicabut.");
+      kabarBerhasil("Peran berhasil dicabut.");
       await reload();
     } catch (cause) {
-      setError(cause instanceof AdminApiError ? cause.message : "Peran gagal dicabut.");
+      kabarGalat(cause instanceof AdminApiError ? cause.message : "Peran gagal dicabut.");
     } finally {
       setBusy(false);
     }
@@ -530,15 +549,14 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
   // AUTH-015: a link grants the role to the seat holder, so the account list is reloaded too.
   const changeSeatLink = async (action: () => Promise<unknown>, done: string, failed: string) => {
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
       await action();
-      setNotice(done);
+      kabarBerhasil(done);
       await reload();
       return true;
     } catch (cause) {
-      setError(cause instanceof AdminApiError ? cause.message : failed);
+      kabarGalat(cause instanceof AdminApiError ? cause.message : failed);
       return false;
     } finally {
       setBusy(false);
@@ -559,11 +577,12 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
 
   return (
     <>
-      {error ? <div className="mb-4 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
-      {notice ? <div className="mb-4 rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink">{notice}</div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
 
       {invitationResult ? (
         <section
+          ref={kotakHasilKirim}
+          tabIndex={-1}
           className={
             ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).gagal
               ? "mb-5 rounded-2xl border border-danger-line bg-danger-soft p-4"
@@ -602,58 +621,11 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       ) : null}
 
       {activationLink ? (
-        <section className="mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4">
-          <p className="text-sm font-bold text-brand-heading">Tautan aktivasi — tampil sekali di sesi ini</p>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Berlaku sampai {new Date(activationLink.expiresAt).toLocaleString("id-ID")}. Membuat link baru akan menonaktifkan link sebelumnya.
-          </p>
-          {activationLink.message ? (
-            <p className="mt-1 text-xs font-semibold leading-5 text-brand-heading">
-              Tautan ini memberi kemampuan membuat kata sandi Akun SQ. Kirim hanya ke nomor WhatsApp pegawai itu
-              sendiri{activationLink.maskedPhone ? ` (${activationLink.maskedPhone})` : ""}, satu per satu.
-            </p>
-          ) : null}
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <input
-              readOnly
-              value={activationLink.url}
-              onFocus={(event) => event.currentTarget.select()}
-              className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-surface-raised px-3 text-xs"
-              aria-label="Tautan aktivasi"
-            />
-            <button
-              type="button"
-              onClick={() => void copyActivationLink()}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground"
-            >
-              <Copy className="h-4 w-4" aria-hidden="true" />
-              Salin tautan
-            </button>
-          </div>
-          {activationLink.message ? (
-            <div className="mt-3">
-              <label className="text-xs font-bold text-brand-heading" htmlFor="pesan-aktivasi">
-                Pesan siap kirim
-              </label>
-              <textarea
-                id="pesan-aktivasi"
-                readOnly
-                rows={9}
-                value={activationLink.message}
-                onFocus={(event) => event.currentTarget.select()}
-                className="mt-1 w-full rounded-xl border border-border bg-surface-raised p-3 text-xs"
-              />
-              <button
-                type="button"
-                onClick={() => void copyActivationMessage()}
-                className="mt-2 inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-brand-primary/40 bg-surface-raised px-4 text-sm font-bold text-brand-primary-deep"
-              >
-                <Copy className="h-4 w-4" aria-hidden="true" />
-                Salin pesan
-              </button>
-            </div>
-          ) : null}
-        </section>
+        <KotakTautanAktivasi
+          tautan={activationLink}
+          onSalinTautan={() => void copyActivationLink()}
+          onSalinPesan={() => void copyActivationMessage()}
+        />
       ) : null}
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -679,7 +651,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
           try {
             return (await previewRoleSeatLink({ roleKey, positionKey, reason: "pratinjau" })).holders;
           } catch (cause) {
-            setError(cause instanceof AdminApiError ? cause.message : "Pemegang jabatan tidak dapat dimuat.");
+            kabarGalat(cause instanceof AdminApiError ? cause.message : "Pemegang jabatan tidak dapat dimuat.");
             return null;
           }
         }}
@@ -762,6 +734,9 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
         <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-surface-raised p-4 shadow-[var(--shadow-soft)] sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-bold text-brand-heading">Daftar akun</p>
+            {listError ? (
+              <p role="alert" className="mt-1 text-xs font-semibold leading-5 text-danger-ink">{listError}</p>
+            ) : null}
             <p className="mt-1 text-xs text-muted-foreground">Akun nonaktif disembunyikan, tetapi riwayatnya tetap disimpan.</p>
           </div>
           <form

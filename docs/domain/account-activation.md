@@ -368,3 +368,29 @@ Balasan server suratnya ditampilkan apa adanya di baris kedua, untuk yang mau me
 Selama `AKUN_MAIL_MODE` di SQ Hub masih `keycloak` (bawaannya), yang tercatat hanya penyerahan ke
 Akun SQ. Balasan server surat baru tersimpan setelah pengirimannya dipindahkan ke SQ Hub, dan itu
 satu perubahan env yang disengaja di sisi SQ Hub, bukan di HCIS.
+
+## AUTH-003-WA lanjutan — umpan balik tombolnya terlihat (UI-TOAST-001)
+
+Temuan dari pemakaian nyata, 20 Desember 2026. Tombol "Buat tautan aktivasi (untuk WhatsApp)"
+bekerja, tetapi hasilnya diumumkan sebagai spanduk di puncak halaman, sementara pemakainya sudah
+menggulir jauh ke bawah di daftar pegawai. Ia tidak melihat apa pun terjadi dan nyaris menekan
+tombolnya berkali-kali — dan tiap tekanan menggugurkan tautan sebelumnya.
+
+Yang diubah:
+
+1. Ketiga pesan alur ini — tautan dibuat, pesan disalin, dan galatnya — tampil sebagai toast
+   melayang di sudut layar, mengikuti UI-TOAST-001 (`docs/design/ui-guidelines.md`). Begitu pula
+   seluruh pemberitahuan lain di halaman Akun & Akses, karena spanduk puncak halaman di sana
+   dihapus seluruhnya; tidak ada dua pola berdampingan.
+2. Kegagalan papan klip kini kabar **galat**, bukan kabar berhasil: pemakai memang harus menyalin
+   sendiri, dan galat tidak hilang sendiri sebelum ia sempat melakukannya.
+3. Kotak "Tautan aktivasi — tampil sekali di sesi ini" menggulirkan dirinya ke dalam pandangan dan
+   mengambil fokus setiap kali tautan baru dibuat, termasuk pada tekanan kedua untuk pegawai yang
+   sama. Kotaknya `tabindex="-1"`: bisa diberi fokus, tanpa menambah perhentian tab.
+4. Kotak ringkasan hasil tombol "Kirim aktivasi" berdiri di tempat yang sama dan menderita cacat
+   yang sama, jadi ia disorot dengan cara yang sama — termasuk ketika pengiriman kedua berakhir
+   dengan hasil yang sama persis.
+
+Perilakunya tidak berubah sedikit pun di sisi server: tautan, masa berlaku, penggugurannya, dan
+batas "satu per satu ke nomor pegawai itu sendiri" tetap seperti di AUTH-003-WA.
+

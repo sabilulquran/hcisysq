@@ -16,6 +16,15 @@
       "reason": "Riwayat aktivasi sementara satu akun; satu grant aktif per akun dan jumlahnya kecil."
     },
     {
+      "url": "/admin/access/activation-monitor",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/access/activation-monitor/badge",
+      "list": "aggregate",
+      "reason": "AUTH-MON-001: satu baris hitungan untuk lencana 'baru aktif' di menu HC. Tidak mengembalikan daftar, dan sengaja tidak memuat identitas siapa pun -- daftarnya ada di /admin/access/activation-monitor."
+    },
+    {
       "url": "/admin/access/role-seat-checks",
       "list": "bounded",
       "reason": "AUTH-015: satu baris per peran yang mengikuti jabatan (hanya peran yang punya tautan); isinya jabatan-jabatan tautannya, pemegang tiap jabatan, dan pemegang pemberian langsung peran itu. linkableRoles dibatasi katalog peran HCIS."

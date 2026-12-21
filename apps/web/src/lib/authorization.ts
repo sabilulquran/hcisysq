@@ -207,6 +207,8 @@ export function canAccessAdminPath(session: AuthSession | null, path: string): b
   // ORG-012: HC-only; Super Admin legacy compatibility never carries committees.*.
   if (path === "/admin/committees") return hasPermission(session, "committees.read");
   if (path === "/admin/access") return hasPermission(session, "access.manage");
+  // AUTH-MON-001: pantauan aktivasi berdiri di balik izin yang sama dengan Akun & Akses.
+  if (path === "/admin/access/aktivasi") return hasPermission(session, "access.manage");
   return false;
 }
 

@@ -6,8 +6,13 @@ import type { Pool } from "pg";
 import { z } from "zod";
 
 import { getOidcRuntimeConfig, type ApiConfig } from "../../config/env.js";
+import { pageOffset, pageQuerySchema, pagination } from "../../lib/pagination.js";
 import { createWhatsAppSender, whatsappAllowlist } from "../meetings/whatsapp.js";
-import { ActivationInvitationError, ActivationInvitationService } from "./activation-invitation.js";
+import {
+  ActivationInvitationError,
+  ActivationInvitationService,
+  INVITATION_VALID_DAYS,
+} from "./activation-invitation.js";
 import { ActivationLinkError, ActivationLinkService } from "./activation-link.js";
 import { requirePermissionsFromCookie } from "./authorization.js";
 import { publicOrigin } from "./csrf.js";
@@ -23,6 +28,48 @@ import {
 } from "./service.js";
 
 const accountIdSchema = z.object({ accountId: z.string().uuid() });
+
+/**
+ * AUTH-MON-001: berapa lama sebuah akun masih dihitung "baru aktif". Tujuh hari dipilih supaya
+ * HC yang tidak membuka panel selama akhir pekan panjang tetap melihat siapa yang masuk. `DRAFT`:
+ * belum ada keputusan owner tentang angkanya.
+ */
+const RECENTLY_ACTIVE_DAYS = 7;
+
+const monitorQuerySchema = pageQuerySchema.extend({
+  // Bawaannya yang perlu ditindaklanjuti: itulah pertanyaan yang membuat layar ini ada.
+  scope: z.enum(["needs_action", "recently_active", "all"]).default("needs_action"),
+  q: z.string().trim().max(120).optional(),
+});
+
+type MonitorState = "active" | "waiting" | "expired" | "never_sent" | "blocked";
+
+interface ActivationMonitorRow {
+  accountId: string;
+  employeeNumber: string | null;
+  employeeName: string | null;
+  unitName: string | null;
+  status: string;
+  state: MonitorState;
+  akunSqPrepared: boolean;
+  invitedAt: Date | null;
+  emailStatus: string | null;
+  whatsappStatus: string | null;
+  linkIssuedAt: Date | null;
+  linkExpiresAt: Date | null;
+  lastSentAt: Date | null;
+  activatedAt: Date | null;
+}
+
+interface ActivationMonitorSummary {
+  employeesWithAccount: number;
+  active: number;
+  waiting: number;
+  expired: number;
+  neverSent: number;
+  blocked: number;
+  recentlyActive: number;
+}
 const boardAccountSchema = z.object({
   email: z.string().trim().email().max(254),
 });
@@ -262,6 +309,180 @@ export async function registerAccountActivationAdminRoutes(
       }
       throw error;
     }
+  });
+
+  // AUTH-MON-001: satu layar untuk "siapa yang masih menggantung, dan sudah berapa lama".
+  // Sebelum ini jawabannya hanya bisa didapat dengan menggulir akun satu per satu di Akun & Akses.
+  // AUTH-MON-001 bagian 2: lencana "baru aktif" di menu HC. Dipisah dari daftarnya karena ia
+  // dipanggil pada setiap halaman admin, jadi ia hanya menyentuh satu tabel peristiwa dan tidak
+  // pernah menghitung seluruh populasi akun.
+  app.get("/admin/access/activation-monitor/badge", async (request, reply) => {
+    const principal = await authenticateAdmin(request, reply, "access.manage");
+    if (!principal) return;
+    reply.header("Cache-Control", "no-store");
+    const result = await pool.query<{ recently_active: number; latest_at: Date | null }>(
+      `WITH aktif AS (
+         SELECT v.account_id, min(v.occurred_at) AS activated_at
+           FROM auth_audit_events v
+           JOIN accounts a ON a.id = v.account_id AND a.principal_type = 'EMPLOYEE'
+          WHERE v.event_type IN ('auth.activation.invitation_completed', 'auth.activation.completed')
+          GROUP BY v.account_id
+       )
+       SELECT count(*)::int AS recently_active, max(activated_at) AS latest_at
+         FROM aktif
+        WHERE activated_at > now() - make_interval(days => $1::int)`,
+      [RECENTLY_ACTIVE_DAYS],
+    );
+    const row = result.rows[0];
+    return reply.send({
+      recentlyActive: row?.recently_active ?? 0,
+      // Dipakai layar untuk menandai "sudah dilihat": lencana padam sampai ada aktivasi yang
+      // lebih baru daripada yang terakhir dilihat admin ini.
+      latestActivatedAt: row?.latest_at?.toISOString() ?? null,
+      days: RECENTLY_ACTIVE_DAYS,
+    });
+  });
+
+  app.get("/admin/access/activation-monitor", async (request, reply) => {
+    const principal = await authenticateAdmin(request, reply, "access.manage");
+    if (!principal) return;
+    reply.header("Cache-Control", "no-store");
+    const query = monitorQuerySchema.safeParse(request.query);
+    if (!query.success) {
+      return reply.status(400).send({ code: "INVALID_QUERY", message: "Saringan atau halaman tidak valid." });
+    }
+    // ENG-LIST-001: dicari, disaring, dan dipotong di SQL. % dan _ yang diketik admin dicocokkan
+    // apa adanya, bukan sebagai wildcard.
+    const search = query.data.q?.trim().replace(/[\\%_]/g, (character) => `\\${character}`) || null;
+    const values = [INVITATION_VALID_DAYS, RECENTLY_ACTIVE_DAYS, search];
+
+    // `baris` sengaja menghitung seluruh pegawai aktif berakun, bukan hanya satu halaman: angka
+    // ringkasnya harus menjawab "berapa yang menggantung", bukan "berapa yang kebetulan tampak".
+    const commonSql = `
+      WITH akun AS (
+        SELECT a.id, a.status, a.created_at, a.identity_subject,
+               e.employee_number, e.full_name, u.name AS unit_name
+          FROM accounts a
+          JOIN employees e ON e.id = a.employee_id
+          LEFT JOIN organizational_units u ON u.id = e.organizational_unit_id
+         WHERE a.principal_type = 'EMPLOYEE' AND e.status = 'active' AND e.removed_at IS NULL
+      ),
+      undangan AS (
+        SELECT DISTINCT ON (account_id)
+               account_id, created_at, email_status, whatsapp_status
+          FROM account_activation_invitations
+         WHERE state = 'issued'
+         ORDER BY account_id, created_at DESC
+      ),
+      tautan AS (
+        -- Tautannya sendiri tidak pernah disimpan: ia kredensial. Yang tersimpan hanya kapan ia
+        -- dibuat dan kapan ia mati (AUTH-003-WA).
+        SELECT DISTINCT ON (entity_id)
+               entity_id AS account_id, occurred_at,
+               (payload->>'expiresAt')::timestamptz AS expires_at
+          FROM access_audit_events
+         WHERE action = 'account.activation.link.issued' AND entity_id IS NOT NULL
+         ORDER BY entity_id, occurred_at DESC
+      ),
+      aktif AS (
+        -- Waktu aktif diambil dari peristiwa aktivasi, bukan dari kolom status: peristiwa itu
+        -- catatan yang tidak bisa berubah, sedangkan updated_at bergerak pada perubahan apa pun.
+        -- Akun lama yang aktif sebelum jalur ini ada memang tidak punya peristiwanya, dan layarnya
+        -- mengatakan "tidak tercatat" alih-alih mengarang tanggal.
+        SELECT account_id, min(occurred_at) AS activated_at
+          FROM auth_audit_events
+         WHERE event_type IN ('auth.activation.invitation_completed', 'auth.activation.completed')
+         GROUP BY account_id
+      ),
+      baris AS (
+        SELECT k.id, k.status, k.employee_number, k.full_name, k.unit_name,
+               (k.identity_subject IS NOT NULL) AS akun_sq_prepared,
+               n.created_at AS invited_at, n.email_status, n.whatsapp_status,
+               t.occurred_at AS link_issued_at, t.expires_at AS link_expires_at,
+               f.activated_at,
+               -- Dihitung sekali di sini supaya ketiga query memakai batas yang sama persis, dan
+               -- supaya $2 selalu terpakai: parameter yang tidak pernah dirujuk membuat Postgres
+               -- menolak query dengan "could not determine data type".
+               (f.activated_at IS NOT NULL
+                  AND f.activated_at > now() - make_interval(days => $2::int)) AS baru_aktif,
+               greatest(n.created_at, t.occurred_at) AS last_sent_at,
+               coalesce(greatest(n.created_at, t.occurred_at), k.created_at) AS menggantung_sejak,
+               CASE
+                 WHEN k.status = 'active' THEN 'active'
+                 WHEN k.status IN ('suspended', 'inactive') THEN 'blocked'
+                 WHEN n.created_at IS NULL AND t.occurred_at IS NULL THEN 'never_sent'
+                 WHEN (n.created_at IS NOT NULL AND n.created_at > now() - make_interval(days => $1::int))
+                   OR (t.expires_at IS NOT NULL AND t.expires_at > now()) THEN 'waiting'
+                 ELSE 'expired'
+               END AS keadaan
+          FROM akun k
+          LEFT JOIN undangan n ON n.account_id = k.id
+          LEFT JOIN tautan t ON t.account_id = k.id
+          LEFT JOIN aktif f ON f.account_id = k.id
+      )`;
+
+    const scopeFilter = {
+      needs_action: "keadaan IN ('never_sent', 'waiting', 'expired')",
+      recently_active: "baru_aktif",
+      all: "TRUE",
+    }[query.data.scope];
+    const searchFilter = `($3::text IS NULL
+        OR full_name ILIKE '%' || $3 || '%'
+        OR coalesce(employee_number, '') ILIKE '%' || $3 || '%')`;
+
+    const [rows, total, summary] = await Promise.all([
+      pool.query<ActivationMonitorRow>(
+        `${commonSql}
+         SELECT id AS "accountId", employee_number AS "employeeNumber", full_name AS "employeeName",
+                unit_name AS "unitName", status, keadaan AS state, akun_sq_prepared AS "akunSqPrepared",
+                invited_at AS "invitedAt", email_status AS "emailStatus", whatsapp_status AS "whatsappStatus",
+                link_issued_at AS "linkIssuedAt", link_expires_at AS "linkExpiresAt",
+                last_sent_at AS "lastSentAt", activated_at AS "activatedAt"
+           FROM baris
+          WHERE ${scopeFilter} AND ${searchFilter}
+          -- Yang paling lama menggantung di atas; yang baru aktif diurutkan dari yang terbaru.
+          ORDER BY ${query.data.scope === "recently_active" ? "activated_at DESC" : "menggantung_sejak ASC"}, id ASC
+          LIMIT $4 OFFSET $5`,
+        [...values, query.data.pageSize, pageOffset(query.data)],
+      ),
+      pool.query<{ total: number }>(
+        `${commonSql} SELECT count(*)::int AS total FROM baris WHERE ${scopeFilter} AND ${searchFilter}`,
+        values,
+      ),
+      pool.query<ActivationMonitorSummary>(
+        `${commonSql}
+         SELECT count(*)::int AS "employeesWithAccount",
+                count(*) FILTER (WHERE keadaan = 'active')::int AS active,
+                count(*) FILTER (WHERE keadaan = 'waiting')::int AS waiting,
+                count(*) FILTER (WHERE keadaan = 'expired')::int AS expired,
+                count(*) FILTER (WHERE keadaan = 'never_sent')::int AS "neverSent",
+                count(*) FILTER (WHERE keadaan = 'blocked')::int AS blocked,
+                count(*) FILTER (WHERE baru_aktif)::int AS "recentlyActive"
+           FROM baris`,
+        // Tanpa $3: angka ringkasnya sengaja menghitung seluruh pegawai berakun, bukan hasil
+        // pencarian. "Berapa yang menggantung" tidak boleh berubah hanya karena HC mengetik nama.
+        values.slice(0, 2),
+      ),
+    ]);
+
+    return reply.send({
+      rows: rows.rows.map((row) => ({
+        ...row,
+        invitedAt: row.invitedAt?.toISOString() ?? null,
+        linkIssuedAt: row.linkIssuedAt?.toISOString() ?? null,
+        linkExpiresAt: row.linkExpiresAt?.toISOString() ?? null,
+        lastSentAt: row.lastSentAt?.toISOString() ?? null,
+        activatedAt: row.activatedAt?.toISOString() ?? null,
+      })),
+      pagination: pagination(query.data, total.rows[0]?.total ?? 0),
+      summary: summary.rows[0] ?? {
+        employeesWithAccount: 0, active: 0, waiting: 0, expired: 0,
+        neverSent: 0, blocked: 0, recentlyActive: 0,
+      },
+      recentlyActiveDays: RECENTLY_ACTIVE_DAYS,
+      // AUTH-002-INVITE: layar ini menawarkan tombol yang sesuai modenya, seperti Akun & Akses.
+      activationMethod: config.AUTH_MODE === "oidc" ? "invitation" : "link",
+    });
   });
 }
 

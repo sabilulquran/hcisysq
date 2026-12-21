@@ -72,6 +72,11 @@ export function AdminAccessPage() {
       title="Akun & Akses"
       description="Setiap pegawai mendapat layanan pegawai begitu akunnya aktif. Peran di bawah hanya untuk akses tambahan."
     >
+      {/* AUTH-MON-001: halaman ini melihat akun satu per satu; pantauan melihat semuanya sekaligus. */}
+      <p className="mb-4 text-sm text-muted-foreground">
+        Untuk melihat siapa yang masih menggantung dan sudah berapa lama, buka{" "}
+        <a href="/admin/access/aktivasi" className="font-bold text-brand-primary-deep underline">Pantauan aktivasi</a>.
+      </p>
       {loadError ? <div className="mb-4 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{loadError}</div> : null}
       {data ? (
         <AdminAccessWorkspace session={session} data={data} onDataChange={setData} />

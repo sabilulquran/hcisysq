@@ -33,6 +33,12 @@ import { useEffect, useState } from "react";
 import { CoreShell, type ShellNavGroup, type ShellPreviewMode } from "@/layouts/CoreShell";
 import { getCurrentSession } from "@/lib/auth";
 import { getMyNotifications } from "@/lib/notifications";
+import {
+  AKTIVASI_DILIHAT_KEY,
+  getActivationBadge,
+  lencanaBaruAktif,
+  type ActivationBadge,
+} from "@/lib/accountActivation";
 import { categoryIconClass, type ServiceCategoryTone } from "@/lib/serviceCategory";
 import { cn } from "@/lib/utils";
 import type { AuthSession } from "@/types/hcis";
@@ -263,6 +269,9 @@ export function AdminShell({ children, active, title, description, previewMode }
   const navigate = useNavigate();
   const [session, setSession] = useState<AuthSession | null>(null);
   const [unreadNotifications, setUnreadNotifications] = useState<number | null>(null);
+  // AUTH-MON-001 bagian 2: aktivasi yang berhasil muncul sendiri di panel HC, tanpa harus
+  // membuka layar mana pun untuk mengetahuinya.
+  const [aktivasiBaru, setAktivasiBaru] = useState<ActivationBadge | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -270,6 +279,11 @@ export function AdminShell({ children, active, title, description, previewMode }
       if (!mounted) return;
       if (!canAccessAdminPath(current, "/admin")) { void navigate({ to: "/" }); return; }
       setSession(current);
+      if (canAccessAdminPath(current, "/admin/access")) {
+        void getActivationBadge()
+          .then((value) => { if (mounted) setAktivasiBaru(value); })
+          .catch(() => { if (mounted) setAktivasiBaru(null); });
+      }
       if (current?.principal.principalType === "EMPLOYEE") {
         void getMyNotifications("unread", 1)
           .then((value) => { if (mounted) setUnreadNotifications(value.unreadCount); })
@@ -280,8 +294,12 @@ export function AdminShell({ children, active, title, description, previewMode }
   }, [navigate]);
 
   const groups = permittedGroups(session);
+  const dilihat = typeof window === "undefined" ? null : window.localStorage.getItem(AKTIVASI_DILIHAT_KEY);
+  const lencana = lencanaBaruAktif(aktivasiBaru, dilihat);
   const navigation: ShellNavGroup[] = groups.map((group) => ({
     label: group.label,
+    // Hanya pada kelompok yang memuat Akun & Akses, karena di sanalah tindak lanjutnya berada.
+    badge: lencana && group.items.some((item) => item.key === "access") ? lencana : undefined,
     items: group.items.map((item) => ({
       key: item.key,
       label: item.label,

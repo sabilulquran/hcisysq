@@ -67,6 +67,11 @@ export interface EmployeeDetailResponse {
     accountStatus: "invited" | "active" | "suspended" | "inactive" | null;
   };
   /**
+   * AUTH-002-INVITE: `invitation` berarti aktivasi berjalan lewat Akun SQ, dan tautan kata sandi
+   * HCIS yang lama selalu ditolak. Boleh kosong: jawaban lama tidak memuatnya.
+   */
+  activationMethod?: "link" | "invitation";
+  /**
    * ORG-004 D-R11: dari mana atasan langsung dibaca. `legacyReadBy` adalah alur yang masih membaca
    * kolom lama; kosong (`superseded`) berarti atasan datang dari bagan untuk semua alur dan kolom
    * lama tidak dapat diubah. `structural` diisi bila Cuti Tahunan orang ini sudah `STRUCTURE`.

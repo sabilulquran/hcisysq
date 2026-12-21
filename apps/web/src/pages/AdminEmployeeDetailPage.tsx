@@ -148,6 +148,30 @@ export function OutsideHcisReadOnlyMaster({
   );
 }
 
+/**
+ * AUTH-002-INVITE / AUTH-003-WA — apa yang boleh ditawarkan kartu "Akun & akses" di layar ini.
+ *
+ * Tautan kata sandi HCIS adalah jalur lama. Di mode Akun SQ, API menolaknya untuk setiap akun
+ * pegawai (`ACTIVATION_USES_INVITATION`), jadi tombolnya tidak pernah bisa berhasil: yang terlihat
+ * hanyalah penolakan, dan dulu penolakan itu juga menelan pemuatan ulang sesudah akun dibuat.
+ * Aktivasi yang sebenarnya ada di Akun & Akses, dan hanya layar itu yang tahu kapan tautan
+ * WhatsApp boleh muncul (Akun SQ-nya sudah disiapkan).
+ */
+export function bolehBuatTautanKataSandiHcis(input: {
+  activationMethod?: "link" | "invitation";
+  accountStatus: "invited" | "active" | "suspended" | "inactive" | null;
+  outsideHcis: boolean;
+}): boolean {
+  // Modenya harus diketahui dan harus `link`. Selama jawabannya belum tiba, bidangnya kosong, dan
+  // halaman ini sudah dirender -- tidak ada layar tunggu. Menawarkan jalur lama pada saat itu
+  // berarti menampilkan tombol dan janji "berlaku 24 jam" yang justru dibuang perbaikan ini.
+  // Salah ke arah ini hanya menyembunyikan tombol development sekejap; salah ke arah sebaliknya
+  // mengembalikan tombol yang di production tidak pernah bisa berhasil.
+  if (input.activationMethod !== "link") return false;
+  if (input.outsideHcis) return false;
+  return input.accountStatus === "invited";
+}
+
 export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) {
   const [data, setData] = useState<EmployeeDetailResponse | null>(null);
   const [managerId, setManagerId] = useState("");
@@ -323,12 +347,19 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
         employeeId,
         ...(accountEmail.trim() ? { email: accountEmail.trim() } : {}),
       });
-      const activation = await issueAccountActivation(account.id);
-      setActivationLink({
-        url: new URL(activation.activationPath, window.location.origin).toString(),
-        expiresAt: activation.expiresAt,
-      });
-      setNotice("Akun pegawai disiapkan dan tautan aktivasi siap dibagikan.");
+      if (pakaiAkunSq) {
+        // Di mode Akun SQ tidak ada tautan kata sandi HCIS untuk dibuat: memintanya di sini hanya
+        // menghasilkan penolakan, dan dulu penolakan itu memakan `reload()` di bawahnya, sehingga
+        // akun yang sudah jadi tidak pernah muncul di layar.
+        setNotice("Akun pegawai disiapkan. Lanjutkan dengan Kirim aktivasi di Akun & akses.");
+      } else {
+        const activation = await issueAccountActivation(account.id);
+        setActivationLink({
+          url: new URL(activation.activationPath, window.location.origin).toString(),
+          expiresAt: activation.expiresAt,
+        });
+        setNotice("Akun pegawai disiapkan dan tautan aktivasi siap dibagikan.");
+      }
       await reload();
     } catch (cause) {
       if (cause instanceof AccountActivationApiError || cause instanceof AdminApiError) {
@@ -375,6 +406,12 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
   const atasanTakDikenal = Boolean(managerId) && !kandidatTerpilih;
   // S2B §8.7: a marked record is read-only, so no tab offers a write control.
   const outsideHcis = employee?.managementScope === "OUTSIDE_HCIS";
+  /**
+   * AUTH-002-INVITE / AUTH-003-WA: di mode Akun SQ, tautan kata sandi HCIS selalu ditolak oleh
+   * API, jadi menawarkannya di sini berarti menawarkan tombol yang tidak pernah bisa berhasil.
+   * Aktivasinya ada di Akun & Akses: Kirim aktivasi, lalu tautan WhatsApp bila surelnya tidak sampai.
+   */
+  const pakaiAkunSq = data?.activationMethod !== "link";
 
   return (
     <AdminShell
@@ -712,7 +749,11 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
           {employee?.accountId ? (
             <>
               <p className="mt-1 break-all text-sm text-muted-foreground">{employee.accountEmail}</p>
-              {employee.accountStatus === "invited" && !outsideHcis ? (
+              {bolehBuatTautanKataSandiHcis({
+                ...(data?.activationMethod ? { activationMethod: data.activationMethod } : {}),
+                accountStatus: employee.accountStatus,
+                outsideHcis,
+              }) ? (
                 <button
                   type="button"
                   onClick={() => void issueActivation(employee.accountId!)}
@@ -721,6 +762,13 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
                 >
                   {issuingActivation ? "Membuat tautan..." : "Buat tautan aktivasi"}
                 </button>
+              ) : null}
+              {employee.accountStatus === "invited" && !outsideHcis && pakaiAkunSq ? (
+                <p className="mt-4 text-xs leading-5 text-muted-foreground">
+                  Aktivasinya dijalankan dari <a href="/admin/access" className="font-semibold text-brand-primary-deep">Akun &amp; akses</a>:
+                  tekan <strong>Kirim aktivasi</strong> lebih dulu supaya Akun SQ pegawai ini dibuat. Bila emailnya tidak
+                  sampai, tombol <strong>Buat tautan aktivasi (untuk WhatsApp)</strong> muncul di sana.
+                </p>
               ) : null}
               <a href="/admin/access" className="mt-4 block text-sm font-semibold text-brand-primary-deep">
                 Kelola peran →
@@ -743,11 +791,19 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
                 disabled={preparingAccount || employee?.status !== "active"}
                 className="h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50"
               >
-                {preparingAccount ? "Menyiapkan..." : "Siapkan akun & tautan aktivasi"}
+                {preparingAccount ? "Menyiapkan..." : pakaiAkunSq ? "Siapkan akun" : "Siapkan akun & tautan aktivasi"}
               </button>
-              <p className="text-xs leading-5 text-muted-foreground">
-                Akun dibuat dengan status <strong>menunggu aktivasi</strong>. Tautan aktivasi berlaku 24 jam dan kata sandi dibuat langsung oleh pegawai.
-              </p>
+              {pakaiAkunSq ? (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Akun dibuat dengan status <strong>menunggu aktivasi</strong>. Langkah berikutnya ada di{" "}
+                  <a href="/admin/access" className="font-semibold text-brand-primary-deep">Akun &amp; akses</a>:
+                  tekan <strong>Kirim aktivasi</strong> supaya Akun SQ pegawai ini dibuat, lalu pegawai membuat kata sandinya sendiri.
+                </p>
+              ) : (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Akun dibuat dengan status <strong>menunggu aktivasi</strong>. Tautan aktivasi berlaku 24 jam dan kata sandi dibuat langsung oleh pegawai.
+                </p>
+              )}
             </div>
           )}
         </article>

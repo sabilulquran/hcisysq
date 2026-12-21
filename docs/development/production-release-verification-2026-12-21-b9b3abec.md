@@ -102,7 +102,7 @@ Tidak ada perubahan rute, izin, audit, payroll, atau migration. Perilaku server 
 
 ## Yang masih terbuka
 
-- **Belum pernah ada satu orang pun yang menyelesaikan aktivasi lewat tautan WhatsApp.** Rilis ini tidak mengubah itu; buktinya dicatat di OPS-CLOSE-001 pembaruan 2026-12-21.
+- ~~**Belum pernah ada satu orang pun yang menyelesaikan aktivasi lewat tautan WhatsApp.**~~ **Koreksi, hari yang sama:** itu keliru. NIP …181 membuat kata sandinya lewat tautan WhatsApp pada **20 Des 11:28 WIB** (`staff_activation_links.consumed_at` di SQ Hub) dan masuk ke HCIS pada **21 Des 08:22:45 WIB** (`auth.activation.invitation_completed` + `auth.oidc.login.succeeded`). Pengukuran yang keliru itu hanya melihat basis data HCIS, yang baru berubah ketika orangnya masuk. Rinciannya di OPS-CLOSE-001, koreksi 2026-12-21.
 - **Organ Yayasan belum punya jalur aktivasi yang terbukti** — jalurnya ada di SQ Hub dan hanya lewat surel, dengan TOTP wajib.
 - **W16 belum bergerak:** 91 dari 97 pegawai aktif kelompok hak cutinya kosong, jadi Beranda pegawai menyambut mereka dengan "Kelompok hak cuti belum diatur."
 - Di repo `SQ-Hub`: tautan yang digugurkan karena ada tautan baru jatuh ke `ACTIVATION_LINK_INVALID`, yang berbunyi "Pastikan tautan disalin utuh" — seolah pegawainya salah menyalin.

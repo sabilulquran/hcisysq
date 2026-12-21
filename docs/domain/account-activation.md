@@ -397,3 +397,112 @@ Yang diubah:
 Perilakunya tidak berubah sedikit pun di sisi server: tautan, masa berlaku, penggugurannya, dan
 batas "satu per satu ke nomor pegawai itu sendiri" tetap seperti di AUTH-003-WA.
 
+
+## AUTH-MON-001 — Pantauan aktivasi dan pemberitahuan "baru aktif"
+
+Status: ACCEPTED untuk bentuk daftarnya; dua angka di dalamnya `DRAFT` (lihat §Asumsi).
+Permintaan owner 21 Desember 2026: *"terus bisa ngga ada daftar yang sudah dikirimi aktivasi terus
+statusnya gimana biar bisa dipantau. terus kalau udah ada yg berhasil aktiv dari hcis admin hcis
+muncul notifnya"*.
+
+### Mengapa
+
+Sebelum ini, "siapa yang masih menggantung, dan sudah berapa lama" hanya bisa dijawab dengan
+membuka **Akun & Akses** dan menelusuri akun satu per satu. Pada 21 Desember 2026 production
+memuat 73 pegawai aktif berakun; 66 di antaranya belum pernah dikirimi apa pun sejak akunnya
+dibuat 25 Agustus 2026, yaitu 118 hari. Tidak ada layar yang menampilkan angka itu.
+
+### Satu layar: `/admin/access/aktivasi`
+
+Izin: `access.manage`, sama dengan Akun & Akses.
+
+**Angka ringkas** di puncak layar: sudah aktif, menunggu dibuka, kedaluwarsa, belum pernah
+dikirimi. Angka-angka ini selalu menghitung **seluruh** pegawai aktif berakun, bukan hasil
+pencarian dan bukan satu halaman: pertanyaannya "berapa yang menggantung", bukan "berapa yang
+kebetulan tampak".
+
+**Keadaan tiap akun** ditentukan dari gabungan tiga sumber, bukan dari kolom status saja:
+
+| Keadaan | Ditentukan oleh |
+| --- | --- |
+| `active` | `accounts.status = 'active'` |
+| `blocked` | `accounts.status` `suspended` atau `inactive` |
+| `never_sent` | tidak ada undangan `issued` dan tidak ada tautan WhatsApp |
+| `waiting` | undangan yang **belum digugurkan** dan lebih muda dari `INVITATION_VALID_DAYS` (14), **atau** tautan WhatsApp yang masa berlakunya belum lewat |
+| `expired` | ada kiriman, tetapi semuanya sudah lewat |
+
+Tautan WhatsApp yang masih hidup menghidupkan kembali akun yang undangannya sudah kedaluwarsa:
+yang menentukan bukan kiriman mana yang ada, melainkan apakah ada yang benar-benar masih bisa
+dibuka pegawainya. Karena itu pula `revoked_at` ikut diperiksa: menggugurkan undangan (yang
+terjadi setiap kali status akun berubah, `closeOpenInvitations`) tidak mengubah `state`-nya,
+sedangkan `activateInvitedAccountOnSignIn` menolaknya — undangan seperti itu tetap menjawab "kapan
+terakhir dikirim" tetapi tidak boleh membuat akun tampak masih menunggu. Dengan alasan yang sama,
+kalimat baris hanya menyebut tanggal berlakunya tautan WhatsApp bila tanggal itu **belum lewat**:
+sebuah akun bisa menunggu karena undangannya sementara tautannya sudah lama mati.
+
+**Waktu aktif** diambil dari peristiwa `auth.activation.invitation_completed` dan
+`auth.activation.completed` di `auth_audit_events`, bukan dari `accounts.updated_at` (yang bergerak
+pada perubahan apa pun) dan bukan dari peristiwa login (yang akan mengarang tanggal "baru aktif"
+untuk orang yang sudah lama memakai HCIS). Akun yang aktif sebelum pencatatan ini ada memang tidak
+punya peristiwanya; layarnya mengatakan "tidak tercatat" alih-alih menebak. Karena itu tidak ada
+kolom `accounts.activated_at` baru dan tidak ada migration dalam perubahan ini.
+
+**Urutan bawaan:** yang paling lama menggantung di atas. Akun yang belum pernah dikirimi apa pun
+diurutkan dari umur akunnya, sehingga ia tidak jatuh ke dasar daftar hanya karena tidak punya
+waktu kiriman.
+
+**Saringan bawaan:** `needs_action` (`never_sent`, `waiting`, `expired`). Tersedia juga
+`recently_active` dan `all`. Saringan yang tidak dikenal ditolak `400`, bukan diam-diam
+menampilkan semuanya.
+
+**Paginasi** mengikuti ENG-LIST-001: `page`/`pageSize` bawaan 25 maksimum 100 dengan `total`,
+disaring dan dipotong di SQL. Pencarian nama/NIP memperlakukan `%` dan `_` yang diketik admin
+sebagai huruf biasa.
+
+**Tindakan dari tiap baris:** *Kirim aktivasi* dan *Buat tautan WhatsApp baru*, memakai endpoint
+yang sudah ada (`POST /admin/access/accounts/:accountId/activation-invitation` dan
+`…/activation-link`). Umpan baliknya toast (UI-TOAST-001).
+
+### Yang tidak ditampilkan dan tidak disimpan
+
+Tautan aktivasinya sendiri adalah kredensial. HCIS tidak pernah menyimpannya, dan daftar ini tidak
+pernah menampilkannya — yang tersimpan di `access_audit_events` hanya kapan tautan dibuat dan
+kapan ia mati. Nomor WhatsApp juga tidak ada di daftar ini. Pembuatan tautan tetap dilakukan dari
+**Akun & Akses**, yang menampilkannya satu kali beserta pesan siap salin; daftar ini hanya
+memicunya dan mengarahkan HC ke sana.
+
+### Pemberitahuan "baru aktif"
+
+`GET /admin/access/activation-monitor/badge` mengembalikan jumlah akun pegawai yang aktif dalam
+`RECENTLY_ACTIVE_DAYS` terakhir beserta waktu aktivasi terbarunya. Kelompok menu **Sistem** di
+panel admin menampilkan lencana `"N baru aktif"` selama aktivasi terbaru belum dilihat.
+
+Lencana padam ketika HC benar-benar **melihat siapa** yang aktif, yaitu pada saringan "Baru aktif"
+atau "Semua" — bukan sekadar membuka halaman, yang bawaannya justru menyembunyikan yang sudah
+aktif. Penandanya waktu aktivasi terakhir yang dilihat, disimpan di `localStorage`
+(`hcis.aktivasi.baru-aktif-dilihat`), sehingga aktivasi berikutnya menyalakannya lagi dan tiap
+admin punya "sudah dilihat"-nya sendiri.
+
+Tidak memakai `in_app_notifications` (NOTIF-004): tabel itu `CHECK`-nya hanya mengizinkan `href`
+`/app/%` dan kategori `attendance|payslip|system`, sehingga satu baris per aktivasi untuk layar
+admin menuntut migration yang melonggarkan `CHECK` pada kolom yang dipakai seluruh notifikasi
+pegawai. Lencana yang dihitung dari peristiwa aktivasi memberi jawaban yang sama tanpa menyentuh
+jalur itu. Bila kelak HC menginginkan riwayat pemberitahuan yang bisa ditandai terbaca lintas
+perangkat, itulah saatnya migration tersebut dipertimbangkan.
+
+Tidak mengirim WhatsApp ke HC: aktivasi datang berombongan, dan keputusan owner adalah pengiriman
+WhatsApp dilakukan owner sendiri satu per satu dari panel.
+
+### Asumsi `DRAFT`
+
+- `RECENTLY_ACTIVE_DAYS = 7` — berapa lama sebuah aktivasi disebut "baru". Belum ada keputusan
+  owner; tujuh hari dipilih agar aktivasi yang terjadi pada akhir pekan masih terlihat pada hari
+  kerja berikutnya.
+- Angka ringkas menghitung seluruh populasi, bukan hasil pencarian. Bila kelak HC ingin angka yang
+  ikut menyempit saat mencari, itu perubahan perilaku yang harus ditulis di sini lebih dulu.
+
+### Bukti
+
+`apps/api/test/activation-monitor.postgres.test.ts` menjalankan route ini pada skema sungguhan
+(12 uji), dan `apps/web/src/lib/activationMonitor.test.ts` menguji kalimat keadaan, jalur terakhir,
+lama menggantung, dan aturan lencana (13 uji).

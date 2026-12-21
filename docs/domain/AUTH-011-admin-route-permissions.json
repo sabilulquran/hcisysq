@@ -832,6 +832,22 @@
   },
   {
     "file": "apps/api/src/modules/auth/admin-account-activation-routes.ts",
+    "method": "GET",
+    "url": "/admin/access/activation-monitor",
+    "permissions": [
+      "access.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/auth/admin-account-activation-routes.ts",
+    "method": "GET",
+    "url": "/admin/access/activation-monitor/badge",
+    "permissions": [
+      "access.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/auth/admin-account-activation-routes.ts",
     "method": "POST",
     "url": "/admin/access/board-accounts",
     "permissions": [

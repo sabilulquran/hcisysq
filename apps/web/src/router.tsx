@@ -20,6 +20,7 @@ import {
 import { canAccessAdminPath, canAccessBoard, canAccessEmployeeHcPath } from "@/lib/authorization";
 import { AccountActivationPage } from "@/pages/AccountActivationPage";
 import { AdminAccessPage } from "@/pages/AdminAccessPage";
+import { AdminActivationMonitorPage } from "@/pages/AdminActivationMonitorPage";
 import {
   AdminAdmsDeviceBiometricsRoutePage,
   AdminAdmsDeviceCommandsRoutePage,
@@ -1032,6 +1033,14 @@ const adminAccessRoute = createRoute({
   component: AdminAccessPage,
 });
 
+// AUTH-MON-001: rute anak Akun & Akses; izinnya sama, access.manage.
+const adminActivationMonitorRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/access/aktivasi",
+  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/access/aktivasi"),
+  component: AdminActivationMonitorPage,
+});
+
 const adminServicesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin/services",
@@ -1169,6 +1178,7 @@ const routeTree = rootRoute.addChildren([
   adminEmployeeCardPrintRoute,
   adminAnnouncementsRoute,
   adminAccessRoute,
+  adminActivationMonitorRoute,
   adminServicesRoute,
   adminComingSoonRoute,
   boardRoute,

@@ -368,8 +368,13 @@ export async function registerAccountActivationAdminRoutes(
          WHERE a.principal_type = 'EMPLOYEE' AND e.status = 'active' AND e.removed_at IS NULL
       ),
       undangan AS (
+        -- Undangan yang sudah digugurkan tetap diambil, karena ia tetap menjawab "kapan terakhir
+        -- dikirim". Yang tidak boleh ia lakukan adalah membuat akun tampak masih menunggu:
+        -- menggugurkan undangan tidak mengubah state-nya, dan activateInvitedAccountOnSignIn
+        -- menolak undangan yang revoked_at-nya terisi. Karena itu revoked_at ikut dibawa dan
+        -- diperiksa pada keadaan 'waiting' di bawah.
         SELECT DISTINCT ON (account_id)
-               account_id, created_at, email_status, whatsapp_status
+               account_id, created_at, email_status, whatsapp_status, revoked_at
           FROM account_activation_invitations
          WHERE state = 'issued'
          ORDER BY account_id, created_at DESC
@@ -411,7 +416,8 @@ export async function registerAccountActivationAdminRoutes(
                  WHEN k.status = 'active' THEN 'active'
                  WHEN k.status IN ('suspended', 'inactive') THEN 'blocked'
                  WHEN n.created_at IS NULL AND t.occurred_at IS NULL THEN 'never_sent'
-                 WHEN (n.created_at IS NOT NULL AND n.created_at > now() - make_interval(days => $1::int))
+                 WHEN (n.created_at IS NOT NULL AND n.revoked_at IS NULL
+                         AND n.created_at > now() - make_interval(days => $1::int))
                    OR (t.expires_at IS NOT NULL AND t.expires_at > now()) THEN 'waiting'
                  ELSE 'expired'
                END AS keadaan

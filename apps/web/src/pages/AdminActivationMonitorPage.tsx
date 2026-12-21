@@ -217,7 +217,7 @@ export function AdminActivationMonitorPage() {
                   </span>
                 </div>
                 <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                  {ringkasanKeadaan(row, data.recentlyActiveDays)}
+                  {ringkasanKeadaan(row, sekarang)}
                 </p>
                 <dl className="mt-3 grid gap-x-6 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2">
                   <div className="flex gap-2">

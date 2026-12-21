@@ -200,7 +200,7 @@ export async function getActivationMonitor(query: {
  * AUTH-MON-001: satu kalimat per keadaan, yang mengatakan apa yang terjadi dan apa langkah
  * berikutnya. Dipisah dari komponennya supaya bisa diuji tanpa merender apa pun.
  */
-export function ringkasanKeadaan(row: ActivationMonitorRow, hariBaruAktif: number): string {
+export function ringkasanKeadaan(row: ActivationMonitorRow, sekarang: Date = new Date()): string {
   switch (row.state) {
     case "active":
       return row.activatedAt
@@ -213,14 +213,20 @@ export function ringkasanKeadaan(row: ActivationMonitorRow, hariBaruAktif: numbe
     case "never_sent":
       return "Belum pernah dikirimi apa pun. Tekan Kirim aktivasi untuk menyiapkan Akun SQ-nya.";
     case "expired":
-      return "Yang terakhir dikirim sudah lewat masa berlakunya. Kirim ulang, atau buat tautan WhatsApp baru.";
-    case "waiting":
-      return row.linkExpiresAt
+      // "tidak berlaku lagi", bukan "lewat masa berlakunya": undangan juga gugur ketika status
+      // akun pernah berubah, dan itu belum tentu soal waktu.
+      return "Yang terakhir dikirim sudah tidak berlaku lagi. Kirim ulang, atau buat tautan WhatsApp baru.";
+    case "waiting": {
+      // `linkExpiresAt` adalah tautan terakhir, hidup atau mati. Sebuah akun bisa "menunggu"
+      // karena undangannya masih baru sementara tautannya sudah lama lewat; menyebut tanggal itu
+      // akan menyuruh HC mengarahkan pegawai ke tautan yang tidak lagi bisa dibuka.
+      const tautanMasihHidup =
+        row.linkExpiresAt !== null && new Date(row.linkExpiresAt).getTime() > sekarang.getTime();
+      return tautanMasihHidup && row.linkExpiresAt
         ? `Menunggu dibuka. Tautan WhatsApp-nya berlaku sampai ${tanggalPendek(row.linkExpiresAt)}.`
         : "Menunggu dibuka. Undangannya masih berlaku.";
+    }
   }
-  void hariBaruAktif;
-  return "";
 }
 
 function tanggalPendek(iso: string): string {

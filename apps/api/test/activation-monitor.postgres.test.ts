@@ -82,8 +82,9 @@ describe.skipIf(!allowed)("AUTH-MON-001 pantauan aktivasi (PostgreSQL)", () => {
 
   async function ask(query = ""): Promise<MonitorBody> {
     const response = await app.inject({ method: "GET", url: `/admin/access/activation-monitor${query}` });
-    // Badannya ikut ditampilkan supaya kegagalan bisa dibaca tanpa menjalankan ulang.
-    expect(`${response.statusCode} ${response.body}`.slice(0, 400)).toContain("200");
+    // Badannya ikut ditampilkan supaya kegagalan bisa dibaca tanpa menjalankan ulang, tetapi yang
+    // ditegakkan tetap kodenya: badan yang kebetulan memuat "200" tidak boleh meluluskan uji.
+    if (response.statusCode !== 200) throw new Error(`${response.statusCode} ${response.body.slice(0, 400)}`);
     return response.json() as MonitorBody;
   }
 
@@ -97,6 +98,7 @@ describe.skipIf(!allowed)("AUTH-MON-001 pantauan aktivasi (PostgreSQL)", () => {
     activatedDaysAgo?: number;
     accountCreatedDaysAgo?: number;
     loginDaysAgo?: number;
+    invitationRevoked?: boolean;
   }) {
     const employeeId = randomUUID();
     const accountId = randomUUID();
@@ -120,6 +122,13 @@ describe.skipIf(!allowed)("AUTH-MON-001 pantauan aktivasi (PostgreSQL)", () => {
                  'sent', 'sent', 'granted', now() - make_interval(days => $4))`,
         [randomUUID(), accountId, randomUUID(), input.invitedDaysAgo],
       );
+      if (input.invitationRevoked) {
+        // Persis yang dilakukan closeOpenInvitations: hanya revoked_at, state tetap 'issued'.
+        await pool.query(
+          `UPDATE account_activation_invitations SET revoked_at = now() WHERE account_id = $1`,
+          [accountId],
+        );
+      }
     }
     if (input.linkIssuedHoursAgo !== undefined) {
       const ttl = input.linkTtlHours ?? 12;
@@ -154,7 +163,9 @@ describe.skipIf(!allowed)("AUTH-MON-001 pantauan aktivasi (PostgreSQL)", () => {
     outer = await realPool.connect();
     await outer.query("BEGIN");
     // Skema ini dipakai bersama; pegawai lain yang mungkin ada tidak boleh ikut terhitung.
-    await outer.query("DELETE FROM accounts WHERE principal_type = 'EMPLOYEE'");
+    // Menonaktifkan pegawainya sudah cukup: `akun` hanya memuat pegawai berstatus 'active', jadi
+    // seluruh akun yang sudah ada ikut tersisih tanpa perlu menghapus baris mana pun -- menghapus
+    // akun akan tersandung foreign key dari tabel audit lain di basis data uji yang sama.
     await outer.query("UPDATE employees SET status = 'inactive'");
     pool = readOnlyPool(outer);
     app = await buildApp();
@@ -198,6 +209,18 @@ describe.skipIf(!allowed)("AUTH-MON-001 pantauan aktivasi (PostgreSQL)", () => {
     const mati = await ask("?scope=all");
     expect(mati.summary.expired).toBe(1);
     expect(mati.summary.waiting).toBe(0);
+  });
+
+  it("undangan yang sudah digugurkan tidak membuat akun tampak menunggu", async () => {
+    // Akun ditangguhkan lalu dipulihkan: perubahan status menggugurkan undangan yang terbuka,
+    // dan closeOpenInvitations hanya mengisi revoked_at -- state tetap 'issued'. Undangan itu
+    // tidak bisa lagi mengaktifkan siapa pun, jadi akunnya perlu dikirimi ulang, bukan ditunggu.
+    await pegawai({ number: "MON0101", invitedDaysAgo: 2, invitationRevoked: true });
+    const { rows, summary } = await ask("?scope=all");
+    expect(summary.waiting).toBe(0);
+    expect(rows[0]?.state).toBe("expired");
+    // Tetap menjawab "kapan terakhir dikirim": undangannya memang pernah dikirim dua hari lalu.
+    expect(rows[0]?.lastSentAt).not.toBeNull();
   });
 
   it("menaruh yang paling lama menggantung di atas", async () => {

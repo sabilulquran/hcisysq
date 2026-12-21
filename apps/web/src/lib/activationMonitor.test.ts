@@ -14,6 +14,9 @@ import {
   type ActivationMonitorRow,
 } from "@/lib/accountActivation";
 
+/** Waktu acuan tetap, supaya "masih hidup" tidak bergantung pada kapan uji dijalankan. */
+const SEKARANG = new Date("2026-12-21T09:00:00.000Z");
+
 function baris(patch: Partial<ActivationMonitorRow> = {}): ActivationMonitorRow {
   return {
     accountId: "00000000-0000-4000-8000-00000000000a",
@@ -36,26 +39,26 @@ function baris(patch: Partial<ActivationMonitorRow> = {}): ActivationMonitorRow 
 
 describe("AUTH-MON-001 kalimat keadaan", () => {
   it("menyebut langkah berikutnya untuk yang belum pernah dikirimi", () => {
-    const kalimat = ringkasanKeadaan(baris(), 7);
+    const kalimat = ringkasanKeadaan(baris(), SEKARANG);
     expect(kalimat).toContain("Belum pernah dikirimi");
     expect(kalimat).toContain("Kirim aktivasi");
   });
 
   it("membedakan kedaluwarsa dari belum pernah dikirimi", () => {
-    const kedaluwarsa = ringkasanKeadaan(baris({ state: "expired" }), 7);
+    const kedaluwarsa = ringkasanKeadaan(baris({ state: "expired" }), SEKARANG);
     expect(kedaluwarsa).not.toContain("Belum pernah");
-    expect(kedaluwarsa).toContain("lewat masa berlakunya");
+    expect(kedaluwarsa).toContain("tidak berlaku lagi");
     // Dua jalan keluar, karena keduanya memang tersedia bagi HC.
     expect(kedaluwarsa).toContain("Kirim ulang");
     expect(kedaluwarsa).toContain("tautan WhatsApp baru");
   });
 
   it("tidak mengarang tanggal untuk akun yang aktif sebelum pencatatan ada", () => {
-    const tanpaCatatan = ringkasanKeadaan(baris({ state: "active", status: "active" }), 7);
+    const tanpaCatatan = ringkasanKeadaan(baris({ state: "active", status: "active" }), SEKARANG);
     expect(tanpaCatatan).toContain("tidak tercatat");
     const adaCatatan = ringkasanKeadaan(
       baris({ state: "active", status: "active", activatedAt: "2026-12-21T01:22:45.000Z" }),
-      7,
+      SEKARANG,
     );
     expect(adaCatatan).toContain("Aktif sejak");
     expect(adaCatatan).not.toContain("tidak tercatat");
@@ -64,14 +67,25 @@ describe("AUTH-MON-001 kalimat keadaan", () => {
   it("menyebut sampai kapan tautan WhatsApp-nya berlaku, bila ada", () => {
     const kalimat = ringkasanKeadaan(
       baris({ state: "waiting", linkExpiresAt: "2026-12-21T15:33:00.000Z" }),
-      7,
+      SEKARANG,
     );
     expect(kalimat).toContain("berlaku sampai");
   });
 
+  it("tidak menyebut tautan yang sudah mati sebagai masih berlaku", () => {
+    // HC mengirim tautan WhatsApp 1 Des (mati 2 Des), lalu undangan baru 20 Des. Keadaannya
+    // "menunggu" karena undangannya, bukan karena tautannya: tanggal tautan itu tidak boleh
+    // dikutip, karena pegawainya tidak akan bisa membukanya.
+    const kalimat = ringkasanKeadaan(
+      baris({ state: "waiting", linkIssuedAt: "2026-12-01T03:00:00.000Z", linkExpiresAt: "2026-12-02T03:00:00.000Z", invitedAt: "2026-12-20T03:00:00.000Z" }),
+      SEKARANG,
+    );
+    expect(kalimat).toBe("Menunggu dibuka. Undangannya masih berlaku.");
+  });
+
   it("tidak pernah memuat tautannya sendiri -- tautan itu kredensial", () => {
     for (const keadaan of ["active", "waiting", "expired", "never_sent", "blocked"] as const) {
-      const kalimat = ringkasanKeadaan(baris({ state: keadaan, status: keadaan === "blocked" ? "suspended" : "invited" }), 7);
+      const kalimat = ringkasanKeadaan(baris({ state: keadaan, status: keadaan === "blocked" ? "suspended" : "invited" }), SEKARANG);
       expect(kalimat).not.toContain("http");
       expect(kalimat).not.toContain("#t=");
     }

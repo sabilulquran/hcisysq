@@ -428,12 +428,17 @@ kebetulan tampak".
 | `active` | `accounts.status = 'active'` |
 | `blocked` | `accounts.status` `suspended` atau `inactive` |
 | `never_sent` | tidak ada undangan `issued` dan tidak ada tautan WhatsApp |
-| `waiting` | undangan lebih muda dari `INVITATION_VALID_DAYS` (14), **atau** tautan WhatsApp yang masa berlakunya belum lewat |
+| `waiting` | undangan yang **belum digugurkan** dan lebih muda dari `INVITATION_VALID_DAYS` (14), **atau** tautan WhatsApp yang masa berlakunya belum lewat |
 | `expired` | ada kiriman, tetapi semuanya sudah lewat |
 
 Tautan WhatsApp yang masih hidup menghidupkan kembali akun yang undangannya sudah kedaluwarsa:
 yang menentukan bukan kiriman mana yang ada, melainkan apakah ada yang benar-benar masih bisa
-dibuka pegawainya.
+dibuka pegawainya. Karena itu pula `revoked_at` ikut diperiksa: menggugurkan undangan (yang
+terjadi setiap kali status akun berubah, `closeOpenInvitations`) tidak mengubah `state`-nya,
+sedangkan `activateInvitedAccountOnSignIn` menolaknya — undangan seperti itu tetap menjawab "kapan
+terakhir dikirim" tetapi tidak boleh membuat akun tampak masih menunggu. Dengan alasan yang sama,
+kalimat baris hanya menyebut tanggal berlakunya tautan WhatsApp bila tanggal itu **belum lewat**:
+sebuah akun bisa menunggu karena undangannya sementara tautannya sudah lama mati.
 
 **Waktu aktif** diambil dari peristiwa `auth.activation.invitation_completed` dan
 `auth.activation.completed` di `auth_audit_events`, bukan dari `accounts.updated_at` (yang bergerak

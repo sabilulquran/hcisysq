@@ -461,6 +461,10 @@ export async function registerOrgAccessAdminRoutes(
     reply.header("Cache-Control", "no-store");
     return reply.send({
       employee: row,
+      // AUTH-002-INVITE: layar ini pernah menawarkan tautan kata sandi HCIS kepada akun pegawai
+      // yang di mode Akun SQ selalu menolaknya. Modenya ikut dikirim supaya layarnya menawarkan
+      // yang benar-benar bisa dijalankan, seperti layar Akun & Akses.
+      activationMethod: config.AUTH_MODE === "oidc" ? "invitation" : "link",
       managerSource: {
         asOf,
         legacyReadBy,

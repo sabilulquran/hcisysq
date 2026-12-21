@@ -184,9 +184,12 @@ Di `AUTH_MODE=oidc` tidak ada yang dapat masuk HCIS dengan kata sandi lokal (`PO
 | `POST /admin/access/accounts/:accountId/activation` | `409 ACTIVATION_USES_INVITATION` untuk `EMPLOYEE` (sudah sejak AUTH-002-INVITE), `409 ACTIVATION_USES_AKUN_SQ` untuk jenis account lain | tidak berubah |
 | `POST /auth/activation/preview`, `POST /auth/activation/complete` | `409 ACTIVATION_USES_AKUN_SQ` sebelum token dibaca; tidak ada query database | tidak berubah |
 | Administrasi → Akun & Akses | tombol **Buat tautan aktivasi** tidak tampil untuk akun apa pun; form Organ Yayasan menjadi **Siapkan akun** tanpa tautan, dengan petunjuk aktivasi lewat pemetaan Akun SQ (§Aktivasi melalui Akun SQ) | tidak berubah |
+| Administrasi → Pegawai → detail pegawai, kartu **Akun & akses** | tombol **Buat tautan aktivasi** tidak tampil; sebagai gantinya satu kalimat yang mengarahkan ke Akun & Akses. Tombol **Siapkan akun & tautan aktivasi** menjadi **Siapkan akun**: ia membuat akunnya lalu berhenti, tidak meminta tautan yang pasti ditolak | tidak berubah |
 | Halaman `/activate` | menampilkan "Aktivasi memakai Akun SQ" dengan tombol **Masuk dengan Akun SQ** dan petunjuk "Lupa kata sandi?"; tidak ada form kata sandi | tidak berubah |
 
 Token lokal yang pernah diterbitkan tetap tersimpan sampai kedaluwarsa tetapi tidak dapat dipakai. Rollback: kembalikan kode; tidak ada perubahan database.
+
+Baris detail pegawai ditambahkan **2026-12-21**. Aturannya sudah berlaku sejak AUTH-002-INVITE, tetapi hanya layar Akun & Akses yang mengikutinya; layar detail pegawai masih menawarkan tombol lama, yang di production selalu berakhir pada `409 ACTIVATION_USES_INVITATION`. Pada **Siapkan akun & tautan aktivasi** akibatnya lebih jauh dari sekadar penolakan: permintaan tautan itu berdiri **sebelum** pemuatan ulang halaman, sehingga akun yang sudah terlanjur dibuat tidak pernah muncul di layar dan tampak seolah pembuatannya gagal. Modenya kini ikut dikirim pada `GET /admin/employees/:employeeId` sebagai `activationMethod`, ungkapan yang sama dengan yang sudah dipakai daftar akun.
 
 ## AUTH-003-WA — tautan aktivasi yang HC kirim lewat WhatsApp
 

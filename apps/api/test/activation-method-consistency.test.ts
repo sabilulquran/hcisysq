@@ -24,7 +24,9 @@ describe("activationMethod", () => {
   it("tidak pernah dibaca dari sumber lain selain AUTH_MODE", () => {
     // Satu-satunya hal yang menentukan modenya adalah AUTH_MODE; sebuah bidang basis data atau
     // tanda lain akan membuat dua layar ini bisa berbeda pendapat untuk pegawai yang sama.
-    const semua = isi.match(/activationMethod[^,\n]*/g) ?? [];
+    // Yang dipindai hanya baris properti, supaya menyebut nama bidangnya di dalam komentar tidak
+    // memerahkan uji ini pada perubahan yang tidak ada hubungannya.
+    const semua = isi.match(/^\s*activationMethod:[^\n]*/gm) ?? [];
     for (const baris of semua) expect(baris).toContain("config.AUTH_MODE");
   });
 });

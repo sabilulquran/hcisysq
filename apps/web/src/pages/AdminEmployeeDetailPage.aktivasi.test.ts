@@ -21,9 +21,11 @@ describe("tautan kata sandi HCIS di layar detail pegawai", () => {
     expect(bolehBuatTautanKataSandiHcis({ ...disiapkan, activationMethod: "link" })).toBe(true);
   });
 
-  it("jawaban lama tanpa modenya diperlakukan seperti mode lokal", () => {
-    // Bidangnya baru; sebuah jawaban yang dibuat sebelum ini ada tidak boleh mematikan layar.
-    expect(bolehBuatTautanKataSandiHcis(disiapkan)).toBe(true);
+  it("tidak ditawarkan selama modenya belum diketahui", () => {
+    // Halaman ini dirender sebelum jawaban datang -- tidak ada layar tunggu -- jadi bidangnya
+    // kosong pada render pertama tiap pemuatan. Menawarkan jalur lama di situ berarti sekejap
+    // menampilkan tombol dan janji "berlaku 24 jam" yang justru dibuang perbaikan ini.
+    expect(bolehBuatTautanKataSandiHcis(disiapkan)).toBe(false);
   });
 
   it("tidak ditawarkan untuk akun yang sudah aktif atau data di luar pengelolaan HCIS", () => {

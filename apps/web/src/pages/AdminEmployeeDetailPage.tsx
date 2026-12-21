@@ -162,7 +162,12 @@ export function bolehBuatTautanKataSandiHcis(input: {
   accountStatus: "invited" | "active" | "suspended" | "inactive" | null;
   outsideHcis: boolean;
 }): boolean {
-  if (input.activationMethod === "invitation") return false;
+  // Modenya harus diketahui dan harus `link`. Selama jawabannya belum tiba, bidangnya kosong, dan
+  // halaman ini sudah dirender -- tidak ada layar tunggu. Menawarkan jalur lama pada saat itu
+  // berarti menampilkan tombol dan janji "berlaku 24 jam" yang justru dibuang perbaikan ini.
+  // Salah ke arah ini hanya menyembunyikan tombol development sekejap; salah ke arah sebaliknya
+  // mengembalikan tombol yang di production tidak pernah bisa berhasil.
+  if (input.activationMethod !== "link") return false;
   if (input.outsideHcis) return false;
   return input.accountStatus === "invited";
 }
@@ -406,7 +411,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
    * API, jadi menawarkannya di sini berarti menawarkan tombol yang tidak pernah bisa berhasil.
    * Aktivasinya ada di Akun & Akses: Kirim aktivasi, lalu tautan WhatsApp bila surelnya tidak sampai.
    */
-  const pakaiAkunSq = data?.activationMethod === "invitation";
+  const pakaiAkunSq = data?.activationMethod !== "link";
 
   return (
     <AdminShell

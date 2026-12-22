@@ -13,8 +13,15 @@ import type { AuthPrincipal } from "./service.js";
  * Deliberately its own key rather than `access.manage`. That permission also sends activation
  * links, creates WhatsApp links and manages access itself; the Kepala HC was asked for a view of
  * who is still hanging, not the power to act on every account. It stays out of `ADMIN_PERMISSIONS`,
- * so legacy Super Admin compatibility never reaches it. Migration 0204 grants it to
- * human_capital_admin and human_capital_lead; ordinary HC staff do not hold it.
+ * Ia MASUK `ADMIN_PERMISSIONS`, dan itu disengaja. Daftar itu adalah kemampuan API administrasi
+ * yang terjangkau kompatibilitas Super Admin lama; akun break-glass sudah melihat pantauan ini
+ * sejak rilis 21 Des lewat `access.manage`, dan menaruh kunci baru di luar daftar itu akan
+ * mencabutnya darinya diam-diam. Yang diminta keputusan owner adalah menambah Kepala HC, bukan
+ * menyempitkan siapa pun. Keanggotaan di sini tidak memberikan apa pun kepada peran mana pun:
+ * pemberian ke peran hanya lewat migrasi 0204.
+ *
+ * Migrasi 0204 memberikannya kepada `human_capital_admin` dan `human_capital_lead`; staf HC biasa
+ * tidak memegangnya.
  */
 export const ACTIVATION_MONITOR_READ_PERMISSION = "activation.monitor.read";
 export type ActivationMonitorPermission = typeof ACTIVATION_MONITOR_READ_PERMISSION;
@@ -78,9 +85,8 @@ export const HC_ADMIN_PERMISSIONS = [
   // LEAVE-011: migration 0192 grants leave.balance.adjust to human_capital_admin only. It is not
   // in ADMIN_PERMISSIONS, so legacy Super Admin compatibility never reaches it.
   "leave.balance.adjust",
-  // AUTH-MON-001: migration 0204 grants activation.monitor.read to human_capital_admin and
-  // human_capital_lead. The HC administrator already reaches the monitor through access.manage;
-  // holding the read key as well keeps the route's rule a single key.
+  // AUTH-MON-001: migrasi 0204. Administrator HC-lah yang mengirim aktivasi, jadi daftar ini
+  // adalah daftar pekerjaannya; aturan rutenya tetap satu kunci.
   ACTIVATION_MONITOR_READ_PERMISSION,
 ] as const;
 
@@ -307,6 +313,9 @@ export const ADMIN_PERMISSIONS = [
   "access.roles.assign", "access.roles.delegate", "access.governance.manage",
   "approvals.policy.manage", "leave.configuration.manage", "attendance.records.manage",
   "payslips.import", "payslips.publish", "attendance.devices.read",
+  // AUTH-MON-001: di sini supaya akun break-glass tidak kehilangan pantauan aktivasi yang sudah
+  // dilihatnya sejak rilis 21 Des. Tidak memberikan apa pun kepada peran mana pun.
+  ACTIVATION_MONITOR_READ_PERMISSION,
   "attendance.devices.configure", "attendance.devices.operate", "attendance.devices.export",
   "attendance.devices.destructive", "attendance.devices.firmware", "attendance.devices.biometrics",
   "attendance.devices.technical",

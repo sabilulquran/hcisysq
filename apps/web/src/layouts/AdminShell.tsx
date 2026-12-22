@@ -195,7 +195,12 @@ const navGroups: AdminNavGroup[] = [
   },
 ];
 
-function permittedGroups(session: AuthSession | null): AdminNavGroup[] {
+/**
+ * Diekspor supaya aturan "menu siapa memuat apa" dapat diuji dengan sesi sintetis, tanpa router
+ * dan tanpa DOM. Tanpa itu satu-satunya uji yang mungkin adalah membaca berkas ini sebagai teks,
+ * yang tetap hijau walau butirnya diletakkan di kelompok yang tidak pernah terlihat.
+ */
+export function permittedGroups(session: AuthSession | null): AdminNavGroup[] {
   return navGroups
     .map((group) => ({
       ...group,
@@ -294,6 +299,21 @@ const mobileFallbackShortLabels: Partial<Record<AdminNavKey, string>> = {
  * sisanya diisi dari menu yang sudah tampil di sidebarnya. Dipisah dari komponen supaya aturannya
  * dapat diuji dengan daftar menu yang sudah disaring izin, tanpa router dan tanpa sesi.
  */
+/**
+ * AUTH-MON-001: kelompok mana yang memakai lencana "baru aktif" -- yang memuat butir Pantauan
+ * aktivasi, karena di sanalah jawabannya.
+ *
+ * Diekspor supaya aturannya dapat diuji. Sebelum keputusan owner 22 Des 2026 lencana menempel pada
+ * kelompok yang memuat Akun & Akses; butir itu menuntut `access.manage`, yang tidak dipegang
+ * Kepala HC, sehingga lencananya tidak akan pernah muncul untuknya.
+ */
+export function lencanaKelompok(
+  group: { items: ReadonlyArray<{ key: string }> },
+  lencana: string | null | undefined,
+): string | undefined {
+  return lencana && group.items.some((item) => item.key === "activation") ? lencana : undefined;
+}
+
 export function adminMobileItems(flat: ShellNavItem[], active: AdminNavKey): ShellNavItem[] {
   const items: ShellNavItem[] = mobileKeys.flatMap(({ key, shortLabel }) => {
     const item = flat.find((entry) => entry.key === key);
@@ -354,9 +374,7 @@ export function AdminShell({ children, active, title, description, previewMode }
   const lencana = lencanaBaruAktif(aktivasiBaru, dilihat);
   const navigation: ShellNavGroup[] = groups.map((group) => ({
     label: group.label,
-    // Pada kelompok yang memuat Pantauan aktivasi, karena di sanalah jawabannya. Untuk Kepala HC
-    // butir itulah satu-satunya yang tampil di kelompok ini.
-    badge: lencana && group.items.some((item) => item.key === "activation") ? lencana : undefined,
+    badge: lencanaKelompok(group, lencana),
     items: group.items.map((item) => ({
       key: item.key,
       label: item.label,

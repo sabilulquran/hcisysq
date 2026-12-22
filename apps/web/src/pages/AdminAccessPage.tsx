@@ -1,5 +1,5 @@
 import { getCurrentSession } from "@/lib/auth";
-import { canManageRoleAssignments, hasPermission } from "@/lib/authorization";
+import { canAccessAdminPath, canManageRoleAssignments, hasPermission } from "@/lib/authorization";
 import { KeyRound, ShieldCheck, UserPlus, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -72,11 +72,15 @@ export function AdminAccessPage() {
       title="Akun & Akses"
       description="Setiap pegawai mendapat layanan pegawai begitu akunnya aktif. Peran di bawah hanya untuk akses tambahan."
     >
-      {/* AUTH-MON-001: halaman ini melihat akun satu per satu; pantauan melihat semuanya sekaligus. */}
-      <p className="mb-4 text-sm text-muted-foreground">
-        Untuk melihat siapa yang masih menggantung dan sudah berapa lama, buka{" "}
-        <a href="/admin/access/aktivasi" className="font-bold text-brand-primary-deep underline">Pantauan aktivasi</a>.
-      </p>
+      {/* AUTH-MON-001: halaman ini melihat akun satu per satu; pantauan melihat semuanya sekaligus.
+          Tautannya disaring: sejak izin bacanya terpisah, ada akun yang boleh membuka Akun & Akses
+          tetapi tidak pantauannya, dan tautan yang berakhir 404 lebih buruk daripada tidak ada. */}
+      {canAccessAdminPath(session, "/admin/access/aktivasi") ? (
+        <p className="mb-4 text-sm text-muted-foreground">
+          Untuk melihat siapa yang masih menggantung dan sudah berapa lama, buka{" "}
+          <a href="/admin/access/aktivasi" className="font-bold text-brand-primary-deep underline">Pantauan aktivasi</a>.
+        </p>
+      ) : null}
       {loadError ? <div className="mb-4 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{loadError}</div> : null}
       {data ? (
         <AdminAccessWorkspace session={session} data={data} onDataChange={setData} />

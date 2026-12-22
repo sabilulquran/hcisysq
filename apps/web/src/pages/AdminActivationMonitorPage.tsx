@@ -131,7 +131,7 @@ export function AdminActivationMonitorPage() {
 
   return (
     <AdminShell
-      active="access"
+      active="activation"
       title="Pantauan aktivasi"
       description="Siapa yang sudah bisa masuk, siapa yang masih menunggu, dan sudah berapa lama. Angkanya menghitung seluruh pegawai aktif yang punya akun, bukan hanya yang tampak di halaman ini."
     >

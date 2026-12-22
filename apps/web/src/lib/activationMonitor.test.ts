@@ -1,11 +1,11 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 // AUTH-MON-001: kalimat yang dibaca HC di daftar pantauan aktivasi.
 //
 // Nilainya bukan pada formatnya, melainkan pada apa yang dikatakan kepada orang yang harus
 // bertindak. "Belum pernah dikirimi" dan "sudah lewat masa berlakunya" menuntut langkah yang
 // berbeda, dan akun lama yang aktif sebelum pencatatan ada tidak boleh dikarang tanggalnya.
-
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
@@ -183,9 +183,11 @@ describe("siapa yang boleh membuka pantauan aktivasi", () => {
     expect(canAccessAdminPath(sesi(["activation.monitor.read", "access.manage"]), "/admin/access/aktivasi")).toBe(true);
   });
 
-  it("tidak membukanya untuk akun yang hanya memegang access.manage", () => {
-    // Bukan sekadar kerapian: kalau layar lebih longgar daripada rutenya, menu akan menuntun orang
-    // ke halaman yang menjawab 403 -- lebih buruk daripada tidak ada menu sama sekali.
+  it("tidak membukanya untuk access.manage sendirian", () => {
+    // Satu kunci, sama persis dengan rutenya. Administrator HC memegang kunci barunya lewat
+    // migrasi 0204 dan akun break-glass lewat ADMIN_PERMISSIONS, jadi tidak ada yang kehilangan
+    // apa pun -- tetapi layar tidak boleh lebih longgar daripada rutenya, kalau tidak menu
+    // menuntun orang ke halaman yang menjawab 403.
     expect(canAccessAdminPath(sesi(["access.manage"]), "/admin/access/aktivasi")).toBe(false);
   });
 
@@ -199,32 +201,80 @@ describe("siapa yang boleh membuka pantauan aktivasi", () => {
   });
 });
 
+import { adminMobileItems, lencanaKelompok, permittedGroups } from "@/layouts/AdminShell";
+
 /**
- * Kerangka admin dibaca sebagai teks: repo ini tidak memakai jsdom, dan yang perlu dijaga adalah
- * dua keputusan yang mudah hilang saat kerangka disentuh -- butir navigasinya ada, dan lencananya
- * menempel pada butir itu, bukan pada Akun & Akses yang tidak pernah dilihat Kepala HC.
+ * Diuji lewat `permittedGroups` dan `adminMobileItems`, bukan dengan membaca berkas kerangka
+ * sebagai teks: uji teks tetap hijau walau butirnya diletakkan di kelompok yang tidak pernah
+ * terlihat, dan justru itu yang perlu dijaga di sini.
  */
-const adminShell = readFileSync(
-  fileURLToPath(new URL("../layouts/AdminShell.tsx", import.meta.url)),
-  "utf8",
-);
+function butir(session: AuthSession | null) {
+  return permittedGroups(session).flatMap((group) => group.items.map((item) => item.key));
+}
 
 describe("tempat Kepala HC melihat lencana baru aktif", () => {
-  it("memberi pantauan aktivasi butir navigasinya sendiri", () => {
-    expect(adminShell).toContain('href: "/admin/access/aktivasi"');
-    expect(adminShell).toContain('key: "activation"');
+  it("memberi Kepala HC butir Pantauan aktivasi, dan hanya itu di kelompok Sistem", () => {
+    const kepala = butir(sesi(["activation.monitor.read", "organization.manage"]));
+    expect(kepala).toContain("activation");
+    // Akun & Akses tetap tertutup: izin barunya baca pantauan, bukan pengelolaan akses.
+    expect(kepala).not.toContain("access");
   });
 
-  it("menempelkan lencana pada butir pantauan, bukan pada Akun & Akses", () => {
-    // Kepala HC tidak memegang access.manage, jadi butir "access" tidak tampil untuknya sama
-    // sekali; lencana yang menempel ke sana tidak akan pernah muncul untuknya.
-    const baris = adminShell.split("\n").find((item) => item.includes("badge: lencana"));
-    expect(baris).toBeDefined();
-    expect(baris).toContain('"activation"');
-    expect(baris).not.toContain('"access"');
+  it("tidak mengambil apa pun dari Administrator HC", () => {
+    const admin = butir(sesi(["access.manage", "activation.monitor.read"]));
+    expect(admin).toContain("access");
+    expect(admin).toContain("activation");
   });
 
-  it("mengambil lencana dengan jalur yang dijaga kunci baca itu", () => {
-    expect(adminShell).toContain('canAccessAdminPath(current, "/admin/access/aktivasi")');
+  it("menempelkan lencana pada kelompok yang Kepala HC benar-benar lihat", () => {
+    // Kepala HC tidak memegang access.manage, jadi butir Akun & Akses tidak tampil untuknya sama
+    // sekali; lencana yang menempel pada kelompok itu tidak akan pernah muncul untuknya.
+    const kelompokKepala = permittedGroups(sesi(["activation.monitor.read"]))
+      .filter((group) => lencanaKelompok(group, "2 baru aktif"));
+    expect(kelompokKepala).toHaveLength(1);
+    expect(kelompokKepala[0]!.items.map((item) => item.key)).toContain("activation");
+    expect(kelompokKepala[0]!.items.map((item) => item.key)).not.toContain("access");
+  });
+
+  it("tidak menampilkan lencana bila tidak ada yang baru aktif", () => {
+    const kelompok = permittedGroups(sesi(["activation.monitor.read"]))[0]!;
+    expect(lencanaKelompok(kelompok, undefined)).toBeUndefined();
+  });
+
+  it("tidak menempelkan lencana pada kelompok tanpa butir Pantauan aktivasi", () => {
+    expect(lencanaKelompok({ items: [{ key: "access" }, { key: "employees" }] }, "2 baru aktif")).toBeUndefined();
+  });
+
+  it("memberinya tab bilah bawah di ponsel", () => {
+    const flat = permittedGroups(sesi(["activation.monitor.read"]))
+      .flatMap((group) => group.items.map((item) => ({ ...item, active: item.key === "activation" })));
+    const bawah = adminMobileItems(flat as never, "activation");
+    expect(bawah.map((item) => item.key)).toContain("activation");
+    expect(bawah.find((item) => item.key === "activation")!.active).toBe(true);
+  });
+
+  it("tidak menyorot apa pun untuk Kepala HC bila halaman mengirim kunci lama", () => {
+    // AdminActivationMonitorPage dulu mengirim active="access". Butir itu tidak tampil untuk
+    // Kepala HC sama sekali, jadi tidak ada satu pun tab yang tersorot -- dan breadcrumb jatuh
+    // ke kelompok yang salah. Karena itu halaman sekarang mengirim active="activation".
+    const kunci = (active: string) => permittedGroups(sesi(["activation.monitor.read"]))
+      .flatMap((group) => group.items.map((item) => ({ ...item, active: item.key === active })));
+    expect(adminMobileItems(kunci("access") as never, "access").some((item) => item.active)).toBe(false);
+    expect(adminMobileItems(kunci("activation") as never, "activation")
+      .find((item) => item.key === "activation")!.active).toBe(true);
+  });
+});
+
+describe("halaman pantauan menyorot butirnya sendiri", () => {
+  it("mengirim active=\"activation\", bukan kunci lama", () => {
+    // Satu-satunya cara memeriksanya tanpa DOM: prop itu literal di berkas halaman. Dengan
+    // active="access" tidak ada butir yang tersorot untuk Kepala HC -- butir itu tidak tampil
+    // untuknya -- dan breadcrumb jatuh ke kelompok yang salah.
+    const halaman = readFileSync(
+      fileURLToPath(new URL("../pages/AdminActivationMonitorPage.tsx", import.meta.url)),
+      "utf8",
+    );
+    expect(halaman).toContain('active="activation"');
+    expect(halaman).not.toContain('active="access"');
   });
 });

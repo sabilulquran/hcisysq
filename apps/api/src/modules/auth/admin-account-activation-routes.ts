@@ -117,9 +117,12 @@ export async function registerAccountActivationAdminRoutes(
   const mailDeliveryReader = createHubClient(config);
 
   /**
-   * AUTH-MON-001: pembaca pantauan aktivasi. Kuncinya di luar `ADMIN_PERMISSIONS`, jadi tidak bisa
-   * lewat `requirePermissionsFromCookie` yang hanya menerima kunci di dalamnya -- sama seperti
-   * `access.accounts.temporary_reactivate` di `temporary-reactivation-routes.ts`.
+   * AUTH-MON-001: pembaca pantauan aktivasi -- `activation.monitor.read` ATAU `access.manage`.
+   *
+   * Satu kunci. Akun break-glass tetap sampai ke sini karena kunci itu ada di dalam
+   * `ADMIN_PERMISSIONS`, yang dibaca kompatibilitas Super Admin lama -- bukan karena rutenya
+   * menerima kunci kedua. Manifest AUTH-011 tidak bisa menyatakan "salah satu dari dua kunci",
+   * dan matriks per-persona benar menolak rute yang lebih longgar daripada yang ditulisnya.
    *
    * Mengembalikan juga apakah pembacanya boleh bertindak. Kepala HC melihat daftar yang sama
    * tetapi tidak mengirim apa pun, dan layar perlu mengetahuinya supaya tidak menawarkan tombol
@@ -133,12 +136,13 @@ export async function registerAccountActivationAdminRoutes(
       const session = await auth.getSession(readCookie(request.headers.cookie, AUTH_COOKIE_NAME));
       if (!session) throw new AuthError(401, "UNAUTHENTICATED", "Sesi tidak ditemukan atau sudah berakhir.");
       const context = await auth.getAuthorizationContext(session.principal);
-      if (!context.organizationPermissions.includes(ACTIVATION_MONITOR_READ_PERMISSION)) {
+      const boleh = context.organizationPermissions;
+      if (!boleh.includes(ACTIVATION_MONITOR_READ_PERMISSION)) {
         throw new AuthError(403, "FORBIDDEN", "Akun ini tidak memiliki izin administrasi yang diperlukan.");
       }
       return {
         principal: session.principal,
-        canManage: context.organizationPermissions.includes("access.manage"),
+        canManage: boleh.includes("access.manage"),
       };
     } catch (error) {
       if (error instanceof AuthError) {

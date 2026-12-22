@@ -23,8 +23,12 @@ describe("kalimatKiriman", () => {
     expect(kalimat).toContain("tidak terlihat dari sini");
   });
 
-  it("mengingatkan bahwa diterima server bukan berarti dibaca pegawai", () => {
-    expect(kalimatKiriman(dasar)).toContain("spam");
+  it("membedakan diterima server surat kita dari sampai ke kotak masuk pegawai", () => {
+    // Keluhan owner 22 Des 2026: satu surel dijawab 250 OK dan tetap tidak pernah sampai.
+    const kalimat = kalimatKiriman(dasar);
+    expect(kalimat).toContain("Server surat kita menerima");
+    expect(kalimat).toContain("belum berarti sampai");
+    expect(kalimat).toContain("spam");
   });
 
   it("menyebut kodenya ketika server menolak", () => {
@@ -33,10 +37,15 @@ describe("kalimatKiriman", () => {
     expect(kalimat).toContain("kirim ulang");
   });
 
-  it("menandai penolakan dan kegagalan sebagai buruk, penyerahan sebagai belum pasti", () => {
+  it("menandai penolakan dan kegagalan sebagai buruk", () => {
     expect(nadaKiriman({ ...dasar, status: "rejected" })).toBe("buruk");
     expect(nadaKiriman({ ...dasar, status: "failed" })).toBe("buruk");
     expect(nadaKiriman({ ...dasar, transport: "keycloak", status: "handed_to_keycloak" })).toBe("belum-pasti");
-    expect(nadaKiriman(dasar)).toBe("baik");
+  });
+
+  it("tidak menghijaukan surel yang baru diterima server surat kita", () => {
+    // Hijau terbaca "sampai", dan itulah yang membuat HC berhenti mencari. Yang diketahui hanya
+    // bahwa server surat kita menerimanya; sisanya tidak tercatat di mana pun.
+    expect(nadaKiriman(dasar)).toBe("belum-pasti");
   });
 });

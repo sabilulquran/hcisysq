@@ -7,7 +7,6 @@ import {
   bolehBuatTautanWhatsApp,
   labelVerifikasiKontak,
   perluPeringatanSetelAktif,
-  ringkasanHasilAktivasi,
 } from "@/pages/AdminAccessPage";
 import type { AuthSession, PrincipalType } from "@/types/hcis";
 
@@ -138,7 +137,9 @@ describe("AUTH-002-INVITE activation controls", () => {
       />,
     );
     expect(html).toContain("Kirim ulang aktivasi");
-    expect(html).toContain("Email Akun SQ terkirim");
+    // Bukan "terkirim": yang diketahui hanya bahwa server surat kita menerimanya.
+    expect(html).toContain("diserahkan ke server surat");
+    expect(html).not.toContain("Email Akun SQ terkirim");
     expect(html).toContain("nomor HP pegawai kosong");
   });
 });
@@ -187,31 +188,6 @@ describe("AUTH-002-INVITE menyetel Aktif pada pegawai yang belum aktivasi", () =
     // Tanpa Akun SQ, Aktif memang bermakna: kata sandi lokal yang membuat orang bisa masuk.
     expect(perluPeringatanSetelAktif(invited, "active", false)).toBe(false);
     expect(perluPeringatanSetelAktif({ principalType: "FOUNDATION_BOARD", status: "invited" }, "active", true)).toBe(false);
-  });
-});
-
-describe("AUTH-002-INVITE panel hasil aktivasi", () => {
-  it("menyebut kegagalan sebagai kegagalan, dan tidak menjanjikan login yang tak bisa terjadi", () => {
-    const panel = ringkasanHasilAktivasi("failed", "Synthetic Employee");
-    expect(panel.gagal).toBe(true);
-    expect(panel.judul).toContain("GAGAL");
-    // Janji ini yang paling menyesatkan saat email gagal: login pertama itulah yang mustahil.
-    expect(panel.penutup).toBeNull();
-    // "Coba kirim ulang nanti" mengirim HC ke pengulangan yang menempuh jalur sama.
-    expect(panel.saranEmail).not.toContain("Coba kirim ulang");
-    expect(panel.saranEmail).toContain("Admin Platform");
-  });
-
-  it("membiarkan hasil yang berhasil apa adanya", () => {
-    const panel = ringkasanHasilAktivasi("sent", "Synthetic Employee");
-    expect(panel.gagal).toBe(false);
-    expect(panel.judul).not.toContain("GAGAL");
-    expect(panel.penutup).toContain("Aktif otomatis");
-  });
-
-  it("memperlakukan status yang dilewati seperti hasil biasa, bukan kegagalan", () => {
-    // skipped berarti langkahnya tidak ditempuh, bukan bahwa pegawainya buntu.
-    expect(ringkasanHasilAktivasi("skipped", "Synthetic Employee").gagal).toBe(false);
   });
 });
 

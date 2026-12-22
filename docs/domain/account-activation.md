@@ -106,7 +106,7 @@ Di production HCIS memakai Akun SQ (`AUTH_MODE=oidc`), sehingga link aktivasi lo
 ### Keputusan desain
 
 - Kata sandi Akun SQ hanya dibuat di halaman Akun SQ (Keycloak) melalui link yang dibuat dan dikirim **oleh Keycloak sendiri** ke email pegawai (tindakan `VERIFY_EMAIL` + `UPDATE_PASSWORD`, berlaku 12 jam, alur HUB-IMPL-013 yang sudah aktif). HCIS dan SQ Hub tidak pernah memegang link itu, token, atau kata sandi.
-- WhatsApp (Kirim SQ) membawa pemberitahuan **tanpa rahasia**: akun sudah disiapkan, email Akun SQ dikirim ke alamat tersamar, alamat HCIS untuk masuk, dan petunjuk menghubungi HC bila email tidak datang. Link pembuat kata sandi tidak pernah dikirim lewat WhatsApp, karena hanya Keycloak yang dapat membuatnya dan ia hanya mengirimkannya lewat email. `DRAFT`: bila banyak pegawai tanpa email, link sekali pakai milik SQ Hub yang juga dikirim lewat WhatsApp dapat dibuat sebagai lanjutan; perlu keputusan owner karena SQ Hub lalu ikut menangani kata sandi.
+- WhatsApp (Kirim SQ) membawa pemberitahuan **tanpa rahasia**: akun sudah disiapkan, email Akun SQ dikirim ke alamat tersamar, alamat HCIS untuk masuk, dan petunjuk menghubungi HC bila email tidak datang. Pesan undangan ini tidak membawa link pembuat kata sandi. Link itu ada pada jalur tersendiri: AUTH-003-WA di bawah, tautan Akun SQ yang sejak 22 Desember 2026 dikirim HCIS sendiri lewat WhatsApp. (`DRAFT` lama yang menanyakan apakah jalur itu boleh ada sudah dijawab owner 2026-12-18.)
 - Pemetaan identitas HCIS ↔ Akun SQ memakai `issuer + sub` persis yang dikembalikan SQ Hub untuk **employee id HCIS yang sama** (`hcis:employee:<uuid>`, atribut `hcisEmployeeId` di Keycloak). Email tidak pernah dipakai untuk mengikat identitas.
 
 ### Aktor, izin, prasyarat
@@ -205,21 +205,66 @@ bukan di Keycloak. Tanpa jalur lain, pegawai itu tidak punya cara membuat kata s
 Keputusan owner 2026-12-18: *"ya ga masalah sih aktivasi hcis tapi linknya pake akun SQ untuk
 awal"*. Tombolnya tetap di panel HC di HCIS; tautan yang dibuka pegawai adalah tautan Akun SQ.
 
+### Pengiriman otomatis (keputusan owner 2026-12-22)
+
+Kata-kata owner: *"yg wa aktivasi kenapa dibuat copas manual ngga otomatis"*. Sejak 22 Desember
+2026 tombolnya **mengirim sendiri** lewat Kirim SQ ke nomor WhatsApp pegawai. Salin-tempel tinggal
+sebagai jalan cadangan ketika pengiriman tidak terjadi.
+
+**Kiriman otomatis lebih aman daripada salin-tempel, bukan sekadar lebih enak.** Tautan itu
+kredensial: ia membuat kata sandi Akun SQ siapa pun yang memegangnya. Pada alur salin-tempel ia
+melewati layar HC, papan klip, dan jendela WhatsApp Web — tiga tempat yang tidak satu pun bisa
+dijamin HCIS, dan tiga tempat tambahan tempat ia bisa tertinggal. Pada alur otomatis tidak ada
+manusia yang pernah memegangnya: HCIS menerimanya dari Akun SQ, menyerahkannya ke Kirim, dan
+melupakannya. Karena itu jawaban rutenya **tidak memuat tautan sama sekali** ketika pengiriman
+berhasil.
+
+Batas yang tidak berubah: **satu pegawai per tekanan tombol.** Tidak ada tombol "kirim ke semua",
+dan tidak ada jalan di kode ini yang mengirim ke lebih dari satu orang sekaligus — larangan owner
+atas kiriman massal tetap berlaku seluruhnya.
+
 ### Apa yang HCIS lakukan, dan apa yang tidak
 
-HCIS **meminta** satu tautan ke SQ Hub dan **menampilkannya sekali** beserta pesan siap salin. HCIS
-tidak menyimpan tokennya, tidak membuat laman kata sandi, dan tidak menulis apa pun ke Keycloak —
-ADR-0006 R-1 menaruh `manage-users` pada principal SQ Hub, bukan HCIS.
+HCIS **meminta** satu tautan ke SQ Hub lalu **mengirimkannya** lewat Kirim. HCIS tidak menyimpan
+tokennya, tidak membuat laman kata sandi, dan tidak menulis apa pun ke Keycloak — ADR-0006 R-1
+menaruh `manage-users` pada principal SQ Hub, bukan HCIS.
 
 | Titik | Perilaku |
 |---|---|
-| `POST /admin/access/accounts/:accountId/activation-link` | izin `access.manage`; hanya `EMPLOYEE` berstatus Disiapkan, pegawai aktif, NIP terisi, **nomor WhatsApp terisi**, dan `identity_subject` sudah ada (Kirim aktivasi sudah pernah dijalankan). Menjawab `{url, expiresAt, expiresInHours, maskedPhone, message}`. |
-| Panel Akun & Akses | tombol **Buat tautan aktivasi (untuk WhatsApp)** berdiri **di samping** Kirim aktivasi, bukan menggantikannya. Tautan tampil sekali, dengan peringatan bahwa tautan itu memberi kemampuan membuat kata sandi sehingga hanya boleh dikirim ke nomor pegawai itu sendiri. |
-| Pengiriman WhatsApp | **manual, satu per satu, oleh HC**. HCIS menyiapkan teksnya; HCIS tidak mengirimkannya. |
-| Audit | `account.activation.link.issued` — siapa, untuk akun mana, nomor tersamar, kapan kedaluwarsa. Tidak pernah tautannya, tidak pernah tokennya, tidak pernah nomor utuhnya. |
+| `POST /admin/access/accounts/:accountId/activation-link` | izin `access.manage`; hanya `EMPLOYEE` berstatus Disiapkan, pegawai aktif, NIP terisi, **nomor WhatsApp terisi**, dan `identity_subject` sudah ada (Kirim aktivasi sudah pernah dijalankan). Menjawab `{delivery, expiresAt, expiresInHours, maskedPhone}`; `url`, `message`, `reason`, dan `reasonCode` **hanya** pada `delivery: "manual"`. |
+| Pengiriman WhatsApp | **otomatis lewat Kirim SQ**, satu pegawai per tekanan tombol. `ref` `auth003:<accountId>:activation-link`; kunci idempoten diturunkan dari tautannya, sehingga percobaan ulang atas tautan yang sama tidak menggandakan pesan sedangkan tautan baru selalu terkirim. |
+| Jalan cadangan | `delivery: "manual"` dengan `reasonCode` `WHATSAPP_DRY_RUN` (adapter `log`), `WHATSAPP_NOT_ALLOWLISTED`, `WHATSAPP_REJECTED`, atau `WHATSAPP_UNAVAILABLE`. Barulah tautan dan pesannya dikembalikan, bersama kalimat yang mengatakan pegawai **belum menerima apa pun**. Adapter `log` tidak pernah disebut "terkirim". |
+| Isi pesan | **satu pesan saja, dan ia tidak menyuruh membuka email.** Tautannya sudah ada di pesan itu; baris terakhirnya justru membatalkan pesan undangan yang mungkin lebih dulu sampai ("bila Anda pernah menerima pesan yang menyuruh membuka email …, abaikan saja"). |
+| Panel Akun & Akses | tombol **Buat tautan aktivasi (untuk WhatsApp)** berdiri **di samping** Kirim aktivasi, bukan menggantikannya. Hasilnya muncul sebagai dialog di tengah layar (§Dialog hasil). |
+| Audit | `account.activation.link.issued` — siapa, untuk akun mana, nomor tersamar, kapan kedaluwarsa, dan `delivery` (`sent`/`manual`) beserta `reasonCode`-nya. Tidak pernah tautannya, tidak pernah tokennya, tidak pernah nomor utuhnya. |
 
 Angka jam di pesan berasal dari `expiresInHours` jawaban SQ Hub, bukan angka yang diketik di HCIS,
 jadi teksnya tidak bisa menjanjikan masa berlaku yang berbeda dari tautannya.
+
+Aturan yang sudah owner tetapkan tetap berlaku seutuhnya: tautan yang dipakai lewat WhatsApp
+menandai WhatsApp terverifikasi, dan begitu satu tautan dipakai, tautan lain untuk orang yang sama
+kedaluwarsa. Keduanya dijalankan Akun SQ (HUB-IMPL-027), bukan HCIS.
+
+### Daftar penerima WhatsApp (HUB-IMPL-027)
+
+Diperiksa di production 22 Desember 2026: `WHATSAPP_RECIPIENT_MODE=all`, sehingga
+`whatsappAllowlist()` menjawab `null` dan **tidak seorang pun tertahan** — tiga entri yang masih
+tertinggal di `WHATSAPP_ALLOWLIST` tidak berpengaruh apa pun. Pembatasan NIP percobaan tidak lagi
+berlaku, jadi tidak ada yang perlu dibuka. Kodenya tetap menghormati mode `allowlist` bila kelak
+dinyalakan lagi: NIP di luar daftar menjadi `WHATSAPP_NOT_ALLOWLISTED`, bukan diam-diam gagal.
+
+### Dialog hasil (keputusan owner 2026-12-22)
+
+Kata-kata owner: *"kalau di desktop masih munculnya di atas, bukan pop up"*. Hasil "Kirim aktivasi"
+dan "Buat tautan" dulu berdiri sebagai kotak di puncak halaman; pada daftar akun yang panjang HC
+sudah menggulir jauh ke bawah saat menekan tombolnya, tidak melihat apa-apa, dan menyimpulkan
+tombolnya tidak berbuat apa-apa.
+
+Sekarang keduanya muncul sebagai dialog di tengah layar (di bawah 640 px merapat ke bawah layar,
+seperti dialog lain di HCIS), berisi: berhasil atau gagal, ke mana dikirim dengan alamat atau nomor
+tersamar, dan langkah berikutnya. Menutupnya mengembalikan fokus ke tombol yang membukanya, yaitu
+baris pegawai itu. Pada jalur cadangan, kotak salin ada **di dalam** dialog itu — bukan lagi di
+puncak halaman.
 
 ### Jalur `password_hash` lama: tetap tertutup
 

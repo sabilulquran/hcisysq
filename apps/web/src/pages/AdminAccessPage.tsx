@@ -9,6 +9,7 @@ import { AdminShell } from "@/layouts/AdminShell";
 import {
   AccountActivationApiError,
   createActivationLink,
+  type ActivationLinkResult,
   issueAccountActivation,
   prepareBoardAccount,
   readMailDeliveries,
@@ -16,10 +17,10 @@ import {
   type ActivationInvitationResult,
 } from "@/lib/accountActivation";
 import { RiwayatKirimanSurel } from "@/components/RiwayatKirimanSurel";
-import { KotakTautanAktivasi } from "@/components/access/KotakTautanAktivasi";
+import { DialogHasilAktivasi } from "@/components/access/DialogHasilAktivasi";
+import { isiDialogTautan, isiDialogUndangan } from "@/components/access/hasilAktivasi";
 import type { TautanAktivasi } from "@/components/access/tautanAktivasi";
 import { Toast } from "@/components/Toast";
-import { useSorotHasil } from "@/components/sorotHasil";
 import { useKabar } from "@/components/useKabar";
 import type { KirimanSurel } from "@/lib/mailDelivery";
 import { AdminApiError } from "@/lib/adminEmployees";
@@ -107,7 +108,9 @@ function roleScopes(role: AccessRole | undefined): Scope[] {
 
 // AUTH-002-INVITE: what HC sees per channel after "Kirim aktivasi". Contacts arrive masked.
 const EMAIL_RESULT: Record<ActivationInvitationResult["emailStatus"], string> = {
-  sent: "Email Akun SQ terkirim",
+  // Bukan "terkirim": yang diketahui adalah server surat kita menerimanya (keluhan owner 22 Des
+  // 2026). Kata "terkirim" membuat HC berhenti mencari ketika surelnya tidak pernah sampai.
+  sent: "Email Akun SQ diserahkan ke server surat; belum tentu sampai ke kotak masuk",
   not_needed: "Akun SQ sudah punya kata sandi, email tidak diperlukan",
   failed: "Email gagal dikirim",
 };
@@ -128,33 +131,6 @@ function invitationSummaryLine(invitation: NonNullable<AccessAdminResponse["acco
   return `Aktivasi dikirim ${when}: ${EMAIL_RESULT[invitation.emailStatus]}; ${WHATSAPP_RESULT[invitation.whatsappStatus] ?? invitation.whatsappStatus}.`;
 }
 
-/**
- * AUTH-002-INVITE: what the activation result panel says. A total failure is not drawn as calmly
- * as a success, and it does not close with the sentence about the account activating on first
- * sign-in -- that sign-in is exactly what cannot happen.
- */
-export function ringkasanHasilAktivasi(
-  emailStatus: string,
-  accountName: string,
-): { gagal: boolean; judul: string; saranEmail: string; penutup: string | null } {
-  if (emailStatus === "failed") {
-    return {
-      gagal: true,
-      judul: `Aktivasi ${accountName} GAGAL — ia belum bisa masuk`,
-      // "Coba kirim ulang nanti" sent HC into a repeat that takes the same path and fails the
-      // same way; the account is reachable only once someone looks at Akun SQ.
-      saranEmail: ". Mengirim ulang kemungkinan besar gagal dengan cara yang sama, jadi minta Admin Platform memeriksa Akun SQ orang ini dulu."
-        + " Jangan menyetel akun ini Aktif sebagai jalan pintas: itu tidak memberinya kata sandi, jadi ia tetap tidak bisa masuk.",
-      penutup: null,
-    };
-  }
-  return {
-    gagal: false,
-    judul: `Aktivasi untuk ${accountName}`,
-    saranEmail: ".",
-    penutup: "Akun menjadi Aktif otomatis saat pegawai pertama kali masuk HCIS dengan Akun SQ.",
-  };
-}
 
 /**
  * AUTH-002-INVITE: whether setting this account Aktif needs HC to be warned first. True only for
@@ -253,6 +229,8 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     nomor: number;
   } | null>(null);
   const nomorHasilKirim = useRef(0);
+  // AUTH-003-WA: hasil kedua tombol aktivasi, sebagai dialog di tengah layar.
+  const [hasilTautan, setHasilTautan] = useState<{ nama: string; hasil: ActivationLinkResult } | null>(null);
   const usesInvitation = data.activationMethod === "invitation";
   const [busy, setBusy] = useState(false);
   const [includeInactive, setIncludeInactive] = useState(false);
@@ -261,9 +239,6 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
    * yang panjang spanduk itu tidak pernah terlihat oleh pemakai yang sudah menggulir ke bawah.
    */
   const { toast, setNotice: kabarBerhasil, setError: kabarGalat, hapusKabar } = useKabar();
-  // Kotak hasil "Kirim aktivasi" berdiri di atas daftar; tarik pandangan ke sana, seperti kotak
-  // tautan aktivasi, supaya pemakai yang sudah menggulir tahu ke mana harus melihat.
-  const kotakHasilKirim = useSorotHasil<HTMLElement>(invitationResult ? String(invitationResult.nomor) : null);
   const [seatChecks, setSeatChecks] = useState<RoleSeatChecksResponse | null>(null);
   const [seatError, setSeatError] = useState<string | null>(null);
 
@@ -436,16 +411,22 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     hapusKabar();
     try {
       const result = await createActivationLink(account.id);
-      setActivationLink({
-        accountId: account.id,
-        url: result.url,
-        expiresAt: result.expiresAt,
-        message: result.message,
-        maskedPhone: result.maskedPhone,
-      });
-      kabarBerhasil(
-        `Tautan aktivasi dibuat. Kirim ke ${result.maskedPhone} sendiri lewat WhatsApp; tautan sebelumnya untuk akun ini sudah tidak berlaku.`,
-      );
+      // Hasilnya berdiri sebagai dialog di tengah layar, bukan kotak di puncak halaman: pada
+      // daftar akun yang panjang HC sudah menggulir jauh ke bawah saat menekan tombolnya.
+      setHasilTautan({ nama: name, hasil: result });
+      if (result.delivery === "manual") {
+        setActivationLink({
+          accountId: account.id,
+          url: result.url,
+          expiresAt: result.expiresAt,
+          message: result.message,
+          maskedPhone: result.maskedPhone,
+        });
+      } else {
+        // Terkirim: tidak ada tautan untuk disalin, dan kotak salin yang lama -- bila masih
+        // terbuka dari penekanan sebelumnya -- harus hilang, karena tautannya sudah gugur.
+        setActivationLink(null);
+      }
     } catch (cause) {
       kabarGalat(
         cause instanceof AccountActivationApiError ? cause.message : "Tautan aktivasi gagal dibuat.",
@@ -577,52 +558,33 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     <>
       <Toast toast={toast} onTutup={hapusKabar} />
 
-      {invitationResult ? (
-        <section
-          ref={kotakHasilKirim}
-          tabIndex={-1}
-          className={
-            ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).gagal
-              ? "mb-5 rounded-2xl border border-danger-line bg-danger-soft p-4"
-              : "mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4"
-          }
-          aria-live="polite"
-        >
-          <p className={ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).gagal ? "text-sm font-bold text-danger-ink" : "text-sm font-bold text-brand-heading"}>
-            {ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).judul}
-          </p>
-          <ul className="mt-2 space-y-1 text-xs leading-5 text-foreground">
-            <li>
-              {EMAIL_RESULT[invitationResult.result.emailStatus]}
-              {invitationResult.result.emailStatus === "sent"
-                ? ` ke ${invitationResult.result.maskedEmail}. Tautan pembuat kata sandi berlaku ${invitationResult.result.emailLinkHours} jam.`
-                : ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).saranEmail}
-            </li>
-            <li>
-              {WHATSAPP_RESULT[invitationResult.result.whatsappStatus]}
-              {invitationResult.result.whatsappStatus === "sent" && invitationResult.result.maskedPhone
-                ? ` ke ${invitationResult.result.maskedPhone}.`
-                : "."}
-            </li>
-            {invitationResult.result.hubAccess === "revoked" ? (
-              <li className="font-semibold text-danger-ink">
-                Akses HCIS orang ini di Admin SQ pernah dicabut. Admin Platform perlu memberi akses lagi sebelum ia bisa masuk.
-              </li>
-            ) : null}
-          </ul>
-          {ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).penutup ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              {ringkasanHasilAktivasi(invitationResult.result.emailStatus, invitationResult.accountName).penutup}
-            </p>
-          ) : null}
-        </section>
+      {hasilTautan ? (
+        <DialogHasilAktivasi
+          isi={isiDialogTautan(hasilTautan.nama, hasilTautan.hasil)}
+          {...(hasilTautan.hasil.delivery === "manual"
+            ? {
+                salinan: {
+                  url: hasilTautan.hasil.url,
+                  message: hasilTautan.hasil.message,
+                  onSalinTautan: () => void copyActivationLink(),
+                  onSalinPesan: () => void copyActivationMessage(),
+                },
+              }
+            : {})}
+          onTutup={() => setHasilTautan(null)}
+        />
       ) : null}
 
-      {activationLink ? (
-        <KotakTautanAktivasi
-          tautan={activationLink}
-          onSalinTautan={() => void copyActivationLink()}
-          onSalinPesan={() => void copyActivationMessage()}
+      {invitationResult ? (
+        <DialogHasilAktivasi
+          isi={isiDialogUndangan({
+            nama: invitationResult.accountName,
+            emailStatus: invitationResult.result.emailStatus,
+            maskedEmail: invitationResult.result.maskedEmail,
+            emailLinkHours: invitationResult.result.emailLinkHours,
+            hubAccess: invitationResult.result.hubAccess,
+          })}
+          onTutup={() => setInvitationResult(null)}
         />
       ) : null}
 

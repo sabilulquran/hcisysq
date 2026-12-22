@@ -3902,24 +3902,44 @@ paths:
         status invited whose Akun SQ already exists (send the invitation first) and whose WhatsApp
         number is on file. Requires access.manage. HCIS asks SQ Hub (HUB-IMPL-027) for the link; the
         token, the password page and the write to Keycloak all live in Akun SQ. The link is single use,
-        expires in expiresInHours, and retires any earlier link for that account. HCIS shows it once
-        and keeps nothing; sending is manual, one employee at a time, by HC.
+        expires in expiresInHours, and retires any earlier link for that account. HCIS keeps nothing.
+        Owner decision 22 Dec 2026: HCIS sends the link itself, over Kirim, to the employee's WhatsApp
+        number — one employee per call, never a batch. On that path the response carries NO link and no
+        message: the link is a credential, and nobody but the employee ever holds it. url and message
+        appear only when delivery is manual, i.e. the send did not happen and reason says why.
       parameters:
         - { name: accountId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '201':
-          description: The link, when it expires, and a ready-to-send message with the number masked
+          description: >
+            Whether the link was sent, when it expires, and the masked number. On the manual fallback
+            only, the link and the ready-to-send message as well.
           content:
             application/json:
               schema:
                 type: object
-                required: [url, expiresAt, expiresInHours, maskedPhone, message]
+                required: [delivery, expiresAt, expiresInHours, maskedPhone]
                 properties:
-                  url: { type: string, format: uri }
+                  delivery:
+                    type: string
+                    enum: [sent, manual]
+                    description: sent = Kirim accepted the message and no link is returned.
                   expiresAt: { type: string, format: date-time }
                   expiresInHours: { type: integer }
                   maskedPhone: { type: string }
-                  message: { type: string }
+                  url:
+                    type: string
+                    format: uri
+                    description: Manual fallback only. A credential — never log, audit or store it.
+                  message:
+                    type: string
+                    description: Manual fallback only. The WhatsApp text for HC to paste; contains the link.
+                  reason:
+                    type: string
+                    description: Manual fallback only. Why the message was not sent, for HC to read.
+                  reasonCode:
+                    type: string
+                    enum: [WHATSAPP_DRY_RUN, WHATSAPP_NOT_ALLOWLISTED, WHATSAPP_REJECTED, WHATSAPP_UNAVAILABLE]
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }

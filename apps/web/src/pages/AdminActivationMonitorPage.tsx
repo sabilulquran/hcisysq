@@ -5,6 +5,8 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { DialogHasilAktivasi } from "@/components/access/DialogHasilAktivasi";
+import { isiDialogTautan, isiDialogUndangan, type IsiDialog } from "@/components/access/hasilAktivasi";
 import { Toast } from "@/components/Toast";
 import { useKabar } from "@/components/useKabar";
 import { AdminShell } from "@/layouts/AdminShell";
@@ -59,7 +61,10 @@ export function AdminActivationMonitorPage() {
   const [busyAccount, setBusyAccount] = useState<string | null>(null);
   // UI-TOAST-001: hasil tindakan melayang di sudut layar, bukan spanduk di puncak halaman yang
   // tidak akan terlihat oleh HC yang sudah menggulir jauh ke bawah.
-  const { toast, setNotice, setError, hapusKabar } = useKabar();
+  const { toast, setError, hapusKabar } = useKabar();
+  // AUTH-003-WA: hasil tindakan berdiri di tengah layar. Pada daftar sepanjang ini HC sudah
+  // menggulir jauh ke bawah saat menekan tombolnya, dan hasil di puncak halaman tidak terlihat.
+  const [hasil, setHasil] = useState<IsiDialog | null>(null);
 
   const load = async (next: { scope?: ActivationMonitorScope; q?: string; page?: number } = {}) => {
     setLoading(true);
@@ -108,15 +113,31 @@ export function AdminActivationMonitorPage() {
   const jalankan = async (row: ActivationMonitorRow, aksi: "invitation" | "link") => {
     setBusyAccount(row.accountId);
     try {
+      const nama = row.employeeName ?? row.employeeNumber ?? "pegawai ini";
       if (aksi === "invitation") {
-        const hasil = await sendActivationInvitation(row.accountId);
-        setNotice(`Aktivasi dikirim untuk ${row.employeeName ?? row.employeeNumber ?? "pegawai ini"}: surel ${hasil.emailStatus}.`);
+        const jawaban = await sendActivationInvitation(row.accountId);
+        setHasil(isiDialogUndangan({
+          nama,
+          emailStatus: jawaban.emailStatus,
+          maskedEmail: jawaban.maskedEmail,
+          emailLinkHours: jawaban.emailLinkHours,
+          hubAccess: jawaban.hubAccess,
+        }));
       } else {
-        const hasil = await createActivationLink(row.accountId);
-        // Tautannya sendiri tidak ditampilkan di daftar ini: ia kredensial, dan daftar ini dibuka
-        // di layar yang bisa dilihat orang lain. Pembuatannya dilakukan dari Akun & Akses, yang
-        // menampilkannya satu kali beserta pesan siap salin.
-        setNotice(`Tautan WhatsApp baru dibuat untuk ${hasil.maskedPhone}. Salin pesannya dari Akun & akses.`);
+        const jawaban = await createActivationLink(row.accountId);
+        if (jawaban.delivery === "sent") {
+          setHasil(isiDialogTautan(nama, jawaban));
+        } else {
+          // Tautan dan pesannya tidak ditampilkan di layar ini: ia kredensial, dan daftar ini
+          // dibuka di layar yang bisa dilihat orang lain. Menyalinnya dilakukan dari Akun &
+          // akses, yang membuka pegawai itu sendirian.
+          setHasil({
+            nada: "perhatian",
+            judul: `Tautan untuk ${nama} dibuat, tetapi belum terkirim`,
+            kalimat: [jawaban.reason, `Nomor tujuan: ${jawaban.maskedPhone}.`],
+            langkah: "Buka Akun & akses untuk pegawai ini, tekan tombol yang sama di sana, lalu salin pesannya dari dialog yang muncul.",
+          });
+        }
       }
       await load({});
     } catch (cause) {
@@ -136,6 +157,7 @@ export function AdminActivationMonitorPage() {
       description="Siapa yang sudah bisa masuk, siapa yang masih menunggu, dan sudah berapa lama. Angkanya menghitung seluruh pegawai aktif yang punya akun, bukan hanya yang tampak di halaman ini."
     >
       <Toast toast={toast} onTutup={hapusKabar} />
+      {hasil ? <DialogHasilAktivasi isi={hasil} onTutup={() => setHasil(null)} /> : null}
 
       {ringkasan ? (
         <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

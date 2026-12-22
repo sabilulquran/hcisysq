@@ -26,7 +26,11 @@ export function kalimatKiriman(kiriman: KirimanSurel): string {
   }
   const kode = kiriman.errorCode ? ` (${kiriman.errorCode})` : "";
   if (kiriman.status === "sent") {
-    return `Server surat menerima surel ini${kode}. Diterima server bukan berarti sudah dibaca pegawai; bisa jadi masuk folder spam.`;
+    // Dua hal yang berbeda, dan layar ini tidak boleh menyebutnya sama (keluhan owner 22 Des
+    // 2026): yang diketahui adalah server surat **kita** menerima surel ini. Apakah ia sampai ke
+    // kotak masuk pegawai tidak terlihat dari sini sama sekali -- pada 22 Des 2026 satu surel
+    // dijawab 250 OK dan tetap tidak pernah muncul di kotak masuk penerimanya.
+    return `Server surat kita menerima surel ini${kode}, lalu meneruskannya. Itu belum berarti sampai ke kotak masuk pegawai: bisa tertahan di server penerima atau masuk folder spam, dan kejadian itu tidak tercatat di mana pun.`;
   }
   if (kiriman.status === "rejected") {
     return `Server surat menolak surel ini${kode}. Alamatnya perlu diperiksa, lalu kirim ulang.`;
@@ -34,8 +38,14 @@ export function kalimatKiriman(kiriman: KirimanSurel): string {
   return `Pengiriman tidak berhasil${kode}. Coba kirim ulang; bila terus gagal, server suratnya yang bermasalah.`;
 }
 
+/**
+ * Warna garis di tepi catatan.
+ *
+ * `sent` **tidak** hijau. Hijau terbaca "sampai", padahal yang diketahui hanya bahwa server surat
+ * kita menerimanya; hijau itulah yang membuat HC berhenti mencari ketika surel tidak sampai.
+ * Hijau hanya untuk apa yang benar-benar terbukti dari sisi penerima: tautannya dipakai.
+ */
 export function nadaKiriman(kiriman: KirimanSurel): "baik" | "belum-pasti" | "buruk" {
   if (kiriman.status === "rejected" || kiriman.status === "failed") return "buruk";
-  if (kiriman.transport === "keycloak" || kiriman.transport === "log") return "belum-pasti";
-  return "baik";
+  return "belum-pasti";
 }

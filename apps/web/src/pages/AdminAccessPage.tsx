@@ -1,8 +1,9 @@
 import { getCurrentSession } from "@/lib/auth";
 import { canAccessAdminPath, canManageRoleAssignments, hasPermission } from "@/lib/authorization";
-import { KeyRound, ShieldCheck, UserPlus, UsersRound } from "lucide-react";
+import { ExternalLink, KeyRound, ShieldCheck, UserPlus, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { SQ_HUB_URL } from "@/lib/sqCore";
 import { PaginationBar } from "@/components/PaginationBar";
 import { TemporaryReactivationPanel } from "@/components/employment/TemporaryReactivationPanel";
 import { AdminShell } from "@/layouts/AdminShell";
@@ -11,7 +12,6 @@ import {
   createActivationLink,
   type ActivationLinkResult,
   issueAccountActivation,
-  prepareBoardAccount,
   readMailDeliveries,
   sendActivationInvitation,
   type ActivationInvitationResult,
@@ -214,7 +214,6 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
   const [startsOn, setStartsOn] = useState("");
   const [endsOn, setEndsOn] = useState("");
   const [reason, setReason] = useState("");
-  const [boardEmail, setBoardEmail] = useState("");
   const [activationLink, setActivationLink] = useState<TautanAktivasi | null>(null);
   // HUB-IMPL-028: riwayat kiriman surel satu akun, dibuka atas permintaan HC.
   const [riwayatKiriman, setRiwayatKiriman] = useState<{
@@ -340,44 +339,6 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     }
   };
 
-  const submitBoardAccount = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!boardEmail.trim()) return;
-    setBusy(true);
-    hapusKabar();
-    try {
-      const account = await prepareBoardAccount(boardEmail.trim());
-      if (usesInvitation) {
-        // AUTH-002: with Akun SQ an Organ Yayasan account is activated by mapping its Akun SQ
-        // identity, never by a local password link.
-        setBoardEmail("");
-        kabarBerhasil(
-          "Akun Organ Yayasan disiapkan. Aktivasinya lewat Akun SQ: identitas Akun SQ dipetakan oleh Admin Platform, lalu status diubah menjadi Aktif.",
-        );
-        await reload();
-        return;
-      }
-      const activation = await issueAccountActivation(account.id);
-      setActivationLink({
-        accountId: account.id,
-        url: new URL(activation.activationPath, window.location.origin).toString(),
-        expiresAt: activation.expiresAt,
-        message: null,
-        maskedPhone: null,
-      });
-      setBoardEmail("");
-      kabarBerhasil("Akun Organ Yayasan disiapkan dan tautan aktivasi siap dibagikan.");
-      await reload();
-    } catch (cause) {
-      kabarGalat(
-        cause instanceof AccountActivationApiError
-          ? cause.message
-          : "Akun Organ Yayasan gagal disiapkan.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
 
   /**
    * AUTH-003-WA: the fallback when the activation e-mail does not arrive. HC makes the link here
@@ -636,25 +597,24 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       {canPrepareBoard ? (
       <section className="mt-5 rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-base font-bold text-brand-heading">Akun Organ Yayasan</h2>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">
-          Akun ini terpisah dari data pegawai. Setelah aktif, akun ini masuk ke dashboard Organ Yayasan.
+        <p className="mt-1 text-sm leading-6 text-foreground">
+          Akun Organ Yayasan tidak dibuat dari sini. Buka SQ Hub → Admin → Organ Yayasan, lalu pilih Tambah anggota lalu jalur
+          <strong> Belum punya Akun SQ</strong>: di sana Akun SQ dibuat, surel aktivasinya dikirim, dan akses
+          aplikasinya diberikan sekaligus.
         </p>
-        <form onSubmit={submitBoardAccount} className="mt-4 flex flex-col gap-3 sm:flex-row">
-          <input
-            type="email"
-            value={boardEmail}
-            onChange={(event) => setBoardEmail(event.target.value)}
-            placeholder="email@contoh.id"
-            className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 text-sm"
-          />
-          <button
-            type="submit"
-            disabled={busy || !boardEmail.trim()}
-            className="h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50"
-          >
-            {usesInvitation ? "Siapkan akun" : "Siapkan akun & tautan aktivasi"}
-          </button>
-        </form>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+          Formulir lama di tempat ini dicabut karena tidak membuat Akun SQ dan tidak mengirim surel apa pun.
+        </p>
+        <a
+          href={`${SQ_HUB_URL}/admin/organ`}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2"
+        >
+          Buka Organ Yayasan di SQ Hub
+          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          <span className="sr-only">(terbuka di tab baru)</span>
+        </a>
       </section>
       ) : null}
 

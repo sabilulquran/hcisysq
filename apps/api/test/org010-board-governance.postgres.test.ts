@@ -715,6 +715,58 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
     });
   });
 
+  // ORGAN-ACC-001: SQL-nya dijalankan sekali terhadap skema sungguhan. Uji tiruan di
+  // `auth-oidc-identity-mapping.test.ts` menjaga perilakunya, tetapi tidak bisa membuktikan
+  // bahwa INSERT-nya lolos constraint `accounts` -- dan baris inilah yang memberi akses Organ.
+  describe("ORGAN-ACC-001 createBoardAccount terhadap skema sungguhan", () => {
+    async function dalamTransaksi<T>(operasi: (service: OidcIdentityMappingService) => Promise<T>): Promise<T> {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const hasil = await operasi(new OidcIdentityMappingService(client));
+        await client.query("COMMIT");
+        return hasil;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally { client.release(); }
+    }
+
+    it("menyisipkan baris yang aktif dan tertaut, dan memberi akses Organ", async () => {
+      const surel = `organ.baru.${randomUUID()}@example.invalid`;
+      const subject = `subject-organ-${randomUUID()}`;
+      const hasil = await dalamTransaksi((service) =>
+        service.createBoardAccount({ email: surel, issuer, subject, apply: true }));
+
+      expect(hasil.status).toBe("created");
+      const baris = (await pool.query(
+        `SELECT principal_type, status, employee_id, identity_issuer, identity_subject
+           FROM accounts WHERE id = $1`, [hasil.account.id])).rows[0];
+      expect(baris).toMatchObject({
+        principal_type: "FOUNDATION_BOARD", status: "active", employee_id: null,
+        identity_issuer: issuer, identity_subject: subject,
+      });
+      // Dan inilah akibatnya yang sebenarnya: baris ini saja sudah membuka Ringkasan Yayasan.
+      const audit = (await pool.query(
+        `SELECT user_agent FROM auth_audit_events
+          WHERE account_id = $1 AND event_type = 'auth.oidc.board_account_created'`, [hasil.account.id])).rows;
+      expect(audit).toHaveLength(1);
+      expect(audit[0].user_agent).toBe("operator-cli:map-oidc-identity");
+    });
+
+    it("menolak surel yang sudah dipakai, tanpa meninggalkan baris", async () => {
+      const ada = await addActor(`bentrok_${randomUUID().slice(0, 8)}`, "FOUNDATION_BOARD");
+      const surel = (await pool.query("SELECT email FROM accounts WHERE id=$1", [ada.principal.id])).rows[0].email;
+      const sebelum = Number((await pool.query("SELECT count(*) FROM accounts")).rows[0].count);
+
+      await expect(dalamTransaksi((service) =>
+        service.createBoardAccount({ email: surel, issuer, subject: `subject-${randomUUID()}`, apply: true })))
+        .rejects.toMatchObject({ code: "EMAIL_ALREADY_USED" });
+
+      expect(Number((await pool.query("SELECT count(*) FROM accounts")).rows[0].count)).toBe(sebelum);
+    });
+  });
+
   describe("ORG-010-I identity hand-over", () => {
     async function inTransaction<T>(operation: (service: OidcIdentityMappingService) => Promise<T>): Promise<T> {
       const client = await pool.connect();

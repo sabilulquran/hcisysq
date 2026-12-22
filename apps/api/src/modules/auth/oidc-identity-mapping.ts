@@ -6,6 +6,7 @@ import { z } from "zod";
 const accountIdSchema = z.string().uuid();
 const issuerSchema = z.string().url().max(2048);
 const subjectSchema = z.string().min(1).max(512);
+const emailSchema = z.string().email().max(320);
 
 export interface OidcIdentityRef {
   issuer: string;
@@ -29,7 +30,9 @@ export type OidcIdentityMappingStatus =
   | "replaced"
   | "would_clear"
   | "cleared"
-  | "already_clear";
+  | "already_clear"
+  | "would_create"
+  | "created";
 
 export interface OidcIdentityMappingResult {
   status: OidcIdentityMappingStatus;
@@ -52,7 +55,8 @@ export class OidcIdentityMappingError extends Error {
       | "SOURCE_HAS_NO_IDENTITY"
       | "TARGET_NOT_ELIGIBLE"
       | "TARGET_ALREADY_MAPPED"
-      | "SAME_ACCOUNT",
+      | "SAME_ACCOUNT"
+      | "EMAIL_ALREADY_USED",
     message: string,
   ) {
     super(message);
@@ -138,6 +142,92 @@ export class OidcIdentityMappingService {
     await this.audit(previousIdentity ? "auth.oidc.identity_mapping_replaced" : "auth.oidc.identity_mapped", account);
 
     return this.result(previousIdentity ? "replaced" : "mapped", account, previousIdentity, identity);
+  }
+
+  /**
+   * ORGAN-ACC-001 — satu-satunya cara membuat account Organ Yayasan di HCIS.
+   *
+   * Formulir lama di Admin Akses membuat baris tanpa identitas: ia lahir mati, tidak bisa dipakai
+   * siapa pun, dan alamatnya terkunci untuk percobaan berikutnya. Di sini baris itu **lahir sudah
+   * tertaut** ke identitas Akun SQ yang nyata, jadi keadaan tersebut tidak bisa terjadi: tanpa
+   * `issuer` + `subject` yang sah, tidak ada baris yang dibuat.
+   *
+   * Dengan `apply: true`, pemanggil **wajib** sudah membuka transaksi: `pg_advisory_xact_lock`
+   * ikut umur transaksi, dan sisipan baris beserta catatan auditnya harus jatuh bersama.
+   *
+   * Urutannya: Akun SQ orang itu dibuat lebih dulu di SQ Hub → Admin → Organ Yayasan →
+   * Tambah anggota, jalur "Belum punya Akun SQ", yang mengirim surel aktivasinya. Perintah ini lalu memberi mereka pijakan di HCIS.
+   */
+  async createBoardAccount(input: {
+    email: string;
+    issuer: string;
+    subject: string;
+    apply: boolean;
+  }): Promise<OidcIdentityMappingResult> {
+    const email = emailSchema.parse(input.email).toLowerCase();
+    const identity = {
+      issuer: issuerSchema.parse(input.issuer),
+      subject: subjectSchema.parse(input.subject),
+    };
+
+    if (input.apply) {
+      await this.client.query("SELECT pg_advisory_xact_lock(hashtext('hcis-oidc-identity-mapping'))");
+    }
+
+    // Dua tabrakan yang mungkin, dan keduanya harus dikatakan dengan jelas -- bukan diulang
+    // sebagai "sudah memiliki akun" seperti formulir lama.
+    const existing = await this.findAccountByEmail(email, input.apply);
+    if (existing) {
+      throw new OidcIdentityMappingError(
+        "EMAIL_ALREADY_USED",
+        `Alamat ${email} sudah dipakai account ${existing.id} (${existing.principalType}, ${existing.status})`
+          + `${existing.identitySubject ? ", sudah tertaut Akun SQ" : ", belum tertaut Akun SQ"}.`
+          + " Tautkan account itu dengan perintah map, jangan buat yang baru.",
+      );
+    }
+    const owner = await this.findIdentityOwner(identity);
+    if (owner) {
+      throw new OidcIdentityMappingError(
+        "IDENTITY_ALREADY_ASSIGNED",
+        `Identitas Akun SQ itu sudah dipakai account ${owner.id}.`,
+      );
+    }
+
+    const account: AccountMappingRow = {
+      id: randomUUID(),
+      email,
+      principalType: "FOUNDATION_BOARD",
+      // Aktif sejak lahir: orangnya sudah punya Akun SQ dan sudah bisa masuk. Status `invited`
+      // pada baris yang sudah tertaut hanya akan menjadi penghalang yang tidak berarti apa-apa.
+      status: "active",
+      identityIssuer: identity.issuer,
+      identitySubject: identity.subject,
+    };
+
+    if (!input.apply) {
+      return this.result("would_create", account, null, identity);
+    }
+
+    await this.client.query(
+      `
+        INSERT INTO accounts (
+          id, employee_id, email, principal_type, status, identity_issuer, identity_subject
+        ) VALUES ($1, NULL, $2, 'FOUNDATION_BOARD', 'active', $3, $4)
+      `,
+      [account.id, account.email, identity.issuer, identity.subject],
+    );
+    // Temuan review: lewat `audit()` biasa, satu-satunya catatan bahwa account pemberi akses
+    // Organ Yayasan lahir tidak menyebut siapa pun dan tidak menyebut dari mana. Ditandai seperti
+    // `handOver`, supaya jejaknya setidaknya menunjuk perintah operator yang membuatnya.
+    await this.client.query(
+      `
+        INSERT INTO auth_audit_events (id, account_id, event_type, email, user_agent)
+        VALUES ($1, $2, 'auth.oidc.board_account_created', $3, 'operator-cli:map-oidc-identity')
+      `,
+      [randomUUID(), account.id, account.email],
+    );
+
+    return this.result("created", account, null, identity);
   }
 
   async clear(input: {
@@ -305,6 +395,26 @@ export class OidcIdentityMappingService {
         LIMIT 1
       `,
       [accountId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  private async findAccountByEmail(email: string, lock: boolean): Promise<AccountMappingRow | null> {
+    const result = await this.client.query<AccountMappingRow>(
+      `
+        SELECT
+          id,
+          email,
+          principal_type AS "principalType",
+          status,
+          identity_issuer AS "identityIssuer",
+          identity_subject AS "identitySubject"
+        FROM accounts
+        WHERE lower(email) = lower($1)
+        ${lock ? "FOR UPDATE" : ""}
+        LIMIT 1
+      `,
+      [email],
     );
     return result.rows[0] ?? null;
   }

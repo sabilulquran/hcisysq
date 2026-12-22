@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { canManageRoleAssignments } from "@/lib/authorization";
 import type { AccessAdminResponse } from "@/lib/adminOrgAccess";
@@ -152,21 +153,36 @@ describe("AUTH-002 local activation hidden in Akun SQ mode", () => {
     status: "invited" as const, employeeNumber: null, employeeName: null, employeeStatus: null, unitName: null, assignments: [],
   };
 
-  it("offers no local link for an invited Organ Yayasan account and prepares it without one", () => {
+  it("offers no local link for an invited Organ Yayasan account", () => {
     const html = renderToStaticMarkup(
       <AdminAccessWorkspace session={governance} data={{ ...data, activationMethod: "invitation", accounts: [invitedBoard] }} onDataChange={() => undefined} />,
     );
     expect(html).not.toContain("Buat tautan aktivasi");
-    expect(html).toContain(">Siapkan akun</button>");
-    expect(html).not.toContain("tautan aktivasi</button>");
   });
 
-  it("keeps the Organ Yayasan link in local mode", () => {
-    const html = renderToStaticMarkup(
-      <AdminAccessWorkspace session={governance} data={{ ...data, activationMethod: "link", accounts: [invitedBoard] }} onDataChange={() => undefined} />,
-    );
-    expect(html).toContain("Buat tautan aktivasi");
-    expect(html).toContain("Siapkan akun &amp; tautan aktivasi");
+  it("tidak menawarkan pembuatan akun Organ di mode mana pun (ORGAN-ACC-001)", () => {
+    // Dulu ada tombol "Siapkan akun" di sini, dan di mode lokal "Siapkan akun & tautan aktivasi".
+    // Keduanya menulis baris tanpa Akun SQ; keputusan owner 22 Des 2026 mencabutnya, jadi tidak
+    // ada mode yang boleh menghidupkannya kembali.
+    for (const activationMethod of ["invitation", "link"] as const) {
+      const html = renderToStaticMarkup(
+        <AdminAccessWorkspace session={governance} data={{ ...data, activationMethod, accounts: [invitedBoard] }} onDataChange={() => undefined} />,
+      );
+      // Diperiksa menurut bentuknya, bukan ejaan tombolnya: formulir yang dihidupkan kembali
+      // dengan label lain pun harus merah. Yang diperiksa hanya bagian Organ Yayasan, karena
+      // halaman ini masih punya formulir lain yang sah (pencarian).
+      // Tanpa ini, judul yang berpindah membuat irisannya kosong dan ketiga penegakan di
+      // bawah lulus atas untaian kosong.
+      expect(html).toContain("Akun Organ Yayasan");
+      const bagian = html.slice(html.indexOf("Akun Organ Yayasan"));
+      const organ = bagian.slice(0, bagian.indexOf("</section>"));
+      expect(organ).not.toContain("<form");
+      expect(organ).not.toContain('type="email"');
+      expect(organ).not.toContain("<input");
+      expect(html).not.toContain(">Siapkan akun</button>");
+      // Dan di tempatnya: ke mana harus pergi.
+      expect(html).toContain("/admin/organ");
+    }
   });
 });
 
@@ -221,5 +237,23 @@ describe("AUTH-003-WA tombol tautan aktivasi untuk WhatsApp", () => {
       whatsapp: "WhatsApp terverifikasi",
       email: "Email belum terverifikasi",
     });
+  });
+});
+
+describe("ORGAN-ACC-001 akun Organ Yayasan tidak dibuat dari HCIS", () => {
+  const sumber = readFileSync(new URL("./AdminAccessPage.tsx", import.meta.url), "utf8");
+
+  it("tidak lagi punya formulir yang membuat akun Organ", () => {
+    // Formulir itu menulis baris tanpa Akun SQ dan tanpa surel, lalu menjawab berhasil. Dua kali
+    // owner terjebak: tekanan pertama membuat baris mati, tekanan kedua ditolak "Email tersebut
+    // sudah memiliki akun."
+    expect(sumber).not.toContain("prepareBoardAccount");
+    expect(sumber).not.toContain("submitBoardAccount");
+    expect(sumber).not.toContain("boardEmail");
+  });
+
+  it("mengarahkan ke halaman SQ Hub yang benar", () => {
+    expect(sumber).toContain("/admin/organ");
+    expect(sumber).toContain("Belum punya Akun SQ");
   });
 });

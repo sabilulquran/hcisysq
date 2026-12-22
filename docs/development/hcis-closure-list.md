@@ -568,6 +568,16 @@ Butir di bagian ini adalah yang harus benar sebelum ~97 pegawai diberi akses. Bu
 | **Langkah berikutnya** | Rilis `main` lewat OPS-MI8-REL-001 dengan pengaman teknis yang biasa: dry-run bersih, backup sebelum migrasi, gate kandidat, rollback bila verifikasi gagal, tidak pada jam 19 UTC, laporan sesudahnya. Kesembilan migrasi diterapkan dalam satu rilis. |
 | **Kriteria selesai** | Catatan `production-release-verification-<tanggal>-<sha>.md` baru dengan `verify OK` dan migrasi tertinggi `0182` (angka ini mengikuti daftar migrasi di §4, bukan cacah PR). |
 
+### W17 — Pembuatan akun Organ Yayasan (ORGAN-ACC-001)
+
+| | |
+|---|---|
+| **Status** | **Dirilis 2026-12-22.** `hcis-776177f0-20261222`, cutover 13:48 WIB (06:48 UTC). Formulir "Siapkan akun Organ Yayasan" di Admin Akses dicabut; rutenya menjawab `410`. |
+| **Mengapa** | Formulir itu (peninggalan Agustus 2026, sebelum Akun SQ) menulis baris `accounts` FOUNDATION_BOARD `invited` tanpa identitas dan tanpa mengirim apa pun, lalu menjawab `201`. Barisnya lahir mati dan mengunci alamatnya. Owner terjebak dua kali, yang kedua 22 Des 2026. |
+| **Penggantinya** | Akun SQ dibuat di SQ Hub → Admin → Organ Yayasan → Tambah anggota, jalur **"Belum punya Akun SQ"** (di sana surel aktivasinya dikirim dan akses aplikasinya diberikan). Account HCIS-nya menyusul dengan `map-oidc-identity --create-board-account`, yang melahirkan baris **sudah tertaut dan aktif**, sehingga keadaan "terundang tanpa identitas" tidak bisa terjadi lagi. |
+| **Bukti bertanggal** | `docs/development/production-release-verification-2026-12-22-776177f0.md`: dry-run bersih, tanpa migrasi tertunda, gate kandidat PASS, 11 verify PASS, tanpa rollback. Terbukti **disajikan** lewat URL publik (`assets/index-C6pqEVIs.js` memuat label barunya), bukan sekadar terpasang. Dua putaran review independen, keduanya menemukan cacat nyata — termasuk bahwa pencabutan tanpa pengganti akan menutup satu-satunya cara membuat baris Organ di HCIS. |
+| **Yang masih terbuka** | Baris `humancap…` masih `invited` tanpa identitas dan dipakai 6 `organization_incumbencies`; ia perlu **ditautkan** (bukan dihapus) setelah Akun SQ-nya dibuat di SQ Hub. Baris `yayasans…` `active` tanpa identitas, dibiarkan. Pembuatan anggota Organ ujung-ke-ujung lewat UI SQ Hub belum pernah dijalankan oleh agent: rutenya menuntut sesi admin manusia. |
+
 ### W16 — Kelompok hak cuti pegawai
 
 | | |

@@ -16,6 +16,30 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { ApiConfig } from "../src/config/env.js";
 import { registerAccountActivationAdminRoutes } from "../src/modules/auth/admin-account-activation-routes.js";
 
+/**
+ * AUTH-MON-001: izin yang dipegang pembaca pada uji yang sedang berjalan. Rute pantauan membaca
+ * `getAuthorizationContext` sendiri -- kuncinya di luar `ADMIN_PERMISSIONS`, jadi tidak lewat
+ * `requirePermissionsFromCookie` -- sehingga di sinilah peran Kepala HC bisa ditiru.
+ */
+const izinPembaca: { keys: string[] } = { keys: ["activation.monitor.read", "access.manage"] };
+
+vi.mock("../src/modules/auth/service.js", async (original) => {
+  const actual = await original<typeof import("../src/modules/auth/service.js")>();
+  class AuthServiceStub extends actual.AuthService {
+    // Menghormati cookie-nya, supaya 401 benar-benar berarti "tidak ada sesi" dan bukan "tidak
+    // ada izin" -- keduanya jawaban yang berbeda, dan nama cookie yang salah dipakai harus merah.
+    async getSession(token: string | null) {
+      return token === "sesi-sintetis"
+        ? ({ principal: { id: "00000000-0000-4000-8000-0000000000aa", email: "pembaca@example.invalid", principalType: "EMPLOYEE" } } as never)
+        : (null as never);
+    }
+    async getAuthorizationContext() {
+      return { organizationPermissions: izinPembaca.keys } as never;
+    }
+  }
+  return { ...actual, AuthService: AuthServiceStub };
+});
+
 vi.mock("../src/modules/auth/authorization.js", async (original) => ({
   ...(await original<typeof import("../src/modules/auth/authorization.js")>()),
   requirePermissionsFromCookie: vi.fn(async () => ({
@@ -53,6 +77,7 @@ interface MonitorBody {
     lastSentAt: string | null; activatedAt: string | null; linkExpiresAt: string | null;
   }>;
   pagination: { page: number; pageSize: number; total: number; pageCount: number };
+  canManage: boolean;
   summary: {
     employeesWithAccount: number; active: number; waiting: number;
     expired: number; neverSent: number; blocked: number; recentlyActive: number;
@@ -80,8 +105,10 @@ describe.skipIf(!allowed)("AUTH-MON-001 pantauan aktivasi (PostgreSQL)", () => {
     return instance;
   }
 
+  const KUKI = { cookie: "hcis_session=sesi-sintetis" };
+
   async function ask(query = ""): Promise<MonitorBody> {
-    const response = await app.inject({ method: "GET", url: `/admin/access/activation-monitor${query}` });
+    const response = await app.inject({ method: "GET", url: `/admin/access/activation-monitor${query}`, headers: KUKI });
     // Badannya ikut ditampilkan supaya kegagalan bisa dibaca tanpa menjalankan ulang, tetapi yang
     // ditegakkan tetap kodenya: badan yang kebetulan memuat "200" tidak boleh meluluskan uji.
     if (response.statusCode !== 200) throw new Error(`${response.statusCode} ${response.body.slice(0, 400)}`);
@@ -273,7 +300,7 @@ describe.skipIf(!allowed)("AUTH-MON-001 pantauan aktivasi (PostgreSQL)", () => {
 
   it("tidak pernah mengirimkan tautan aktivasinya sendiri", async () => {
     await pegawai({ number: "MON0071", invitedDaysAgo: 1, linkIssuedHoursAgo: 1 });
-    const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor?scope=all" });
+    const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor?scope=all", headers: KUKI });
     // Tautan itu kredensial, dan HCIS memang tidak pernah menyimpannya. Dijaga di sini supaya
     // penambahan bidang di kemudian hari tidak diam-diam membocorkannya.
     expect(response.body).not.toContain("#t=");
@@ -284,7 +311,7 @@ describe.skipIf(!allowed)("AUTH-MON-001 pantauan aktivasi (PostgreSQL)", () => {
   it("lencana menghitung hanya aktivasi pegawai yang masih baru", async () => {
     await pegawai({ number: "MON0081", accountStatus: "active", invitedDaysAgo: 4, activatedDaysAgo: 2 });
     await pegawai({ number: "MON0082", accountStatus: "active", invitedDaysAgo: 60, activatedDaysAgo: 40 });
-    const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor/badge" });
+    const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor/badge", headers: KUKI });
     expect(response.statusCode).toBe(200);
     const badan = response.json() as { recentlyActive: number; latestActivatedAt: string | null; days: number };
     expect(badan.recentlyActive).toBe(1);
@@ -294,14 +321,69 @@ describe.skipIf(!allowed)("AUTH-MON-001 pantauan aktivasi (PostgreSQL)", () => {
 
   it("lencana diam ketika belum ada yang aktif", async () => {
     await pegawai({ number: "MON0091", invitedDaysAgo: 3 });
-    const badan = (await app.inject({ method: "GET", url: "/admin/access/activation-monitor/badge" }))
+    const badan = (await app.inject({ method: "GET", url: "/admin/access/activation-monitor/badge", headers: KUKI }))
       .json() as { recentlyActive: number; latestActivatedAt: string | null };
     expect(badan.recentlyActive).toBe(0);
     expect(badan.latestActivatedAt).toBeNull();
   });
 
   it("menolak saringan yang tidak dikenal, bukan diam-diam menampilkan semuanya", async () => {
-    const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor?scope=semua" });
+    const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor?scope=semua", headers: KUKI });
     expect(response.statusCode).toBe(400);
+  });
+
+  describe("siapa yang boleh melihatnya (AUTH-MON-001, keputusan owner 22 Des 2026)", () => {
+    afterEach(() => { izinPembaca.keys = ["activation.monitor.read", "access.manage"]; });
+
+    it("Kepala HC membacanya dengan activation.monitor.read saja, dan tidak ditawari tombol kirim", async () => {
+      izinPembaca.keys = ["activation.monitor.read"];
+      await pegawai({ number: "901", accountCreatedDaysAgo: 30 });
+      const body = await ask("?scope=all");
+      expect(body.rows.length).toBeGreaterThan(0);
+      // Yang menolak tetap rutenya; `canManage` hanya supaya layar tidak menawarkan 403.
+      expect(body.canManage).toBe(false);
+    });
+
+    it("Administrator HC melihat daftar yang sama dan boleh bertindak", async () => {
+      await pegawai({ number: "902", accountCreatedDaysAgo: 30 });
+      const body = await ask("?scope=all");
+      expect(body.canManage).toBe(true);
+    });
+
+    it("menolak access.manage sendirian", async () => {
+      // Satu kunci. Administrator HC memegang kunci barunya lewat migrasi 0204 dan akun
+      // break-glass lewat ADMIN_PERMISSIONS, jadi tidak ada yang kehilangan apa pun; tetapi
+      // rutenya memeriksa kunci itu, bukan access.manage.
+      izinPembaca.keys = ["access.manage"];
+      const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor", headers: KUKI });
+      expect(response.statusCode).toBe(403);
+    });
+
+    it("memberi lencana kepada pembaca yang hanya memegang kunci baca", async () => {
+      // Sisi positifnya diuji terpisah: kalau kelak penjaga lencana dipersempit menjadi
+      // access.manage, Kepala HC kehilangan lencananya tanpa satu uji pun berubah merah.
+      izinPembaca.keys = ["activation.monitor.read"];
+      const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor/badge", headers: KUKI });
+      expect(response.statusCode).toBe(200);
+    });
+
+    it("menolak akun yang tidak memegang satu pun dari kedua kunci", async () => {
+      izinPembaca.keys = ["employees.read.all"];
+      const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor", headers: KUKI });
+      expect(response.statusCode).toBe(403);
+    });
+
+    it("menjaga lencana dengan kunci yang sama", async () => {
+      izinPembaca.keys = ["employees.read.all"];
+      const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor/badge", headers: KUKI });
+      expect(response.statusCode).toBe(403);
+    });
+
+    it("menjawab 401 tanpa cookie, bukan 403", async () => {
+      // Dua jawaban yang berbeda: 401 "tidak ada sesi", 403 "sesi sah tanpa izin". Tanpa uji ini
+      // nama cookie yang salah dipakai akan lolos sebagai 401 yang kebetulan benar.
+      const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor" });
+      expect(response.statusCode).toBe(401);
+    });
   });
 });

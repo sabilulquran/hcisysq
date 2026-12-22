@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { AuthError, type AuthPrincipal } from "./service.js";
 import {
   ACCESS_REACTIVATION_PERMISSION,
+  ACTIVATION_MONITOR_READ_PERMISSION,
   LEAVE_BALANCE_ADJUST_PERMISSION,
   ADMIN_PERMISSIONS, ANNOUNCEMENT_PERMISSIONS, BOARD_READ_PERMISSION, BOARD_VIEWER_ROLE_KEY,
   GOVERNANCE_PAYROLL_READ_PERMISSION, GOVERNANCE_PAYROLL_READER_ROLE_KEY,
@@ -58,6 +59,10 @@ const HCIS_PERMISSIONS: readonly string[] = [
   ...EMPLOYEE_CARD_PERMISSIONS, ...EMPLOYEE_DOCUMENT_PERMISSIONS, ...WORK_ARRANGEMENT_PERMISSIONS,
   ACCESS_REACTIVATION_PERMISSION,
   LEAVE_BALANCE_ADJUST_PERMISSION,
+  // AUTH-MON-001: tanpa baris ini kedua peran yang memegangnya (human_capital_admin dan
+  // human_capital_lead) berhenti bisa diberikan sama sekali -- peran yang membawa satu izin di
+  // luar daftar ini ditolak seluruhnya, bukan izinnya saja yang disaring.
+  ACTIVATION_MONITOR_READ_PERMISSION,
   "employees.read.unit", "attendance.read.unit",
   "leave.approve", "leave.hc.approve", ...REPORT_PERMISSIONS, BOARD_READ_PERMISSION,
   ...PAYROLL_PERMISSIONS,

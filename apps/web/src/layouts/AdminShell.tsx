@@ -19,6 +19,7 @@ import {
   Fingerprint,
   IdCard,
   KeyRound,
+  UserRoundCheck,
   LayoutDashboard,
   ListChecks,
   Settings2,
@@ -78,6 +79,7 @@ export type AdminNavKey =
   | "payroll-salary-simulation"
   | "reports"
   | "access"
+  | "activation"
   | "services";
 
 type AdminNavItem = {
@@ -178,7 +180,13 @@ const navGroups: AdminNavGroup[] = [
   },
   {
     label: "Sistem",
-    items: [{ key: "access", label: "Akun & Akses", href: "/admin/access", icon: KeyRound }],
+    items: [
+      { key: "access", label: "Akun & Akses", href: "/admin/access", icon: KeyRound },
+      // AUTH-MON-001: butirnya sendiri, bukan hanya tautan di dalam Akun & Akses. Kepala HC tidak
+      // memegang access.manage, jadi tanpa ini ia tidak punya satu pun pintu ke pantauan aktivasi
+      // -- dan lencana "baru aktif" tidak punya tempat untuk muncul.
+      { key: "activation", label: "Pantauan aktivasi", href: "/admin/access/aktivasi", icon: UserRoundCheck },
+    ],
   },
   {
     label: "Modul",
@@ -187,7 +195,12 @@ const navGroups: AdminNavGroup[] = [
   },
 ];
 
-function permittedGroups(session: AuthSession | null): AdminNavGroup[] {
+/**
+ * Diekspor supaya aturan "menu siapa memuat apa" dapat diuji dengan sesi sintetis, tanpa router
+ * dan tanpa DOM. Tanpa itu satu-satunya uji yang mungkin adalah membaca berkas ini sebagai teks,
+ * yang tetap hijau walau butirnya diletakkan di kelompok yang tidak pernah terlihat.
+ */
+export function permittedGroups(session: AuthSession | null): AdminNavGroup[] {
   return navGroups
     .map((group) => ({
       ...group,
@@ -271,6 +284,7 @@ const mobileFallbackShortLabels: Partial<Record<AdminNavKey, string>> = {
   "payroll-readiness": "Kesiapan",
   reports: "Laporan",
   access: "Akses",
+  activation: "Aktivasi",
   services: "Modul",
   organization: "Organisasi",
   documents: "Dokumen",
@@ -285,6 +299,21 @@ const mobileFallbackShortLabels: Partial<Record<AdminNavKey, string>> = {
  * sisanya diisi dari menu yang sudah tampil di sidebarnya. Dipisah dari komponen supaya aturannya
  * dapat diuji dengan daftar menu yang sudah disaring izin, tanpa router dan tanpa sesi.
  */
+/**
+ * AUTH-MON-001: kelompok mana yang memakai lencana "baru aktif" -- yang memuat butir Pantauan
+ * aktivasi, karena di sanalah jawabannya.
+ *
+ * Diekspor supaya aturannya dapat diuji. Sebelum keputusan owner 22 Des 2026 lencana menempel pada
+ * kelompok yang memuat Akun & Akses; butir itu menuntut `access.manage`, yang tidak dipegang
+ * Kepala HC, sehingga lencananya tidak akan pernah muncul untuknya.
+ */
+export function lencanaKelompok(
+  group: { items: ReadonlyArray<{ key: string }> },
+  lencana: string | null | undefined,
+): string | undefined {
+  return lencana && group.items.some((item) => item.key === "activation") ? lencana : undefined;
+}
+
 export function adminMobileItems(flat: ShellNavItem[], active: AdminNavKey): ShellNavItem[] {
   const items: ShellNavItem[] = mobileKeys.flatMap(({ key, shortLabel }) => {
     const item = flat.find((entry) => entry.key === key);
@@ -326,7 +355,7 @@ export function AdminShell({ children, active, title, description, previewMode }
       if (!mounted) return;
       if (!canAccessAdminPath(current, "/admin")) { void navigate({ to: "/" }); return; }
       setSession(current);
-      if (canAccessAdminPath(current, "/admin/access")) {
+      if (canAccessAdminPath(current, "/admin/access/aktivasi")) {
         void getActivationBadge()
           .then((value) => { if (mounted) setAktivasiBaru(value); })
           .catch(() => { if (mounted) setAktivasiBaru(null); });
@@ -345,8 +374,7 @@ export function AdminShell({ children, active, title, description, previewMode }
   const lencana = lencanaBaruAktif(aktivasiBaru, dilihat);
   const navigation: ShellNavGroup[] = groups.map((group) => ({
     label: group.label,
-    // Hanya pada kelompok yang memuat Akun & Akses, karena di sanalah tindak lanjutnya berada.
-    badge: lencana && group.items.some((item) => item.key === "access") ? lencana : undefined,
+    badge: lencanaKelompok(group, lencana),
     items: group.items.map((item) => ({
       key: item.key,
       label: item.label,

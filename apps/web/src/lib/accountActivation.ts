@@ -173,6 +173,11 @@ export interface ActivationMonitorResponse {
   };
   recentlyActiveDays: number;
   activationMethod: "link" | "invitation";
+  /**
+   * AUTH-MON-001: apakah pembacanya boleh mengirim aktivasi. Kepala HC membaca daftar yang sama
+   * tanpa memegang `access.manage`; layar tidak menawarkan tombol yang pasti dijawab 403.
+   */
+  canManage: boolean;
 }
 
 export type ActivationMonitorScope = "needs_action" | "recently_active" | "all";

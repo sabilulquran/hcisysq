@@ -167,6 +167,19 @@ describe("rangka aplikasi SQ Suite (SQ-Hub docs/design/sq-core-app-shell.md)", (
     ).toEqual([]);
   });
 
+  it("memakai lebar sidebar yang ditetapkan untuk seluruh SQ Suite", async () => {
+    const styles = await readFile(join(sourceRoot, "styles.css"), "utf8");
+
+    // Syarat 3 di SQ-Hub docs/design/sq-core-app-shell.md: sidebar 248 px (15.5rem) yang
+    // menyempit jadi rel ikon 56 px (w-14) antara 768 dan 1023 px. HCIS sempat memakai 17rem
+    // (272 px) sendiri, sehingga satu ekosistem punya dua lebar sidebar.
+    expect(styles, "--spacing-sidebar harus 15.5rem = 248 px (SQ-Hub sq-core-app-shell.md syarat 3).")
+      .toMatch(/--spacing-sidebar:\s*15\.5rem/);
+
+    const shell = await readFile(join(sourceRoot, "layouts", "CoreShell.tsx"), "utf8");
+    expect(shell, "Rel ikon antara 768 dan 1023 px adalah 56 px (w-14).").toMatch(/w-14[^"]*md:block/);
+  });
+
   it("tidak menyimpan pengecualian navigasi yang sudah tidak ada", async () => {
     const frames = new Set((await rangkaAplikasi()).map((frame) => frame.nama));
     for (const [nama, alasan] of Object.entries(PENGECUALIAN_NAVIGASI)) {

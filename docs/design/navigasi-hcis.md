@@ -8,9 +8,11 @@ aplikasi biar ngga kaya website biasa."*
 
 Artinya untuk HCIS: setiap ruang staf berdiri di atas navigasinya sendiri — sidebar tetap di
 desktop, bilah navigasi bawah di ponsel dengan paling banyak lima slot dan "Lainnya" sebagai slot
-kelima yang membuka lembar dari bawah. Aturan lintas aplikasi ditulis di repository `SQ-Hub`
-(`docs/design/sq-core-app-shell.md`); dokumen ini mencatat penerapannya di HCIS dan apa yang
-dijaga uji.
+kelima yang membuka lembar dari bawah. Aturan lintas aplikasi adalah **syarat 3** di `docs/design/sq-core-app-shell.md`
+repository `SQ-Hub` (merge `5776a1a`): sidebar 248 px yang menyempit jadi rel ikon 56 px antara
+768 dan 1023 px, bilah bawah paling banyak lima slot dengan "Lainnya" yang kelima, urutan sidebar
+boleh berbeda dari urutan bilah bawah, dan bilah bawah tidak boleh menutupi isi terakhir halaman.
+Dokumen ini mencatat penerapannya di HCIS dan apa yang dijaga uji.
 
 ## 1. Di mana navigasinya digambar
 
@@ -18,7 +20,7 @@ dijaga uji.
 
 | | Ponsel (<768 px) | `md` (≥768 px) | `lg` (≥1024 px) |
 |---|---|---|---|
-| Sidebar | tersembunyi | 56 px, ikon saja, nama layar di `title` dan untuk pembaca layar | melebar berlabel (`w-sidebar`) |
+| Sidebar | tersembunyi | rel ikon 56 px, nama layar di `title` dan untuk pembaca layar | 248 px berlabel (`w-sidebar` = `--spacing-sidebar: 15.5rem`); nama panjang turun ke baris kedua, tidak dipotong |
 | Bilah bawah | melayang, 4 tujuan + "Lainnya", menghormati `env(safe-area-inset-bottom)` | tersembunyi | tersembunyi |
 
 Isi konten memakai `pb-32` di ponsel, jadi baris terakhir sebuah daftar tidak pernah tertutup
@@ -81,15 +83,16 @@ keterbacaan.
    tujuannya, ia mengikuti aturan yang sama seperti rangka lain.
 2. **Dua halaman cek publik** (kartu pegawai EMP-012 D-11, sertifikat penghargaan REWARD-001 §9)
    berdiri tanpa navigasi aplikasi: pembacanya tanpa sesi dan tidak punya tujuan lain.
-3. **Nama spesifikasi `UX-NAV-001`** dipakai di repo ini sementara aturan lintas aplikasi masih
-   ditulis di `SQ-Hub`. Bila repository itu menetapkan ID lain, dokumen ini dan komentar kode
-   mengikutinya.
+3. **Nama spesifikasi `UX-NAV-001`** dipakai di repo ini karena aturan di `SQ-Hub` ditulis
+   sebagai "syarat 3" tanpa ID tersendiri. Bila repository itu kelak menetapkan ID lain, dokumen
+   ini dan komentar kode mengikutinya.
 
 ## 6. Apa yang dijaga uji
 
 - `apps/web/src/app-shell.test.ts` — setiap rangka aplikasi di repo ini (berkas yang menggambar
   `<header>` dengan lambang sendiri) wajib punya sidebar desktop dan bilah bawah ponsel, selain
-  yang terdaftar di `PENGECUALIAN_NAVIGASI` beserta alasannya.
+  yang terdaftar di `PENGECUALIAN_NAVIGASI` beserta alasannya; dan lebar sidebar tetap 15.5rem
+  (248 px) dengan rel ikon 56 px, supaya HCIS tidak melenceng sendiri dari ekosistem.
 - `apps/web/src/layouts/CoreShell.test.tsx` — sidebar memuat seluruh tujuan, bilah bawah paling
   banyak lima slot dengan "Lainnya" di slot kelima, area aman dihormati, konten tidak tertutup,
   dan tujuan yang tidak masuk bilah tetap terjangkau dari lembar "Lainnya".

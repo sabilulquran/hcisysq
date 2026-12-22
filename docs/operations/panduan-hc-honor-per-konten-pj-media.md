@@ -33,16 +33,16 @@ Slip akan memuat baris `PJ_MEDIA` sebesar `jumlah × tarif`, dengan keterangan "
 6. Honor per konten ikut menjadi dasar rata-rata upah **THR** (`payroll-thr.md` H4), tanpa
    pengaturan tambahan.
 
-## Yang perlu diisi agar Santi Trisnawati bisa digaji lewat HCIS
+## Yang perlu diisi agar S.T. bisa digaji lewat HCIS
 
-Santi Trisnawati — Kreator Konten Lepas, Taman Tahfizh, kategori `LEPAS`, Perjanjian Kerja
+S.T. — Kreator Konten Lepas, Taman Tahfizh, kategori `LEPAS`, Perjanjian Kerja
 10.057/YSQ/VI/2026 (9 Juli 2026 s.d. 30 Juni 2027), honor **Rp40.000 per konten** yang
 diselesaikan dan disetujui. Perpindahan kategorinya sudah tercatat; profil kompensasinya
 **masih kosong** dan sengaja tidak diisi oleh pekerjaan ini.
 
 Yang harus HC lakukan, berurutan:
 
-1. **Buka profil kompensasi** untuk kepegawaian Santi (tab Profil kompensasi), berlaku sejak
+1. **Buka profil kompensasi** untuk kepegawaian S.T. (tab Profil kompensasi), berlaku sejak
    tanggal yang HC tentukan, dengan sekurang-kurangnya:
    - *Tarif per konten Pj. Media*: `40000`;
    - *Bank*, *Nomor rekening*, *Nama pemilik rekening* — tanpa ini periode ditahan
@@ -54,12 +54,12 @@ Yang harus HC lakukan, berurutan:
 2. **Pastikan NIK tercatat** bila bukti potong diperlukan (`TAX_IDENTITY_MISSING` hanya
    peringatan).
 3. **Setiap periode gaji**, setelah rekap konten diverifikasi, isi input periode *Jumlah konten
-   Pj. Media* untuk Santi — angka konten, bukan rupiah. Isi `0` bila tidak ada.
-4. Jangan mengisi "Insentif Pj. Media (rupiah)" untuk Santi.
+   Pj. Media* untuk S.T. — angka konten, bukan rupiah. Isi `0` bila tidak ada.
+4. Jangan mengisi "Insentif Pj. Media (rupiah)" untuk S.T..
 
 Setelah langkah 1 dan 3, HCIS menghitung sendiri `jumlah × Rp40.000` dan baris itu masuk bruto,
 slip, PPh21, serta dasar rata-rata upah THR.
 
-> Catatan: tarif Rp40.000 di atas berasal dari Perjanjian Kerja Santi. Dokumen kebijakan
+> Catatan: tarif Rp40.000 di atas berasal dari Perjanjian Kerja S.T.. Dokumen kebijakan
 > (`payroll-calculation-v1.md` §10 butir 5) menyebut nilai awal Rp30.000 dan Rp40.000 untuk
 > penugasan yang ditetapkan tertulis; HCIS tidak memilihkan tarif, HC yang mengisinya per orang.

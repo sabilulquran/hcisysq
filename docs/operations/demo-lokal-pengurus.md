@@ -51,9 +51,9 @@ Kedua kata sandi itu tidak ditulis di repository; nilainya ada di
 
 | Email | Peran saat demo | Yang terlihat |
 | --- | --- | --- |
-| `naylahalmera9@gmail.com` | Pegawai biasa | Hanya Ruang Pegawai: Beranda, Kehadiran, Clock In/Out, Cuti, Slip Gaji, Profil. Tidak ada tab Administrasi. |
-| `imadjinasi1994@gmail.com` | Human Capital | Ruang Pegawai + menu HC (Validasi Cuti, Cuti Terencana, Penyelesaian Kehadiran) + tab **Administrasi** lengkap: Data Pegawai, Struktur Organisasi, Akun & Akses, Impor Pegawai. |
-| `ichwanudin14@gmail.com` | Direktur | Tab **Administrasi** berisi Payroll, PPh21 Tahunan, Simulasi Kenaikan Gaji, Laporan HR. Tidak bisa mengubah data pegawai. |
+| `pegawai@contoh.id` | Pegawai biasa | Hanya Ruang Pegawai: Beranda, Kehadiran, Clock In/Out, Cuti, Slip Gaji, Profil. Tidak ada tab Administrasi. |
+| `hc@contoh.id` | Human Capital | Ruang Pegawai + menu HC (Validasi Cuti, Cuti Terencana, Penyelesaian Kehadiran) + tab **Administrasi** lengkap: Data Pegawai, Struktur Organisasi, Akun & Akses, Impor Pegawai. |
+| `direktur@contoh.id` | Direktur | Tab **Administrasi** berisi Payroll, PPh21 Tahunan, Simulasi Kenaikan Gaji, Laporan HR. Tidak bisa mengubah data pegawai. |
 | `admin@hcis.sabilulquran.or.id` | Super Admin | Seluruh menu administrasi. **Perlu kode autentikator** (lihat di bawah). |
 
 Seluruh 96 pegawai berstatus aktif punya akun dengan kata sandi yang sama, jadi

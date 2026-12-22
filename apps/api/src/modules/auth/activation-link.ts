@@ -65,13 +65,22 @@ interface LinkAccountRow {
 /**
  * Hasil penekanan tombol. `delivery` memutuskan apa lagi yang ada di dalamnya.
  *
- * `"sent"`: Kirim menerima pesannya. `url` dan `message` **tidak ada** -- itulah inti keputusan
- * owner 22 Des 2026. `"manual"`: pengiriman tidak terjadi, alasannya ada di `reason`, dan tautan
- * beserta pesannya dikembalikan supaya HC bisa menempelnya sendiri sebagai jalan cadangan.
+ * `"handed_to_kirim"`: Kirim **menerima** pesannya (HTTP 202 = masuk antrean). `url` dan `message`
+ * **tidak ada** -- itulah inti keputusan owner 22 Des 2026.
+ *
+ * Namanya sengaja bukan `"sent"`. Yang diketahui HCIS hanyalah Kirim menerima antrean; apakah
+ * pesannya sampai ke WhatsApp pegawai tidak terlihat dari sini sama sekali, dan Kirim membuang
+ * pesan yang tidak terkirim sampai `kedaluwarsa` tanpa memberi tahu siapa pun. Ini konflasi yang
+ * sama persis dengan "diterima server surat" vs "sampai ke kotak masuk" pada jalur surel; menyebut
+ * keduanya sama di sinilah yang akan membuat HC berhenti mencari ketika pegawai tidak menerima apa
+ * pun.
+ *
+ * `"manual"`: pengiriman tidak terjadi sama sekali, alasannya ada di `reason`, dan tautan beserta
+ * pesannya dikembalikan supaya HC bisa menempelnya sendiri sebagai jalan cadangan.
  */
 export type ActivationLinkResult =
   | {
-      delivery: "sent";
+      delivery: "handed_to_kirim";
       expiresAt: string;
       expiresInHours: number;
       maskedPhone: string;
@@ -244,17 +253,26 @@ export class ActivationLinkService {
       expiresAt: link.expiresAt,
     });
 
-    // Yang dicatat: terkirim atau tidak, dan kalau tidak, mengapa. Tautannya tidak pernah -- ia
+    // Yang dicatat: diserahkan atau tidak, dan kalau tidak, mengapa. Tautannya tidak pernah -- ia
     // kredensial selama ia hidup, dan catatan audit hidup jauh lebih lama.
-    await this.pool.query(
-      `UPDATE access_audit_events
-          SET payload = payload || $2::jsonb
-        WHERE id = $1`,
-      [auditId, JSON.stringify(kirim.ok ? { delivery: "sent" } : { delivery: "manual", reasonCode: kirim.code })],
-    );
+    //
+    // Galatnya ditelan dengan sengaja. Baris ini berjalan **sesudah** pesannya benar-benar
+    // diserahkan ke Kirim; melemparkan galat DB di sini akan menjawab 500 atas pengiriman yang
+    // sudah terjadi, lalu HC menekan tombol lagi -- dan tekanan kedua menggugurkan tautan yang
+    // baru saja diterima pegawai. Catatan audit yang hilang jauh lebih murah daripada itu.
+    try {
+      await this.pool.query(
+        `UPDATE access_audit_events
+            SET payload = payload || $2::jsonb
+          WHERE id = $1`,
+        [auditId, JSON.stringify(kirim.ok ? { delivery: "handed_to_kirim" } : { delivery: "manual", reasonCode: kirim.code })],
+      );
+    } catch {
+      // Sengaja diam: lihat alasannya di atas.
+    }
 
     const dasar = { expiresAt: link.expiresAt, expiresInHours: link.expiresInHours, maskedPhone: masked };
-    if (kirim.ok) return { delivery: "sent", ...dasar };
+    if (kirim.ok) return { delivery: "handed_to_kirim", ...dasar };
     return {
       delivery: "manual",
       ...dasar,
@@ -291,8 +309,11 @@ export class ActivationLinkService {
         expiresAt: input.expiresAt,
         // Tanpa data pribadi, seperti setiap ref Kirim: id akun, bukan NIP atau nomor.
         ref: `auth003:${input.accountId}:activation-link`,
-        // Diturunkan dari tautannya, jadi percobaan ulang atas tautan yang sama tidak menggandakan
-        // pesan, sedangkan tautan baru -- yang menggugurkan tautan lama -- selalu terkirim.
+        // Diturunkan dari tautannya. Jalur yang benar-benar memakainya: `KirimWhatsAppSender`
+        // mengulang satu kali dengan token baru ketika Kirim menjawab 401, dan pengulangan itu
+        // membawa permintaan yang sama persis -- tanpa kunci ini, satu token yang kebetulan
+        // kedaluwarsa akan membuat pegawai menerima dua pesan. Tiap penekanan tombol meminta
+        // tautan baru ke Akun SQ, jadi dua penekanan tidak pernah berbagi kunci.
         idempotencyKey: createHash("sha256").update(input.url).digest("hex").slice(0, 32),
       });
       // Adapter `log` tidak mengirim apa pun. Mengatakannya "terkirim" akan membuat HC mengira
@@ -301,7 +322,13 @@ export class ActivationLinkService {
     } catch (error) {
       if (error instanceof WhatsAppRejectedError) return { ok: false, code: "WHATSAPP_REJECTED" };
       if (error instanceof WhatsAppRetryableError) return { ok: false, code: "WHATSAPP_UNAVAILABLE" };
-      throw error;
+      // Penutup terakhir, dan ia harus ada supaya janji "tidak pernah melempar" di atas benar.
+      // Jalur nyata yang lolos dua pemeriksaan di atas: `getToken()` membaca badan 200 dengan
+      // `response.json()` tanpa pembungkus, jadi balasan non-JSON -- halaman HTML dari proxy,
+      // badan kosong -- melempar SyntaxError telanjang. Dibiarkan naik, rute menjawab 500
+      // sementara tautannya sudah dibuat dan sudah menggugurkan tautan sebelumnya: HC kehilangan
+      // satu-satunya salinan tautan yang masih hidup, persis akibat yang hendak dicegah di sini.
+      return { ok: false, code: "WHATSAPP_UNAVAILABLE" };
     }
   }
 

@@ -110,7 +110,7 @@ function roleScopes(role: AccessRole | undefined): Scope[] {
 const EMAIL_RESULT: Record<ActivationInvitationResult["emailStatus"], string> = {
   // Bukan "terkirim": yang diketahui adalah server surat kita menerimanya (keluhan owner 22 Des
   // 2026). Kata "terkirim" membuat HC berhenti mencari ketika surelnya tidak pernah sampai.
-  sent: "Email Akun SQ diserahkan ke server surat; belum tentu sampai ke kotak masuk",
+  sent: "Email Akun SQ diserahkan ke server surat (belum tentu sampai ke kotak masuk)",
   not_needed: "Akun SQ sudah punya kata sandi, email tidak diperlukan",
   failed: "Email gagal dikirim",
 };
@@ -224,13 +224,14 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
   } | null>(null);
   const [invitationResult, setInvitationResult] = useState<{
     accountName: string;
+    accountId: string;
     result: ActivationInvitationResult;
     /** UI-TOAST-001: naik tiap pengiriman, supaya hasil yang sama pun disorot lagi. */
     nomor: number;
   } | null>(null);
   const nomorHasilKirim = useRef(0);
   // AUTH-003-WA: hasil kedua tombol aktivasi, sebagai dialog di tengah layar.
-  const [hasilTautan, setHasilTautan] = useState<{ nama: string; hasil: ActivationLinkResult } | null>(null);
+  const [hasilTautan, setHasilTautan] = useState<{ nama: string; accountId: string; hasil: ActivationLinkResult } | null>(null);
   const usesInvitation = data.activationMethod === "invitation";
   const [busy, setBusy] = useState(false);
   const [includeInactive, setIncludeInactive] = useState(false);
@@ -329,7 +330,8 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     try {
       const result = await sendActivationInvitation(account.id);
       nomorHasilKirim.current += 1;
-      setInvitationResult({ accountName: name, result, nomor: nomorHasilKirim.current });
+      setHasilTautan(null);
+      setInvitationResult({ accountName: name, accountId: account.id, result, nomor: nomorHasilKirim.current });
       await reload();
     } catch (cause) {
       kabarGalat(cause instanceof AccountActivationApiError ? cause.message : "Aktivasi gagal dikirim.");
@@ -413,7 +415,10 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       const result = await createActivationLink(account.id);
       // Hasilnya berdiri sebagai dialog di tengah layar, bukan kotak di puncak halaman: pada
       // daftar akun yang panjang HC sudah menggulir jauh ke bawah saat menekan tombolnya.
-      setHasilTautan({ nama: name, hasil: result });
+      // Satu hasil di layar pada satu waktu: dua lapisan bertumpuk membuat yang di bawah tidak
+      // pernah terbaca.
+      setInvitationResult(null);
+      setHasilTautan({ nama: name, accountId: account.id, hasil: result });
       if (result.delivery === "manual") {
         setActivationLink({
           accountId: account.id,
@@ -564,18 +569,25 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
           {...(hasilTautan.hasil.delivery === "manual"
             ? {
                 salinan: {
-                  url: hasilTautan.hasil.url,
                   message: hasilTautan.hasil.message,
                   onSalinTautan: () => void copyActivationLink(),
                   onSalinPesan: () => void copyActivationMessage(),
                 },
               }
             : {})}
-          onTutup={() => setHasilTautan(null)}
+          kembaliKe={`[data-aksi-akun="${hasilTautan.accountId}"]`}
+          onTutup={() => {
+            setHasilTautan(null);
+            // Tautannya dibuang bersama dialognya. Ia kredensial hidup; membiarkannya di state
+            // SPA sampai tombol berikutnya ditekan berarti ia tinggal berjam-jam di tab yang
+            // dibiarkan terbuka, terbaca lewat React DevTools atau heap snapshot. PR ini
+            // berjanji HCIS "melupakannya"; di sinilah janji itu ditepati.
+            setActivationLink(null);
+          }}
         />
       ) : null}
 
-      {invitationResult ? (
+      {invitationResult && !hasilTautan ? (
         <DialogHasilAktivasi
           isi={isiDialogUndangan({
             nama: invitationResult.accountName,
@@ -583,7 +595,10 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
             maskedEmail: invitationResult.result.maskedEmail,
             emailLinkHours: invitationResult.result.emailLinkHours,
             hubAccess: invitationResult.result.hubAccess,
+            whatsappStatus: invitationResult.result.whatsappStatus,
+            maskedPhone: invitationResult.result.maskedPhone,
           })}
+          kembaliKe={`[data-aksi-akun="${invitationResult.accountId}"]`}
           onTutup={() => setInvitationResult(null)}
         />
       ) : null}
@@ -773,6 +788,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
                       type="button"
                       onClick={() => void sendInvitation(account)}
                       disabled={busy}
+                      data-aksi-akun={account.id}
                       className="h-9 rounded-xl bg-brand-primary px-3 text-xs font-bold text-brand-foreground disabled:opacity-50"
                     >
                       {account.latestInvitation && !account.latestInvitation.revokedAt ? "Kirim ulang aktivasi" : "Kirim aktivasi"}
@@ -793,6 +809,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
                       type="button"
                       onClick={() => void publishWhatsAppLink(account)}
                       disabled={busy}
+                      data-aksi-akun={account.id}
                       className="h-9 rounded-xl border border-brand-primary/40 bg-surface-raised px-3 text-xs font-bold text-brand-primary-deep disabled:opacity-50"
                     >
                       Buat tautan aktivasi (untuk WhatsApp)

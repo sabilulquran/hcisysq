@@ -59,6 +59,8 @@ function fixture(options: {
   withoutHub?: boolean;
   wa?: "ok" | "dry" | "rejected" | "unavailable" | "none";
   allowlist?: ReadonlySet<string> | null;
+  auditUpdateGagal?: boolean;
+  pengirimSendiri?: WhatsAppSender;
 } = {}) {
   const audited: Array<{ action: string; payload: Record<string, unknown> }> = [];
   const pool = {
@@ -75,6 +77,7 @@ function fixture(options: {
         return { rows: [], rowCount: 1 };
       }
       if (text.includes("UPDATE access_audit_events")) {
+        if (options.auditUpdateGagal) throw new Error("db down");
         // Tambahan sesudah pengiriman: terkirim atau tidak, dan kalau tidak, mengapa.
         Object.assign(audited[audited.length - 1]!.payload, JSON.parse(String(values[1])));
         return { rows: [], rowCount: 1 };
@@ -100,19 +103,26 @@ function fixture(options: {
     "https://hcis.sabilulquran.or.id",
     options.wa === "none"
       ? null
-      : { sender: kirim.sender, allowlist: options.allowlist === undefined ? null : options.allowlist },
+      : {
+          sender: options.pengirimSendiri ?? kirim.sender,
+          allowlist: options.allowlist === undefined ? null : options.allowlist,
+        },
   );
   return { service, audited, dikirim: kirim.dikirim };
 }
 
+function fixtureDenganPengirim(sender: WhatsAppSender) {
+  return fixture({ pengirimSendiri: sender });
+}
+
 describe("AUTH-003-WA membuat tautan aktivasi", () => {
-  it("mengirim sendiri lewat Kirim, dan tidak mengembalikan tautannya", async () => {
+  it("menyerahkan sendiri ke Kirim, dan tidak mengembalikan tautannya", async () => {
     // Inti keputusan owner 22 Des 2026. Pada jalur berhasil tidak ada manusia yang pernah
     // memegang tautannya: HCIS menerimanya dari Akun SQ, menyerahkannya ke Kirim, dan selesai.
     const { service, dikirim } = fixture();
     const result = await service.create(ACCOUNT_ID, ACTOR);
 
-    expect(result.delivery).toBe("sent");
+    expect(result.delivery).toBe("handed_to_kirim");
     expect(result.url).toBeUndefined();
     expect(result.message).toBeUndefined();
     expect(JSON.stringify(result)).not.toContain("rahasia");
@@ -199,9 +209,39 @@ describe("AUTH-003-WA membuat tautan aktivasi", () => {
     expect(result.reasonCode).toBe("WHATSAPP_NOT_ALLOWLISTED");
   });
 
+  it("tidak pernah menyebut diterima Kirim sebagai sampai ke pegawai", async () => {
+    // Kirim menjawab 202 (masuk antrean), bukan konfirmasi pengiriman, dan membuang pesan yang
+    // tidak terkirim sampai kedaluwarsa tanpa memberi tahu siapa pun. Nilai `sent` akan
+    // berbohong, dan bohong itulah yang membuat HC berhenti mencari.
+    const { service } = fixture();
+    expect((await service.create(ACCOUNT_ID, ACTOR)).delivery).toBe("handed_to_kirim");
+  });
+
+  it("menjadikan galat tak terduga dari Kirim sebagai salin manual, bukan 500", async () => {
+    // Tautannya sudah dibuat dan sudah menggugurkan tautan sebelumnya. Melempar di sini membuat
+    // HC kehilangan satu-satunya salinan tautan yang masih hidup. Jalur nyatanya: pembacaan
+    // token menjawab 200 dengan badan non-JSON dan melempar SyntaxError telanjang.
+    const kacau: WhatsAppSender = {
+      name: "kirim",
+      async send() { throw new SyntaxError("Unexpected token < in JSON at position 0"); },
+    };
+    const { service } = fixtureDenganPengirim(kacau);
+    const result = await service.create(ACCOUNT_ID, ACTOR);
+    expect(result.delivery).toBe("manual");
+    expect(result.reasonCode).toBe("WHATSAPP_UNAVAILABLE");
+    expect(result.url).toContain("/aktivasi#t=");
+  });
+
+  it("tetap menjawab meskipun pencatatan audit sesudah pengiriman gagal", async () => {
+    // Pesannya sudah berangkat. Menjawab 500 akan membuat HC menekan tombol lagi, dan tekanan
+    // kedua menggugurkan tautan yang baru saja diterima pegawai.
+    const { service } = fixture({ auditUpdateGagal: true });
+    expect((await service.create(ACCOUNT_ID, ACTOR)).delivery).toBe("handed_to_kirim");
+  });
+
   it("mengirim ketika daftar yang diizinkan memuat NIP pegawai", async () => {
     const { service, dikirim } = fixture({ allowlist: new Set(["2019070101"]) });
-    expect((await service.create(ACCOUNT_ID, ACTOR)).delivery).toBe("sent");
+    expect((await service.create(ACCOUNT_ID, ACTOR)).delivery).toBe("handed_to_kirim");
     expect(dikirim).toHaveLength(1);
   });
 
@@ -219,7 +259,7 @@ describe("AUTH-003-WA membuat tautan aktivasi", () => {
     await service.create(ACCOUNT_ID, ACTOR);
     expect(audited).toHaveLength(1);
     expect(audited[0]?.action).toBe("account.activation.link.issued");
-    expect(audited[0]?.payload.delivery).toBe("sent");
+    expect(audited[0]?.payload.delivery).toBe("handed_to_kirim");
     expect(JSON.stringify(audited[0]?.payload)).not.toContain("rahasia");
     expect(JSON.stringify(audited[0]?.payload)).not.toContain("81234567890");
   });

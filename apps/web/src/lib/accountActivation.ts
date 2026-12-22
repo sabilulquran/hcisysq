@@ -56,15 +56,16 @@ export async function issueAccountActivation(accountId: string): Promise<{
 /**
  * Hasil penekanan tombol tautan WhatsApp.
  *
- * `delivery === "sent"`: Kirim sudah menerima pesannya, dan jawabannya **tidak memuat tautan sama
- * sekali** -- keputusan owner 22 Des 2026. Tidak ada yang bisa disalin, dan memang tidak perlu.
+ * `delivery === "handed_to_kirim"`: Kirim sudah **menerima** pesannya (masuk antrean), dan
+ * jawabannya **tidak memuat tautan sama sekali** -- keputusan owner 22 Des 2026. Tidak ada yang
+ * bisa disalin, dan memang tidak perlu. Diterima Kirim belum berarti sampai ke WhatsApp pegawai.
  *
  * `delivery === "manual"`: pengiriman tidak terjadi; `reason` mengatakan mengapa, dan tautan
  * beserta pesannya ada supaya HC bisa menempelnya sendiri sebagai jalan cadangan.
  */
 export type ActivationLinkResult =
   | {
-      delivery: "sent";
+      delivery: "handed_to_kirim";
       expiresAt: string;
       expiresInHours: number;
       maskedPhone: string;

@@ -11,12 +11,24 @@ import { isiDialogTautan, isiDialogUndangan } from "@/components/access/hasilAkt
 const BESOK = "2026-12-23T03:00:00.000Z";
 
 describe("AUTH-003-WA hasil tombol tautan WhatsApp", () => {
-  it("pada jalur terkirim tidak memuat tautan, dan mengatakan mengapa", () => {
+  it("tidak menyebut diterima Kirim sebagai sampai ke pegawai", () => {
+    // Aturan yang sama dengan jalur surel: Kirim menerima antrean, dan membuang pesan yang tidak
+    // terkirim tanpa memberi tahu siapa pun. Menyebutnya "terkirim" membuat HC berhenti mencari.
     const isi = isiDialogTautan("Pegawai Contoh", {
-      delivery: "sent", maskedPhone: "+62812•••••890", expiresAt: BESOK,
+      delivery: "handed_to_kirim", maskedPhone: "+62812•••••890", expiresAt: BESOK,
+    });
+    expect(isi.judul).not.toContain("terkirim");
+    expect(isi.judul).toContain("diserahkan ke Kirim");
+    expect(isi.kalimat.join(" ")).toContain("belum berarti sampai");
+    // Dan HC diberi tahu bahwa menekan tombolnya lagi bukan tindakan tanpa akibat.
+    expect(isi.langkah).toContain("menggugurkan tautan sebelumnya");
+  });
+
+  it("pada jalur yang diserahkan tidak memuat tautan, dan mengatakan mengapa", () => {
+    const isi = isiDialogTautan("Pegawai Contoh", {
+      delivery: "handed_to_kirim", maskedPhone: "+62812•••••890", expiresAt: BESOK,
     });
     expect(isi.nada).toBe("berhasil");
-    expect(isi.judul).toContain("terkirim");
     const semua = isi.kalimat.join(" ");
     expect(semua).toContain("+62812•••••890");
     // Tanpa kalimat ini HC akan mencari kotak salin yang dulu selalu muncul.
@@ -26,7 +38,7 @@ describe("AUTH-003-WA hasil tombol tautan WhatsApp", () => {
 
   it("menyebut tautan sebelumnya gugur, karena itu yang membingungkan saat tombol ditekan dua kali", () => {
     const isi = isiDialogTautan("Pegawai Contoh", {
-      delivery: "sent", maskedPhone: "+62812•••••890", expiresAt: BESOK,
+      delivery: "handed_to_kirim", maskedPhone: "+62812•••••890", expiresAt: BESOK,
     });
     expect(isi.kalimat.join(" ")).toContain("sudah tidak berlaku");
   });
@@ -85,5 +97,30 @@ describe("AUTH-002-INVITE hasil tombol Kirim aktivasi", () => {
     expect(isi.kalimat[0]).toContain("Admin SQ");
     expect(isiDialogUndangan({ ...dasar, emailStatus: "not_needed", hubAccess: "revoked" }).kalimat[0])
       .toContain("Admin SQ");
+  });
+});
+
+describe("AUTH-002-INVITE status WhatsApp pada dialog undangan", () => {
+  const dasar = { nama: "Pegawai Contoh", maskedEmail: "su•••@gm•••.com", emailLinkHours: 24, hubAccess: "ok", emailStatus: "sent" };
+
+  it("menyebut pemberitahuan WhatsApp yang gagal, bukan diam saja", () => {
+    // Tanpa ini dialognya bernada "berhasil" sementara saluran yang paling bisa diandalkan
+    // justru gagal, dan HC baru tahu nanti dari baris akunnya.
+    const isi = isiDialogUndangan({ ...dasar, whatsappStatus: "failed", maskedPhone: "+62812•••••890" });
+    expect(isi.kalimat.join(" ")).toContain("WhatsApp GAGAL");
+    // Dan nadanya ikut: centang hijau di samping kalimat itu adalah konflasi yang sama.
+    expect(isi.nada).toBe("perhatian");
+  });
+
+  it("menyebut pemberitahuan WhatsApp yang berhasil sebagai diserahkan, bukan sampai", () => {
+    const isi = isiDialogUndangan({ ...dasar, whatsappStatus: "sent", maskedPhone: "+62812•••••890" });
+    const semua = isi.kalimat.join(" ");
+    expect(semua).toContain("diserahkan ke Kirim");
+    expect(semua).toContain("+62812•••••890");
+  });
+
+  it("diam ketika jawabannya memang tidak membawa status WhatsApp", () => {
+    const isi = isiDialogUndangan({ ...dasar });
+    expect(isi.kalimat.join(" ")).not.toContain("WhatsApp");
   });
 });

@@ -23,26 +23,75 @@ const WARNA = {
 
 export interface DialogHasilAktivasiProps {
   isi: IsiDialog;
-  /** Hanya pada jalur cadangan: tautan dan pesan yang harus disalin HC sendiri. */
-  salinan?: { url: string; message: string; onSalinTautan: () => void; onSalinPesan: () => void };
+  /** Hanya pada jalur cadangan: pesan yang harus disalin HC sendiri. */
+  salinan?: { message: string; onSalinTautan: () => void; onSalinPesan: () => void };
+  /**
+   * Pemilih CSS tombol yang membuka dialog ini, untuk mengembalikan fokus ke sana saat ditutup.
+   *
+   * Perlu pemilih, bukan sekadar `document.activeElement` saat dialog dipasang: tombolnya menjadi
+   * `disabled` selama permintaan berjalan, peramban mem-blur-nya, dan yang tertangkap hanyalah
+   * `<body>` -- memfokuskannya kembali tidak melakukan apa pun, jadi pemakai papan tombol
+   * terlempar ke awal halaman **setiap kali**, bukan sesekali. Pemilih juga bertahan ketika
+   * daftarnya dimuat ulang dan simpul lamanya diganti.
+   */
+  kembaliKe?: string;
   onTutup: () => void;
 }
 
-export function DialogHasilAktivasi({ isi, salinan, onTutup }: DialogHasilAktivasiProps) {
+/** Yang bisa menerima fokus di dalam panel, berurutan sebagaimana Tab menelusurinya. */
+function dapatFokus(panel: HTMLElement): HTMLElement[] {
+  return Array.from(
+    panel.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+  ).filter((node) => !node.hasAttribute("disabled"));
+}
+
+export function DialogHasilAktivasi({ isi, salinan, kembaliKe, onTutup }: DialogHasilAktivasiProps) {
   const panel = useRef<HTMLDivElement>(null);
-  // Fokus dikembalikan ke tombol yang membuka dialog ini -- baris pegawainya. Diambil di sini,
-  // bukan diminta dari pemanggil: pemanggil mana pun bisa lupa, dan akibatnya menimpa pemakai
-  // papan tombol dan pembaca layar, yang akan terlempar ke awal halaman setiap kali menutupnya.
   const pemanggil = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    pemanggil.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const aktif = document.activeElement;
+    // `<body>` berarti tombolnya sudah di-blur karena menjadi disabled; pakai pemilihnya.
+    pemanggil.current = aktif instanceof HTMLElement && aktif !== document.body ? aktif : null;
     panel.current?.focus();
-    return () => { pemanggil.current?.focus?.(); };
-  }, []);
+    return () => {
+      const tujuan = pemanggil.current
+        ?? (kembaliKe ? document.querySelector<HTMLElement>(kembaliKe) : null);
+      tujuan?.focus?.();
+    };
+  }, [kembaliKe]);
 
   useEffect(() => {
-    const tekan = (event: KeyboardEvent) => { if (event.key === "Escape") onTutup(); };
+    const tekan = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        // Hanya dialog teratas yang menanggapi; dua dialog bertumpuk tidak boleh hilang bersama
+        // satu tekanan, karena yang di bawah tidak akan pernah terbaca.
+        const simpul = panel.current;
+        if (!simpul || !simpul.parentElement?.nextElementSibling) onTutup();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      // Jebakan fokus. Tanpa ini Tab keluar dari panel ke tombol baris di belakang lapisan, dan
+      // satu Enter di sana menekan "Buat tautan aktivasi" lagi -- menggugurkan tautan yang baru
+      // saja diterima pegawai. `aria-modal` juga akan berbohong kepada pembaca layar.
+      const simpul = panel.current;
+      if (!simpul) return;
+      const isi = dapatFokus(simpul);
+      if (isi.length === 0) return;
+      const awal = isi[0]!;
+      const akhir = isi[isi.length - 1]!;
+      const aktif = document.activeElement;
+      if (event.shiftKey && (aktif === awal || aktif === simpul)) {
+        event.preventDefault();
+        akhir.focus();
+      } else if (!event.shiftKey && aktif === akhir) {
+        event.preventDefault();
+        awal.focus();
+      } else if (aktif instanceof Node && !simpul.contains(aktif)) {
+        event.preventDefault();
+        awal.focus();
+      }
+    };
     window.addEventListener("keydown", tekan);
     return () => window.removeEventListener("keydown", tekan);
   }, [onTutup]);

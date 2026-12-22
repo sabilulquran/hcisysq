@@ -43,7 +43,10 @@ export function kalimatKiriman(kiriman: KirimanSurel): string {
  *
  * `sent` **tidak** hijau. Hijau terbaca "sampai", padahal yang diketahui hanya bahwa server surat
  * kita menerimanya; hijau itulah yang membuat HC berhenti mencari ketika surel tidak sampai.
- * Hijau hanya untuk apa yang benar-benar terbukti dari sisi penerima: tautannya dipakai.
+ *
+ * Akibatnya tidak ada catatan kiriman yang hijau sama sekali, dan itu memang benar: satu-satunya
+ * bukti sebuah surel sampai adalah tautannya dipakai, dan itu tidak tercatat di sini melainkan di
+ * Akun SQ. "baik" dipertahankan di tipenya untuk saat bukti itu kelak dibaca dari sana.
  */
 export function nadaKiriman(kiriman: KirimanSurel): "baik" | "belum-pasti" | "buruk" {
   if (kiriman.status === "rejected" || kiriman.status === "failed") return "buruk";

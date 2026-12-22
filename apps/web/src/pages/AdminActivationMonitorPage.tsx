@@ -64,7 +64,7 @@ export function AdminActivationMonitorPage() {
   const { toast, setError, hapusKabar } = useKabar();
   // AUTH-003-WA: hasil tindakan berdiri di tengah layar. Pada daftar sepanjang ini HC sudah
   // menggulir jauh ke bawah saat menekan tombolnya, dan hasil di puncak halaman tidak terlihat.
-  const [hasil, setHasil] = useState<IsiDialog | null>(null);
+  const [hasil, setHasil] = useState<{ accountId: string; isi: IsiDialog } | null>(null);
 
   const load = async (next: { scope?: ActivationMonitorScope; q?: string; page?: number } = {}) => {
     setLoading(true);
@@ -116,27 +116,35 @@ export function AdminActivationMonitorPage() {
       const nama = row.employeeName ?? row.employeeNumber ?? "pegawai ini";
       if (aksi === "invitation") {
         const jawaban = await sendActivationInvitation(row.accountId);
-        setHasil(isiDialogUndangan({
+        setHasil({ accountId: row.accountId, isi: isiDialogUndangan({
           nama,
           emailStatus: jawaban.emailStatus,
           maskedEmail: jawaban.maskedEmail,
           emailLinkHours: jawaban.emailLinkHours,
           hubAccess: jawaban.hubAccess,
-        }));
+          whatsappStatus: jawaban.whatsappStatus,
+          maskedPhone: jawaban.maskedPhone,
+        }) });
       } else {
         const jawaban = await createActivationLink(row.accountId);
-        if (jawaban.delivery === "sent") {
-          setHasil(isiDialogTautan(nama, jawaban));
+        if (jawaban.delivery === "handed_to_kirim") {
+          setHasil({ accountId: row.accountId, isi: isiDialogTautan(nama, jawaban) });
         } else {
           // Tautan dan pesannya tidak ditampilkan di layar ini: ia kredensial, dan daftar ini
           // dibuka di layar yang bisa dilihat orang lain. Menyalinnya dilakukan dari Akun &
           // akses, yang membuka pegawai itu sendirian.
-          setHasil({
+          setHasil({ accountId: row.accountId, isi: {
             nada: "perhatian",
             judul: `Tautan untuk ${nama} dibuat, tetapi belum terkirim`,
-            kalimat: [jawaban.reason, `Nomor tujuan: ${jawaban.maskedPhone}.`],
-            langkah: "Buka Akun & akses untuk pegawai ini, tekan tombol yang sama di sana, lalu salin pesannya dari dialog yang muncul.",
-          });
+            kalimat: [
+              jawaban.reason,
+              `Nomor tujuan: ${jawaban.maskedPhone}.`,
+              // Tautan yang baru dibuat ini tidak dapat disalin dari layar ini dan karena itu
+              // terbuang. Dikatakan terus terang, supaya HC tidak menekan tombolnya berkali-kali.
+              "Tautan yang baru dibuat ini tidak dapat disalin dari halaman ini, jadi ia terbuang.",
+            ],
+            langkah: "Buka Akun & akses untuk pegawai ini dan tekan tombol yang sama di sana. Bila di sana pengirimannya berhasil, tidak ada yang perlu disalin; bila gagal lagi, pesannya muncul untuk disalin.",
+          } });
         }
       }
       await load({});
@@ -157,7 +165,13 @@ export function AdminActivationMonitorPage() {
       description="Siapa yang sudah bisa masuk, siapa yang masih menunggu, dan sudah berapa lama. Angkanya menghitung seluruh pegawai aktif yang punya akun, bukan hanya yang tampak di halaman ini."
     >
       <Toast toast={toast} onTutup={hapusKabar} />
-      {hasil ? <DialogHasilAktivasi isi={hasil} onTutup={() => setHasil(null)} /> : null}
+      {hasil ? (
+        <DialogHasilAktivasi
+          isi={hasil.isi}
+          kembaliKe={`[data-aksi-akun="${hasil.accountId}"]`}
+          onTutup={() => setHasil(null)}
+        />
+      ) : null}
 
       {ringkasan ? (
         <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -269,6 +283,7 @@ export function AdminActivationMonitorPage() {
                       type="button"
                       disabled={busyAccount === row.accountId}
                       onClick={() => void jalankan(row, "invitation")}
+                      data-aksi-akun={row.accountId}
                       className="rounded-xl bg-brand-primary-deep px-3 py-2 text-sm font-bold text-white disabled:opacity-60"
                     >
                       {busyAccount === row.accountId ? "Mengirim…" : "Kirim aktivasi"}
@@ -278,6 +293,7 @@ export function AdminActivationMonitorPage() {
                         type="button"
                         disabled={busyAccount === row.accountId}
                         onClick={() => void jalankan(row, "link")}
+                        data-aksi-akun={row.accountId}
                         className="rounded-xl border border-border/75 px-3 py-2 text-sm font-bold text-brand-heading disabled:opacity-60"
                       >
                         Buat tautan WhatsApp baru

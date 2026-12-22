@@ -3906,7 +3906,9 @@ paths:
         Owner decision 22 Dec 2026: HCIS sends the link itself, over Kirim, to the employee's WhatsApp
         number — one employee per call, never a batch. On that path the response carries NO link and no
         message: the link is a credential, and nobody but the employee ever holds it. url and message
-        appear only when delivery is manual, i.e. the send did not happen and reason says why.
+        appear only when delivery is manual, i.e. the send did not happen and reason says why. The
+        message text, link included, is held in Kirim's own message store for as long as Kirim keeps
+        it — that is the one place outside Akun SQ where a live link rests.
       parameters:
         - { name: accountId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -3922,8 +3924,12 @@ paths:
                 properties:
                   delivery:
                     type: string
-                    enum: [sent, manual]
-                    description: sent = Kirim accepted the message and no link is returned.
+                    enum: [handed_to_kirim, manual]
+                    description: >
+                      handed_to_kirim = Kirim accepted the message into its queue (HTTP 202) and no
+                      link is returned. Deliberately not "sent": whether it reaches the employee's
+                      WhatsApp is not visible from HCIS, and Kirim drops a message it cannot deliver
+                      before expiresAt without telling anyone.
                   expiresAt: { type: string, format: date-time }
                   expiresInHours: { type: integer }
                   maskedPhone: { type: string }

@@ -219,6 +219,19 @@ manusia yang pernah memegangnya: HCIS menerimanya dari Akun SQ, menyerahkannya k
 melupakannya. Karena itu jawaban rutenya **tidak memuat tautan sama sekali** ketika pengiriman
 berhasil.
 
+Yang tetap benar dan harus dikatakan: teks pesannya — beserta tautannya — tersimpan di penyimpanan
+pesan Kirim SQ selama Kirim menyimpannya. Itu satu tempat di luar Akun SQ tempat tautan hidup
+beristirahat, dan ia konsekuensi wajar dari keputusan owner, bukan sesuatu yang bisa dihindari
+sambil tetap mengirim otomatis. Yang hilang adalah tiga tempat yang sebelumnya ada dan tidak satu
+pun bisa dijamin HCIS.
+
+Dan satu batas yang tidak boleh dilunakkan: **"diserahkan ke Kirim" bukan "sampai ke pegawai"**.
+Kirim menjawab HTTP 202 (masuk antrean), bukan konfirmasi pengiriman; nomor yang tidak terdaftar di
+WhatsApp atau perangkat Kirim yang sedang mati membuat pesannya terbuang saat `kedaluwarsa`, tanpa
+memberi tahu siapa pun. Karena itu nilai pada jawabannya adalah `handed_to_kirim`, bukan `sent`,
+dan layar mengatakannya apa adanya — aturan yang sama persis dengan "diterima server surat" vs
+"sampai ke kotak masuk" pada jalur surel.
+
 Batas yang tidak berubah: **satu pegawai per tekanan tombol.** Tidak ada tombol "kirim ke semua",
 dan tidak ada jalan di kode ini yang mengirim ke lebih dari satu orang sekaligus — larangan owner
 atas kiriman massal tetap berlaku seluruhnya.
@@ -231,12 +244,12 @@ menaruh `manage-users` pada principal SQ Hub, bukan HCIS.
 
 | Titik | Perilaku |
 |---|---|
-| `POST /admin/access/accounts/:accountId/activation-link` | izin `access.manage`; hanya `EMPLOYEE` berstatus Disiapkan, pegawai aktif, NIP terisi, **nomor WhatsApp terisi**, dan `identity_subject` sudah ada (Kirim aktivasi sudah pernah dijalankan). Menjawab `{delivery, expiresAt, expiresInHours, maskedPhone}`; `url`, `message`, `reason`, dan `reasonCode` **hanya** pada `delivery: "manual"`. |
+| `POST /admin/access/accounts/:accountId/activation-link` | izin `access.manage`; hanya `EMPLOYEE` berstatus Disiapkan, pegawai aktif, NIP terisi, **nomor WhatsApp terisi**, dan `identity_subject` sudah ada (Kirim aktivasi sudah pernah dijalankan). Menjawab `{delivery, expiresAt, expiresInHours, maskedPhone}` dengan `delivery` salah satu dari `handed_to_kirim` atau `manual`; `url`, `message`, `reason`, dan `reasonCode` **hanya** pada `manual`. |
 | Pengiriman WhatsApp | **otomatis lewat Kirim SQ**, satu pegawai per tekanan tombol. `ref` `auth003:<accountId>:activation-link`; kunci idempoten diturunkan dari tautannya, sehingga percobaan ulang atas tautan yang sama tidak menggandakan pesan sedangkan tautan baru selalu terkirim. |
 | Jalan cadangan | `delivery: "manual"` dengan `reasonCode` `WHATSAPP_DRY_RUN` (adapter `log`), `WHATSAPP_NOT_ALLOWLISTED`, `WHATSAPP_REJECTED`, atau `WHATSAPP_UNAVAILABLE`. Barulah tautan dan pesannya dikembalikan, bersama kalimat yang mengatakan pegawai **belum menerima apa pun**. Adapter `log` tidak pernah disebut "terkirim". |
 | Isi pesan | **satu pesan saja, dan ia tidak menyuruh membuka email.** Tautannya sudah ada di pesan itu; baris terakhirnya justru membatalkan pesan undangan yang mungkin lebih dulu sampai ("bila Anda pernah menerima pesan yang menyuruh membuka email …, abaikan saja"). |
 | Panel Akun & Akses | tombol **Buat tautan aktivasi (untuk WhatsApp)** berdiri **di samping** Kirim aktivasi, bukan menggantikannya. Hasilnya muncul sebagai dialog di tengah layar (§Dialog hasil). |
-| Audit | `account.activation.link.issued` — siapa, untuk akun mana, nomor tersamar, kapan kedaluwarsa, dan `delivery` (`sent`/`manual`) beserta `reasonCode`-nya. Tidak pernah tautannya, tidak pernah tokennya, tidak pernah nomor utuhnya. |
+| Audit | `account.activation.link.issued` — siapa, untuk akun mana, nomor tersamar, kapan kedaluwarsa, dan `delivery` (`handed_to_kirim`/`manual`) beserta `reasonCode`-nya. Pencatatan `delivery` itu berjalan sesudah pengiriman dan galatnya **sengaja ditelan**: menjawab 500 atas pesan yang sudah berangkat akan membuat HC menekan tombol lagi, dan tekanan kedua menggugurkan tautan yang baru saja diterima pegawai. Tidak pernah tautannya, tidak pernah tokennya, tidak pernah nomor utuhnya. |
 
 Angka jam di pesan berasal dari `expiresInHours` jawaban SQ Hub, bukan angka yang diketik di HCIS,
 jadi teksnya tidak bisa menjanjikan masa berlaku yang berbeda dari tautannya.

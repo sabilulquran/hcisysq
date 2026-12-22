@@ -34,8 +34,10 @@
   --font-weight-extrabold: 700;
 
   /* The navigation rail. The header logo slot uses the same value so the rail,
-     the logo and the content edge line up in one column. */
-  --spacing-sidebar: 17rem;
+     the logo and the content edge line up in one column. 248 px is the width the
+     SQ Suite app-shell rule sets for every application (SQ-Hub
+     docs/design/sq-core-app-shell.md, syarat 3; UX-NAV-001). */
+  --spacing-sidebar: 15.5rem;
 }
 
 /*

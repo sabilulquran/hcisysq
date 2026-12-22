@@ -38,6 +38,37 @@ const PENGECUALIAN: Record<string, string> = {
     "publik, tanpa sesi dan tanpa akun apa pun, sama seperti halaman cek kartu pegawai.",
 };
 
+/**
+ * UX-NAV-001 (keputusan owner 22 Des 2026): "kalau desktop sidebar, kalau mobile bottom
+ * navigation ... ini jadi syarat untuk semua aplikasi biar ngga kaya website biasa". Rangka yang
+ * boleh berdiri tanpa navigasi aplikasi, masing-masing dengan alasannya.
+ */
+const PENGECUALIAN_NAVIGASI: Record<string, string> = {
+  "pages/PublicCardCheckPage.tsx":
+    "Halaman cek kartu pegawai (EMP-012 D-11): publik, satu layar, tanpa sesi. Pembacanya bukan " +
+    "pengguna aplikasi dan tidak punya tujuan lain untuk dituju, jadi sidebar maupun bilah bawah " +
+    "hanya menawarkan jalan yang tertutup baginya.",
+  "pages/PublicRewardVerifyPage.tsx":
+    "Halaman cek sertifikat penghargaan (REWARD-001 §9): publik, satu layar, tanpa sesi, sama " +
+    "seperti halaman cek kartu pegawai.",
+  "pages/FoundationBoardPage.tsx":
+    "DRAFT (22 Des 2026): Panel Organ Yayasan di HCIS hanya satu tujuan — ringkasan organisasi, " +
+    "dengan persetujuan di layar yang sama. Navigasi aplikasi bagi anggota organ ada di Portal " +
+    "Organ (STRUKTUR-001), dan pegawai pemegang board.read datang dari sidebar /app yang tetap " +
+    "satu klik lewat tombol Beranda HCIS. Begitu panel ini bertambah tujuannya, ia mengikuti " +
+    "aturan yang sama seperti rangka lain.",
+};
+
+/** Sidebar tetap milik rangka: `<aside>` yang muncul dari md, bukan panel di dalam halaman. */
+function punyaSidebar(source: string): boolean {
+  return /<aside[^>]*md:block/.test(source);
+}
+
+/** Bilah navigasi bawah: `<nav>` yang menempel di bawah layar ponsel. */
+function punyaBilahBawah(source: string): boolean {
+  return /md:hidden/.test(source) && /<nav[\s>]/.test(source) && /env\(safe-area-inset-bottom\)|bottom-0/.test(source);
+}
+
 async function berkasSumber(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
   const files: string[] = [];
@@ -111,6 +142,36 @@ describe("rangka aplikasi SQ Suite (SQ-Hub docs/design/sq-core-app-shell.md)", (
     for (const [nama, alasan] of Object.entries(PENGECUALIAN)) {
       expect(frames, `Pengecualian "${nama}" tidak lagi menunjuk rangka mana pun; hapus dari daftar.`).toContain(nama);
       expect(alasan.length, `Pengecualian "${nama}" harus menyebut alasannya.`).toBeGreaterThan(40);
+    }
+  });
+
+  it("memberi setiap rangka sidebar di desktop dan bilah navigasi bawah di ponsel", async () => {
+    const kurang = (await rangkaAplikasi())
+      .filter((frame) => !(frame.nama in PENGECUALIAN_NAVIGASI))
+      .map((frame) => ({
+        nama: frame.nama,
+        hilang: [
+          punyaSidebar(frame.source) ? null : "sidebar desktop (<aside> yang tampil dari md)",
+          punyaBilahBawah(frame.source) ? null : "bilah navigasi bawah ponsel (md:hidden, menghormati safe-area)",
+        ].filter((item): item is string => item !== null),
+      }))
+      .filter((frame) => frame.hilang.length > 0)
+      .map((frame) => `${frame.nama}: kurang ${frame.hilang.join(" dan ")}`);
+
+    expect(
+      kurang,
+      "UX-NAV-001 (keputusan owner 22 Des 2026): setiap aplikasi staf berdiri di atas navigasinya " +
+        "sendiri — sidebar di desktop, bilah navigasi bawah di ponsel dengan paling banyak lima " +
+        "slot dan \"Lainnya\" sebagai yang kelima. Bila sebuah rangka memang sah tanpa keduanya, " +
+        "tambahkan ke PENGECUALIAN_NAVIGASI di berkas uji ini beserta alasannya.",
+    ).toEqual([]);
+  });
+
+  it("tidak menyimpan pengecualian navigasi yang sudah tidak ada", async () => {
+    const frames = new Set((await rangkaAplikasi()).map((frame) => frame.nama));
+    for (const [nama, alasan] of Object.entries(PENGECUALIAN_NAVIGASI)) {
+      expect(frames, `Pengecualian navigasi "${nama}" tidak lagi menunjuk rangka mana pun; hapus dari daftar.`).toContain(nama);
+      expect(alasan.length, `Pengecualian navigasi "${nama}" harus menyebut alasannya.`).toBeGreaterThan(40);
     }
   });
 

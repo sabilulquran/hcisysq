@@ -30,7 +30,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { CoreShell, type ShellNavGroup, type ShellPreviewMode } from "@/layouts/CoreShell";
+import { CoreShell, type ShellNavGroup, type ShellNavItem, type ShellPreviewMode } from "@/layouts/CoreShell";
 import { getCurrentSession } from "@/lib/auth";
 import { getMyNotifications } from "@/lib/notifications";
 import {
@@ -255,6 +255,53 @@ const mobileKeys: Array<{ key: AdminNavKey; shortLabel: string }> = [
   { key: "leave", shortLabel: "Cuti" },
 ];
 
+/**
+ * UX-NAV-001 (keputusan owner 22 Des 2026): bilah bawah selalu berusaha penuh, empat tujuan.
+ * Keempat di atas adalah pilihan untuk akun HC yang memegang semuanya. Akun yang lebih sempit —
+ * Staf Keuangan, Pembaca Laporan, pengelola akses — tidak memegang Pegawai/Kehadiran/Cuti, dan
+ * bilahnya dulu menyusut jadi satu tab "Ringkasan" plus "Lainnya": setiap pekerjaan sehari-hari
+ * akun itu berada di balik lembar. Slot yang kosong diisi dari menu yang memang boleh dibuka akun
+ * ini, menurut urutan sidebar, jadi tidak ada izin yang dilebarkan — hanya tujuan yang sudah
+ * tampil di sidebar yang naik ke bilah.
+ */
+const mobileFallbackShortLabels: Partial<Record<AdminNavKey, string>> = {
+  payslips: "Slip Gaji",
+  payroll: "Payroll",
+  "payroll-reference": "Kasbon",
+  "payroll-readiness": "Kesiapan",
+  reports: "Laporan",
+  access: "Akses",
+  services: "Modul",
+  organization: "Organisasi",
+  documents: "Dokumen",
+  "employee-documents": "Dokumen",
+  checklists: "Checklist",
+  letters: "Surat",
+  committees: "Panitia",
+};
+
+/**
+ * Isi bilah navigasi bawah administrasi: empat tujuan utama yang boleh dibuka akun ini, slot
+ * sisanya diisi dari menu yang sudah tampil di sidebarnya. Dipisah dari komponen supaya aturannya
+ * dapat diuji dengan daftar menu yang sudah disaring izin, tanpa router dan tanpa sesi.
+ */
+export function adminMobileItems(flat: ShellNavItem[], active: AdminNavKey): ShellNavItem[] {
+  const items: ShellNavItem[] = mobileKeys.flatMap(({ key, shortLabel }) => {
+    const item = flat.find((entry) => entry.key === key);
+    if (!item) return [];
+    const selected = key === "attendance" ? attendanceKeys.includes(active) : item.active;
+    return [{ ...item, shortLabel, active: selected }];
+  });
+  const taken = new Set(items.map((item) => item.key));
+  for (const item of flat) {
+    if (items.length >= 4) break;
+    if (taken.has(item.key)) continue;
+    taken.add(item.key);
+    items.push({ ...item, shortLabel: mobileFallbackShortLabels[item.key as AdminNavKey] ?? item.label });
+  }
+  return items;
+}
+
 function adminDisplayName(email: string) {
   return email.split("@")[0] || email;
 }
@@ -310,14 +357,7 @@ export function AdminShell({ children, active, title, description, previewMode }
     })),
   }));
   const flat = navigation.flatMap((group) => group.items);
-  const mobileItems = mobileKeys
-    .map(({ key, shortLabel }) => {
-      const item = flat.find((entry) => entry.key === key);
-      if (!item) return null;
-      const selected = key === "attendance" ? attendanceKeys.includes(active) : item.active;
-      return { ...item, shortLabel, active: selected };
-    })
-    .filter((item): item is NonNullable<typeof item> => item !== null);
+  const mobileItems = adminMobileItems(flat, active);
   const activeGroup = groups.find((group) => group.items.some((item) => item.key === active));
   const email = session?.principal.email ?? "";
   const name = email ? adminDisplayName(email) : "Administrator";

@@ -156,6 +156,9 @@ Primary mobile navigation is limited to five stable destinations:
 
 `Lainnya` opens the employee service catalog, which includes available and planned services. This avoids continuously changing the bottom navigation as HCIS grows.
 
+Frame rule for both spaces (sidebar on desktop, bottom bar on phones, at most five slots):
+[`docs/design/navigasi-hcis.md`](navigasi-hcis.md) (UX-NAV-001, owner decision 22 December 2026).
+
 ### Desktop
 
 Desktop retains the employee sidebar. Verified services remain primary, and **Semua Layanan** is the single entrypoint for the planned-service roadmap. Do not repeat roadmap categories in the sidebar; the catalog provides the category hierarchy and routes planned capabilities to the coming-soon contract rather than a dead `#` link.

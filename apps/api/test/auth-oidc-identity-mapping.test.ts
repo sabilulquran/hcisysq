@@ -204,6 +204,8 @@ describe("OidcIdentityMappingService.createBoardAccount (ORGAN-ACC-001)", () => 
     });
 
     expect(hasil.status).toBe("would_create");
+    // Kunci penasihat dipegang hanya pada --apply; peninjauan tidak boleh memegangnya.
+    expect(query.mock.calls.some(([sql]) => String(sql).includes("pg_advisory_xact_lock"))).toBe(false);
     expect(hasil.account.principalType).toBe("FOUNDATION_BOARD");
     // Tidak satu pun penulisan boleh terjadi pada peninjauan.
     expect(query.mock.calls.filter(([sql]) => /INSERT|UPDATE/i.test(String(sql)))).toEqual([]);
@@ -230,6 +232,16 @@ describe("OidcIdentityMappingService.createBoardAccount (ORGAN-ACC-001)", () => 
     // Identitasnya benar-benar ikut sebagai nilai, bukan sekadar nama kolom.
     const nilai = query.mock.calls.find(([sql]) => /INSERT INTO accounts/i.test(String(sql)))?.[1] as unknown[];
     expect(nilai).toContain(identity.subject);
+    expect(nilai).toContain(identity.issuer);
+    // Kunci penasihat: satu-satunya yang membuat ini berurutan terhadap map/create lain yang
+    // berjalan bersamaan. Tanpa penegakan ini, menghapusnya tidak akan memerahkan satu uji pun.
+    expect(query.mock.calls.some(([sql]) => String(sql).includes("pg_advisory_xact_lock"))).toBe(true);
+    // Pencarian surel harus mengunci barisnya, bukan sekadar membacanya.
+    expect(query.mock.calls.some(([sql]) =>
+      String(sql).includes("lower(email) = lower($1)") && String(sql).includes("FOR UPDATE"))).toBe(true);
+    // Auditnya menyebut dari mana ia datang, bukan sekadar bahwa ia terjadi.
+    const audit = query.mock.calls.map(([sql]) => String(sql)).find((sql) => sql.includes("auth_audit_events"));
+    expect(audit).toContain("operator-cli:map-oidc-identity");
     expect(query.mock.calls.some(([sql]) => String(sql).includes("auth_audit_events"))).toBe(true);
   });
 
@@ -238,10 +250,14 @@ describe("OidcIdentityMappingService.createBoardAccount (ORGAN-ACC-001)", () => 
     const service = new OidcIdentityMappingService(clientFrom(kueri({ emailTerpakai: true })));
     await expect(service.createBoardAccount({ email: surel, ...identity, apply: true }))
       .rejects.toMatchObject({ code: "EMAIL_ALREADY_USED" });
-    await service.createBoardAccount({ email: surel, ...identity, apply: true }).catch((galat: unknown) => {
-      expect((galat as OidcIdentityMappingError).message).toContain(account.id);
-      expect((galat as OidcIdentityMappingError).message).toContain("map");
-    });
+    // `rejects` dulu, lalu pesannya diperiksa dari galat yang benar-benar dilempar: bentuk
+    // `.catch(cb)` akan melewati pemeriksaan tanpa suara bila panggilannya ternyata berhasil.
+    const galat = await service
+      .createBoardAccount({ email: surel, ...identity, apply: true })
+      .then(() => null, (e: unknown) => e as OidcIdentityMappingError);
+    expect(galat).toBeInstanceOf(OidcIdentityMappingError);
+    expect(galat!.message).toContain(account.id);
+    expect(galat!.message).toContain("map");
   });
 
   it("menolak identitas yang sudah dipakai account lain", async () => {

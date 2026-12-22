@@ -152,8 +152,11 @@ export class OidcIdentityMappingService {
    * tertaut** ke identitas Akun SQ yang nyata, jadi keadaan tersebut tidak bisa terjadi: tanpa
    * `issuer` + `subject` yang sah, tidak ada baris yang dibuat.
    *
-   * Urutannya: Akun SQ orang itu dibuat lebih dulu di SQ Hub → Admin → Organ Yayasan ("Identitas
-   * baru"), yang mengirim surel aktivasinya. Perintah ini lalu memberi mereka pijakan di HCIS.
+   * Dengan `apply: true`, pemanggil **wajib** sudah membuka transaksi: `pg_advisory_xact_lock`
+   * ikut umur transaksi, dan sisipan baris beserta catatan auditnya harus jatuh bersama.
+   *
+   * Urutannya: Akun SQ orang itu dibuat lebih dulu di SQ Hub → Admin → Organ Yayasan →
+   * Tambah anggota, jalur "Belum punya Akun SQ", yang mengirim surel aktivasinya. Perintah ini lalu memberi mereka pijakan di HCIS.
    */
   async createBoardAccount(input: {
     email: string;
@@ -213,7 +216,16 @@ export class OidcIdentityMappingService {
       `,
       [account.id, account.email, identity.issuer, identity.subject],
     );
-    await this.audit("auth.oidc.board_account_created", account);
+    // Temuan review: lewat `audit()` biasa, satu-satunya catatan bahwa account pemberi akses
+    // Organ Yayasan lahir tidak menyebut siapa pun dan tidak menyebut dari mana. Ditandai seperti
+    // `handOver`, supaya jejaknya setidaknya menunjuk perintah operator yang membuatnya.
+    await this.client.query(
+      `
+        INSERT INTO auth_audit_events (id, account_id, event_type, email, user_agent)
+        VALUES ($1, $2, 'auth.oidc.board_account_created', $3, 'operator-cli:map-oidc-identity')
+      `,
+      [randomUUID(), account.id, account.email],
+    );
 
     return this.result("created", account, null, identity);
   }

@@ -171,6 +171,9 @@ describe("AUTH-002 local activation hidden in Akun SQ mode", () => {
       // Diperiksa menurut bentuknya, bukan ejaan tombolnya: formulir yang dihidupkan kembali
       // dengan label lain pun harus merah. Yang diperiksa hanya bagian Organ Yayasan, karena
       // halaman ini masih punya formulir lain yang sah (pencarian).
+      // Tanpa ini, judul yang berpindah membuat irisannya kosong dan ketiga penegakan di
+      // bawah lulus atas untaian kosong.
+      expect(html).toContain("Akun Organ Yayasan");
       const bagian = html.slice(html.indexOf("Akun Organ Yayasan"));
       const organ = bagian.slice(0, bagian.indexOf("</section>"));
       expect(organ).not.toContain("<form");

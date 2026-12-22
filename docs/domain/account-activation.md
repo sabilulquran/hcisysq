@@ -94,7 +94,9 @@ Pemetaan identitas tetap dilakukan operator dengan perintah `map-oidc-identity` 
 2. Operator memberi orang itu account HCIS. **Perintah `map` tidak pernah membuat account** — ia menjawab `ACCOUNT_NOT_FOUND` bila belum ada. Jadi ada dua keadaan:
    - **Sudah ada baris lama** (misalnya peninggalan formulir yang dicabut): `map-oidc-identity --account-id <id> --issuer … --subject …`, preview lalu `--apply`, menautkannya ke Akun SQ yang baru.
    - **Belum ada baris sama sekali**: `map-oidc-identity --create-board-account --email … --issuer … --subject …`, preview lalu `--apply`. Baris itu **lahir sudah tertaut dan berstatus `active`**, sehingga keadaan "terundang tanpa identitas" yang dibuat formulir lama tidak bisa terjadi lagi: tanpa identitas yang sah, tidak ada baris yang dibuat.
-3. Pemegang `access.governance.manage` mengubah status menjadi **Aktif** di Admin Akses.
+3. Status menjadi **Aktif**, dan jalannya berbeda menurut langkah 2:
+   - **Baris lama yang ditautkan**: pemegang `access.governance.manage` mengubah statusnya di Admin Akses. Dua orang terlibat — operator yang menautkan, lalu pemegang izin yang mengaktifkan.
+   - **Baris baru dari `--create-board-account`**: baris itu **lahir `active`**, jadi langkah ini tidak ada. Satu operator dengan akses shell dan `HCIS_ALLOW_OIDC_IDENTITY_MAPPING=1` cukup untuk melahirkan account yang sudah memberi akses. Itu disengaja — baris `invited` tanpa identitas justru keadaan mati yang hendak dihindari, dan `FOUNDATION_BOARD` tidak punya transisi `invited`→`active` saat masuk — tetapi berarti **`--subject` wajib dicocokkan sendiri ke SQ Hub sebelum `--apply`**: ia tidak pernah diperiksa, alamat surel hanya keterangan, dan login mencocokkan `iss`+`sub` saja. Salah tempel `--subject` memberi orang lain akses baca Ringkasan Yayasan.
 4. Orang tersebut masuk dengan Akun SQ; akses aplikasi HCIS di SQ Hub tetap diperiksa saat login dan saat Ringkasan Yayasan diminta.
 
 ### ORGAN-ACC-001 — formulir "Siapkan akun Organ Yayasan" dicabut (22 Des 2026)
@@ -121,7 +123,7 @@ Sejak 22 Desember 2026:
 - Audit `board.account.prepared` tidak pernah ditulis lagi.
 - Penggantinya untuk account HCIS orang Organ Yayasan non-pegawai adalah perintah operator
   `map-oidc-identity --create-board-account` (lihat langkah 2 di atas), yang menulis
-  `auth.oidc.board_account_created`. Tidak ada layar yang membuat account Organ Yayasan, dan itu
+  `auth.oidc.board_account_created` (ditandai `operator-cli:map-oidc-identity`). Tidak ada layar yang membuat account Organ Yayasan, dan itu
   disengaja: Akun SQ-nya dibuat di SQ Hub, dan HCIS hanya menyusul dengan pijakannya.
 
 **Baris peninggalan formulir lama.** Baris `FOUNDATION_BOARD` yang `invited` dan tanpa identitas

@@ -10,7 +10,7 @@ const SEAT: RoleSeat = {
   positionKey: "position-staf-keuangan", title: "Staf Keuangan", unitName: "Keuangan",
   reason: "Keputusan owner 2026-11-04", setAt: "2026-11-04T01:00:00.000Z", status: "HELD",
   incumbents: [{
-    employeeId: "emp-panji", name: "Panji", kind: "PRIMARY", accountId: "acct-panji",
+    employeeId: "emp-panji", name: "P.I.", kind: "PRIMARY", accountId: "acct-panji",
     roleEffective: true, notEffectiveReason: null, alsoDirect: false,
   }],
 };
@@ -42,19 +42,19 @@ describe("AUTH-015 roles that follow a seat", () => {
     expect(text).toContain("Staf Keuangan (Kasbon)");
     expect(text).toContain("Staf Keuangan (Keuangan)");
     expect(text).toContain("Dasar: Keputusan owner 2026-11-04");
-    expect(text).toContain("Panji: peran berlaku");
+    expect(text).toContain("P.I.: peran berlaku");
   });
 
   it("says why the role is not in force for a seat holder, and names a Plt as Plt", () => {
     const text = visibleText(render(data([check({
       seats: [{ ...SEAT, incumbents: [{ ...SEAT.incumbents[0]!, kind: "ACTING", roleEffective: false, notEffectiveReason: "ACCOUNT_NOT_ACTIVE" }] }],
       mismatches: [{
-        kind: "SEAT_HOLDER_NOT_EFFECTIVE", positionKey: SEAT.positionKey, employeeId: "emp-panji", name: "Panji",
+        kind: "SEAT_HOLDER_NOT_EFFECTIVE", positionKey: SEAT.positionKey, employeeId: "emp-panji", name: "P.I.",
         incumbentKind: "ACTING", reason: "ACCOUNT_NOT_ACTIVE",
       }],
     })])));
-    expect(text).toContain("Plt Panji: belum berlaku, akun HCIS-nya belum aktif");
-    expect(text).toContain("Panji adalah Plt Staf Keuangan (Keuangan), tetapi peran Staf Keuangan (Kasbon) belum berlaku karena akun HCIS-nya belum aktif.");
+    expect(text).toContain("Plt P.I.: belum berlaku, akun HCIS-nya belum aktif");
+    expect(text).toContain("P.I. adalah Plt Staf Keuangan (Keuangan), tetapi peran Staf Keuangan (Kasbon) belum berlaku karena akun HCIS-nya belum aktif.");
   });
 
   it("warns that a direct grant outside the seats will not move with the seat", () => {

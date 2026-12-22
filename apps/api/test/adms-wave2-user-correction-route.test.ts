@@ -46,12 +46,12 @@ function syncNamePool() {
       return { rows: [{ id: deviceId, lifecycle: "active" }], rowCount: 1 };
     }
     if (sql.includes("FROM attendance_adms_employee_mappings m") && sql.includes("JOIN employees e")) {
-      expect(params).toEqual([deviceId, "205291319"]);
+      expect(params).toEqual([deviceId, "900000001"]);
       return {
         rows: [{
           mappingId,
           employeeId,
-          employeeName: "Muhammad Kamal Faza",
+          employeeName: "Muhammad Contoh Pegawai",
           employeeStatus: "active",
         }],
         rowCount: 1,
@@ -59,7 +59,7 @@ function syncNamePool() {
     }
     if (sql.includes("FROM attendance_adms_device_roster_entries") && sql.includes("last_seen_at")) {
       return {
-        rows: [{ displayName: "Muhammad Kamal Faza", lastSeenAt: new Date("2026-08-30T01:36:08.000Z") }],
+        rows: [{ displayName: "Muhammad Contoh Pegawai", lastSeenAt: new Date("2026-08-30T01:36:08.000Z") }],
         rowCount: 1,
       };
     }
@@ -67,7 +67,7 @@ function syncNamePool() {
       return { rows: [], rowCount: 0 };
     }
     if (sql.includes("INSERT INTO attendance_adms_commands")) {
-      expect(params?.[2]).toBe("DATA UPDATE USERINFO PIN=205291319\tName=Muhammad Kamal Faza");
+      expect(params?.[2]).toBe("DATA UPDATE USERINFO PIN=900000001\tName=Muhammad Contoh Pegawai");
       return {
         rows: [{
           id: params?.[0],
@@ -83,10 +83,10 @@ function syncNamePool() {
       const metadata = JSON.parse(String(params?.[3]));
       expect(metadata).toMatchObject({
         capability: "name_only_userinfo_update",
-        pin: "205291319",
+        pin: "900000001",
         employeeId,
-        currentName: "Muhammad Kamal Faza",
-        targetName: "Muhammad Kamal Faza",
+        currentName: "Muhammad Contoh Pegawai",
+        targetName: "Muhammad Contoh Pegawai",
         sameValue: true,
         pinMutation: false,
         biometricMutation: false,
@@ -112,15 +112,15 @@ function correctionPool(intendedConflict: boolean) {
         rows: [{
           mappingId,
           employeeId,
-          employeeName: "Muhammad Kamal Faza",
-          employeeNumber: "202607200205291318",
+          employeeName: "Muhammad Contoh Pegawai",
+          employeeNumber: "199001012020011999",
           employeeStatus: "active",
         }],
         rowCount: 1,
       };
     }
     if (sql.includes("FROM attendance_adms_device_roster_entries") && sql.includes("card_number")) {
-      return { rows: [{ displayName: "Muhammad Kamal Faza", cardNumber: "3576446775" }], rowCount: 1 };
+      return { rows: [{ displayName: "Muhammad Contoh Pegawai", cardNumber: "1000000001" }], rowCount: 1 };
     }
     if (sql.includes("SELECT EXISTS") && sql.includes("attendance_adms_events ev")) {
       expect(params).toEqual([deviceId, "205291318"]);
@@ -132,7 +132,7 @@ function correctionPool(intendedConflict: boolean) {
           id: params?.[0],
           deviceId,
           employeeId,
-          legacyPin: "205291319",
+          legacyPin: "900000001",
           intendedPin: "205291318",
           reason: "pin_typo",
           status: "planned",
@@ -157,7 +157,7 @@ describe("ATT-005 Wave 2 device user correction routes", () => {
 
     const response = await app.inject({
       method: "POST",
-      url: `/admin/attendance/adms/devices/${deviceId}/users/205291319/commands/sync-name`,
+      url: `/admin/attendance/adms/devices/${deviceId}/users/900000001/commands/sync-name`,
       headers: { cookie: "hcis_session=test-token" },
     });
 
@@ -166,9 +166,9 @@ describe("ATT-005 Wave 2 device user correction routes", () => {
       item: {
         commandNumber: "21",
         commandType: "update_user_info",
-        pin: "205291319",
-        currentName: "Muhammad Kamal Faza",
-        targetName: "Muhammad Kamal Faza",
+        pin: "900000001",
+        currentName: "Muhammad Contoh Pegawai",
+        targetName: "Muhammad Contoh Pegawai",
         sameValue: true,
         fields: ["Name"],
         expectedResultCommand: "DATA",
@@ -187,15 +187,15 @@ describe("ATT-005 Wave 2 device user correction routes", () => {
       method: "POST",
       url: `/admin/attendance/adms/devices/${deviceId}/user-corrections`,
       headers: { cookie: "hcis_session=test-token", "content-type": "application/json" },
-      payload: { legacyPin: "205291319", intendedPin: "205291318" },
+      payload: { legacyPin: "900000001", intendedPin: "205291318" },
     });
 
     expect(response.statusCode).toBe(201);
     expect(response.json()).toMatchObject({
       item: {
         employeeId,
-        employeeName: "Muhammad Kamal Faza",
-        legacyPin: "205291319",
+        employeeName: "Muhammad Contoh Pegawai",
+        legacyPin: "900000001",
         intendedPin: "205291318",
         status: "planned",
       },
@@ -215,7 +215,7 @@ describe("ATT-005 Wave 2 device user correction routes", () => {
       method: "POST",
       url: `/admin/attendance/adms/devices/${deviceId}/user-corrections`,
       headers: { cookie: "hcis_session=test-token", "content-type": "application/json" },
-      payload: { legacyPin: "205291319", intendedPin: "205291318" },
+      payload: { legacyPin: "900000001", intendedPin: "205291318" },
     });
 
     expect(response.statusCode).toBe(409);

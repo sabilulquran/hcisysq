@@ -16,7 +16,7 @@ function render(search: string) {
   return renderToStaticMarkup(
     <RejectLeaveApproval
       stepId={STEP}
-      requesterName="Rosaliana"
+      requesterName="R.L."
       range="1 Des 2026 – 2 Des 2026"
       onConfirm={async () => null}
     />,
@@ -38,7 +38,7 @@ describe("LEAVE-001 tolak pengajuan cuti", () => {
   it("opens the reason form on the page, naming the request being refused", () => {
     const html = render(`?tolak-cuti=${STEP}`);
     expect(html).toMatch(/role="dialog"[^>]*aria-modal="true"[^>]*aria-label="Tolak pengajuan cuti"/);
-    expect(html).toContain("Rosaliana");
+    expect(html).toContain("R.L.");
     expect(html).toContain("1 Des 2026 – 2 Des 2026");
     expect(html).toContain("Alasan penolakan");
     expect(html).toContain("Tolak pengajuan");

@@ -54,7 +54,7 @@ function check(overrides: Partial<Parameters<typeof computeRoleSeatCheck>[0]> = 
     roleKey: "finance_officer", roleName: "Staf Keuangan (Kasbon)", asOf: AS_OF, links: [LINK],
     snapshot: snapshot(),
     holders: [],
-    seatHolders: [seated("emp-panji", "Panji")],
+    seatHolders: [seated("emp-panji", "P.I.")],
     ...overrides,
   });
 }
@@ -72,14 +72,14 @@ describe("AUTH-015 a role follows its seats", () => {
   it("says why the role is not in force yet for a seat holder", () => {
     const result = check({
       seatHolders: [
-        seated("emp-panji", "Panji", { accountStatus: "invited" }),
+        seated("emp-panji", "P.I.", { accountStatus: "invited" }),
         seated("emp-rina", "Rina", { accountId: null, accountStatus: null }),
         seated("emp-budi", "Budi", { employeeActive: false, kind: "ACTING" }),
       ],
     });
     expect(result.seats[0]!.incumbents.map((item) => [item.name, item.roleEffective, item.notEffectiveReason])).toEqual([
       ["Budi", false, "EMPLOYEE_NOT_ACTIVE"],
-      ["Panji", false, "ACCOUNT_NOT_ACTIVE"],
+      ["P.I.", false, "ACCOUNT_NOT_ACTIVE"],
       ["Rina", false, "NO_ACCOUNT"],
     ]);
     expect(result.mismatches).toContainEqual(expect.objectContaining({
@@ -91,7 +91,7 @@ describe("AUTH-015 a role follows its seats", () => {
   });
 
   it("flags a direct grant held by someone in none of the role's seats, and marks a seated one", () => {
-    const result = check({ holders: [holder("emp-siti", "Siti"), holder("emp-panji", "Panji")] });
+    const result = check({ holders: [holder("emp-siti", "Siti"), holder("emp-panji", "P.I.")] });
     expect(result.mismatches).toEqual([
       { kind: "DIRECT_HOLDER_NOT_SEATED", accountId: "acct-emp-siti", employeeId: "emp-siti", name: "Siti" },
     ]);
@@ -103,10 +103,10 @@ describe("AUTH-015 a role follows its seats", () => {
       links: [LINK, { ...LINK, positionKey: OTHER_SEAT }],
       snapshot: snapshot([{ key: SEAT, title: "Staf Keuangan" }, { key: OTHER_SEAT, title: "Kasir" }]),
       holders: [holder("emp-rina", "Rina")],
-      seatHolders: [seated("emp-panji", "Panji"), seated("emp-rina", "Rina", { positionKey: OTHER_SEAT })],
+      seatHolders: [seated("emp-panji", "P.I."), seated("emp-rina", "Rina", { positionKey: OTHER_SEAT })],
     });
     expect(result.seats.map((seat) => [seat.title, seat.status, seat.incumbents.map((item) => item.name)])).toEqual([
-      ["Staf Keuangan", "HELD", ["Panji"]],
+      ["Staf Keuangan", "HELD", ["P.I."]],
       ["Kasir", "HELD", ["Rina"]],
     ]);
     // Rina's direct grant is covered by a seat of the same role.

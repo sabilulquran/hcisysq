@@ -122,11 +122,14 @@ try {
   await quota("A11 tahun terpakai 12", "2027-12-06", "2027-12-06", { JAN_MAR: 3, APR_JUN: 3, JUL_SEP: 6 });
 
   // ---------- B. routing from the published structure ----------
-  const ros = await person("Rosaliana%");
-  const pip = await person("Pipit Fithriyah%");
-  const muc = await person("Muchsalmina%");
-  const guru = await person("Ida Parida%");
-  out(`people: Rosaliana acct=${ros.accountStatus} grp=${ros.leaveEntitlementGroup ?? "kosong"}; Pipit acct=${pip.accountStatus}; Muchsalmina acct=${muc.accountStatus}`);
+  // Awalan nama pemohon, kepala unit, penyetuju unit, dan guru; diisi saat dijalankan, tidak disimpan di repo.
+  const [namaRos, namaPip, namaMuc, namaGuru] = (process.env.PILOT_NAMA ?? "").split("|");
+  if (!namaGuru) throw new Error("isi PILOT_NAMA=\"pemohon|kepala|penyetuju|guru\"");
+  const ros = await person(`${namaRos}%`);
+  const pip = await person(`${namaPip}%`);
+  const muc = await person(`${namaMuc}%`);
+  const guru = await person(`${namaGuru}%`);
+  out(`people: R.L. acct=${ros.accountStatus} grp=${ros.leaveEntitlementGroup ?? "kosong"}; P.F. acct=${pip.accountStatus}; M.N. acct=${muc.accountStatus}`);
 
   const resolve = async (label, emp) => {
     await client.query("SAVEPOINT r");
@@ -147,7 +150,7 @@ try {
     await client.query("ROLLBACK TO SAVEPOINT r");
   };
 
-  await resolve("B1 Rosaliana, tanpa baris rollout (LEGACY)", ros);
+  await resolve("B1 R.L., tanpa baris rollout (LEGACY)", ros);
 
   const latest = (await client.query(
     `SELECT id, name, effective_on::text AS eff FROM organization_change_sets
@@ -167,14 +170,14 @@ try {
      VALUES (gen_random_uuid(), 'leave.annual', $1, 'STRUCTURE', $2::date, 'DRY-RUN OPS-PILOT-TT-001 (rolled back)', $3)`,
     [node.stable_key, today, actor.id]);
 
-  await resolve("B2 Rosaliana, STRUCTURE, akun penyetuju masih invited", ros);
+  await resolve("B2 R.L., STRUCTURE, akun penyetuju masih invited", ros);
 
   await client.query(
     "UPDATE accounts SET status='active' WHERE id = ANY($1::uuid[])",
     [[ros.accountId, pip.accountId, muc.accountId]]);
-  await resolve("B3 Rosaliana (Tata Usaha), STRUCTURE, akun aktif", ros);
-  await resolve("B4 Pipit (kepala unit) sebagai pemohon", pip);
-  await resolve("B5 Ida Parida (Guru) — pendakian dari node Guru", guru);
+  await resolve("B3 R.L. (Tata Usaha), STRUCTURE, akun aktif", ros);
+  await resolve("B4 P.F. (kepala unit) sebagai pemohon", pip);
+  await resolve("B5 I.P. (Guru) — pendakian dari node Guru", guru);
   const otherId = (await client.query(
     `SELECT e.id FROM employees e JOIN organizational_units u ON u.id = e.organizational_unit_id
      WHERE e.status='active' AND e.removed_at IS NULL AND u.name NOT ILIKE 'Taman Tahfizh%'
@@ -183,15 +186,15 @@ try {
   // Not named in the output: this person has nothing to do with the pilot.
   await resolve("B6 satu pegawai unit lain — harus tetap LEGACY", other);
 
-  // ---------- C. the whole preview Rosaliana would see (quota + chain together) ----------
+  // ---------- C. the whole preview R.L. would see (quota + chain together) ----------
   for (const [s, e] of [["2026-12-07", "2026-12-09"], ["2027-01-04", "2027-01-11"]]) {
     await client.query("SAVEPOINT p");
     try {
       const p = await buildAnnualPreview(client, { ...ros, leaveEntitlementGroup: "non_education" },
         { startOn: s, endOn: e }, today, { semesterEffectiveFrom: quotaRules });
-      out(`PREVIEW Rosaliana ${s}..${e}: ${p.calculation.workingDays}hk ${p.validation.quotaScheme} ${p.validation.periodKey} batas=${p.validation.periodLimitDays} rantai=${p.approvalChain.map((x) => x.name).join(" -> ")}`);
+      out(`PREVIEW R.L. ${s}..${e}: ${p.calculation.workingDays}hk ${p.validation.quotaScheme} ${p.validation.periodKey} batas=${p.validation.periodLimitDays} rantai=${p.approvalChain.map((x) => x.name).join(" -> ")}`);
     } catch (err) {
-      out(`PREVIEW Rosaliana ${s}..${e}: DITOLAK ${err.code ?? err.name}: ${err.message}`);
+      out(`PREVIEW R.L. ${s}..${e}: DITOLAK ${err.code ?? err.name}: ${err.message}`);
     }
     await client.query("ROLLBACK TO SAVEPOINT p");
   }

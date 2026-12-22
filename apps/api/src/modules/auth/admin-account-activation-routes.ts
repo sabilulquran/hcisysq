@@ -73,9 +73,6 @@ interface ActivationMonitorSummary {
   blocked: number;
   recentlyActive: number;
 }
-const boardAccountSchema = z.object({
-  email: z.string().trim().email().max(254),
-});
 
 async function audit(
   pool: Pool,
@@ -178,47 +175,40 @@ export async function registerAccountActivationAdminRoutes(
     }
   }
 
+  /**
+   * ORGAN-ACC-001 (keputusan owner 22 Des 2026) — formulir ini dicabut.
+   *
+   * Peninggalan Agustus 2026, dari masa sebelum Akun SQ. Ia menulis satu baris `accounts`
+   * berjenis FOUNDATION_BOARD berstatus `invited`, **tanpa membuat Akun SQ dan tanpa mengirim apa
+   * pun**, lalu menjawab 201. Hasilnya baris mati: tidak ada identitas, tidak ada kata sandi,
+   * tidak ada surel, dan tidak ada cara masuk.
+   *
+   * Dua kali owner terjebak olehnya. Yang kedua, 22 Desember 2026, kata-katanya: "terus yg tadi
+   * masalah siapkan akun organ yayasan, sekarang malah kepegawaian.ysq… Email tersebut sudah
+   * memiliki akun. gimana sih" -- ia menekan tombolnya, tidak ada surel datang, lalu percobaan
+   * ulangnya ditolak oleh baris mati yang dibuat tekanan pertama. Pesan "Email tersebut sudah
+   * memiliki akun" itu benar secara teknis dan menyesatkan secara total.
+   *
+   * Jalur yang benar membuat Akun SQ, mengirim aktivasi lewat Keycloak, lalu memberi akses
+   * aplikasi: SQ Hub -> Admin -> Organ Yayasan, pilihan "Identitas baru".
+   *
+   * Rutenya dipertahankan, bukan dihapus, supaya klien lama -- termasuk tab yang masih terbuka
+   * dengan berkas JavaScript versi sebelumnya -- mendapat penolakan yang menyebutkan jalur yang
+   * benar, bukan 404 yang tidak menjelaskan apa-apa.
+   */
   app.post("/admin/access/board-accounts", async (request, reply) => {
+    // Izinnya tetap diperiksa lebih dulu: siapa pun yang tidak berhak tidak perlu tahu apa yang
+    // ada di balik rute ini, dan jawaban 410 pun adalah keterangan.
     const principal = await authenticateAdmin(request, reply, "access.governance.manage");
     if (!principal) return;
-    const body = boardAccountSchema.safeParse(request.body);
-    if (!body.success) {
-      return reply.status(400).send({
-        code: "INVALID_BOARD_ACCOUNT_INPUT",
-        message: "Email akun Organ Yayasan tidak valid.",
-      });
-    }
-
-    const accountId = randomUUID();
-    const email = body.data.email.toLowerCase();
-    try {
-      await pool.query(
-        `INSERT INTO accounts (
-          id, employee_id, email, principal_type, status
-        ) VALUES ($1, NULL, $2, 'FOUNDATION_BOARD', 'invited')`,
-        [accountId, email],
-      );
-    } catch (error) {
-      const pgError = error as { code?: string };
-      if (pgError.code === "23505") {
-        return reply.status(409).send({
-          code: "ACCOUNT_ALREADY_EXISTS",
-          message: "Email tersebut sudah memiliki akun.",
-        });
-      }
-      throw error;
-    }
-
-    await audit(pool, principal, "board.account.prepared", "account", accountId, {
-      principalType: "FOUNDATION_BOARD",
-      status: "invited",
-    });
     reply.header("Cache-Control", "no-store");
-    return reply.status(201).send({
-      id: accountId,
-      email,
-      principalType: "FOUNDATION_BOARD",
-      status: "invited",
+    return reply.status(410).send({
+      code: "BOARD_ACCOUNT_FORM_WITHDRAWN",
+      message:
+        "Akun Organ Yayasan tidak lagi dibuat dari HCIS. Buka SQ Hub → Admin → Organ Yayasan,"
+        + " pilih \"Identitas baru\": di sana Akun SQ dibuat, surel aktivasinya dikirim, dan akses"
+        + " aplikasinya diberikan sekaligus. Formulir lama ini hanya membuat baris kosong tanpa"
+        + " Akun SQ dan tanpa surel.",
     });
   });
 

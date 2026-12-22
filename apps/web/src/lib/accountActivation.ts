@@ -26,20 +26,6 @@ async function readJson<T>(response: Response): Promise<T> {
   );
 }
 
-export async function prepareBoardAccount(email: string): Promise<{
-  id: string;
-  email: string;
-  principalType: "FOUNDATION_BOARD";
-  status: "invited";
-}> {
-  const response = await fetch("/api/admin/access/board-accounts", {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ email }),
-  });
-  return readJson(response);
-}
 
 export async function issueAccountActivation(accountId: string): Promise<{
   activationPath: string;

@@ -90,10 +90,42 @@ Aturan:
 
 Pemetaan identitas tetap dilakukan operator dengan perintah `map-oidc-identity` (HUB-IMPL-003): preview, lalu `--apply`, dengan `HCIS_ALLOW_OIDC_IDENTITY_MAPPING=1`. Perintah itu memeriksa issuer terhadap `OIDC_ISSUER`, menolak identitas yang sudah dipakai account lain, dan menulis `auth.oidc.identity_mapped`. Urutan untuk Organ Yayasan non-pegawai:
 
-1. Pemegang `access.governance.manage` membuat account Organ Yayasan (`POST /admin/access/board-accounts`), status `invited`.
-2. Operator memetakan `iss + sub` Akun SQ orang tersebut ke account itu (CLI, preview lalu `--apply`).
+1. **Akun SQ orang itu dibuat di SQ Hub → Admin → Organ Yayasan, pilihan "Identitas baru".** Di sanalah Akun SQ dibuat, surel aktivasinya dikirim lewat Keycloak, dan akses aplikasinya diberikan — satu langkah, bukan tiga. HCIS tidak membuat akun Organ Yayasan (ORGAN-ACC-001, lihat di bawah).
+2. Operator memetakan `iss + sub` Akun SQ orang tersebut ke account HCIS-nya (CLI, preview lalu `--apply`). Bila belum ada account HCIS untuknya, langkah ini yang membuatnya ada artinya; bila sudah ada baris lama tanpa identitas, perintah yang sama menautkannya.
 3. Pemegang `access.governance.manage` mengubah status menjadi **Aktif** di Admin Akses.
 4. Orang tersebut masuk dengan Akun SQ; akses aplikasi HCIS di SQ Hub tetap diperiksa saat login dan saat Ringkasan Yayasan diminta.
+
+### ORGAN-ACC-001 — formulir "Siapkan akun Organ Yayasan" dicabut (22 Des 2026)
+
+Formulir lama di Admin Akses memanggil `POST /admin/access/board-accounts`, yang hanya menulis satu
+baris `accounts` berjenis `FOUNDATION_BOARD` berstatus `invited` — **tanpa membuat Akun SQ dan tanpa
+mengirim apa pun** — lalu menjawab `201`. Peninggalan Agustus 2026, dari masa sebelum Akun SQ.
+
+Dua kali owner terjebak. Yang kedua, 22 Desember 2026, kata-katanya: *"terus yg tadi masalah
+siapkan akun organ yayasan, sekarang malah kepegawaian.ysq… Email tersebut sudah memiliki akun.
+gimana sih"*. Tekanan pertama membuat baris mati, surel tidak pernah datang, dan tekanan kedua
+ditolak oleh baris mati itu lewat indeks `accounts_email_lower_unique`. Pesan "Email tersebut sudah
+memiliki akun" benar secara teknis dan menyesatkan secara total: akun yang dimaksud tidak bisa
+dipakai siapa pun.
+
+Sejak 22 Desember 2026:
+
+- Rutenya menjawab `410 BOARD_ACCOUNT_FORM_WITHDRAWN` dengan pesan yang menyebut jalur SQ Hub.
+  Rutenya **dipertahankan, bukan dihapus**, supaya tab lama yang masih memegang JavaScript versi
+  sebelumnya mendapat penolakan yang menjelaskan, bukan `404` yang membingungkan. Izin
+  `access.governance.manage` tetap diperiksa lebih dulu: `410` pun adalah keterangan.
+- Di layar, tempat formulir itu berisi penjelasan singkat dan tombol ke
+  `hub.sabilulquran.or.id/admin/organ`.
+- Audit `board.account.prepared` tidak pernah ditulis lagi. Baris lamanya tetap ada sebagai catatan
+  bahwa akun-akun itu pernah dibuat.
+
+**Jalur SQ Hub tidak terhalang oleh baris lama di HCIS.** Pemeriksaan "email sudah dipakai" di SQ
+Hub (`EMAIL_IN_USE_USE_EXISTING_STAFF`) membaca direktori identitasnya sendiri, bukan tabel
+`accounts` HCIS; dan langkah `application_access`-nya menulis ke tabel SQ Hub sendiri. Jadi baris
+mati di HCIS tidak pernah menghalangi pembuatan Akun SQ, pengiriman surel, maupun pemberian akses.
+Satu-satunya akibatnya ada di HCIS: alamat itu tidak bisa dipakai baris `accounts` kedua, dan
+pemetaan identitas nanti harus menunjuk baris lama itu (perintah `map-oidc-identity` memang
+melakukannya).
 
 Tidak dibuat dalam perubahan ini (usulan lanjutan, butuh keputusan owner): route admin teraudit untuk memetakan Akun SQ ke account `FOUNDATION_BOARD` tanpa CLI. **Saran:** buat nanti bila penambahan Organ Yayasan non-pegawai menjadi rutin; batasi ke account `invited` tanpa pemetaan, issuer harus `OIDC_ISSUER`, input `sub` eksak (bukan email), Super Admin saja, dan penggantian pemetaan tetap lewat CLI.
 
@@ -325,7 +357,7 @@ Perbaikan (butuh kredensial admin Keycloak, jadi dikerjakan owner/operator, buka
 Admin, wajib principal `SUPER_ADMIN`:
 
 - `POST /admin/access/employee-accounts`
-- `POST /admin/access/board-accounts`
+- `POST /admin/access/board-accounts` — **dicabut 22 Des 2026**, selalu `410` (ORGAN-ACC-001)
 - `POST /admin/access/accounts/:accountId/activation`
 
 Public capability route:
@@ -361,7 +393,7 @@ Pengguna yang sudah login tetapi membuka area principal lain tidak di-redirect d
 ## Audit minimum
 
 - `employee.account.prepared`
-- `board.account.prepared`
+- `board.account.prepared` — tidak pernah ditulis lagi sejak ORGAN-ACC-001 (22 Des 2026)
 - `account.activation.issued`
 - `auth.activation.completed`
 - perubahan status account yang sudah ada tetap diaudit.

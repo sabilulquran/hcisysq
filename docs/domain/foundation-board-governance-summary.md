@@ -470,7 +470,7 @@ The owner decided on 2026-12-22 (SQ Hub ORGAN-IMPL-002 K-3) that organ accounts 
 
 1. **Web.** For a `FOUNDATION_BOARD` session with `organPortalUrl`, `/board` reads the caller's own leave inbox (`GET /leave/approvals`). Empty: the page says "Panel ini sudah pindah" with a link and replaces the location with the portal URL. Not empty, or unreadable: the approvals-only view of 2026-11-13 stays, because deciding from the portal (ORG-015, `GOVERNANCE_DECISIONS_ENABLED`) is switched on separately and is off in production on 2026-12-22. Employees with `board.read` and an unset `ORGAN_PORTAL_URL` are unchanged.
 2. **Data.** `FOUNDATION_BOARD` rows are not deleted. They already follow SQ Hub: every governance request and login re-checks SQ Hub Application Access, which SQ Hub revokes when a membership ends (ORGAN-IMPL-002 §5). Rows still used by HCIS (for example as `organization_incumbencies` holders) stay; linking an unmapped row to a person is an owner decision (`DRAFT`: left unmapped).
-3. **API.** Unchanged.
+3. **API.** Unchanged. An account that may not approve at all (`403 APPROVAL_FORBIDDEN` on the inbox) counts as having nothing waiting. Known follow-up: the governance summary still links organ accounts to `/board` (`detailUrl`, attention links, `decisions[].href`); with nothing waiting there, `/board` sends them straight back to the portal.
 
 Tests: `apps/web/src/pages/FoundationBoardPage.test.tsx` (moved, pending step kept, unreadable inbox kept).
 

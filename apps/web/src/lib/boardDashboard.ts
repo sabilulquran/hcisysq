@@ -1,5 +1,5 @@
 import { getCurrentSession } from "@/lib/auth";
-import { getLeaveApprovalInbox } from "@/lib/employeeLeave";
+import { EmployeeLeaveApiError, getLeaveApprovalInbox } from "@/lib/employeeLeave";
 import type { AuthSession } from "@/types/hcis";
 
 export interface BoardDashboardData {
@@ -100,11 +100,26 @@ interface BoardPageSources {
   getPendingApprovals?: () => Promise<number>;
 }
 
+/**
+ * ORGAN-IMPL-002 §8: the leave steps waiting for this account. An account that may not approve at
+ * all (403 APPROVAL_FORBIDDEN) has none; any other failure is thrown so the caller keeps /board.
+ */
+export async function countPendingApprovals(
+  read: () => Promise<{ items: readonly unknown[] }>,
+): Promise<number> {
+  try {
+    return (await read()).items.length;
+  } catch (cause) {
+    if (cause instanceof EmployeeLeaveApiError && cause.status === 403 && cause.code === "APPROVAL_FORBIDDEN") return 0;
+    throw cause;
+  }
+}
+
 export async function loadBoardPage(
   sources: BoardPageSources = {
     getSession: getCurrentSession,
     getDashboard: getBoardDashboard,
-    getPendingApprovals: async () => (await getLeaveApprovalInbox()).items.length,
+    getPendingApprovals: () => countPendingApprovals(getLeaveApprovalInbox),
   },
 ): Promise<BoardPageState> {
   const session = await sources.getSession().catch(() => null);

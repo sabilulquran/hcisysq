@@ -3,7 +3,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { BoardDashboardApiError, loadBoardPage, type BoardDashboardData } from "@/lib/boardDashboard";
+import { BoardDashboardApiError, countPendingApprovals, loadBoardPage, type BoardDashboardData } from "@/lib/boardDashboard";
+import { EmployeeLeaveApiError } from "@/lib/employeeLeave";
 import { OrganApprovalsOnly, OrganBoardMoved } from "@/pages/FoundationBoardPage";
 import type { AuthSession } from "@/types/hcis";
 
@@ -60,6 +61,19 @@ describe("ORG-010 /board with the Portal Organ Yayasan", () => {
     const state = await loadBoardPage({ getSession: async () => session("EMPLOYEE", PORTAL), getDashboard });
     expect(state.kind).toBe("dashboard");
     expect(getDashboard).toHaveBeenCalledOnce();
+  });
+
+  it("counts no waiting step for an account that may not approve, and rethrows other failures", async () => {
+    expect(await countPendingApprovals(async () => ({ items: [{}, {}] }))).toBe(2);
+    expect(await countPendingApprovals(async () => {
+      throw new EmployeeLeaveApiError(403, "APPROVAL_FORBIDDEN", "Tidak berwenang.");
+    })).toBe(0);
+    await expect(countPendingApprovals(async () => {
+      throw new EmployeeLeaveApiError(503, "UNAVAILABLE", "Tidak tersedia.");
+    })).rejects.toBeInstanceOf(EmployeeLeaveApiError);
+    await expect(countPendingApprovals(async () => {
+      throw new EmployeeLeaveApiError(403, "FORBIDDEN", "Ditolak.");
+    })).rejects.toBeInstanceOf(EmployeeLeaveApiError);
   });
 
   it("names the portal on the moved page", () => {

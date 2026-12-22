@@ -53,18 +53,41 @@ export async function issueAccountActivation(accountId: string): Promise<{
   return readJson(response);
 }
 
-export interface ActivationLinkResult {
-  url: string;
-  expiresAt: string;
-  expiresInHours: number;
-  maskedPhone: string;
-  /** Ready to copy into WhatsApp; the hours in it come from the same value as the link's. */
-  message: string;
-}
+/**
+ * Hasil penekanan tombol tautan WhatsApp.
+ *
+ * `delivery === "handed_to_kirim"`: Kirim sudah **menerima** pesannya (masuk antrean), dan
+ * jawabannya **tidak memuat tautan sama sekali** -- keputusan owner 22 Des 2026. Tidak ada yang
+ * bisa disalin, dan memang tidak perlu. Diterima Kirim belum berarti sampai ke WhatsApp pegawai.
+ *
+ * `delivery === "manual"`: pengiriman tidak terjadi; `reason` mengatakan mengapa, dan tautan
+ * beserta pesannya ada supaya HC bisa menempelnya sendiri sebagai jalan cadangan.
+ */
+export type ActivationLinkResult =
+  | {
+      delivery: "handed_to_kirim";
+      expiresAt: string;
+      expiresInHours: number;
+      maskedPhone: string;
+      url?: undefined;
+      message?: undefined;
+      reason?: undefined;
+      reasonCode?: undefined;
+    }
+  | {
+      delivery: "manual";
+      expiresAt: string;
+      expiresInHours: number;
+      maskedPhone: string;
+      url: string;
+      message: string;
+      reason: string;
+      reasonCode: string;
+    };
 
 /**
- * AUTH-003-WA: one Akun SQ activation link for HC to send over WhatsApp, as a fallback when the
- * activation e-mail does not arrive. HC sends it; HCIS never sends it.
+ * AUTH-003-WA: satu tautan aktivasi Akun SQ, dikirim sendiri lewat Kirim ke nomor WhatsApp
+ * pegawai. Satu pegawai per panggilan; tidak ada jalur massal.
  */
 export async function createActivationLink(accountId: string): Promise<ActivationLinkResult> {
   const response = await fetch(`/api/admin/access/accounts/${accountId}/activation-link`, {

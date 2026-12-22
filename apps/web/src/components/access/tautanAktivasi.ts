@@ -1,5 +1,8 @@
 /**
- * AUTH-003-WA — tautan dan pesan aktivasi siap kirim.
+ * AUTH-003-WA — tautan dan pesan aktivasi, pada jalur cadangan salin-manual saja.
+ *
+ * Sejak keputusan owner 22 Des 2026 tautannya dikirim sendiri lewat Kirim, dan pada jalur itu ia
+ * tidak pernah sampai ke peramban. Bentuk ini hanya terisi ketika pengiriman gagal.
  */
 
 export type TautanAktivasi = {
@@ -10,13 +13,3 @@ export type TautanAktivasi = {
   message: string | null;
   maskedPhone: string | null;
 };
-
-/**
- * Tanda satu kejadian "tautan dibuat", untuk `useSorotHasil`.
- *
- * Alamatnya memuat token yang selalu baru, jadi tekanan kedua pada pegawai yang sama pun bertanda
- * lain — dan memang harus terlihat, karena tekanan itu menggugurkan tautan sebelumnya.
- */
-export function tandaTautan(tautan: TautanAktivasi | null): string | null {
-  return tautan ? `${tautan.accountId}|${tautan.url}` : null;
-}

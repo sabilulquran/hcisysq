@@ -563,13 +563,20 @@ function createHubClient(config: ApiConfig): SqHubStaffActivationClient | null {
 }
 
 function createActivationLinkService(pool: Pool, config: ApiConfig): ActivationLinkService {
-  if (config.AUTH_MODE !== "oidc") return new ActivationLinkService(pool, null, publicOrigin(config));
+  // AUTH-003-WA (keputusan owner 22 Des 2026): mesin yang sama yang sudah dipakai undangan dan
+  // Kerja. Satu pesan per tekanan tombol; tidak ada jalur massal di sini.
+  const whatsapp = {
+    sender: createWhatsAppSender(config),
+    allowlist: whatsappAllowlist(config),
+    device: config.KIRIM_DEVICE_HCIS,
+  };
+  if (config.AUTH_MODE !== "oidc") return new ActivationLinkService(pool, null, publicOrigin(config), whatsapp);
   const oidc = getOidcRuntimeConfig(config);
   const inviteUrl = staffActivationInviteUrl(config);
   const hub = inviteUrl
     ? new SqHubStaffActivationClient(oidc.issuer, oidc.machineClientId, oidc.machineClientSecret, inviteUrl)
     : null;
-  return new ActivationLinkService(pool, hub, publicOrigin(config));
+  return new ActivationLinkService(pool, hub, publicOrigin(config), whatsapp);
 }
 
 /** Why a local activation link is refused, or null when local links are the activation path. */

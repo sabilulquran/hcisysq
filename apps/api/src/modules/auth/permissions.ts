@@ -1,6 +1,24 @@
 import type { Pool } from "pg";
 import type { AuthPrincipal } from "./service.js";
 
+/**
+ * AUTH-MON-001 (owner decision 22 Dec 2026, "untuk kepala hcm aja"): reading the activation
+ * monitor and its "newly active" badge.
+ *
+ * Namanya sengaja bukan `access.*`. Awalan itu berarti pengurusan identitas, akun, dan peran:
+ * AUTH-015 melarang izin ber-awalan `access.` mengikuti jabatan, dan menamainya begitu akan
+ * diam-diam mencabut kemampuan `human_capital_lead` mengikuti kursi -- padahal yang ditambahkan di
+ * sini hanya sebuah tampilan baca.
+ *
+ * Deliberately its own key rather than `access.manage`. That permission also sends activation
+ * links, creates WhatsApp links and manages access itself; the Kepala HC was asked for a view of
+ * who is still hanging, not the power to act on every account. It stays out of `ADMIN_PERMISSIONS`,
+ * so legacy Super Admin compatibility never reaches it. Migration 0204 grants it to
+ * human_capital_admin and human_capital_lead; ordinary HC staff do not hold it.
+ */
+export const ACTIVATION_MONITOR_READ_PERMISSION = "activation.monitor.read";
+export type ActivationMonitorPermission = typeof ACTIVATION_MONITOR_READ_PERMISSION;
+
 export const HC_OPERATIONAL_PERMISSIONS = [
   "employees.manage", "employees.read.all", "leave.validate", "leave.evidence.read",
   "attendance.resolution.read", "attendance.resolution.manage", "payslips.import", "payslips.publish",
@@ -60,6 +78,10 @@ export const HC_ADMIN_PERMISSIONS = [
   // LEAVE-011: migration 0192 grants leave.balance.adjust to human_capital_admin only. It is not
   // in ADMIN_PERMISSIONS, so legacy Super Admin compatibility never reaches it.
   "leave.balance.adjust",
+  // AUTH-MON-001: migration 0204 grants activation.monitor.read to human_capital_admin and
+  // human_capital_lead. The HC administrator already reaches the monitor through access.manage;
+  // holding the read key as well keeps the route's rule a single key.
+  ACTIVATION_MONITOR_READ_PERMISSION,
 ] as const;
 
 /** LEAVE-011: posting a correction to an employee's Cuti Tahunan ledger. */
@@ -200,6 +222,8 @@ export const HC_LEAD_PERMISSIONS = [
   // grants both. An award carries no money and no authority (R-05), and reward.import stays with
   // the HC administrator, so the Kepala HCM never both supplies and picks the candidates.
   "reward.read", "reward.manage",
+  // AUTH-MON-001: the Kepala HC watches activation without being able to send anything.
+  ACTIVATION_MONITOR_READ_PERMISSION,
 ] as const;
 
 /** EMP-005/EMP-006: HC-only; never granted through legacy Super Admin compatibility. */

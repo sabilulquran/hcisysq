@@ -1,4 +1,5 @@
 import type { AdminPermission } from "./permissions.js";
+import { ACTIVATION_MONITOR_READ_PERMISSION } from "./permissions.js";
 import { randomUUID } from "node:crypto";
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -22,8 +23,10 @@ import {
   AccountActivationService,
 } from "./account-activation.js";
 import {
+  AUTH_COOKIE_NAME,
   AuthError,
   AuthService,
+  readCookie,
   type AuthPrincipal,
 } from "./service.js";
 
@@ -112,6 +115,40 @@ export async function registerAccountActivationAdminRoutes(
   const activationLinks = createActivationLinkService(pool, config);
   // HUB-IMPL-028: dan catatan kirimannya, supaya "kenapa tidak sampai" punya jawaban.
   const mailDeliveryReader = createHubClient(config);
+
+  /**
+   * AUTH-MON-001: pembaca pantauan aktivasi. Kuncinya di luar `ADMIN_PERMISSIONS`, jadi tidak bisa
+   * lewat `requirePermissionsFromCookie` yang hanya menerima kunci di dalamnya -- sama seperti
+   * `access.accounts.temporary_reactivate` di `temporary-reactivation-routes.ts`.
+   *
+   * Mengembalikan juga apakah pembacanya boleh bertindak. Kepala HC melihat daftar yang sama
+   * tetapi tidak mengirim apa pun, dan layar perlu mengetahuinya supaya tidak menawarkan tombol
+   * yang pasti ditolak 403.
+   */
+  async function authenticateMonitorReader(
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<{ principal: AuthPrincipal; canManage: boolean } | null> {
+    try {
+      const session = await auth.getSession(readCookie(request.headers.cookie, AUTH_COOKIE_NAME));
+      if (!session) throw new AuthError(401, "UNAUTHENTICATED", "Sesi tidak ditemukan atau sudah berakhir.");
+      const context = await auth.getAuthorizationContext(session.principal);
+      if (!context.organizationPermissions.includes(ACTIVATION_MONITOR_READ_PERMISSION)) {
+        throw new AuthError(403, "FORBIDDEN", "Akun ini tidak memiliki izin administrasi yang diperlukan.");
+      }
+      return {
+        principal: session.principal,
+        canManage: context.organizationPermissions.includes("access.manage"),
+      };
+    } catch (error) {
+      if (error instanceof AuthError) {
+        reply.header("Cache-Control", "no-store");
+        await reply.status(error.statusCode).send({ code: error.code, message: error.message });
+        return null;
+      }
+      throw error;
+    }
+  }
 
   async function authenticateAdmin(
     request: FastifyRequest,
@@ -317,8 +354,8 @@ export async function registerAccountActivationAdminRoutes(
   // dipanggil pada setiap halaman admin, jadi ia hanya menyentuh satu tabel peristiwa dan tidak
   // pernah menghitung seluruh populasi akun.
   app.get("/admin/access/activation-monitor/badge", async (request, reply) => {
-    const principal = await authenticateAdmin(request, reply, "access.manage");
-    if (!principal) return;
+    const viewer = await authenticateMonitorReader(request, reply);
+    if (!viewer) return;
     reply.header("Cache-Control", "no-store");
     const result = await pool.query<{ recently_active: number; latest_at: Date | null }>(
       `WITH aktif AS (
@@ -344,8 +381,8 @@ export async function registerAccountActivationAdminRoutes(
   });
 
   app.get("/admin/access/activation-monitor", async (request, reply) => {
-    const principal = await authenticateAdmin(request, reply, "access.manage");
-    if (!principal) return;
+    const viewer = await authenticateMonitorReader(request, reply);
+    if (!viewer) return;
     reply.header("Cache-Control", "no-store");
     const query = monitorQuerySchema.safeParse(request.query);
     if (!query.success) {
@@ -488,6 +525,10 @@ export async function registerAccountActivationAdminRoutes(
       recentlyActiveDays: RECENTLY_ACTIVE_DAYS,
       // AUTH-002-INVITE: layar ini menawarkan tombol yang sesuai modenya, seperti Akun & Akses.
       activationMethod: config.AUTH_MODE === "oidc" ? "invitation" : "link",
+      // AUTH-MON-001: Kepala HC membaca daftar yang sama tetapi tidak mengirim apa pun. Layar
+      // menyembunyikan tombolnya alih-alih menawarkan tindakan yang pasti dijawab 403 -- rutenya
+      // sendiri tetap yang menolak, ini hanya supaya layarnya jujur.
+      canManage: viewer.canManage,
     });
   });
 }

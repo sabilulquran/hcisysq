@@ -241,7 +241,7 @@ export function AdminActivationMonitorPage() {
                     </div>
                   ) : null}
                 </dl>
-                {row.state !== "active" && row.state !== "blocked" ? (
+                {row.state !== "active" && row.state !== "blocked" && data.canManage ? (
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -268,6 +268,11 @@ export function AdminActivationMonitorPage() {
                       Buka di Akun &amp; akses
                     </a>
                   </div>
+                ) : null}
+                {row.state !== "active" && row.state !== "blocked" && !data.canManage ? (
+                  <p className="mt-4 text-xs leading-5 text-muted-foreground">
+                    Pengiriman aktivasi dikerjakan administrator Human Capital.
+                  </p>
                 ) : null}
               </li>
             );

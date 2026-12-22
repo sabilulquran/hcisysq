@@ -4,7 +4,13 @@
 // bertindak. "Belum pernah dikirimi" dan "sudah lewat masa berlakunya" menuntut langkah yang
 // berbeda, dan akun lama yang aktif sebelum pencatatan ada tidak boleh dikarang tanggalnya.
 
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
+
+import { canAccessAdminPath } from "@/lib/authorization";
+import type { AuthSession } from "@/types/hcis";
 
 import {
   hariMenggantung,
@@ -152,5 +158,73 @@ describe("AUTH-MON-001 lencana baru aktif", () => {
   it("diam ketika tidak ada yang aktif, dan ketika datanya gagal dimuat", () => {
     expect(lencanaBaruAktif({ ...info, recentlyActive: 0, latestActivatedAt: null }, null)).toBeNull();
     expect(lencanaBaruAktif(null, null)).toBeNull();
+  });
+});
+
+/**
+ * AUTH-MON-001, keputusan owner 22 Des 2026 ("untuk kepala hcm aja").
+ *
+ * Diuji di sini karena satu baris di `authorization.ts` menentukan apakah Kepala HC punya pintu
+ * sama sekali: sebelum ini jalurnya menuntut `access.manage`, izin yang juga membuka pengiriman
+ * aktivasi dan pengelolaan akses, dan yang tidak dipegang Kepala HC.
+ */
+function sesi(permissions: string[]): AuthSession {
+  return {
+    principal: { id: "sintetis", email: "sintetis@example.invalid", principalType: "EMPLOYEE" },
+    expiresAt: "2099-01-01T00:00:00Z",
+    authorization: { organizationPermissions: permissions },
+  } as AuthSession;
+}
+
+describe("siapa yang boleh membuka pantauan aktivasi", () => {
+  it("membukanya dengan kunci bacanya sendiri, bukan dengan access.manage", () => {
+    expect(canAccessAdminPath(sesi(["activation.monitor.read"]), "/admin/access/aktivasi")).toBe(true);
+    // Administrator HC memegang keduanya (migrasi 0204), jadi ia tetap masuk.
+    expect(canAccessAdminPath(sesi(["activation.monitor.read", "access.manage"]), "/admin/access/aktivasi")).toBe(true);
+  });
+
+  it("tidak membukanya untuk akun yang hanya memegang access.manage", () => {
+    // Bukan sekadar kerapian: kalau layar lebih longgar daripada rutenya, menu akan menuntun orang
+    // ke halaman yang menjawab 403 -- lebih buruk daripada tidak ada menu sama sekali.
+    expect(canAccessAdminPath(sesi(["access.manage"]), "/admin/access/aktivasi")).toBe(false);
+  });
+
+  it("tidak membukanya untuk staf HC biasa", () => {
+    expect(canAccessAdminPath(sesi(["employees.read.all"]), "/admin/access/aktivasi")).toBe(false);
+    expect(canAccessAdminPath(sesi([]), "/admin/access/aktivasi")).toBe(false);
+  });
+
+  it("tidak melonggarkan Akun & Akses itu sendiri", () => {
+    expect(canAccessAdminPath(sesi(["activation.monitor.read"]), "/admin/access")).toBe(false);
+  });
+});
+
+/**
+ * Kerangka admin dibaca sebagai teks: repo ini tidak memakai jsdom, dan yang perlu dijaga adalah
+ * dua keputusan yang mudah hilang saat kerangka disentuh -- butir navigasinya ada, dan lencananya
+ * menempel pada butir itu, bukan pada Akun & Akses yang tidak pernah dilihat Kepala HC.
+ */
+const adminShell = readFileSync(
+  fileURLToPath(new URL("../layouts/AdminShell.tsx", import.meta.url)),
+  "utf8",
+);
+
+describe("tempat Kepala HC melihat lencana baru aktif", () => {
+  it("memberi pantauan aktivasi butir navigasinya sendiri", () => {
+    expect(adminShell).toContain('href: "/admin/access/aktivasi"');
+    expect(adminShell).toContain('key: "activation"');
+  });
+
+  it("menempelkan lencana pada butir pantauan, bukan pada Akun & Akses", () => {
+    // Kepala HC tidak memegang access.manage, jadi butir "access" tidak tampil untuknya sama
+    // sekali; lencana yang menempel ke sana tidak akan pernah muncul untuknya.
+    const baris = adminShell.split("\n").find((item) => item.includes("badge: lencana"));
+    expect(baris).toBeDefined();
+    expect(baris).toContain('"activation"');
+    expect(baris).not.toContain('"access"');
+  });
+
+  it("mengambil lencana dengan jalur yang dijaga kunci baca itu", () => {
+    expect(adminShell).toContain('canAccessAdminPath(current, "/admin/access/aktivasi")');
   });
 });

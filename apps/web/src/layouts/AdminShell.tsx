@@ -19,6 +19,7 @@ import {
   Fingerprint,
   IdCard,
   KeyRound,
+  UserRoundCheck,
   LayoutDashboard,
   ListChecks,
   Settings2,
@@ -78,6 +79,7 @@ export type AdminNavKey =
   | "payroll-salary-simulation"
   | "reports"
   | "access"
+  | "activation"
   | "services";
 
 type AdminNavItem = {
@@ -178,7 +180,13 @@ const navGroups: AdminNavGroup[] = [
   },
   {
     label: "Sistem",
-    items: [{ key: "access", label: "Akun & Akses", href: "/admin/access", icon: KeyRound }],
+    items: [
+      { key: "access", label: "Akun & Akses", href: "/admin/access", icon: KeyRound },
+      // AUTH-MON-001: butirnya sendiri, bukan hanya tautan di dalam Akun & Akses. Kepala HC tidak
+      // memegang access.manage, jadi tanpa ini ia tidak punya satu pun pintu ke pantauan aktivasi
+      // -- dan lencana "baru aktif" tidak punya tempat untuk muncul.
+      { key: "activation", label: "Pantauan aktivasi", href: "/admin/access/aktivasi", icon: UserRoundCheck },
+    ],
   },
   {
     label: "Modul",
@@ -271,6 +279,7 @@ const mobileFallbackShortLabels: Partial<Record<AdminNavKey, string>> = {
   "payroll-readiness": "Kesiapan",
   reports: "Laporan",
   access: "Akses",
+  activation: "Aktivasi",
   services: "Modul",
   organization: "Organisasi",
   documents: "Dokumen",
@@ -326,7 +335,7 @@ export function AdminShell({ children, active, title, description, previewMode }
       if (!mounted) return;
       if (!canAccessAdminPath(current, "/admin")) { void navigate({ to: "/" }); return; }
       setSession(current);
-      if (canAccessAdminPath(current, "/admin/access")) {
+      if (canAccessAdminPath(current, "/admin/access/aktivasi")) {
         void getActivationBadge()
           .then((value) => { if (mounted) setAktivasiBaru(value); })
           .catch(() => { if (mounted) setAktivasiBaru(null); });
@@ -345,8 +354,9 @@ export function AdminShell({ children, active, title, description, previewMode }
   const lencana = lencanaBaruAktif(aktivasiBaru, dilihat);
   const navigation: ShellNavGroup[] = groups.map((group) => ({
     label: group.label,
-    // Hanya pada kelompok yang memuat Akun & Akses, karena di sanalah tindak lanjutnya berada.
-    badge: lencana && group.items.some((item) => item.key === "access") ? lencana : undefined,
+    // Pada kelompok yang memuat Pantauan aktivasi, karena di sanalah jawabannya. Untuk Kepala HC
+    // butir itulah satu-satunya yang tampil di kelompok ini.
+    badge: lencana && group.items.some((item) => item.key === "activation") ? lencana : undefined,
     items: group.items.map((item) => ({
       key: item.key,
       label: item.label,

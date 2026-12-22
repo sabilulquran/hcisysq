@@ -208,7 +208,9 @@ export function canAccessAdminPath(session: AuthSession | null, path: string): b
   if (path === "/admin/committees") return hasPermission(session, "committees.read");
   if (path === "/admin/access") return hasPermission(session, "access.manage");
   // AUTH-MON-001: pantauan aktivasi berdiri di balik izin yang sama dengan Akun & Akses.
-  if (path === "/admin/access/aktivasi") return hasPermission(session, "access.manage");
+  // AUTH-MON-001 (keputusan owner 22 Des 2026): Kepala HC melihat pantauan aktivasi tanpa
+  // memegang access.manage, yang juga membuka pengiriman aktivasi dan pengelolaan akses.
+  if (path === "/admin/access/aktivasi") return hasPermission(session, "activation.monitor.read");
   return false;
 }
 

@@ -493,8 +493,49 @@ perangkat, itulah saatnya migration tersebut dipertimbangkan.
 Tidak mengirim WhatsApp ke HC: aktivasi datang berombongan, dan keputusan owner adalah pengiriman
 WhatsApp dilakukan owner sendiri satu per satu dari panel.
 
+### Siapa yang boleh melihatnya — `activation.monitor.read` (22 Des 2026)
+
+Keputusan owner, kata-katanya: **"untuk kepala hcm aja"**, dijawab ketika ia menanyakan pantauan
+aktivasi dan pemberitahuan pegawai yang baru aktif.
+
+Semula kedua rute dan layarnya dijaga `access.manage`. Izin itu hanya dipegang
+`human_capital_admin`, sehingga Kepala Human Capital — yang justru dimaksud keputusan itu — tidak
+bisa melihat apa pun. Memberinya `access.manage` akan sekaligus membuka pengiriman aktivasi,
+pembuatan tautan WhatsApp, dan pengelolaan akses: jauh lebih luas daripada yang diminta.
+
+Karena itu pantauan ini punya kunci bacanya sendiri, **`activation.monitor.read`** (migrasi 0204):
+
+| Peran | Memegang | Yang ia lihat |
+| --- | --- | --- |
+| `human_capital_admin` (Administrator HC) | `activation.monitor.read` + `access.manage` | daftar, lencana, **dan** tombol kirim aktivasi / tautan WhatsApp |
+| `human_capital_lead` (Kepala Human Capital) | `activation.monitor.read` | daftar dan lencana; tombol pengiriman tidak muncul |
+| `human_capital` (Staf HC) | — | tidak ada akses |
+
+Namanya sengaja **bukan** `access.*`. Awalan itu berarti pengurusan identitas, akun, dan peran:
+AUTH-015 melarang izin ber-awalan `access.` mengikuti jabatan, sehingga `access.activation.read` —
+nama yang semula dipakai — diam-diam mencabut kemampuan `human_capital_lead` mengikuti kursi.
+Uji `auth011-postgres.integration` yang menangkapnya.
+
+Kuncinya **tidak** masuk `ADMIN_PERMISSIONS`, jadi kompatibilitas Super Admin lama tidak pernah
+mencapainya. Ia **masuk** `HCIS_PERMISSIONS` di `role-assignment.ts`: peran yang membawa satu izin
+di luar daftar itu ditolak seluruhnya, jadi tanpa baris itu kedua peran yang memegangnya berhenti
+bisa diberikan sama sekali. Rutenya memeriksa satu kunci saja — administrator HC ikut diberi kunci baca itu agar
+aturannya tidak menjadi dua kunci yang di-OR.
+
+`canManage` pada jawaban daftar memberi tahu layar apakah pembacanya boleh bertindak. Itu hanya
+supaya layarnya jujur: yang menolak tetap rutenya sendiri, yang menjawab 403 pada setiap
+pengiriman dari akun tanpa `access.manage`.
+
+**Pantauan aktivasi menjadi butir navigasi tersendiri** di kelompok Sistem, dan lencana "baru
+aktif" menempel pada butir itu. Sebelumnya lencana menempel pada kelompok yang memuat Akun &
+Akses — tempat yang tidak pernah terlihat oleh Kepala HC, karena ia tidak memegang `access.manage`
+dan butir itu tidak tampil untuknya sama sekali.
+
 ### Asumsi `DRAFT`
 
+- Tafsiran atas "untuk kepala hcm aja": Administrator HC **tetap** melihat pantauan ini, karena
+  dialah yang mengirim aktivasi dan daftar ini adalah daftar pekerjaannya. Yang ditambahkan
+  keputusan itu adalah Kepala HC, bukan penggantian. Staf HC biasa tidak diberi apa pun.
 - `RECENTLY_ACTIVE_DAYS = 7` — berapa lama sebuah aktivasi disebut "baru". Belum ada keputusan
   owner; tujuh hari dipilih agar aktivasi yang terjadi pada akhir pekan masih terlihat pada hari
   kerja berikutnya.
@@ -503,6 +544,8 @@ WhatsApp dilakukan owner sendiri satu per satu dari panel.
 
 ### Bukti
 
-`apps/api/test/activation-monitor.postgres.test.ts` menjalankan route ini pada skema sungguhan
-(12 uji), dan `apps/web/src/lib/activationMonitor.test.ts` menguji kalimat keadaan, jalur terakhir,
-lama menggantung, dan aturan lencana (13 uji).
+`apps/api/test/activation-monitor.postgres.test.ts` menjalankan route ini pada skema sungguhan,
+termasuk pembaca yang hanya memegang `activation.monitor.read` dan pembaca yang tidak memegang
+apa-apa, dan `apps/web/src/lib/activationMonitor.test.ts` menguji kalimat keadaan, jalur terakhir,
+lama menggantung, dan aturan lencana. `apps/web/src/lib/authorization.test.ts` menjaga bahwa jalur
+layarnya menuntut kunci baca itu, bukan `access.manage`.

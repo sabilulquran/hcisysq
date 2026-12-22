@@ -16,6 +16,28 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { ApiConfig } from "../src/config/env.js";
 import { registerAccountActivationAdminRoutes } from "../src/modules/auth/admin-account-activation-routes.js";
 
+/**
+ * AUTH-MON-001: izin yang dipegang pembaca pada uji yang sedang berjalan. Rute pantauan membaca
+ * `getAuthorizationContext` sendiri -- kuncinya di luar `ADMIN_PERMISSIONS`, jadi tidak lewat
+ * `requirePermissionsFromCookie` -- sehingga di sinilah peran Kepala HC bisa ditiru.
+ */
+const izinPembaca: { keys: string[] } = { keys: ["activation.monitor.read", "access.manage"] };
+
+vi.mock("../src/modules/auth/service.js", async (original) => {
+  const actual = await original<typeof import("../src/modules/auth/service.js")>();
+  class AuthServiceStub extends actual.AuthService {
+    async getSession() {
+      return izinPembaca.keys.length
+        ? ({ principal: { id: "00000000-0000-4000-8000-0000000000aa", email: "pembaca@example.invalid", principalType: "EMPLOYEE" } } as never)
+        : (null as never);
+    }
+    async getAuthorizationContext() {
+      return { organizationPermissions: izinPembaca.keys } as never;
+    }
+  }
+  return { ...actual, AuthService: AuthServiceStub };
+});
+
 vi.mock("../src/modules/auth/authorization.js", async (original) => ({
   ...(await original<typeof import("../src/modules/auth/authorization.js")>()),
   requirePermissionsFromCookie: vi.fn(async () => ({
@@ -53,6 +75,7 @@ interface MonitorBody {
     lastSentAt: string | null; activatedAt: string | null; linkExpiresAt: string | null;
   }>;
   pagination: { page: number; pageSize: number; total: number; pageCount: number };
+  canManage: boolean;
   summary: {
     employeesWithAccount: number; active: number; waiting: number;
     expired: number; neverSent: number; blocked: number; recentlyActive: number;
@@ -303,5 +326,44 @@ describe.skipIf(!allowed)("AUTH-MON-001 pantauan aktivasi (PostgreSQL)", () => {
   it("menolak saringan yang tidak dikenal, bukan diam-diam menampilkan semuanya", async () => {
     const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor?scope=semua" });
     expect(response.statusCode).toBe(400);
+  });
+
+  describe("siapa yang boleh melihatnya (AUTH-MON-001, keputusan owner 22 Des 2026)", () => {
+    afterEach(() => { izinPembaca.keys = ["activation.monitor.read", "access.manage"]; });
+
+    it("Kepala HC membacanya dengan activation.monitor.read saja, dan tidak ditawari tombol kirim", async () => {
+      izinPembaca.keys = ["activation.monitor.read"];
+      await pegawai({ number: "901", accountCreatedDaysAgo: 30 });
+      const body = await ask("?scope=all");
+      expect(body.rows.length).toBeGreaterThan(0);
+      // Yang menolak tetap rutenya; `canManage` hanya supaya layar tidak menawarkan 403.
+      expect(body.canManage).toBe(false);
+    });
+
+    it("Administrator HC melihat daftar yang sama dan boleh bertindak", async () => {
+      await pegawai({ number: "902", accountCreatedDaysAgo: 30 });
+      const body = await ask("?scope=all");
+      expect(body.canManage).toBe(true);
+    });
+
+    it("menolak akun yang tidak memegang kunci baca itu, meski memegang access.manage", async () => {
+      // access.manage saja tidak lagi cukup: aturan rutenya satu kunci, dan migrasi 0204
+      // memberikannya kepada administrator HC juga supaya ia tidak kehilangan apa pun.
+      izinPembaca.keys = ["access.manage"];
+      const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor" });
+      expect(response.statusCode).toBe(403);
+    });
+
+    it("menjaga lencana dengan kunci yang sama", async () => {
+      izinPembaca.keys = ["employees.read.all"];
+      const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor/badge" });
+      expect(response.statusCode).toBe(403);
+    });
+
+    it("menolak tanpa sesi sama sekali", async () => {
+      izinPembaca.keys = [];
+      const response = await app.inject({ method: "GET", url: "/admin/access/activation-monitor" });
+      expect(response.statusCode).toBe(401);
+    });
   });
 });

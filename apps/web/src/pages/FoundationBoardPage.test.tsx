@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { BoardDashboardApiError, loadBoardPage, type BoardDashboardData } from "@/lib/boardDashboard";
-import { OrganApprovalsOnly } from "@/pages/FoundationBoardPage";
+import { OrganApprovalsOnly, OrganBoardMoved } from "@/pages/FoundationBoardPage";
 import type { AuthSession } from "@/types/hcis";
 
 const PORTAL = "https://organ.example.invalid";
@@ -21,11 +21,31 @@ function session(principalType: AuthSession["principal"]["principalType"], organ
 const dashboard = { actor: { principalType: "FOUNDATION_BOARD" } } as BoardDashboardData;
 
 describe("ORG-010 /board with the Portal Organ Yayasan", () => {
-  it("never requests the dashboard for an organ account when HCIS names the portal", async () => {
+  it("never requests the dashboard for an organ account with a leave step still waiting here", async () => {
     const getDashboard = vi.fn(async () => dashboard);
-    const state = await loadBoardPage({ getSession: async () => session("FOUNDATION_BOARD", PORTAL), getDashboard });
+    const state = await loadBoardPage({
+      getSession: async () => session("FOUNDATION_BOARD", PORTAL), getDashboard, getPendingApprovals: async () => 2,
+    });
     expect(state).toEqual({ kind: "approvals-only", principalType: "FOUNDATION_BOARD", organPortalUrl: PORTAL });
     expect(getDashboard).not.toHaveBeenCalled();
+  });
+
+  it("sends an organ account with nothing to decide here to the portal (ORGAN-IMPL-002 §8)", async () => {
+    const getDashboard = vi.fn(async () => dashboard);
+    const state = await loadBoardPage({
+      getSession: async () => session("FOUNDATION_BOARD", PORTAL), getDashboard, getPendingApprovals: async () => 0,
+    });
+    expect(state).toEqual({ kind: "moved", principalType: "FOUNDATION_BOARD", organPortalUrl: PORTAL });
+    expect(getDashboard).not.toHaveBeenCalled();
+  });
+
+  it("keeps the approvals when the inbox cannot be read", async () => {
+    const state = await loadBoardPage({
+      getSession: async () => session("FOUNDATION_BOARD", PORTAL),
+      getDashboard: async () => dashboard,
+      getPendingApprovals: async () => { throw new Error("offline"); },
+    });
+    expect(state.kind).toBe("approvals-only");
   });
 
   it("loads the dashboard as before when the portal is not configured", async () => {
@@ -40,6 +60,12 @@ describe("ORG-010 /board with the Portal Organ Yayasan", () => {
     const state = await loadBoardPage({ getSession: async () => session("EMPLOYEE", PORTAL), getDashboard });
     expect(state.kind).toBe("dashboard");
     expect(getDashboard).toHaveBeenCalledOnce();
+  });
+
+  it("names the portal on the moved page", () => {
+    const html = renderToStaticMarkup(<OrganBoardMoved organPortalUrl={PORTAL} />);
+    expect(html).toContain("Panel ini sudah pindah");
+    expect(html).toContain(`href="${PORTAL}"`);
   });
 
   it("falls back to approvals only when the API refuses with ORGAN_PORTAL_ONLY", async () => {

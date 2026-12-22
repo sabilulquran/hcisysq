@@ -66,6 +66,26 @@ export function OrganApprovalsOnly({ organPortalUrl }: { organPortalUrl: string 
   );
 }
 
+/** ORGAN-IMPL-002 §8 (K-3): /board is retired for an organ account; it is sent to the portal. */
+export function OrganBoardMoved({ organPortalUrl }: { organPortalUrl: string }) {
+  return (
+    <section>
+      <p className="sq-eyebrow text-muted-foreground">Organ Yayasan</p>
+      <h1 className="mt-1 text-2xl font-bold tracking-[-0.02em] text-brand-heading sm:text-3xl">Panel ini sudah pindah</h1>
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+        Organ Yayasan kini memakai Portal Organ Yayasan. Anda sedang dialihkan.
+      </p>
+      <a
+        href={organPortalUrl}
+        className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-primary-deep underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Buka Portal Organ Yayasan
+        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+      </a>
+    </section>
+  );
+}
+
 export function FoundationBoardPage() {
   const [data, setData] = useState<BoardDashboardData | null>(null);
   // App-shell rule: the account menu names who is signed in, in every state of this screen.
@@ -78,12 +98,16 @@ export function FoundationBoardPage() {
   // ORG-010 amendment 2026-11-13: approvals only for an organ account when ORGAN_PORTAL_URL is set.
   const [portalOnly, setPortalOnly] = useState(false);
   const [organPortalUrl, setOrganPortalUrl] = useState<string | null>(null);
+  const [movedTo, setMovedTo] = useState<string | null>(null);
 
   useEffect(() => {
     void getSessionIdentity().then(setIdentity);
     void loadBoardPage().then((state) => {
       setPrincipalType(state.principalType);
-      if (state.kind === "approvals-only") {
+      if (state.kind === "moved") {
+        setMovedTo(state.organPortalUrl);
+        window.location.replace(state.organPortalUrl);
+      } else if (state.kind === "approvals-only") {
         setOrganPortalUrl(state.organPortalUrl);
         setPortalOnly(true);
       } else if (state.kind === "dashboard") {
@@ -151,7 +175,9 @@ export function FoundationBoardPage() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-8">
-        {portalOnly ? (
+        {movedTo ? (
+          <OrganBoardMoved organPortalUrl={movedTo} />
+        ) : portalOnly ? (
           <OrganApprovalsOnly organPortalUrl={organPortalUrl} />
         ) : principalType === null ? (
           <div className="flex items-center gap-2 rounded-3xl border border-border/70 bg-surface-raised p-6 text-sm text-muted-foreground shadow-[var(--shadow-soft)]">

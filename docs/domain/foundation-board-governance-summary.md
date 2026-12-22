@@ -464,6 +464,16 @@ The Portal Organ Yayasan (`organ.sabilulquran.or.id`) now shows the foundation s
 
 Tests: `apps/api/test/org010-board-organ-portal.test.ts` (route and configuration), the ORGAN_PORTAL_URL block in `apps/api/test/org010-board-governance.postgres.test.ts` (live guard, `/auth/me`, `/leave/approvals`), and `apps/web/src/pages/FoundationBoardPage.test.tsx`.
 
+## Amendment 2026-12-22: `/board` retired for organ accounts (SQ Hub ORGAN-IMPL-002 §8, owner decision K-3)
+
+The owner decided on 2026-12-22 (SQ Hub ORGAN-IMPL-002 K-3) that organ accounts use the Portal Organ Yayasan and that the HCIS organ view is retired; the membership in SQ Hub (Admin → Organ Yayasan) is the single source of truth.
+
+1. **Web.** For a `FOUNDATION_BOARD` session with `organPortalUrl`, `/board` reads the caller's own leave inbox (`GET /leave/approvals`). Empty: the page says "Panel ini sudah pindah" with a link and replaces the location with the portal URL. Not empty, or unreadable: the approvals-only view of 2026-11-13 stays, because deciding from the portal (ORG-015, `GOVERNANCE_DECISIONS_ENABLED`) is switched on separately and is off in production on 2026-12-22. Employees with `board.read` and an unset `ORGAN_PORTAL_URL` are unchanged.
+2. **Data.** `FOUNDATION_BOARD` rows are not deleted. They already follow SQ Hub: every governance request and login re-checks SQ Hub Application Access, which SQ Hub revokes when a membership ends (ORGAN-IMPL-002 §5). Rows still used by HCIS (for example as `organization_incumbencies` holders) stay; linking an unmapped row to a person is an owner decision (`DRAFT`: left unmapped).
+3. **API.** Unchanged.
+
+Tests: `apps/web/src/pages/FoundationBoardPage.test.tsx` (moved, pending step kept, unreadable inbox kept).
+
 ## Product Owner decisions (2026-10-17)
 
 The owner approved every suggested answer on 2026-10-17: "Setuju semua 11 saran ORG-010." No open questions remain. The owner accepted the spec the same day: "Tandai ORG-010 sebagai ACCEPTED dan siapkan PR hcisysq 122 untuk direview."

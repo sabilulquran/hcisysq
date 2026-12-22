@@ -1,4 +1,5 @@
 import { getCurrentSession } from "@/lib/auth";
+import { getLeaveApprovalInbox } from "@/lib/employeeLeave";
 import type { AuthSession } from "@/types/hcis";
 
 export interface BoardDashboardData {
@@ -87,6 +88,7 @@ export async function getBoardDashboard(): Promise<BoardDashboardData> {
  * ORGAN_PORTAL_ONLY leads to the same view when /auth/me did not carry the link.
  */
 export type BoardPageState =
+  | { kind: "moved"; principalType: string; organPortalUrl: string }
   | { kind: "approvals-only"; principalType: string; organPortalUrl: string | null }
   | { kind: "dashboard"; principalType: string; data: BoardDashboardData }
   | { kind: "error"; principalType: string; message: string };
@@ -94,14 +96,25 @@ export type BoardPageState =
 interface BoardPageSources {
   getSession: () => Promise<AuthSession | null>;
   getDashboard: () => Promise<BoardDashboardData>;
+  /** The caller's own leave steps waiting here (ORG-013-3). */
+  getPendingApprovals?: () => Promise<number>;
 }
 
 export async function loadBoardPage(
-  sources: BoardPageSources = { getSession: getCurrentSession, getDashboard: getBoardDashboard },
+  sources: BoardPageSources = {
+    getSession: getCurrentSession,
+    getDashboard: getBoardDashboard,
+    getPendingApprovals: async () => (await getLeaveApprovalInbox()).items.length,
+  },
 ): Promise<BoardPageState> {
   const session = await sources.getSession().catch(() => null);
   const principalType = session?.principal.principalType ?? "UNKNOWN";
   if (principalType === "FOUNDATION_BOARD" && session?.organPortalUrl) {
+    // ORGAN-IMPL-002 §8 (K-3): /board is retired for an organ account, which uses the Portal Organ
+    // Yayasan. It stays only while a leave step still waits for this account here, since deciding
+    // from the portal (ORG-015) is switched on separately; when the inbox cannot be read, it stays.
+    const pending = await (sources.getPendingApprovals?.() ?? Promise.resolve(1)).catch(() => 1);
+    if (pending === 0) return { kind: "moved", principalType, organPortalUrl: session.organPortalUrl };
     return { kind: "approvals-only", principalType, organPortalUrl: session.organPortalUrl };
   }
   try {

@@ -168,8 +168,15 @@ describe("AUTH-002 local activation hidden in Akun SQ mode", () => {
       const html = renderToStaticMarkup(
         <AdminAccessWorkspace session={governance} data={{ ...data, activationMethod, accounts: [invitedBoard] }} onDataChange={() => undefined} />,
       );
+      // Diperiksa menurut bentuknya, bukan ejaan tombolnya: formulir yang dihidupkan kembali
+      // dengan label lain pun harus merah. Yang diperiksa hanya bagian Organ Yayasan, karena
+      // halaman ini masih punya formulir lain yang sah (pencarian).
+      const bagian = html.slice(html.indexOf("Akun Organ Yayasan"));
+      const organ = bagian.slice(0, bagian.indexOf("</section>"));
+      expect(organ).not.toContain("<form");
+      expect(organ).not.toContain('type="email"');
+      expect(organ).not.toContain("<input");
       expect(html).not.toContain(">Siapkan akun</button>");
-      expect(html).not.toContain("Siapkan akun &amp; tautan aktivasi");
       // Dan di tempatnya: ke mana harus pergi.
       expect(html).toContain("/admin/organ");
     }
@@ -244,6 +251,6 @@ describe("ORGAN-ACC-001 akun Organ Yayasan tidak dibuat dari HCIS", () => {
 
   it("mengarahkan ke halaman SQ Hub yang benar", () => {
     expect(sumber).toContain("/admin/organ");
-    expect(sumber).toContain("Identitas baru");
+    expect(sumber).toContain("Belum punya Akun SQ");
   });
 });

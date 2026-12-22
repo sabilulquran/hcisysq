@@ -190,7 +190,7 @@ export async function registerAccountActivationAdminRoutes(
    * memiliki akun" itu benar secara teknis dan menyesatkan secara total.
    *
    * Jalur yang benar membuat Akun SQ, mengirim aktivasi lewat Keycloak, lalu memberi akses
-   * aplikasi: SQ Hub -> Admin -> Organ Yayasan, pilihan "Identitas baru".
+   * aplikasi: SQ Hub -> Admin -> Organ Yayasan, jalur "Belum punya Akun SQ".
    *
    * Rutenya dipertahankan, bukan dihapus, supaya klien lama -- termasuk tab yang masih terbuka
    * dengan berkas JavaScript versi sebelumnya -- mendapat penolakan yang menyebutkan jalur yang
@@ -205,10 +205,10 @@ export async function registerAccountActivationAdminRoutes(
     return reply.status(410).send({
       code: "BOARD_ACCOUNT_FORM_WITHDRAWN",
       message:
-        "Akun Organ Yayasan tidak lagi dibuat dari HCIS. Buka SQ Hub → Admin → Organ Yayasan,"
-        + " pilih \"Identitas baru\": di sana Akun SQ dibuat, surel aktivasinya dikirim, dan akses"
-        + " aplikasinya diberikan sekaligus. Formulir lama ini hanya membuat baris kosong tanpa"
-        + " Akun SQ dan tanpa surel.",
+        "Akun Organ Yayasan tidak lagi dibuat dari HCIS. Buka SQ Hub → Admin → Organ Yayasan →"
+        + " Tambah anggota, lalu pilih jalur \"Belum punya Akun SQ\": di sana Akun SQ dibuat, surel"
+        + " aktivasinya dikirim, dan akses aplikasinya diberikan sekaligus. Formulir lama ini hanya"
+        + " membuat baris kosong tanpa Akun SQ dan tanpa surel.",
     });
   });
 

@@ -598,23 +598,22 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       <section className="mt-5 rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-base font-bold text-brand-heading">Akun Organ Yayasan</h2>
         <p className="mt-1 text-sm leading-6 text-foreground">
-          Akun Organ Yayasan tidak dibuat dari sini. Buka SQ Hub → Admin → Organ Yayasan, lalu pilih
-          <strong> Identitas baru</strong>: di sana Akun SQ dibuat, surel aktivasinya dikirim, dan akses
+          Akun Organ Yayasan tidak dibuat dari sini. Buka SQ Hub → Admin → Organ Yayasan, lalu pilih Tambah anggota lalu jalur
+          <strong> Belum punya Akun SQ</strong>: di sana Akun SQ dibuat, surel aktivasinya dikirim, dan akses
           aplikasinya diberikan sekaligus.
         </p>
         <p className="mt-2 text-xs leading-5 text-muted-foreground">
-          Formulir lama di tempat ini hanya membuat baris kosong — tanpa Akun SQ dan tanpa surel — sehingga
-          orangnya tidak pernah bisa masuk, dan percobaan berikutnya ditolak dengan &ldquo;Email tersebut sudah
-          memiliki akun.&rdquo; Karena itu ia dicabut.
+          Formulir lama di tempat ini dicabut karena tidak membuat Akun SQ dan tidak mengirim surel apa pun.
         </p>
         <a
           href={`${SQ_HUB_URL}/admin/organ`}
           target="_blank"
           rel="noreferrer"
-          className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground"
+          className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2"
         >
           Buka Organ Yayasan di SQ Hub
           <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          <span className="sr-only">(terbuka di tab baru)</span>
         </a>
       </section>
       ) : null}

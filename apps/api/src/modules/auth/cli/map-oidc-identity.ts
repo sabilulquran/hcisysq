@@ -26,12 +26,18 @@ function printUsage(): void {
   map-oidc-identity --account-id <uuid> --issuer <issuer> --subject <sub> [--apply] [--replace]
   map-oidc-identity --account-id <uuid> --clear [--apply]
   map-oidc-identity --hand-over --from-account-id <uuid> --to-account-id <uuid> [--apply]
+  map-oidc-identity --create-board-account --email <email> --issuer <issuer> --subject <sub> [--apply]
 
 Safety:
   - preview is the default; no database write occurs without --apply
   - replacing an existing different mapping requires --replace --apply
   - set HCIS_ALLOW_OIDC_IDENTITY_MAPPING=1 for this operator command
   - use the exact OIDC issuer and subject returned by the staging identity provider
+  - --create-board-account (ORGAN-ACC-001) creates the HCIS account of an Organ Yayasan member
+    who is not an employee. The row is born already mapped and active, so it can never become
+    the unusable "invited, no identity" row the withdrawn admin form produced. Create the Akun
+    SQ first in SQ Hub -> Admin -> Organ Yayasan (Tambah anggota → "Belum punya Akun SQ"), which sends the activation
+    mail; this command only gives that person a foothold in HCIS. It never grants a role.
   - --hand-over (ORG-010 §5) moves the identity held by --from-account-id to the active
     --to-account-id of the other kind (FOUNDATION_BOARD <-> EMPLOYEE), deactivates the old
     account and ends its sessions in one transaction; it never grants a role
@@ -52,6 +58,11 @@ async function run() {
 
   if (hasFlag("--hand-over")) {
     await runHandOver();
+    return;
+  }
+
+  if (hasFlag("--create-board-account")) {
+    await runCreateBoardAccount();
     return;
   }
 
@@ -118,6 +129,53 @@ async function run() {
     if (error instanceof OidcIdentityMappingError) {
       throw new Error(`${error.code}: ${error.message}`);
     }
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
+async function runCreateBoardAccount() {
+  for (const flag of ["--account-id", "--clear", "--replace", "--hand-over"]) {
+    if (hasFlag(flag)) throw new Error(`--create-board-account cannot be combined with ${flag}.`);
+  }
+
+  const apply = hasFlag("--apply");
+  const config = loadConfig();
+  const email = z.string().email().max(320).parse(readArgument("--email"));
+  const issuer = issuerSchema.parse(readArgument("--issuer"));
+  const subject = subjectSchema.parse(readArgument("--subject"));
+  // Penjagaan yang sama dengan jalur map: identitas dari penerbit lain tidak pernah boleh masuk.
+  if (config.OIDC_ISSUER && issuer !== config.OIDC_ISSUER.replace(/\/$/, "")) {
+    throw new Error(`Issuer does not match configured OIDC_ISSUER (${config.OIDC_ISSUER.replace(/\/$/, "")}).`);
+  }
+
+  const pool = createPool(config.DATABASE_URL);
+  const client = await pool.connect();
+  let transactionOpen = false;
+  try {
+    if (apply) {
+      await client.query("BEGIN");
+      transactionOpen = true;
+    }
+    const result = await new OidcIdentityMappingService(client).createBoardAccount({
+      email,
+      issuer,
+      subject,
+      apply,
+    });
+    if (transactionOpen) {
+      await client.query("COMMIT");
+      transactionOpen = false;
+    }
+    console.log(JSON.stringify(result, null, 2));
+    if (!apply) {
+      console.log("Preview only. Re-run with --apply after verifying the email, issuer, and subject.");
+    }
+  } catch (error) {
+    if (transactionOpen) await client.query("ROLLBACK");
+    if (error instanceof OidcIdentityMappingError) throw new Error(`${error.code}: ${error.message}`);
     throw error;
   } finally {
     client.release();

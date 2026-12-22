@@ -75,8 +75,11 @@ describe("ORGAN-ACC-001 formulir akun Organ Yayasan", () => {
 
     expect(response.statusCode).toBe(410);
     expect(response.json().code).toBe("BOARD_ACCOUNT_FORM_WITHDRAWN");
-    // Inti cacatnya: ia dulu menulis baris mati. Tidak satu pun INSERT boleh berjalan.
-    expect(queries.filter((text) => /insert/i.test(text))).toEqual([]);
+    // Inti cacatnya: ia dulu menulis baris mati, lalu menulis audit. Rute ini tidak punya
+    // alasan menyentuh basis data sama sekali, jadi yang ditegakkan adalah nol query -- bukan
+    // ketiadaan kata "insert", yang akan lolos bila pemanggilnya memakai bentuk objek
+    // `pool.query({ text, values })` dan menjadi "[object Object]".
+    expect(queries).toEqual([]);
   });
 
   it("menyebut jalur yang benar, bukan sekadar menolak", async () => {
@@ -87,7 +90,7 @@ describe("ORGAN-ACC-001 formulir akun Organ Yayasan", () => {
     const pesan = (await tekan(server)).json().message as string;
     expect(pesan).toContain("SQ Hub");
     expect(pesan).toContain("Organ Yayasan");
-    expect(pesan).toContain("Identitas baru");
+    expect(pesan).toContain("Belum punya Akun SQ");
   });
 
   it('tidak pernah lagi menjawab "Email tersebut sudah memiliki akun"', async () => {

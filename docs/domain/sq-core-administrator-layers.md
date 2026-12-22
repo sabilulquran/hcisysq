@@ -214,7 +214,7 @@ Supaya "kanal sedang mati" tidak bisa dijadikan tempat sembunyi, kanal menuntut 
 
 ### 2.9 Kanal administrasi akun, bukan hanya peran
 
-Review kedua menemukan lubang yang akan membuat orang baru tidak bisa bekerja sama sekali: **membuat Akun SQ di Keycloak bukan membuat akun HCIS.** Baris `accounts` di HCIS hari ini hanya lahir dari tiga tempat — `POST /admin/access/employee-accounts`, `POST /admin/access/board-accounts`, dan CLI bootstrap. Tidak ada penyediaan otomatis saat login OIDC: `oidc-identity-mapping.ts` hanya **memperbarui** `identity_issuer`/`identity_subject` pada akun yang sudah ada.
+Review kedua menemukan lubang yang akan membuat orang baru tidak bisa bekerja sama sekali: **membuat Akun SQ di Keycloak bukan membuat akun HCIS.** Baris `accounts` di HCIS hari ini hanya lahir dari tiga tempat — `POST /admin/access/employee-accounts`, CLI bootstrap, dan — sejak ORGAN-ACC-001 (22 Des 2026) — `map-oidc-identity --create-board-account` untuk orang Organ Yayasan non-pegawai. `POST /admin/access/board-accounts` **dicabut**: ia membuat baris tanpa identitas yang tidak bisa dipakai siapa pun, dan kini selalu menjawab `410`. Tidak ada penyediaan otomatis saat login OIDC: jalur `map` di `oidc-identity-mapping.ts` hanya **memperbarui** `identity_issuer`/`identity_subject` pada akun yang sudah ada, dan menjawab `ACCOUNT_NOT_FOUND` bila belum ada.
 
 Jadi bila §8 menghapus layar pembuatan akun sementara kanal hanya melayani peran, pegawai baru akan punya Akun SQ, masuk ke HCIS, dan tidak mendapat apa pun. Itu persis jeda yang F5a/F5b ada untuk mencegahnya.
 

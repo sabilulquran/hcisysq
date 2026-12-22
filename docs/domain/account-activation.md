@@ -90,8 +90,10 @@ Aturan:
 
 Pemetaan identitas tetap dilakukan operator dengan perintah `map-oidc-identity` (HUB-IMPL-003): preview, lalu `--apply`, dengan `HCIS_ALLOW_OIDC_IDENTITY_MAPPING=1`. Perintah itu memeriksa issuer terhadap `OIDC_ISSUER`, menolak identitas yang sudah dipakai account lain, dan menulis `auth.oidc.identity_mapped`. Urutan untuk Organ Yayasan non-pegawai:
 
-1. **Akun SQ orang itu dibuat di SQ Hub → Admin → Organ Yayasan, pilihan "Identitas baru".** Di sanalah Akun SQ dibuat, surel aktivasinya dikirim lewat Keycloak, dan akses aplikasinya diberikan — satu langkah, bukan tiga. HCIS tidak membuat akun Organ Yayasan (ORGAN-ACC-001, lihat di bawah).
-2. Operator memetakan `iss + sub` Akun SQ orang tersebut ke account HCIS-nya (CLI, preview lalu `--apply`). Bila belum ada account HCIS untuknya, langkah ini yang membuatnya ada artinya; bila sudah ada baris lama tanpa identitas, perintah yang sama menautkannya.
+1. **Akun SQ orang itu dibuat di SQ Hub → Admin → Organ Yayasan, jalur "Belum punya Akun SQ".** Di sanalah Akun SQ dibuat, surel aktivasinya dikirim lewat Keycloak, dan akses aplikasinya diberikan — satu langkah, bukan tiga. HCIS tidak membuat akun Organ Yayasan (ORGAN-ACC-001, lihat di bawah).
+2. Operator memberi orang itu account HCIS. **Perintah `map` tidak pernah membuat account** — ia menjawab `ACCOUNT_NOT_FOUND` bila belum ada. Jadi ada dua keadaan:
+   - **Sudah ada baris lama** (misalnya peninggalan formulir yang dicabut): `map-oidc-identity --account-id <id> --issuer … --subject …`, preview lalu `--apply`, menautkannya ke Akun SQ yang baru.
+   - **Belum ada baris sama sekali**: `map-oidc-identity --create-board-account --email … --issuer … --subject …`, preview lalu `--apply`. Baris itu **lahir sudah tertaut dan berstatus `active`**, sehingga keadaan "terundang tanpa identitas" yang dibuat formulir lama tidak bisa terjadi lagi: tanpa identitas yang sah, tidak ada baris yang dibuat.
 3. Pemegang `access.governance.manage` mengubah status menjadi **Aktif** di Admin Akses.
 4. Orang tersebut masuk dengan Akun SQ; akses aplikasi HCIS di SQ Hub tetap diperiksa saat login dan saat Ringkasan Yayasan diminta.
 
@@ -116,8 +118,24 @@ Sejak 22 Desember 2026:
   `access.governance.manage` tetap diperiksa lebih dulu: `410` pun adalah keterangan.
 - Di layar, tempat formulir itu berisi penjelasan singkat dan tombol ke
   `hub.sabilulquran.or.id/admin/organ`.
-- Audit `board.account.prepared` tidak pernah ditulis lagi. Baris lamanya tetap ada sebagai catatan
-  bahwa akun-akun itu pernah dibuat.
+- Audit `board.account.prepared` tidak pernah ditulis lagi.
+- Penggantinya untuk account HCIS orang Organ Yayasan non-pegawai adalah perintah operator
+  `map-oidc-identity --create-board-account` (lihat langkah 2 di atas), yang menulis
+  `auth.oidc.board_account_created`. Tidak ada layar yang membuat account Organ Yayasan, dan itu
+  disengaja: Akun SQ-nya dibuat di SQ Hub, dan HCIS hanya menyusul dengan pijakannya.
+
+**Baris peninggalan formulir lama.** Baris `FOUNDATION_BOARD` yang `invited` dan tanpa identitas
+tidak bisa dipakai siapa pun, dan alamatnya terkunci oleh indeks `accounts_email_lower_unique`.
+Dua perlakuan, dan pilihannya ditentukan oleh apakah baris itu sudah dirujuk tabel lain:
+
+- **Masih dirujuk** (incumbency, token, peran, sesi): jangan dihapus — tautkan dengan
+  `map-oidc-identity --account-id …` setelah Akun SQ-nya dibuat di SQ Hub.
+- **Nol rujukan**: boleh dihapus operator, dengan dry-run di dalam transaksi ber-`ROLLBACK` dan
+  cadangan `row_to_json` baris itu lebih dulu. Catatan auditnya tetap tinggal, karena
+  `access_audit_events.entity_id` bukan kolom FK.
+
+Pada 22 Desember 2026 keduanya terjadi: baris `kepegawa…` nol rujukan dan dihapus; baris
+`humancap…` dipakai 6 `organization_incumbencies` dan 1 token, jadi dipertahankan untuk ditautkan.
 
 **Jalur SQ Hub tidak terhalang oleh baris lama di HCIS.** Pemeriksaan "email sudah dipakai" di SQ
 Hub (`EMAIL_IN_USE_USE_EXISTING_STAFF`) membaca direktori identitasnya sendiri, bukan tabel
@@ -215,7 +233,7 @@ Di `AUTH_MODE=oidc` tidak ada yang dapat masuk HCIS dengan kata sandi lokal (`PO
 |---|---|---|
 | `POST /admin/access/accounts/:accountId/activation` | `409 ACTIVATION_USES_INVITATION` untuk `EMPLOYEE` (sudah sejak AUTH-002-INVITE), `409 ACTIVATION_USES_AKUN_SQ` untuk jenis account lain | tidak berubah |
 | `POST /auth/activation/preview`, `POST /auth/activation/complete` | `409 ACTIVATION_USES_AKUN_SQ` sebelum token dibaca; tidak ada query database | tidak berubah |
-| Administrasi → Akun & Akses | tombol **Buat tautan aktivasi** tidak tampil untuk akun apa pun; form Organ Yayasan menjadi **Siapkan akun** tanpa tautan, dengan petunjuk aktivasi lewat pemetaan Akun SQ (§Aktivasi melalui Akun SQ) | tidak berubah |
+| Administrasi → Akun & Akses | tombol **Buat tautan aktivasi** tidak tampil untuk akun apa pun; form Organ Yayasan **dicabut** (ORGAN-ACC-001); di tempatnya ada tautan ke SQ Hub → Admin → Organ Yayasan (§Aktivasi melalui Akun SQ) | tidak berubah |
 | Administrasi → Pegawai → detail pegawai, kartu **Akun & akses** | tombol **Buat tautan aktivasi** tidak tampil; sebagai gantinya satu kalimat yang mengarahkan ke Akun & Akses. Tombol **Siapkan akun & tautan aktivasi** menjadi **Siapkan akun**: ia membuat akunnya lalu berhenti, tidak meminta tautan yang pasti ditolak | tidak berubah |
 | Halaman `/activate` | menampilkan "Aktivasi memakai Akun SQ" dengan tombol **Masuk dengan Akun SQ** dan petunjuk "Lupa kata sandi?"; tidak ada form kata sandi | tidak berubah |
 

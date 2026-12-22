@@ -31,5 +31,11 @@
     "demo:anonymize": "npm --workspace @hcis/api run demo:anonymize",
     "demo:logins": "npm --workspace @hcis/api run demo:logins",
     "demo:totp": "npm --workspace @hcis/api run demo:totp"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5",
+      "uuid": "11.1.1"
+    }
   }
 }

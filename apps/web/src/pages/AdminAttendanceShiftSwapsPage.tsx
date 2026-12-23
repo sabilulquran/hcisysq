@@ -10,7 +10,9 @@ import { useEffect, useState } from "react";
 import { AttendanceWorkforceShell } from "@/components/attendance/workforce/AttendanceWorkforceShell";
 import {
   decideShiftSwapAsHc,
+  hcFallbackLabel,
   listShiftSwapsForHc,
+  shiftSwapStatusLabels,
   type ShiftSwapItem,
   type ShiftSwapStatus,
 } from "@/lib/shiftSwap";
@@ -31,18 +33,6 @@ function dateLabel(value: string) {
     year: "numeric",
     timeZone: "Asia/Jakarta",
   }).format(new Date(value + "T00:00:00+07:00"));
-}
-
-function statusLabel(status: ShiftSwapStatus) {
-  const labels: Record<ShiftSwapStatus, string> = {
-    awaiting_counterpart: "Menunggu rekan",
-    awaiting_hc: "Menunggu Human Capital",
-    approved: "Disetujui",
-    rejected_by_counterpart: "Ditolak rekan",
-    rejected_by_hc: "Ditolak Human Capital",
-    cancelled: "Dibatalkan",
-  };
-  return labels[status];
 }
 
 export function AdminAttendanceShiftSwapsPage() {
@@ -95,7 +85,7 @@ export function AdminAttendanceShiftSwapsPage() {
     <AttendanceWorkforceShell
       tab="swaps"
       title="Tukar shift"
-      description="Keputusan akhir Human Capital setelah rekan kerja menyetujui pertukaran shift."
+      description="Tukar shift diputuskan atasan langsung pemohon. Human Capital memutuskan hanya bila atasannya belum bisa memutus."
     >
       {error ? (
         <div className="mb-4 flex gap-3 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">
@@ -125,9 +115,11 @@ export function AdminAttendanceShiftSwapsPage() {
             className="h-10 rounded-xl border border-border px-3 text-sm"
           >
             <option value="awaiting_hc">Menunggu Human Capital</option>
+            <option value="awaiting_supervisor">Menunggu atasan</option>
             <option value="awaiting_counterpart">Menunggu rekan</option>
             <option value="approved">Disetujui</option>
             <option value="rejected_by_counterpart">Ditolak rekan</option>
+            <option value="rejected_by_supervisor">Ditolak atasan</option>
             <option value="rejected_by_hc">Ditolak Human Capital</option>
             <option value="cancelled">Dibatalkan</option>
             <option value="all">Semua</option>
@@ -144,7 +136,7 @@ export function AdminAttendanceShiftSwapsPage() {
                       {item.requesterName} ↔ {item.counterpartName}
                     </h3>
                     <span className="rounded-full bg-surface px-2.5 py-1 text-2xs font-bold">
-                      {statusLabel(item.status)}
+                      {shiftSwapStatusLabels[item.status]}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -177,6 +169,16 @@ export function AdminAttendanceShiftSwapsPage() {
                   {item.note ? <p className="mt-3 text-sm">Catatan pengaju: {item.note}</p> : null}
                   {item.counterpartDecisionNote ? (
                     <p className="mt-1 text-xs text-muted-foreground">Catatan rekan: {item.counterpartDecisionNote}</p>
+                  ) : null}
+                  {item.status === "awaiting_hc" ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Diputuskan Human Capital: {hcFallbackLabel(item.hcFallbackReason)}
+                    </p>
+                  ) : item.supervisorName && (item.supervisorDecision || item.status === "awaiting_supervisor") ? (
+                    <p className="mt-1 text-xs text-muted-foreground">Atasan yang memutuskan: {item.supervisorName}</p>
+                  ) : null}
+                  {item.supervisorDecisionNote ? (
+                    <p className="mt-1 text-xs text-muted-foreground">Catatan atasan: {item.supervisorDecisionNote}</p>
                   ) : null}
                   {item.hcDecisionNote ? (
                     <p className="mt-1 text-xs text-muted-foreground">Catatan HC: {item.hcDecisionNote}</p>

@@ -632,7 +632,7 @@ features:
     target_status: implemented
     priority: later
     risk: high
-    planning_note: Same-date/same-unit exchange with immutable schedule snapshots, counterpart consent, Human Capital approval, conflict/cutoff checks, append-only audit, and new roster-version publication is repository-verified and deployed (migration 0048 applied in production, read-only check 2026-10-22); no real shift-swap request yet.
+    planning_note: Same-date/same-unit exchange with immutable schedule snapshots, counterpart consent, direct-supervisor approval (Human Capital only when no supervisor can decide, owner decision 2026-12-24, migration 0205), conflict/cutoff checks, append-only audit, and new roster-version publication is repository-verified and deployed (migration 0048 applied in production, read-only check 2026-10-22); no real shift-swap request yet.
     docs:
       - docs/product/hcis-capability-map.md
       - docs/domain/attendance-shift-exchange.md

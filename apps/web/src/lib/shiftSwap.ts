@@ -1,10 +1,36 @@
 export type ShiftSwapStatus =
   | "awaiting_counterpart"
+  | "awaiting_supervisor"
   | "awaiting_hc"
   | "approved"
   | "rejected_by_counterpart"
+  | "rejected_by_supervisor"
   | "rejected_by_hc"
   | "cancelled";
+
+export const shiftSwapStatusLabels: Record<ShiftSwapStatus, string> = {
+  awaiting_counterpart: "Menunggu rekan",
+  awaiting_supervisor: "Menunggu atasan",
+  awaiting_hc: "Menunggu Human Capital",
+  approved: "Disetujui",
+  rejected_by_counterpart: "Ditolak rekan",
+  rejected_by_supervisor: "Ditolak atasan",
+  rejected_by_hc: "Ditolak Human Capital",
+  cancelled: "Dibatalkan",
+};
+
+/** A request the requester may still cancel. */
+export function isShiftSwapActive(status: ShiftSwapStatus) {
+  return status.startsWith("awaiting_");
+}
+
+/** Why a swap is decided by HC instead of the direct supervisor, in words HC can act on. */
+export function hcFallbackLabel(reason: string | null) {
+  if (reason === "ACCOUNT_NOT_ACTIVE") return "Akun atasan langsungnya belum aktif.";
+  if (reason === "COUNTERPART") return "Atasan langsungnya adalah rekan tukar shift ini.";
+  if (reason === "NOT_AN_EMPLOYEE") return "Atasan langsungnya memakai akun organ yayasan.";
+  return "Atasan langsungnya belum tercatat di bagan organisasi.";
+}
 
 export interface ShiftSwapCandidate {
   id: string;
@@ -47,6 +73,12 @@ export interface ShiftSwapItem {
   counterpartDecision: "accepted" | "rejected" | null;
   counterpartDecisionNote: string | null;
   counterpartDecidedAt: string | null;
+  supervisorEmployeeId: string | null;
+  supervisorName: string | null;
+  supervisorDecision: "approved" | "rejected" | null;
+  supervisorDecisionNote: string | null;
+  supervisorDecidedAt: string | null;
+  hcFallbackReason: string | null;
   hcDecision: "approved" | "rejected" | null;
   hcDecisionNote: string | null;
   hcDecidedAt: string | null;
@@ -127,6 +159,31 @@ export async function decideShiftSwapAsCounterpart(
       credentials: "include",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ decision, note: note ?? null }),
+    }),
+  );
+}
+
+export async function getShiftSwapApprovals(page = 1) {
+  return readJson<{
+    items: ShiftSwapItem[];
+    pagination: { page: number; pageSize: number; total: number; pageCount: number };
+  }>(await fetch(`/api/attendance/shift-swaps/approvals?page=${page}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  }));
+}
+
+export async function decideShiftSwapAsSupervisor(
+  shiftSwapId: string,
+  decision: "approve" | "reject",
+  note: string | null,
+) {
+  return readJson<{ id: string; status: ShiftSwapStatus }>(
+    await fetch(`/api/attendance/shift-swaps/${shiftSwapId}/supervisor-decision`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ decision, note }),
     }),
   );
 }

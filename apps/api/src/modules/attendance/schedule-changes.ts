@@ -278,7 +278,7 @@ export async function planScheduleChange(db: Db, input: ScheduleChangeInput, now
     `SELECT DISTINCT person AS "employeeId", swap.work_date::text AS "workDate"
      FROM attendance_shift_swap_requests swap
      CROSS JOIN LATERAL (VALUES (swap.requester_employee_id), (swap.counterpart_employee_id)) people(person)
-     WHERE swap.status IN ('awaiting_counterpart', 'awaiting_hc')
+     WHERE swap.status IN ('awaiting_counterpart', 'awaiting_supervisor', 'awaiting_hc')
        AND swap.work_date BETWEEN $1::date AND $2::date
        AND person = ANY($3::uuid[])`,
     [range.from, range.to, ids],

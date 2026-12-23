@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 
+import type { AdminPermission } from "../auth/permissions.js";
 import { notifyAccount } from "../notifications/service.js";
 import { PostgresOrganizationRepository } from "../organization/repository.js";
 import { employeeUnitChain } from "../organization/structure-lookups.js";
@@ -18,6 +19,15 @@ const PERMISSION = "attendance.overtime.manage";
 
 export async function overtimeHcRecipients(
   client: Pick<PoolClient, "query">,
+  input: { employeeId: string; excludeAccountIds: string[]; asOf?: string },
+) {
+  return attendanceHcRecipients(client, PERMISSION, input);
+}
+
+/** The recipient rule above for one attendance permission; ATT-008 shift swap uses it too. */
+export async function attendanceHcRecipients(
+  client: Pick<PoolClient, "query">,
+  permission: AdminPermission,
   input: { employeeId: string; excludeAccountIds: string[]; asOf?: string },
 ): Promise<{ accountIds: string[]; scope: "unit" | "organization"; unitIds: string[] }> {
   const asOf = input.asOf ?? jakartaBusinessDate();
@@ -41,7 +51,7 @@ export async function overtimeHcRecipients(
          AND (assignment.starts_on IS NULL OR assignment.starts_on <= $3::date)
          AND (assignment.ends_on IS NULL OR assignment.ends_on >= $3::date)
        ORDER BY 1`,
-      [PERMISSION, unitIds, asOf],
+      [permission, unitIds, asOf],
     );
     // Fall back when nobody of the unit is left once the people told separately are removed.
     const accountIds = unit.rows.map((row) => row.accountId).filter((id) => !exclude.includes(id));
@@ -60,7 +70,7 @@ export async function overtimeHcRecipients(
      UNION
      SELECT seat.account_id FROM hcis_seat_permissions($2::date) seat WHERE seat.permission_key = $1
      ORDER BY 1`,
-    [PERMISSION, asOf],
+    [permission, asOf],
   );
   return { accountIds: organization.rows.map((row) => row.accountId).filter((id) => !exclude.includes(id)), scope: "organization", unitIds };
 }

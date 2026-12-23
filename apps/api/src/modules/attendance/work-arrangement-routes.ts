@@ -333,7 +333,7 @@ async function assertNoConflict(db: Queryable, employeeId: string, input: Reques
 async function assertNoActiveShiftSwap(db: Queryable, employeeId: string, workDate: string) {
   const swap = await db.query(
     `SELECT 1 FROM attendance_shift_swap_requests
-      WHERE work_date = $2::date AND status IN ('awaiting_counterpart', 'awaiting_hc')
+      WHERE work_date = $2::date AND status IN ('awaiting_counterpart', 'awaiting_supervisor', 'awaiting_hc')
         AND (requester_employee_id = $1 OR counterpart_employee_id = $1)
       LIMIT 1`,
     [employeeId, workDate],

@@ -16,6 +16,8 @@ import {
   decideShiftSwapAsCounterpart,
   getMyShiftSwaps,
   getShiftSwapCandidates,
+  isShiftSwapActive,
+  shiftSwapStatusLabels,
   type ShiftSwapCandidate,
   type ShiftSwapItem,
   type ShiftSwapStatus,
@@ -52,18 +54,6 @@ function dateLabel(value: string) {
     year: "numeric",
     timeZone: "Asia/Jakarta",
   }).format(new Date(value + "T00:00:00+07:00"));
-}
-
-function statusLabel(status: ShiftSwapStatus) {
-  const labels: Record<ShiftSwapStatus, string> = {
-    awaiting_counterpart: "Menunggu rekan",
-    awaiting_hc: "Menunggu Human Capital",
-    approved: "Disetujui",
-    rejected_by_counterpart: "Ditolak rekan",
-    rejected_by_hc: "Ditolak Human Capital",
-    cancelled: "Dibatalkan",
-  };
-  return labels[status];
 }
 
 function statusClass(status: ShiftSwapStatus) {
@@ -149,7 +139,7 @@ export function EmployeeShiftSwapPage() {
         note: note.trim() || null,
       });
       setNote("");
-      setNotice("Pengajuan dikirim. Rekan Anda perlu menyetujui sebelum masuk ke Human Capital.");
+      setNotice("Pengajuan dikirim. Rekan Anda perlu menyetujui dulu, lalu atasan langsung Anda memutuskan.");
       await Promise.all([loadRequests(), loadCandidates(workDate)]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Pengajuan tukar shift gagal.");
@@ -166,10 +156,12 @@ export function EmployeeShiftSwapPage() {
     setError(null);
     setNotice(null);
     try {
-      await decideShiftSwapAsCounterpart(item.id, decision, decisionNote);
-      setNotice(decision === "accept"
-        ? "Tukar shift diterima dan diteruskan ke Human Capital."
-        : "Pengajuan tukar shift ditolak.");
+      const result = await decideShiftSwapAsCounterpart(item.id, decision, decisionNote);
+      setNotice(decision === "reject"
+        ? "Pengajuan tukar shift ditolak."
+        : result.status === "awaiting_supervisor"
+          ? "Tukar shift diterima dan diteruskan ke atasan langsung pemohon."
+          : "Tukar shift diterima dan diteruskan ke Human Capital.");
       await loadRequests();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Keputusan tukar shift gagal disimpan.");
@@ -210,7 +202,7 @@ export function EmployeeShiftSwapPage() {
         <p className="sq-eyebrow text-muted-foreground">Waktu & Kehadiran</p>
         <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Tukar Shift dengan Rekan</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-          Tukar shift dengan rekan satu unit pada tanggal yang sama. Rekan harus menyetujui lebih dulu, kemudian Human Capital memberi keputusan final.
+          Tukar shift dengan rekan satu unit pada tanggal yang sama. Rekan harus menyetujui lebih dulu, kemudian atasan langsung Anda memutuskan.
         </p>
         {/* ATT-006-UX3: pembeda dengan /app/attendance/arrangements, yang mengubah jadwal sendiri. */}
         <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
@@ -327,7 +319,7 @@ export function EmployeeShiftSwapPage() {
           <textarea
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="Catatan untuk rekan / Human Capital (opsional)"
+            placeholder="Catatan untuk rekan dan atasan (opsional)"
             className="mt-3 min-h-24 w-full rounded-xl border border-border p-3 text-sm"
           />
 
@@ -363,7 +355,7 @@ export function EmployeeShiftSwapPage() {
               const myEnd = requester ? item.requesterScheduledEndAt : item.counterpartScheduledEndAt;
               const targetStart = requester ? item.counterpartScheduledStartAt : item.requesterScheduledStartAt;
               const targetEnd = requester ? item.counterpartScheduledEndAt : item.requesterScheduledEndAt;
-              const cancellable = requester && ["awaiting_counterpart", "awaiting_hc"].includes(item.status);
+              const cancellable = requester && isShiftSwapActive(item.status);
               return (
                 <div key={item.id} className="rounded-2xl border border-border/70 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -374,11 +366,13 @@ export function EmployeeShiftSwapPage() {
                       </p>
                     </div>
                     <span className={"rounded-full px-2.5 py-1 text-2xs font-bold " + statusClass(item.status)}>
-                      {statusLabel(item.status)}
+                      {shiftSwapStatusLabels[item.status]}
                     </span>
                   </div>
                   {item.note ? <p className="mt-2 text-sm">{item.note}</p> : null}
                   {item.counterpartDecisionNote ? <p className="mt-2 text-xs text-muted-foreground">Catatan rekan: {item.counterpartDecisionNote}</p> : null}
+                  {item.status === "awaiting_supervisor" && item.supervisorName ? <p className="mt-2 text-xs text-muted-foreground">Diputuskan oleh {item.supervisorName}</p> : null}
+                  {item.supervisorDecisionNote ? <p className="mt-1 text-xs text-muted-foreground">Catatan atasan: {item.supervisorDecisionNote}</p> : null}
                   {item.hcDecisionNote ? <p className="mt-1 text-xs text-muted-foreground">Catatan HC: {item.hcDecisionNote}</p> : null}
                   {cancellable ? (
                     <button

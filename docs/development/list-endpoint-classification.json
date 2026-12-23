@@ -934,6 +934,11 @@
       "package": "PAG-5"
     },
     {
+      "url": "/attendance/shift-swaps/approvals",
+      "list": "paged",
+      "reason": "Tukar shift yang menunggu keputusan pegawai ini sebagai atasan langsung; halaman standar dengan total, scope atasan sebelum LIMIT."
+    },
+    {
       "url": "/attendance/shift-swaps/candidates",
       "list": "bounded",
       "reason": "Pegawai aktif satu unit pada satu tanggal."

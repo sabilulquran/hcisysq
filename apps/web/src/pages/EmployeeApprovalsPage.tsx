@@ -13,6 +13,7 @@ import { ArrangementApprovalsSection } from "@/components/arrangements/Arrangeme
 import { ProposeAlternativeDates } from "@/components/leave/ProposeAlternativeDates";
 import { RejectLeaveApproval } from "@/components/leave/RejectLeaveApproval";
 import { ReimbursementApprovalsSection } from "@/components/reimbursements/ReimbursementApprovalsSection";
+import { ShiftSwapApprovalsSection } from "@/components/attendance/ShiftSwapApprovalsSection";
 import { TripAdvanceApprovalsSection } from "@/components/tripAdvances/TripAdvanceApprovalsSection";
 import { PaginationBar } from "@/components/PaginationBar";
 import { AppShell } from "@/layouts/AppShell";
@@ -207,7 +208,7 @@ export function EmployeeApprovalsPage() {
           Persetujuan
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Di sini hanya tampil pengajuan yang sedang menunggu keputusan Anda. Urutan penyetujunya ditetapkan saat pegawai mengajukan cuti, perjalanan dinas, atau pinjaman.
+          Di sini hanya tampil pengajuan yang sedang menunggu keputusan Anda. Urutan penyetujunya ditetapkan saat pegawai mengajukan.
         </p>
       </section>
 
@@ -344,6 +345,7 @@ export function EmployeeApprovalsPage() {
         ) : null}
       </section>
       <ArrangementApprovalsSection />
+      <ShiftSwapApprovalsSection />
       <section className="mt-5 overflow-hidden rounded-3xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]">
         <div className="flex items-center gap-3 border-b border-border/70 px-5 py-4">
           <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand-primary/10 text-brand-primary-deep">

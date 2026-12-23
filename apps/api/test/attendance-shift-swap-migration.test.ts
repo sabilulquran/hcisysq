@@ -65,6 +65,8 @@ describe.skipIf(!databaseUrl)("0048 ATT-008 shift exchange migration", () => {
     expect(definitions).toContain("awaiting_hc");
     expect(definitions).toContain("rejected_by_counterpart");
     expect(definitions).toContain("rejected_by_hc");
+    expect(definitions).toContain("awaiting_supervisor");
+    expect(definitions).toContain("rejected_by_supervisor");
     expect(definitions).toContain("published_roster_id");
 
     const immutable = await pool.query<{ triggerName: string }>(

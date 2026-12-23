@@ -2074,6 +2074,26 @@
   },
   {
     "file": "apps/api/src/modules/attendance/shift-swap-routes.ts",
+    "method": "GET",
+    "url": "/attendance/shift-swaps/approvals",
+    "access": "self-service",
+    "principals": [
+      "EMPLOYEE"
+    ],
+    "permissions": []
+  },
+  {
+    "file": "apps/api/src/modules/attendance/shift-swap-routes.ts",
+    "method": "POST",
+    "url": "/attendance/shift-swaps/:shiftSwapId/supervisor-decision",
+    "access": "self-service",
+    "principals": [
+      "EMPLOYEE"
+    ],
+    "permissions": []
+  },
+  {
+    "file": "apps/api/src/modules/attendance/shift-swap-routes.ts",
     "method": "POST",
     "url": "/attendance/shift-swaps/:shiftSwapId/cancel",
     "access": "self-service",

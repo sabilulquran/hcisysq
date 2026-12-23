@@ -3645,6 +3645,10 @@ paths:
     $ref: './attendance-workforce.openapi.yaml#/paths/~1attendance~1shift-swaps'
   /attendance/shift-swaps/{shiftSwapId}/counterpart-decision:
     $ref: './attendance-workforce.openapi.yaml#/paths/~1attendance~1shift-swaps~1{shiftSwapId}~1counterpart-decision'
+  /attendance/shift-swaps/approvals:
+    $ref: './attendance-workforce.openapi.yaml#/paths/~1attendance~1shift-swaps~1approvals'
+  /attendance/shift-swaps/{shiftSwapId}/supervisor-decision:
+    $ref: './attendance-workforce.openapi.yaml#/paths/~1attendance~1shift-swaps~1{shiftSwapId}~1supervisor-decision'
   /attendance/shift-swaps/{shiftSwapId}/cancel:
     $ref: './attendance-workforce.openapi.yaml#/paths/~1attendance~1shift-swaps~1{shiftSwapId}~1cancel'
   /admin/attendance/shift-swaps:

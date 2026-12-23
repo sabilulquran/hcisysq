@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 
 import { jakartaWorkDate, resolveSchedule } from "./engine.js";
+import { ACTIVE_SHIFT_SWAP_STATUSES_SQL } from "./shift-swap-approver.js";
 
 // ATT-011-4 §5.3 Perubahan Jadwal. "Atur jadwal" (pattern), "Ganti jadwal" (replacement) and "Salin
 // jadwal" (copy) become one change set: the server plans it from the current data (the preview), and
@@ -278,7 +279,7 @@ export async function planScheduleChange(db: Db, input: ScheduleChangeInput, now
     `SELECT DISTINCT person AS "employeeId", swap.work_date::text AS "workDate"
      FROM attendance_shift_swap_requests swap
      CROSS JOIN LATERAL (VALUES (swap.requester_employee_id), (swap.counterpart_employee_id)) people(person)
-     WHERE swap.status IN ('awaiting_counterpart', 'awaiting_hc')
+     WHERE swap.status IN ${ACTIVE_SHIFT_SWAP_STATUSES_SQL}
        AND swap.work_date BETWEEN $1::date AND $2::date
        AND person = ANY($3::uuid[])`,
     [range.from, range.to, ids],

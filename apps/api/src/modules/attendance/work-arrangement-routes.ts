@@ -44,6 +44,7 @@ import {
   type ArrangementStatus,
   type ArrangementType,
 } from "./work-arrangements.js";
+import { ACTIVE_SHIFT_SWAP_STATUSES_SQL } from "./shift-swap-approver.js";
 
 type Queryable = Pool | PoolClient;
 
@@ -333,7 +334,7 @@ async function assertNoConflict(db: Queryable, employeeId: string, input: Reques
 async function assertNoActiveShiftSwap(db: Queryable, employeeId: string, workDate: string) {
   const swap = await db.query(
     `SELECT 1 FROM attendance_shift_swap_requests
-      WHERE work_date = $2::date AND status IN ('awaiting_counterpart', 'awaiting_hc')
+      WHERE work_date = $2::date AND status IN ${ACTIVE_SHIFT_SWAP_STATUSES_SQL}
         AND (requester_employee_id = $1 OR counterpart_employee_id = $1)
       LIMIT 1`,
     [employeeId, workDate],

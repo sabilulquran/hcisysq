@@ -4,6 +4,7 @@
 
 **Status:** IMPLEMENTED — DEPLOYED. Migration `0048_attendance_shift_exchange.sql` is applied in production (read-only check 2026-10-22, running release `hcis-9b8f49a7-20261019`); no shift-swap request has been made yet, so there is no real-use evidence.  
 **Decision date:** 2026-09-21  
+**Decision change:** 2026-12-24, keputusan owner "pindah atasan": keputusan akhir pindah dari Human Capital ke atasan langsung pemohon (migration `0205_attendance_shift_swap_supervisor.sql`)  
 **Related:** ATT-003, ATT-010, APR-001
 
 ## Tujuan
@@ -15,8 +16,9 @@ Alur pertama:
 ```text
 Pegawai A mengajukan tukar shift
 -> Pegawai B menyetujui / menolak
--> Human Capital menyetujui / menolak
--> bila disetujui: publish roster version baru
+-> Atasan langsung Pegawai A menyetujui / menolak
+   (Human Capital hanya bila tidak ada atasan yang bisa memutus)
+-> bila disetujui: publish roster version baru, Human Capital diberi tahu
 -> attendance engine otomatis membaca roster terbaru
 ```
 
@@ -49,7 +51,7 @@ Pengajuan hanya dapat dibuat bila:
 
 Tidak ada arbitrary 24-hour cutoff pada v1. Cutoff fail-closed adalah **sebelum earliest scheduled start**.
 
-Jika roster/jadwal berubah setelah submission sehingga snapshot tidak lagi cocok, HC approval harus gagal dengan conflict dan request baru diperlukan.
+Jika roster/jadwal berubah setelah submission sehingga snapshot tidak lagi cocok, persetujuan harus gagal dengan conflict dan request baru diperlukan.
 
 **Di luar pengelolaan HCIS (EMP-005 S2B §8.7; keputusan owner D-20, 23 November 2026).**
 Data pegawai yang ditandai di luar pengelolaan HCIS — staf BUMY dan Pengurus Yayasan — hanya dapat dibaca. Ia
@@ -72,16 +74,53 @@ State:
 
 ```text
 awaiting_counterpart
-  -> awaiting_hc
+  -> awaiting_supervisor
+  -> awaiting_hc              (jalur cadangan)
   -> rejected_by_counterpart
   -> cancelled
 ```
 
-Requester dapat membatalkan selama request masih `awaiting_counterpart` atau `awaiting_hc`.
+Requester dapat membatalkan selama request masih `awaiting_counterpart`, `awaiting_supervisor`, atau `awaiting_hc`.
 
-## HC decision
+## Supervisor decision
 
-Setelah counterpart menerima:
+Atasan langsung **pemohon** ditetapkan dari bagan organisasi terbit pada tanggal kerja, saat pengajuan
+dibuat, lalu disimpan di `supervisor_employee_id` dan `approver_snapshot` (APR-001). Perubahan bagan
+sesudahnya tidak memindahkan pengajuan yang sudah berjalan.
+
+```text
+awaiting_supervisor
+  -> approved
+  -> rejected_by_supervisor
+  -> cancelled
+```
+
+- Hanya atasan yang tersimpan yang melihat dan memutus; orang lain menerima `404`. Tidak perlu izin admin.
+- Penolakan wajib beralasan, minimal 5 karakter, sama dengan antrean lain di halaman Persetujuan.
+- Setelah disetujui, pemegang `attendance.shift_swap.manage` di unit pemohon (atau tingkat organisasi bila
+  tidak ada) menerima pemberitahuan dalam aplikasi. Tidak ada WhatsApp atau surel.
+- HC tidak bisa memutus pengajuan `awaiting_supervisor` (`409 SHIFT_SWAP_AWAITING_SUPERVISOR`).
+- Bila atasan berhalangan, pemohon membatalkan lalu mengajukan ulang. Tidak ada pengalihan oleh HC.
+
+Asumsi `DRAFT` (2026-12-24):
+
+- **S-1** Yang memutus adalah atasan pemohon saja, bukan atasan kedua pegawai. Keduanya wajib satu unit.
+- **S-2** Sumbernya langsung bagan organisasi, bukan kunci rollout `OVERTIME` dan bukan kolom lama
+  `direct_manager_employee_id`. Tukar shift belum pernah punya atasan di kolom lama, jadi tidak ada jawaban
+  lama untuk dibandingkan.
+- **S-3** Jalur cadangan ke HC dipakai bila bagan tidak menunjuk atasan, akun atasannya belum aktif,
+  atasannya adalah rekan tukar itu sendiri, atau kursinya dipegang akun organ yayasan. Alasannya disimpan di
+  `approver_snapshot.fallbackReason` dan ditampilkan di layar HC. Akun atasan diperiksa lagi saat rekan
+  menyetujui; bila sudah tidak aktif, pengajuan ke HC. Alasan itu tidak ditampilkan kepada pegawai.
+  Pemberitahuannya hanya ke petugas HC tingkat organisasi, karena hanya mereka yang bisa memutus.
+- **S-4** Tidak ada yang memutus tukar shiftnya sendiri, termasuk petugas HC yang menjadi pemohon atau
+  rekan (`403 SHIFT_SWAP_OWN_DECISION`); petugas HC lain yang memutuskan.
+- **S-5** Pengingat pagi (`approval.pending_digest`) belum memuat tukar shift; atasan menerima satu
+  pemberitahuan dalam aplikasi saat gilirannya tiba.
+
+## HC decision (jalur cadangan)
+
+Setelah counterpart menerima dan tidak ada atasan yang bisa memutus:
 
 ```text
 awaiting_hc
@@ -98,7 +137,8 @@ attendance.shift_swap.manage
 
 Permission diberikan kepada role Human Capital yang sudah mempunyai domain attendance organization-wide. Backend tetap authoritative.
 
-V1 tidak menambahkan direct-manager approval. Counterpart consent adalah persetujuan peer; keputusan operasional final berada pada Human Capital. Jika policy YSQ kemudian membutuhkan line-manager step, chain harus ditambah secara eksplisit dan tetap mengikuti prinsip APR-001 snapshot.
+Sampai 24 Desember 2026 seluruh keputusan akhir berada di Human Capital. Keputusan atasan dan HC memakai
+pemeriksaan yang sama; satu pengajuan disetujui oleh tepat satu dari keduanya.
 
 ## Snapshot rule
 
@@ -111,11 +151,12 @@ Saat submission, request menyimpan:
 - counterpart schedule template/version;
 - roster id yang menghasilkan schedule masing-masing bila ada;
 - scheduled start/end masing-masing;
-- note requester.
+- note requester;
+- atasan yang memutus dan cara ia ditetapkan.
 
 Snapshot tidak mengikuti perubahan jadwal secara dinamis.
 
-Pada final approval HC, current schedule kedua pegawai diverifikasi ulang. Bila schedule version sekarang berbeda dari snapshot, approval fail-closed dengan stale-schedule conflict.
+Pada persetujuan akhir, current schedule kedua pegawai diverifikasi ulang. Bila schedule version sekarang berbeda dari snapshot, approval fail-closed dengan stale-schedule conflict.
 
 ## Roster application
 
@@ -144,13 +185,14 @@ Request creation mengambil advisory lock per employee/date dalam urutan stabil.
 Active statuses:
 
 - `awaiting_counterpart`;
+- `awaiting_supervisor`;
 - `awaiting_hc`.
 
 Satu employee/date tidak boleh berada di dua active shift-swap sekaligus.
 
-HC approval juga memvalidasi ulang:
+Persetujuan akhir juga memvalidasi ulang:
 
-- request masih `awaiting_hc`;
+- request masih `awaiting_supervisor` (atasan) atau `awaiting_hc` (HC);
 - counterpart sudah accepted;
 - earliest shift belum mulai;
 - requester/counterpart schedule version masih sama dengan snapshot;
@@ -165,11 +207,13 @@ Append-only events:
 - `submitted`;
 - `counterpart_accepted`;
 - `counterpart_rejected`;
+- `supervisor_approved`;
+- `supervisor_rejected`;
 - `hc_approved`;
 - `hc_rejected`;
 - `cancelled`.
 
-Access audit juga mencatat submission, counterpart decision, HC decision, dan published roster id.
+Access audit juga mencatat submission, counterpart decision, keputusan atasan atau HC, dan published roster id.
 
 Tidak ada event yang dihapus atau ditulis ulang.
 
@@ -191,6 +235,11 @@ Employee dapat:
 - melihat request masuk;
 - accept/reject bila menjadi counterpart;
 - cancel request sendiri yang masih aktif.
+
+## Supervisor UX
+
+Antrean Tukar Shift di `/app/approvals` (Persetujuan), bersama cuti dan antrean lain. Pengajuan yang batas
+waktunya sudah lewat tidak ditampilkan karena tidak bisa diputus lagi.
 
 ## HC UX
 
@@ -218,6 +267,8 @@ Employee:
 - `POST /attendance/shift-swaps`
 - `POST /attendance/shift-swaps/:id/counterpart-decision`
 - `POST /attendance/shift-swaps/:id/cancel`
+- `GET /attendance/shift-swaps/approvals?page=...`
+- `POST /attendance/shift-swaps/:id/supervisor-decision`
 
 Admin:
 
@@ -228,7 +279,6 @@ Admin:
 
 - cross-unit swap;
 - different-date/day-off exchange;
-- manager approval step;
 - automatic expiry job;
 - payroll mutation;
 - attendance evidence mutation;
@@ -241,7 +291,7 @@ Admin:
 - ATT-008-B: submission snapshot menyimpan immutable schedule version kedua pihak.
 - ATT-008-C: counterpart yang tepat dapat accept/reject; pihak lain forbidden.
 - ATT-008-D: requester dapat cancel hanya sebelum terminal state.
-- ATT-008-E: HC approval membutuhkan `attendance.shift_swap.manage`.
+- ATT-008-E: hanya atasan yang tersimpan yang memutus `awaiting_supervisor`; HC memutus `awaiting_hc` saja, dengan `attendance.shift_swap.manage`.
 - ATT-008-F: approval membuat published roster version baru tanpa mutasi roster historis.
 - ATT-008-G: requester menerima counterpart schedule version dan counterpart menerima requester schedule version pada tanggal yang sama.
 - ATT-008-H: active request conflict per employee/date fail-closed.

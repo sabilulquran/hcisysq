@@ -47,6 +47,7 @@ Termasuk (Paket 1): pas foto per pegawai, penerbitan kartu, terbit ulang (hilang
 | D-12 | **Pencetak:** HC (`employee_cards.manage`). Halaman cetak berukuran halaman 54 × 85,6 mm, depan lalu belakang per kartu, untuk printer kartu dupleks atau "Simpan sebagai PDF". Setiap kali HC menekan Cetak, setiap kartu dalam batch mencatat `employee_card.printed` dan `print_count` naik. Halaman cetak hanya memuat kartu yang sah hari ini; kartu kedaluwarsa atau milik pegawai tidak aktif dilaporkan sebagai tidak ikut dicetak. | ACCEPTED (owner: HC mencetak) |
 | D-13 | **Data kartu dibekukan saat terbit** (nama, NIP, jabatan, unit, foto, penanda tangan) supaya kartu digital, cetak ulang, dan halaman cek sama dengan kartu fisik. Bila data berubah, HC menerbitkan ulang dengan alasan `DATA_CHANGED`. Layar HC menandai kartu yang datanya berbeda dari data kepegawaian saat ini. Teks kosong dianggap tidak ada; nama di atas 200 karakter atau NIP di atas 60 karakter menjawab 409 `EMPLOYEE_CARD_DATA_INVALID` supaya HC memperbaiki data pegawai dulu. | DRAFT |
 | D-14 | **Pegawai aktif** mengikuti master pegawai: `employees.status = 'active'`, `removed_at IS NULL`, dan `management_scope = 'MANAGED'` (EMP-005-L: staf di luar pengelolaan HCIS tidak ikut proses apa pun). Kartu hanya dapat diterbitkan untuk pegawai aktif yang punya foto aktif. | DRAFT |
+| D-15 | **Berkas untuk percetakan luar:** halaman cetak punya pilihan "Percetakan", yaitu kartu yang sama dengan lebihan tepi 2 mm di kiri-kanan dan 2,2 mm di atas-bawah, sehingga halamannya **58 × 90 mm**. Hanya pita warna tepi yang diteruskan keluar; isi kartu tidak bergeser. Percetakan memotongnya menjadi 54 × 85,6 mm tepat di tengah. Pilihan bawaan tetap ukuran pas (D-12). | ACCEPTED (owner, 2026-12-23); ukuran lebihan `DRAFT`, mengikuti ukuran berkas yang diminta percetakan kartu |
 
 ## 4. Actor
 
@@ -141,7 +142,7 @@ Semua jawaban `Cache-Control: no-store`. Tanpa sesi di `/me/*` dan `/admin/*` 40
 
 - **Pegawai `/app/employee-card` ("Kartu Pegawai")**, di navigasi "Saya" dan katalog Semua Layanan: kartu depan, tombol "Lihat belakang", "Perbesar QR", status kartu, dan "Laporkan kartu hilang" dengan konfirmasi. Keadaan memuat, gagal (coba lagi), belum punya kartu, kartu tidak berlaku, dan tampilan ponsel.
 - **Admin `/admin/employee-cards` ("Kartu Pegawai")**, di menu Administrasi grup Pegawai (hanya bagi pemegang `employee_cards.manage`) dan kartu di katalog layanan admin: daftar pegawai (pencarian, filter status kartu, pagination, pilih banyak untuk cetak; selebar halaman), pop-up pegawai `?pegawai=<id>` (aturan app-shell "Detail views open as a pop-up", 2026-11-13) (foto dengan unggah/ganti dan pemotongan 3:4, kartu aktif, terbitkan/terbitkan ulang/cabut, riwayat kartu, tanda "data berubah"), tab Pengaturan (penanda tangan, gambar tanda tangan, masa berlaku), tab Riwayat (audit).
-- **Cetak `/admin/employee-cards/print?cardIds=…`**: satu halaman 54 × 85,6 mm per sisi, depan lalu belakang, dengan tombol Cetak yang mencatat `printed`.
+- **Cetak `/admin/employee-cards/print?cardIds=…`**: satu halaman 54 × 85,6 mm per sisi (atau 58 × 90 mm dengan lebihan tepi, D-15), depan lalu belakang, dengan tombol Cetak yang mencatat `printed`.
 - **Publik `/cek/{code}`** tanpa login: status sah/tidak berlaku dengan ikon dan teks (tidak hanya warna), D-11.
 
 ## 11. Acceptance criteria

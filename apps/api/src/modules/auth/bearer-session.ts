@@ -1,5 +1,6 @@
 import type { IncomingHttpHeaders } from "node:http";
 
+import { trimCookieText } from "./cookie-text.js";
 import {
   AUTH_COOKIE_NAME,
   OIDC_ID_TOKEN_COOKIE_NAME,
@@ -58,12 +59,12 @@ export function readBearerSessionToken(request: AuthorizationCarrier): string | 
 function withoutEmptySessionCookie(cookieHeader: string): string | undefined {
   const kept = cookieHeader
     .split(";")
-    .map((chunk) => chunk.trim())
+    .map(trimCookieText)
     .filter((chunk) => {
       if (!chunk) return false;
       const separator = chunk.indexOf("=");
       const name = separator < 0 ? chunk : chunk.slice(0, separator);
-      return name.trim() !== AUTH_COOKIE_NAME || chunk.slice(separator + 1).trim() !== "";
+      return trimCookieText(name) !== AUTH_COOKIE_NAME || trimCookieText(chunk.slice(separator + 1)) !== "";
     });
   return kept.length ? kept.join("; ") : undefined;
 }
@@ -81,10 +82,11 @@ const PREFIXED_CREDENTIAL_COOKIES = new Map<string, string>([
  * host-only, so a sibling SQ Suite application really can set one domain-wide, and the point of
  * this change is that nobody should have to re-check 40-odd call sites to know that is harmless.
  * They are dropped rather than passed through. Browsers match a cookie prefix case-insensitively,
- * so the comparison is too.
+ * so the comparison is too. Bytes no cookie name can hold are ignored for the comparison, so a
+ * credential name dressed up with one is dropped as well instead of being left for a reader.
  */
 function isCredentialCookieVariant(name: string): boolean {
-  const lower = name.toLowerCase();
+  const lower = name.replace(/[^\x21-\x7e]/g, "").toLowerCase();
   const bare = lower.replace(/^__(host|secure)-/, "");
   return CANONICAL_CREDENTIAL_COOKIES.some((candidate) => bare === candidate.toLowerCase());
 }
@@ -108,15 +110,15 @@ export function canonicalCookieHeader(cookieHeader: string, secure: boolean): st
   let changed = false;
   const kept: string[] = [];
   for (const chunk of cookieHeader.split(";")) {
-    const trimmed = chunk.trim();
+    const trimmed = trimCookieText(chunk);
     if (!trimmed) continue;
     const separator = trimmed.indexOf("=");
-    const name = (separator < 0 ? trimmed : trimmed.slice(0, separator)).trim();
+    const name = trimCookieText(separator < 0 ? trimmed : trimmed.slice(0, separator));
 
     const bare = PREFIXED_CREDENTIAL_COOKIES.get(name);
     if (bare) {
       changed = true;
-      kept.push(`${bare}=${separator < 0 ? "" : trimmed.slice(separator + 1).trim()}`);
+      kept.push(`${bare}=${separator < 0 ? "" : trimCookieText(trimmed.slice(separator + 1))}`);
       continue;
     }
 

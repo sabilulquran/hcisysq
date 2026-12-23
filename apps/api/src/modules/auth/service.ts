@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Pool } from "pg";
 import { loadEmploymentAccessState } from "./employment-access.js";
+import { trimCookieText } from "./cookie-text.js";
 import {
   currentGateContext,
   GATE_CHANGED_CODE,
@@ -809,9 +810,9 @@ export function readCookie(cookieHeader: string | undefined, name: string): stri
   for (const chunk of cookieHeader.split(";")) {
     const separator = chunk.indexOf("=");
     if (separator < 0) continue;
-    const key = chunk.slice(0, separator).trim();
+    const key = trimCookieText(chunk.slice(0, separator));
     if (key !== name) continue;
-    return chunk.slice(separator + 1).trim() || null;
+    return trimCookieText(chunk.slice(separator + 1)) || null;
   }
 
   return null;

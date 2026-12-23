@@ -12,12 +12,13 @@ import {
   generateTotpSecret,
   hashPassword,
 } from "../src/modules/auth/crypto.js";
-import { gateMarker } from "../src/modules/auth/gate.js";
+import { gateMarker, readCookieValues } from "../src/modules/auth/gate.js";
 import {
   AUTH_COOKIE_NAME,
   AuthService,
   OIDC_ID_TOKEN_COOKIE_NAME,
   oidcIdTokenCookieName,
+  readCookie,
   sessionCookieName,
 } from "../src/modules/auth/service.js";
 
@@ -374,5 +375,24 @@ describe("SEC-11 keeps SQ-GATE in force with Secure cookies", () => {
     });
     expect(result.status).toBe(200);
     expect(result.revoked).toEqual([]);
+  });
+
+  // Node decodes headers as latin1, so byte 0xA0 arrives as U+00A0. The browser saw a different
+  // name and applied none of the prefix rules, so nothing here may read it as the real one.
+  it.each([
+    ["the prefixed name", `\u00a0${PREFIXED_SESSION}`],
+    ["the bare name", `\u00a0${AUTH_COOKIE_NAME}`],
+    ["a trailing byte", `${PREFIXED_SESSION}\u00a0`],
+  ])("never reads a disguised cookie as a session: %s", async (_label, name) => {
+    const cookie = `${name}=${TOKEN}; sq_gerbang=${gateMarker(SID)}`;
+    expect(await me({ cookie })).toMatchObject({ status: 401, code: "UNAUTHENTICATED" });
+    expect(canonicalCookieHeader(cookie, true)).toBe(`sq_gerbang=${gateMarker(SID)}`);
+    expect(cookieHeaderWithBearerSession({ headers: { authorization: `Bearer ${PLANTED}`, cookie } }, true))
+      .toBe(`sq_gerbang=${gateMarker(SID)}; ${AUTH_COOKIE_NAME}=${PLANTED}`);
+  });
+
+  it("does not read a disguised cookie anywhere else either", () => {
+    expect(readCookie("\u00a0__Host-hcis_oidc_state_x=1", "__Host-hcis_oidc_state_x")).toBeNull();
+    expect(readCookieValues("\u00a0sq_gerbang=a; \tsq_gerbang = b ", "sq_gerbang")).toEqual(["b"]);
   });
 });

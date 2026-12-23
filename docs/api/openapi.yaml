@@ -379,7 +379,7 @@ paths:
         Called by the app over its own connection. The code is single-use, dies two minutes after
         it is issued, and is refused without the verifier behind the challenge sent at start, so an
         app that merely intercepted the redirect cannot redeem it. The token returned is the same
-        session token the `hcis_session` cookie would carry; the app sends it as `SessionBearer`.
+        session token the session cookie would carry; the app sends it as `SessionBearer`.
       requestBody:
         required: true
         content:

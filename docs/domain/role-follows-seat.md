@@ -9,7 +9,7 @@
 >
 > "kalau tugasnya itu lebih ke staf, yaitu panji. tapi pastikan tidak bisa lihat gaji utuh"
 
-Pemakaian pertama: peran pengelola kasbon `finance_officer` ("Staf Keuangan (Kasbon)") dipegang lewat jabatan staf Keuangan yang diduduki Panji Irawan, dan peran itu tidak boleh membuka gaji siapa pun.
+Pemakaian pertama: peran pengelola kasbon `finance_officer` ("Staf Keuangan (Kasbon)") dipegang lewat jabatan staf Keuangan yang diduduki P.I., dan peran itu tidak boleh membuka gaji siapa pun.
 
 ## 2. Model
 
@@ -79,22 +79,22 @@ Catatan: setoran kasbon ke potongan periode (`PUT …/loan-deductions`) membutuh
 
 ## 6. Production: pemakaian pertama (2026-11-04)
 
-Struktur terbit hari ini: unit Keuangan hanya punya jabatan "Kepala" (Sulthan Zaki); Panji Irawan anggota tim "Kasir" di bawah Keuangan tanpa jabatan; HCM "Kepala" (owner); Direksi "Direktur" (Ichwanudin). Belum ada jabatan staf Keuangan.
+Struktur terbit hari ini: unit Keuangan hanya punya jabatan "Kepala" (S.Z.); P.I. anggota tim "Kasir" di bawah Keuangan tanpa jabatan; HCM "Kepala" (owner); Direksi "Direktur" (direktur). Belum ada jabatan staf Keuangan.
 
 Langkah (butuh sesi manusia; agent tidak mengetik kredensial):
 
-1. **Owner** (Struktur Organisasi, `organization.manage`): buat draft berlaku hari ini → tambah jabatan **"Staf Keuangan"** di unit **Keuangan**, melapor ke **Kepala (Keuangan)**, tanpa kewenangan (bukan pemimpin unit, bukan penyetuju) → dudukkan **Panji Irawan** sebagai pemegang utama (PRIMARY) mulai hari ini → validasi.
+1. **Owner** (Struktur Organisasi, `organization.manage`): buat draft berlaku hari ini → tambah jabatan **"Staf Keuangan"** di unit **Keuangan**, melapor ke **Kepala (Keuangan)**, tanpa kewenangan (bukan pemimpin unit, bukan penyetuju) → dudukkan **P.I.** sebagai pemegang utama (PRIMARY) mulai hari ini → validasi.
 2. **Penerbit kedua** (empat mata ORG-008-10): pemegang `approvals.policy.manage` selain penyusun, atau Super Admin break-glass, menerbitkan draft. Hari ini pemegang izin terbit satu-satunya adalah owner, jadi praktisnya Super Admin.
 3. **Super Admin** (Akses → Peran yang mengikuti jabatan → Tautkan peran ke jabatan): peran "Staf Keuangan (Kasbon)" → jabatan "Staf Keuangan (Keuangan)", alasan "Keputusan owner 2026-11-04: kasbon dikelola staf Keuangan, mengikuti jabatan".
-4. Peran berlaku setelah akun Panji aktif (sekarang `invited`; aktivasi akun adalah langkah peluncuran terpisah).
+4. Peran berlaku setelah akun P.I. aktif (sekarang `invited`; aktivasi akun adalah langkah peluncuran terpisah).
 
 ### Usulan tautan lain (`DRAFT`, belum diterapkan)
 
 | Peran | Jabatan | Pemegang hari ini | Catatan |
 |---|---|---|---|
 | `human_capital_lead` (Kepala HC) | Kepala — Human Capital Management | owner (sudah memegang lewat pemberian langsung) | **jangan diterapkan dulu**: peran ini memegang izin menyusun dan menerbitkan struktur, sehingga tautannya melingkar (ADR-0007 Consequences). Tetap pemberian langsung. |
-| `finance_lead` | Kepala — Keuangan | Sulthan Zaki (akun `invited`) | berlaku setelah akun aktif |
-| `director` | Direktur — Direksi | Ichwanudin (akun `invited`) | berlaku setelah akun aktif |
+| `finance_lead` | Kepala — Keuangan | S.Z. (akun `invited`) | berlaku setelah akun aktif |
+| `director` | Direktur — Direksi | direktur (akun `invited`) | berlaku setelah akun aktif |
 
 ## 7. DRAFT / TBD
 

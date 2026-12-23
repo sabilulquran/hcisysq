@@ -72,8 +72,17 @@ const EXPECTED_PUBLIC_URLS = [
   "/auth/login",
   "/auth/logout",
   "/auth/me",
+  // MOBILE-002: sign-in for the native app. /start redirects to Akun SQ; /exchange trades the
+  // one-time code from the callback for a session token. Both 404 until MOBILE_APP_REDIRECT_URI is set.
+  "/auth/mobile/exchange",
+  "/auth/mobile/start",
   "/auth/mode",
+  // AUTH-016: Akun SQ posts a signed logout token here; the signature is the credential.
+  "/auth/oidc/backchannel-logout",
   "/auth/oidc/start",
+  // App-shell rule: the display name and Akun SQ username behind the session cookie, so a
+  // refusal screen can say which account it is refusing. No access check, 401 without a session.
+  "/auth/sesi",
   "/health",
   "/iclock/*",
   "/iclock/file",

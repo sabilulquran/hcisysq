@@ -493,6 +493,82 @@ function latestRuleOfScheme(
   );
 }
 
+/** The three-month terms inside one half year. */
+function quartersOfSemester(semester: PeriodDefinition): PeriodDefinition[] {
+  return QUARTERS.filter(
+    (quarter) =>
+      quarter.startMonth >= semester.startMonth && quarter.endMonth <= semester.endMonth,
+  );
+}
+
+interface YearPeriodPlan {
+  definition: PeriodDefinition;
+  scheme: AnnualLeaveQuotaScheme;
+  limitDays: number;
+}
+
+/**
+ * How one year divides into quota periods, **each half year under its own version**.
+ *
+ * Until LEAVE-012 the whole year was laid out with the scheme of the reference date, which is
+ * right only while a version starts on 1 January. The owner moved the semester rule to 1 July
+ * 2026 (LEAVE-012 §1, 17 December 2026), so 2026 holds both: Januari-Maret and April-Juni stay
+ * three-month terms of 3 days, Juli-Desember is one semester of 6. Laying the year out this way
+ * makes the summary screen agree with the ledger (`annualLedgerPeriods`), which already reads a
+ * half year under the versions that touch it, instead of showing a closed first half of 2026 as
+ * a 6-day semester it never was.
+ *
+ * The half year that holds the reference date keeps `referenceRule`, so a caller that overrides
+ * the rule (a request read under the version of its own start date, ATT-004, LEAVE-008, or the
+ * environment-date fallback whose date Q-2 does not constrain) still reads its own half under
+ * exactly that version.
+ */
+function yearPeriodPlan(
+  year: number,
+  rules: AnnualLeaveQuotaRules,
+  referenceRule: AnnualLeaveQuotaRule,
+  referenceMonth: number,
+): YearPeriodPlan[] {
+  const plan: YearPeriodPlan[] = [];
+  for (const semester of SEMESTERS) {
+    const holdsReference =
+      referenceMonth >= semester.startMonth && referenceMonth <= semester.endMonth;
+    const limitsWithin = (period: PeriodDefinition, scheme: AnnualLeaveQuotaScheme): number[] =>
+      annualLeaveQuotaRulesWithin(
+        formatIsoDate(periodStart(year, period)),
+        formatIsoDate(periodEnd(year, period)),
+        rules,
+      )
+        .filter((rule) => rule.scheme === scheme)
+        .map((rule) => rule.periodLimitDays);
+
+    if (holdsReference ? referenceRule.scheme === "SEMESTER" : limitsWithin(semester, "SEMESTER").length > 0) {
+      plan.push({
+        definition: semester,
+        scheme: "SEMESTER",
+        limitDays: holdsReference
+          ? referenceRule.periodLimitDays
+          : Math.min(...limitsWithin(semester, "SEMESTER")),
+      });
+      continue;
+    }
+
+    for (const quarter of quartersOfSemester(semester)) {
+      const limits = limitsWithin(quarter, "QUARTER");
+      plan.push({
+        definition: quarter,
+        scheme: "QUARTER",
+        limitDays: holdsReference
+          ? referenceRule.periodLimitDays
+          : limits.length > 0
+            ? Math.min(...limits)
+            : annualLeavePeriodLimitDays("QUARTER"),
+      });
+    }
+  }
+  return plan;
+}
+
 export function calculateAnnualLeaveYearView(
   input: AnnualLeaveYearInput,
 ): AnnualLeaveYearView {
@@ -511,7 +587,12 @@ export function calculateAnnualLeaveYearView(
   const allocationDays = rule.periodLimitDays;
   const currentPeriod = definitionForMonth(referenceDate.month, scheme);
 
-  const periods = periodsOf(scheme).map<AnnualLeavePeriodView>((period) => {
+  const periods = yearPeriodPlan(
+    referenceDate.year,
+    rules,
+    rule,
+    referenceDate.month,
+  ).map<AnnualLeavePeriodView>(({ definition: period, scheme: periodScheme, limitDays }) => {
     const start = periodStart(referenceDate.year, period);
     const end = periodEnd(referenceDate.year, period);
     const canEverUsePeriod = compareDates(eligibleFrom, end) <= 0;
@@ -531,7 +612,7 @@ export function calculateAnnualLeaveYearView(
      * cap already.
      */
     const containingSemesterLimit =
-      scheme === "QUARTER"
+      periodScheme === "QUARTER"
         ? semesterLimitTouching(
             rules,
             referenceDate.year,
@@ -550,7 +631,7 @@ export function calculateAnnualLeaveYearView(
           )
         : Number.POSITIVE_INFINITY;
     const remainingDays = Math.min(
-      Math.max(0, allocationDays - usedDays),
+      Math.max(0, limitDays - usedDays),
       semesterRemainingDays,
     );
 
@@ -568,7 +649,7 @@ export function calculateAnnualLeaveYearView(
     return {
       key: period.key,
       label: period.label,
-      allocationDays,
+      allocationDays: limitDays,
       usedDays,
       remainingDays,
       usableFrom: usableFrom ? formatIsoDate(usableFrom) : null,

@@ -5,7 +5,7 @@
 **Tanggal:** 2026-11-02
 **Rilis:** `hcis-3b1c85f4-20261103`, 3 Nov 2026 01:43 UTC (migrasi 0120 + 0121); bukti `docs/development/production-release-verification-2026-11-03-3b1c85f4.md`
 **Amandemen:** 18 Nov 2026 (keputusan owner) — D-17 jalur keberatan pegawai, D-18 siklus semesteran, D-19 rubrik berversi, D-20 rubrik per kelompok jabatan; migrasi 0175 dan 0176. Keputusan yang digantikan tetap tertulis di bawah dengan catatan penggantinya.
-**Terkait:** APR-001, ORG-002, ORG-004, ORG-011, PAY-003, NOTIF-004, AUTH-011, ENG-LIST-001
+**Terkait:** APR-001, ORG-002, ORG-004, ORG-011, PAY-003, NOTIF-004, AUTH-011, ENG-LIST-001, PERF-002 (`performance-pilot-semester.md`, pilot semester pertama)
 **Roadmap:** `docs/product/roadmap.md` (PERF-001), `docs/product/hcis-capability-map.md` §4
 
 ## 1. Tujuan
@@ -313,6 +313,7 @@ Kontrak lengkap: `docs/api/performance.openapi.yaml`, tag `Performance`. Semua d
 ## 14. Layar
 
 - Pegawai: `/app/performance` — D-17 menambah tombol **Ajukan keberatan** dan **Terima nilai ini** pada penilaian yang sedang menunggu pengesahan, beserta tanggal akhir masa keberatan; HC mendapat **Terima keberatan** dan **Tolak keberatan** di pop-up detail serta angka keberatan terbuka di rekap siklus. Tab **Penilaian saya** (daftar berhalaman, formulir penilaian diri, hasil setelah disahkan, tanda dibaca) dan tab **Tim saya** (antrean penilaian yang ditugaskan, formulir nilai dengan penilaian diri di sampingnya).
+- HC, versi rubrik: bagian **Versi rubrik** di `/admin/performance`, di luar ruang kerja siklus, dengan daftar berhalaman dan pop-up versi baru (`?rubrik=baru`). Dibangun PERF-002 P-B1 (17 Des 2026); sebelum itu D-19/D-20 hanya punya API.
 - HC: `/admin/performance` di Layanan Pegawai admin — daftar siklus (siklus yang dipilih menjadi ruang kerja halaman), buat siklus lewat pop-up (`?siklus=baru`), ubah siklus dan rubrik, tambah peserta (semua pegawai aktif atau typeahead), buka/tutup/batal, rekap per status dan predikat, tabel penilaian berhalaman dengan filter, detail penilaian sebagai pop-up lebar (`?penilaian=<id>`; tautan langsung membuka siklusnya lebih dulu) dengan Sahkan/Kembalikan/Tunjuk penilai/Keluarkan dan riwayat per pegawai (aturan app-shell "Detail views open as a pop-up", 2026-11-13).
 
 State loading, kosong, galat, terlarang (403), dan mobile wajib ada.
@@ -342,7 +343,7 @@ Empat hal ini sengaja **tidak** dikerjakan bersama D-18/D-19/D-20, dan dicatat d
 
 | # | Hal | Akibatnya hari ini |
 | --- | --- | --- |
-| TL-1 | Rekap `byPredicate` hanya mengenal kode predikat milik **rubrik siklus**. Sejak D-20 satu siklus dapat memakai beberapa rubrik, dan sebuah versi boleh memakai kode predikat lain. | Hitungan rekap dapat kurang: penilaian final dengan kode predikat yang tidak ada di rubrik siklus tidak muncul di baris mana pun. Jumlah per status tetap benar. |
+| TL-1 | ~~Rekap `byPredicate` hanya mengenal kode predikat milik **rubrik siklus**.~~ **Selesai 17 Des 2026 (PERF-002 P-B2).** Rekap kini menghitung setiap kode predikat yang benar-benar dipakai penilaian final pada siklus itu; kode di luar rubrik siklus tampil di bawahnya dengan label yang dibaca dari rubrik yang dibekukan pada penilaian. | Tidak ada lagi untuk kode yang berbeda. Kode yang **sama** dengan batas bawah berbeda antar rubrik tetap digabung dalam satu baris memakai label dan batas rubrik siklus; PERF-002 P-03 menjaga batas predikat tetap sama di semua rubrik, jadi hal itu tidak terjadi hari ini. |
 | TL-2 | Menambahkan peserta massal (`allActive`) melakukan satu resolusi penilai dan satu resolusi rubrik **per pegawai** di dalam satu transaksi yang juga memegang `FOR KEY SHARE` atas setiap pegawai aktif. | Transaksi panjang pada populasi besar. Belum menjadi masalah pada ukuran YSQ, tetapi tumbuh linear. |
 | TL-3 | PAY-003 (§11) hanya mengenal siklus `MONTHLY` dan `ANNUAL`. | Siklus `SEMESTER` tidak pernah dibaca payroll. Tidak berbahaya selama sakelar §11 mati, tetapi harus diputuskan sebelum dinyalakan. |
 | TL-4 | Dua aturan versi rubrik hanya dijaga aplikasi, bukan database: "versi baru tidak boleh mulai sebelum versi terakhir", dan "`JOB_GROUP` menyebut minimal satu kode jabatan sedangkan `DEFAULT` tidak menyebut satu pun". | Penulisan langsung ke database (migrasi, perbaikan manual) dapat melanggarnya tanpa tertahan. Jumlah bobot 100 sudah dijaga database. |

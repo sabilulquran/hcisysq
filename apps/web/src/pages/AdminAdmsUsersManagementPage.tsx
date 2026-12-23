@@ -12,7 +12,7 @@ import type { AuthSession } from "@/types/hcis";
 
 const stateLabels: Record<AdmsUserSyncState, string> = {
   synced: "Sinkron",
-  unmapped: "Belum termap",
+  unmapped: "Belum terhubung",
   missing_on_device: "Belum terlihat di mesin",
   name_drift: "Nama berbeda",
   review_required: "Perlu ditinjau",
@@ -47,7 +47,7 @@ export function AdminAdmsUsersManagementPage() {
       setItems(result.items);
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Data mapping ADMS tidak dapat dimuat.");
+      setError(cause instanceof Error ? cause.message : "Data hubungan PIN tidak dapat dimuat.");
     } finally {
       setLoading(false);
     }
@@ -106,7 +106,7 @@ export function AdminAdmsUsersManagementPage() {
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {[
-          ["Belum termap", counts.unmapped],
+          ["Belum terhubung", counts.unmapped],
           ["Perlu ditinjau", counts.review],
           ["Nama berbeda", counts.drift],
           ["Belum terlihat", counts.missing],
@@ -166,7 +166,7 @@ export function AdminAdmsUsersManagementPage() {
                     <td className="px-4 py-3 font-mono font-semibold">{item.pin}</td>
                     <td className="px-4 py-3">
                       <div className="font-medium text-brand-heading">{item.observedName || "Nama belum terbaca"}</div>
-                      <div className="text-xs text-muted-foreground">{item.observedCardNumber ? `Kartu ${item.observedCardNumber}` : "Tanpa nomor kartu teramati"}</div>
+                      <div className="text-xs text-muted-foreground">{item.observedCardNumber ? `Kartu ${item.observedCardNumber}` : "Nomor kartu belum diketahui"}</div>
                     </td>
                     <td className="px-4 py-3">
                       {item.employeeId ? (
@@ -201,12 +201,12 @@ export function AdminAdmsUsersManagementPage() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 id="mapping-title" className="font-bold text-brand-heading">Hubungkan PIN {mappingItem.pin}</h2>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">Pilih pegawai secara eksplisit. HCIS tidak membuat mapping otomatis dari kemiripan nama.</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">Pilih sendiri pegawainya. HCIS tidak menghubungkan PIN otomatis dari kemiripan nama.</p>
               </div>
               <button type="button" onClick={() => setMappingItem(null)} className="rounded-lg p-2 hover:bg-surface" aria-label="Tutup"><X className="h-4 w-4" /></button>
             </div>
             <div className="mt-4 rounded-xl border border-warning-line bg-warning-soft p-3 text-xs text-warning-ink">
-              <div className="flex gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Teramati sebagai <strong>{mappingItem.observedName || "nama tidak tersedia"}</strong> pada {mappingItem.deviceName || mappingItem.serialNumber}.</div>
+              <div className="flex gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Tercatat sebagai <strong>{mappingItem.observedName || "nama tidak tersedia"}</strong> pada {mappingItem.deviceName || mappingItem.serialNumber}.</div>
             </div>
             <input value={employeeQ} onChange={(event) => setEmployeeQ(event.target.value)} placeholder="Cari nama, NIP, atau email pegawai aktif" className="mt-4 h-10 w-full rounded-xl border border-border px-3 text-sm" />
             <div className="mt-3 space-y-2">

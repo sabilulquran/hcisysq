@@ -3,6 +3,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { BrandLockup } from "@/components/BrandLockup";
 import { AccountMenu, type AccountMenuUser } from "@/components/hcis/AccountMenu";
+import { AccountChangedNotice } from "@/components/shell/AccountChangedNotice";
 import { AppLauncher } from "@/components/shell/AppLauncher";
 import { SpaceSwitcher, type ShellSpace } from "@/components/shell/SpaceSwitcher";
 import { useDismiss } from "@/components/shell/useDismiss";
@@ -108,6 +109,8 @@ export function CoreShell({
 
       <div className="md:pl-14 lg:pl-sidebar">
         <main className="mx-auto w-full max-w-7xl px-4 pb-32 pt-5 sm:px-6 sm:pt-7 md:pb-12 lg:px-8">
+          {/* SQ-GATE §5: one-time notice that HCIS followed a changed Akun SQ account. */}
+          <AccountChangedNotice />
           {breadcrumb && breadcrumb.length > 0 ? (
             <nav aria-label="Breadcrumb" className="mb-3">
               <ol className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-muted-foreground">
@@ -178,7 +181,14 @@ function SidebarLink({ item }: { item: ShellNavItem }) {
       >
         <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
-      <span className="sr-only lg:not-sr-only lg:min-w-0 lg:flex-1 lg:truncate">{item.label}</span>
+      {/*
+        Sidebar 248 px adalah lebar seluruh SQ Suite (SQ-Hub docs/design/sq-core-app-shell.md
+        syarat 3). Nama menu HCIS termasuk yang terpanjang di ekosistem -- "Sertifikat Akan
+        Berakhir", "PPh21 Tahunan & 1721-A1" -- dan pada 248 px lima di antaranya terpotong.
+        Jadi nama yang panjang turun ke baris kedua, bukan dipotong: lebarnya tetap seragam
+        dengan aplikasi lain dan tidak ada nama layar yang hilang separuh.
+      */}
+      <span className="sr-only lg:not-sr-only lg:min-w-0 lg:flex-1 lg:leading-snug">{item.label}</span>
     </a>
   );
 }

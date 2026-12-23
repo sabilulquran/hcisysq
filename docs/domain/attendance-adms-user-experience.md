@@ -105,7 +105,7 @@ Content:
 - terakhir terhubung;
 - model dan versi firmware bila terobservasi;
 - jumlah pengguna terhubung;
-- jumlah PIN belum termap;
+- jumlah PIN belum terhubung;
 - transaksi terakhir;
 - masalah aktif.
 
@@ -163,7 +163,7 @@ Visible only to users with the proper biometric permission and only when product
 Content should be employee-centric:
 
 ```text
-M. Imadduddin Muqoyim
+Pegawai Contoh
 Fingerprint
   - Jari 1    Tersimpan
   - Jari 2    Belum ada

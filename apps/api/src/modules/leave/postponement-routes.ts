@@ -316,7 +316,7 @@ export async function registerLeavePostponementRoutes(app: FastifyInstance, pool
     try {
       const session = await auth.getSession(readCookie(request.headers.cookie, AUTH_COOKIE_NAME));
       if (!session || !["EMPLOYEE", "FOUNDATION_BOARD"].includes(session.principal.principalType)) {
-        throw new AuthError(403, "FORBIDDEN", "Akun ini tidak memiliki akses approval.");
+        throw new AuthError(403, "FORBIDDEN", "Akun ini tidak memiliki akses persetujuan.");
       }
       return session.principal;
     } catch (error) {
@@ -357,10 +357,10 @@ export async function registerLeavePostponementRoutes(app: FastifyInstance, pool
       [stepId],
     );
     const step = result.rows[0];
-    if (!step) throw new EmployeeLeaveError(404, "APPROVAL_STEP_NOT_FOUND", "Tahap approval tidak ditemukan.");
+    if (!step) throw new EmployeeLeaveError(404, "APPROVAL_STEP_NOT_FOUND", "Tahap persetujuan tidak ditemukan.");
     const ownsStep = actor ? step.approverEmployeeId === actor.id : step.approverAccountId === principal.id;
     if (!ownsStep) {
-      throw new EmployeeLeaveError(403, "APPROVAL_FORBIDDEN", "Tahap approval ini bukan milik akun Anda.");
+      throw new EmployeeLeaveError(403, "APPROVAL_FORBIDDEN", "Tahap persetujuan ini bukan milik akun Anda.");
     }
     if (!actor) {
       await assertGovernanceApprovalCapability(db, principal.id);

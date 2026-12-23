@@ -194,6 +194,10 @@ describe("ORG-008-8 the Kepala HC role", () => {
     // operational on its own: PAY-003 up to submission, and ORG-011 on 2026-10-30, whose
     // catalog carries no money and no authority.
     expect([...HC_LEAD_PERMISSIONS].sort()).toEqual([
+      // AUTH-MON-001 (keputusan owner 22 Des 2026, "untuk kepala hcm aja"): melihat pantauan
+      // aktivasi dan lencana "baru aktif". Baca saja -- pengiriman aktivasi tetap di balik
+      // access.manage, yang tidak dipegang peran ini.
+      "activation.monitor.read",
       "approvals.policy.manage",
       "job_classifications.manage",
       "job_classifications.read",

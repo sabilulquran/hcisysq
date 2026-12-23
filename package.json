@@ -27,6 +27,15 @@
     "build": "npm run build:web && npm run build:api",
     "typecheck": "npm run typecheck:web && npm run typecheck:api",
     "lint": "npm run lint:web && npm run lint:api",
-    "test": "npm run test:web && npm run test:api"
+    "test": "npm run test:web && npm run test:api",
+    "demo:anonymize": "npm --workspace @hcis/api run demo:anonymize",
+    "demo:logins": "npm --workspace @hcis/api run demo:logins",
+    "demo:totp": "npm --workspace @hcis/api run demo:totp"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5",
+      "uuid": "11.1.1"
+    }
   }
 }

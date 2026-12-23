@@ -67,8 +67,7 @@ export function EmployeeComingSoonPage() {
           ) : null}
           <div className="mt-6 rounded-2xl bg-surface p-4">
             <p className="text-sm font-bold text-brand-heading">Belum tersedia untuk digunakan</p>
-            <p className="mt-1 text-sm leading-6 text-muted-foreground">Fitur ini sudah tercatat dalam perencanaan HCIS, tetapi workflow pengguna belum diaktifkan. Belum ada tanggal peluncuran yang dijanjikan.</p>
-            <p className="mt-3 text-xs font-semibold text-muted-foreground">Roadmap: {service.featureIds.join(" · ")}</p>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">Layanan ini sudah direncanakan, tetapi belum dapat dipakai. Tanggal mulainya belum ditetapkan.</p>
           </div>
           <a href="/app/services" className="mt-6 inline-flex h-11 items-center rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground">Lihat layanan lain</a>
         </section>

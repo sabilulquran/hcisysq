@@ -292,12 +292,12 @@ export function snapshotLeaveRolloutAuthorities(
     } else if (!input.legacy.unitApproverEmployeeId) {
       throw new LeaveApprovalConfigurationError(
         "UNIT_APPROVER_MISSING",
-        "Kepala Satuan Kerja / Unit Approver belum dikonfigurasi.",
+        "Kepala Satuan Kerja / Penyetuju Unit belum ditetapkan.",
       );
     } else if (input.legacy.unitApproverEmployeeId === input.requesterEmployeeId) {
       throw new LeaveApprovalConfigurationError(
         "UNIT_APPROVER_SELF",
-        "Cuti Tanpa Gaji memerlukan Unit Approver yang berbeda dari pemohon.",
+        "Cuti Tanpa Gaji memerlukan Penyetuju Unit yang berbeda dari pemohon.",
       );
     }
   }
@@ -336,7 +336,7 @@ export function snapshotLeaveRolloutAuthorities(
     if (!policySources.has("DIRECT_MANAGER")) {
       throw new LeaveApprovalConfigurationError(
         "DIRECT_MANAGER_MISSING",
-        "Atasan langsung belum dikonfigurasi.",
+        "Atasan langsung belum diatur.",
       );
     }
     // Rantai yang tersisa adalah atasan langsung saja, dan itu fallback yang didokumentasikan:
@@ -344,7 +344,7 @@ export function snapshotLeaveRolloutAuthorities(
     if (!policySources.has("UNIT_APPROVER") && !unitApproverIsRequester) {
       throw new LeaveApprovalConfigurationError(
         "UNIT_APPROVER_MISSING",
-        "Approver unit belum dikonfigurasi.",
+        "Penyetuju unit belum diatur.",
       );
     }
   } else if (!hasGovernanceAuthority && !policySources.has("UNIT_APPROVER")) {
@@ -358,7 +358,7 @@ export function snapshotLeaveRolloutAuthorities(
       )
       : new LeaveApprovalConfigurationError(
         "UNIT_APPROVER_MISSING",
-        "Approver unit belum dikonfigurasi.",
+        "Penyetuju unit belum diatur.",
       );
   }
   const approvalChain = snapshotResolvedLeaveAuthorities({

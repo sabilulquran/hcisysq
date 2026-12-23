@@ -145,3 +145,62 @@ describe("staffActivationInviteUrl", () => {
     expect(staffActivationInviteUrl({})).toBeNull();
   });
 });
+
+/**
+ * HUB-IMPL-028: catatan kiriman surel yang dibaca panel HC. Yang diuji di sini adalah hal yang
+ * selalu luput ketika kliennya dipalsukan: alamat yang dipanggil, dan apa yang terjadi pada
+ * jawaban yang bentuknya salah.
+ */
+describe("HUB-IMPL-028 mail deliveries", () => {
+  beforeEach(() => {
+    oidcMock.discovery.mockReset().mockResolvedValue({ configuration: true });
+    oidcMock.clientCredentialsGrant.mockReset().mockResolvedValue({ access_token: "machine-token" });
+  });
+
+  function client(fetchImpl: typeof fetch) {
+    return new SqHubStaffActivationClient(ISSUER, "hcis-machine", "secret", INVITE_URL, fetchImpl);
+  }
+
+  const answer = {
+    mode: "smtp",
+    deliveries: {
+      "kc-subject": [{
+        id: "d1",
+        kind: "activation",
+        toMasked: "pe\u2022\u2022\u2022@co\u2022\u2022\u2022.test",
+        transport: "smtp",
+        status: "rejected",
+        serverReply: "550 5.1.1 User unknown",
+        errorCode: "550",
+        occurredAt: "2026-12-19T05:00:00.000Z",
+      }],
+    },
+  };
+
+  it("asks the mail-deliveries route of the same SQ Hub, and reads the reply", async () => {
+    const calls: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("mail-deliveries")) return respond(200, answer);
+      return respond(200, {});
+    }) as typeof fetch;
+
+    const result = await client(fetchImpl).mailDeliveries(["kc-subject"], 10);
+    expect(calls.some((url) => url === "https://hub.example.test/internal/v1/staff-activation/mail-deliveries")).toBe(true);
+    expect(result.mode).toBe("smtp");
+    expect(result.deliveries["kc-subject"]?.[0]?.serverReply).toBe("550 5.1.1 User unknown");
+  });
+
+  it("asks nothing at all for an empty list", async () => {
+    let called = 0;
+    const fetchImpl = (async () => { called += 1; return respond(200, answer); }) as typeof fetch;
+    expect(await client(fetchImpl).mailDeliveries([])).toEqual({ mode: "keycloak", deliveries: {} });
+    expect(called).toBe(0);
+  });
+
+  it("refuses an answer whose shape is wrong rather than passing it on", async () => {
+    const fetchImpl = (async () => respond(200, { mode: "smtp", deliveries: { "kc-subject": [{ id: "d1" }] } })) as typeof fetch;
+    await expect(client(fetchImpl).mailDeliveries(["kc-subject"])).rejects.toBeInstanceOf(StaffActivationUnavailableError);
+  });
+});

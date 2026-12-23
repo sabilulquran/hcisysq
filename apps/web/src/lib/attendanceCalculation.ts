@@ -136,7 +136,7 @@ export async function getAttendanceCalculationRows(
 
 export function calculationRowStatusLabel(status: AttendanceCalculationRowStatus): string {
   if (status === "not_captured") return "Tidak tercatat (belum terhubung mesin)";
-  if (status === "not_calculated") return "Belum dikalkulasi";
+  if (status === "not_calculated") return "Belum dihitung";
   if (status === "unscheduled") return "Tanpa jadwal";
   return attendanceStatusLabel(status);
 }
@@ -144,7 +144,7 @@ export function calculationRowStatusLabel(status: AttendanceCalculationRowStatus
 export function calculationRunLabel(run: AttendanceCalculationRun): string {
   switch (run.status) {
     case "queued": return run.position ? `Menunggu giliran (urutan ke-${run.position})` : "Menunggu giliran";
-    case "running": return run.cancelRequested ? "Menghentikan…" : "Sedang dikalkulasi";
+    case "running": return run.cancelRequested ? "Menghentikan…" : "Sedang dihitung";
     case "completed": return run.failedPairs > 0 ? `Selesai, ${run.failedPairs} gagal dihitung — coba kalkulasi ulang` : "Selesai";
     case "cancelled": return "Dibatalkan. Hasil yang sudah dihitung tetap tersimpan.";
     case "failed":

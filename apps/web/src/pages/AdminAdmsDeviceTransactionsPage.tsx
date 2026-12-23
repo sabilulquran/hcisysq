@@ -12,6 +12,8 @@ import {
 } from "@/lib/admsAdmin";
 import { admsTransactionExportUrl } from "@/lib/admsOperations";
 import { hasPermission } from "@/lib/authorization";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 function fmt(value: string) {
   return new Intl.DateTimeFormat("id-ID", {
@@ -32,8 +34,8 @@ export function AdminAdmsDeviceTransactionsPage() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [rangeStart, setRangeStart] = useState("");
   const [rangeEnd, setRangeEnd] = useState("");
@@ -49,7 +51,7 @@ export function AdminAdmsDeviceTransactionsPage() {
       .then(() => setError(null))
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Transaksi mesin tidak dapat dimuat."))
       .finally(() => setLoading(false));
-  }, [load]);
+  }, [setError, load]);
 
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
@@ -61,7 +63,7 @@ export function AdminAdmsDeviceTransactionsPage() {
     } finally {
       setRefreshing(false);
     }
-  }, [load, refreshDevice]);
+  }, [setError, load, refreshDevice]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("id-ID");
@@ -95,7 +97,7 @@ export function AdminAdmsDeviceTransactionsPage() {
     } finally {
       setBusy(null);
     }
-  }, [deviceId]);
+  }, [setError, setNotice, deviceId]);
 
   const requestRecovery = useCallback(async () => {
     if (!rangeStart || !rangeEnd) {
@@ -126,7 +128,7 @@ export function AdminAdmsDeviceTransactionsPage() {
     } finally {
       setBusy(null);
     }
-  }, [deviceId, rangeEnd, rangeStart]);
+  }, [setError, setNotice, deviceId, rangeEnd, rangeStart]);
 
   const applySavedFilter = useCallback((criteria: Record<string, unknown>) => {
     setQuery(typeof criteria.query === "string" ? criteria.query : "");
@@ -148,7 +150,7 @@ export function AdminAdmsDeviceTransactionsPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <a href={`/admin/attendance/adms/transactions?deviceId=${encodeURIComponent(deviceId)}`} className="inline-flex h-9 items-center gap-2 rounded-xl border border-border bg-surface-raised px-3 text-xs font-semibold hover:bg-surface"><CalendarSearch className="h-3.5 w-3.5" /> Cari per tanggal</a>
-            {canExport ? <a href={admsTransactionExportUrl(deviceId)} className="inline-flex h-9 items-center gap-2 rounded-xl border border-border bg-surface-raised px-3 text-xs font-semibold hover:bg-surface"><Download className="h-3.5 w-3.5" /> Export CSV</a> : null}
+            {canExport ? <a href={admsTransactionExportUrl(deviceId)} className="inline-flex h-9 items-center gap-2 rounded-xl border border-border bg-surface-raised px-3 text-xs font-semibold hover:bg-surface"><Download className="h-3.5 w-3.5" /> Ekspor CSV</a> : null}
             {canOperate ? (
               <>
                 <button type="button" disabled={busy !== null} onClick={() => void requestLatest()} className="inline-flex h-9 items-center gap-2 rounded-xl border border-border bg-surface-raised px-3 text-xs font-semibold hover:bg-surface disabled:opacity-50">
@@ -167,9 +169,8 @@ export function AdminAdmsDeviceTransactionsPage() {
         </label>
         <SavedFilterBar deviceId={deviceId} viewKey="transactions" criteria={{ query, pageSize }} onApply={applySavedFilter} canManage={canOperate} />
 
-        {sessionResolved && !canOperate ? <div className="mt-4 rounded-xl bg-surface p-3 text-xs leading-5 text-muted-foreground">Mode baca saja. Mengambil transaksi dari mesin memerlukan izin operasi perangkat.</div> : null}
-        {notice ? <div className="mt-4 rounded-xl border border-success-line bg-success-soft p-3 text-xs leading-5 text-success-ink">{notice}</div> : null}
-        {error ? <div className="mt-4 rounded-xl border border-danger-line bg-danger-soft p-3 text-xs leading-5 text-danger-ink">{error}</div> : null}
+        {sessionResolved && !canOperate ? <div className="mt-4 rounded-xl bg-surface p-3 text-xs leading-5 text-muted-foreground">Hanya dapat dilihat. Mengambil transaksi dari mesin memerlukan izin operasi perangkat.</div> : null}
+        <Toast toast={toast} onTutup={hapusKabar} />
       </section>
 
       <section className="overflow-hidden rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]">
@@ -196,7 +197,7 @@ export function AdminAdmsDeviceTransactionsPage() {
           </div>
         )}
         <PaginationBar page={page} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
-        <div className="border-t border-border/70 bg-surface/30 px-4 py-3 text-2xs leading-5 text-muted-foreground">Daftar ini memuat 200 transaksi terbaru dari mesin ini. Untuk periode lain gunakan Cari per tanggal. Export CSV memuat transaksi tersimpan hingga batas server, dan transaksi yang diambil ulang tidak tercatat dua kali.</div>
+        <div className="border-t border-border/70 bg-surface/30 px-4 py-3 text-2xs leading-5 text-muted-foreground">Daftar ini memuat 200 transaksi terbaru dari mesin ini. Untuk periode lain gunakan Cari per tanggal. Ekspor CSV dapat memuat lebih banyak transaksi, tetapi tetap ada batas jumlahnya. Transaksi yang diambil ulang tidak tercatat dua kali.</div>
       </section>
 
       {canOperate && recoveryOpen ? (

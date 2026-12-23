@@ -137,7 +137,7 @@ export class PostgresEmployeeImportStore implements EmployeeImportStore {
     }
 
     const preview = await this.getPreview(importId);
-    if (!preview) throw new Error("Import preview gagal dibaca setelah disimpan.");
+    if (!preview) throw new Error("Hasil pemeriksaan impor gagal dibaca setelah disimpan.");
     return preview;
   }
 
@@ -342,12 +342,12 @@ export class PostgresEmployeeImportStore implements EmployeeImportStore {
         [importId],
       );
       const job = jobResult.rows[0];
-      if (!job) throw new EmployeeImportConflictError("Import preview tidak ditemukan.");
+      if (!job) throw new EmployeeImportConflictError("Hasil pemeriksaan impor tidak ditemukan.");
       if (job.status !== "previewed") {
-        throw new EmployeeImportConflictError("Import ini tidak lagi berada pada status previewed.");
+        throw new EmployeeImportConflictError("Impor ini sudah diproses sebelumnya.");
       }
       if (job.error_count > 0) {
-        throw new EmployeeImportConflictError("Import dengan error tidak dapat di-commit.");
+        throw new EmployeeImportConflictError("Impor yang masih punya kesalahan tidak dapat disimpan.");
       }
 
       const rows = await client.query<ImportDetailRow>(

@@ -60,7 +60,7 @@ export async function registerAccountActivationRoutes(
     if (!body.success) {
       return reply.status(410).send({
         code: "ACTIVATION_LINK_INVALID",
-        message: "Link aktivasi tidak berlaku atau sudah kedaluwarsa. Minta link aktivasi baru kepada administrator.",
+        message: "Tautan aktivasi tidak berlaku atau sudah kedaluwarsa. Minta tautan aktivasi baru kepada administrator.",
       });
     }
 
@@ -80,7 +80,7 @@ export async function registerAccountActivationRoutes(
       if (!tokenValid) {
         return reply.status(410).send({
           code: "ACTIVATION_LINK_INVALID",
-          message: "Link aktivasi tidak berlaku atau sudah kedaluwarsa. Minta link aktivasi baru kepada administrator.",
+          message: "Tautan aktivasi tidak berlaku atau sudah kedaluwarsa. Minta tautan aktivasi baru kepada administrator.",
         });
       }
       return reply.status(400).send({
@@ -98,7 +98,7 @@ export async function registerAccountActivationRoutes(
       return reply.send({
         status: "active",
         principalType: result.principalType,
-        message: "Account berhasil diaktifkan. Silakan masuk menggunakan email dan kata sandi Anda.",
+        message: "Akun berhasil diaktifkan. Silakan masuk menggunakan email dan kata sandi Anda.",
       });
     } catch (error) {
       return sendActivationError(reply, error);

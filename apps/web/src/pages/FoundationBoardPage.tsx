@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -8,7 +7,6 @@ import {
   Clock3,
   ExternalLink,
   Loader2,
-  LogOut,
   ShieldCheck,
   UserRoundCheck,
   UsersRound,
@@ -18,7 +16,9 @@ import { useEffect, useMemo, useState } from "react";
 
 import { BoardApprovalsSection } from "@/components/board/BoardApprovalsSection";
 import { BrandLockup } from "@/components/BrandLockup";
-import { logout } from "@/lib/auth";
+import { AccountMenu } from "@/components/hcis/AccountMenu";
+import { AppLauncher } from "@/components/shell/AppLauncher";
+import { getSessionIdentity, type SessionIdentity } from "@/lib/auth";
 import { loadBoardPage, type BoardDashboardData } from "@/lib/boardDashboard";
 
 function percent(value: number, total: number) {
@@ -66,9 +66,30 @@ export function OrganApprovalsOnly({ organPortalUrl }: { organPortalUrl: string 
   );
 }
 
+/** ORGAN-IMPL-002 §8 (K-3): /board is retired for an organ account; it is sent to the portal. */
+export function OrganBoardMoved({ organPortalUrl }: { organPortalUrl: string }) {
+  return (
+    <section>
+      <p className="sq-eyebrow text-muted-foreground">Organ Yayasan</p>
+      <h1 className="mt-1 text-2xl font-bold tracking-[-0.02em] text-brand-heading sm:text-3xl">Panel ini sudah pindah</h1>
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+        Organ Yayasan kini memakai Portal Organ Yayasan. Anda sedang dialihkan.
+      </p>
+      <a
+        href={organPortalUrl}
+        className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-primary-deep underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Buka Portal Organ Yayasan
+        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+      </a>
+    </section>
+  );
+}
+
 export function FoundationBoardPage() {
-  const navigate = useNavigate();
   const [data, setData] = useState<BoardDashboardData | null>(null);
+  // App-shell rule: the account menu names who is signed in, in every state of this screen.
+  const [identity, setIdentity] = useState<SessionIdentity | null>(null);
   const [error, setError] = useState<string | null>(null);
   // ORG-010 §1.4: an Employee with board.read keeps /app; offer the way back.
   // ORG-013-3: null until the session answers, so the approvals section never loads for an Employee.
@@ -77,11 +98,16 @@ export function FoundationBoardPage() {
   // ORG-010 amendment 2026-11-13: approvals only for an organ account when ORGAN_PORTAL_URL is set.
   const [portalOnly, setPortalOnly] = useState(false);
   const [organPortalUrl, setOrganPortalUrl] = useState<string | null>(null);
+  const [movedTo, setMovedTo] = useState<string | null>(null);
 
   useEffect(() => {
+    void getSessionIdentity().then(setIdentity);
     void loadBoardPage().then((state) => {
       setPrincipalType(state.principalType);
-      if (state.kind === "approvals-only") {
+      if (state.kind === "moved") {
+        setMovedTo(state.organPortalUrl);
+        window.location.replace(state.organPortalUrl);
+      } else if (state.kind === "approvals-only") {
         setOrganPortalUrl(state.organPortalUrl);
         setPortalOnly(true);
       } else if (state.kind === "dashboard") {
@@ -92,14 +118,6 @@ export function FoundationBoardPage() {
       }
     });
   }, []);
-
-  const handleLogout = async () => {
-    try {
-      await logout();
-    } finally {
-      await navigate({ to: "/" });
-    }
-  };
 
   const managerCoverage = data
     ? percent(data.approvalReadiness.withDirectManager, data.approvalReadiness.activeEmployees)
@@ -125,6 +143,13 @@ export function FoundationBoardPage() {
             <BrandLockup compact />
             <span className="hidden truncate border-l border-border pl-3 text-2xs font-semibold text-muted-foreground sm:inline">Organ Yayasan</span>
           </div>
+          {/*
+            App-shell rule (SQ-Hub docs/design/sq-core-app-shell.md): the launcher and the
+            account menu are the right-hand row of every frame, in that order, and the account
+            menu is the only place for Keluar. They are drawn before the dashboard has loaded and
+            whether or not it loads at all, so the way back to the other applications never
+            disappears on a screen where somebody is stuck.
+          */}
           <div className="flex items-center gap-2">
             {isEmployee ? (
               <a
@@ -135,19 +160,24 @@ export function FoundationBoardPage() {
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" /> <span className="hidden sm:inline">Beranda HCIS</span>
               </a>
             ) : null}
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface-raised px-3.5 text-xs font-bold text-muted-foreground"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" /> Keluar
-            </button>
+            <AppLauncher />
+            <AccountMenu
+              user={{
+                name: identity?.displayName ?? "Akun SQ",
+                initials: (identity?.displayName ?? "SQ").slice(0, 2).toUpperCase(),
+                detail: identity?.username ?? "Organ Yayasan",
+                roles: ["Organ Yayasan"],
+                ...(isEmployee ? { profileHref: "/app/profile" } : {}),
+              }}
+            />
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl px-4 pb-10 pt-6 sm:px-6 sm:pt-8 lg:px-8">
-        {portalOnly ? (
+        {movedTo ? (
+          <OrganBoardMoved organPortalUrl={movedTo} />
+        ) : portalOnly ? (
           <OrganApprovalsOnly organPortalUrl={organPortalUrl} />
         ) : principalType === null ? (
           <div className="flex items-center gap-2 rounded-3xl border border-border/70 bg-surface-raised p-6 text-sm text-muted-foreground shadow-[var(--shadow-soft)]">
@@ -160,7 +190,7 @@ export function FoundationBoardPage() {
             <p className="sq-eyebrow text-muted-foreground">Ringkasan organisasi</p>
             <h1 className="mt-1 text-2xl font-bold tracking-[-0.02em] text-brand-heading sm:text-3xl">Dashboard Organ Yayasan</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Ringkasan agregat Human Capital untuk kebutuhan governance. Tidak menampilkan data pribadi pegawai atau dokumen cuti.
+              Ringkasan kepegawaian untuk Organ Yayasan. Halaman ini tidak menampilkan data pribadi pegawai atau dokumen cuti.
             </p>
           </div>
           {data ? (
@@ -190,7 +220,7 @@ export function FoundationBoardPage() {
                 </span>
                 <p className="mt-5 text-3xl font-bold text-brand-heading">{data.employees.active}</p>
                 <p className="mt-1 text-sm font-bold text-brand-heading">Pegawai aktif</p>
-                <p className="mt-1 text-xs text-muted-foreground">{data.employees.total} seluruh record employee master</p>
+                <p className="mt-1 text-xs text-muted-foreground">{data.employees.total} pegawai tercatat seluruhnya</p>
               </article>
 
               <article className="rounded-3xl border border-border/75 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
@@ -199,7 +229,7 @@ export function FoundationBoardPage() {
                 </span>
                 <p className="mt-5 text-3xl font-bold text-brand-heading">{data.approvalReadiness.activeUnits}</p>
                 <p className="mt-1 text-sm font-bold text-brand-heading">Unit dengan pegawai aktif</p>
-                <p className="mt-1 text-xs text-muted-foreground">{data.approvalReadiness.unitsWithApprover} sudah memiliki Approver Unit</p>
+                <p className="mt-1 text-xs text-muted-foreground">{data.approvalReadiness.unitsWithApprover} sudah memiliki Penyetuju Unit</p>
               </article>
 
               <article className="rounded-3xl border border-border/75 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
@@ -225,8 +255,8 @@ export function FoundationBoardPage() {
               <article className="rounded-[2rem] border border-border/80 bg-surface-raised p-5 shadow-[var(--shadow-raised)] sm:p-6">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <p className="sq-eyebrow text-muted-foreground">Kesiapan approval</p>
-                    <h2 className="mt-1 text-lg font-bold text-brand-heading">Konfigurasi organisasi</h2>
+                    <p className="sq-eyebrow text-muted-foreground">Kesiapan persetujuan</p>
+                    <h2 className="mt-1 text-lg font-bold text-brand-heading">Pengaturan organisasi</h2>
                   </div>
                   <ShieldCheck className="h-5 w-5 text-brand-primary-deep" aria-hidden="true" />
                 </div>
@@ -245,7 +275,7 @@ export function FoundationBoardPage() {
 
                   <div>
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-brand-heading">Approver Unit</span>
+                      <span className="font-semibold text-brand-heading">Penyetuju Unit</span>
                       <span className="font-bold text-brand-heading">{unitApproverCoverage}%</span>
                     </div>
                     <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-muted">

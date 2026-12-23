@@ -1,18 +1,28 @@
 import { getCurrentSession } from "@/lib/auth";
-import { canManageRoleAssignments, hasPermission } from "@/lib/authorization";
-import { Copy, KeyRound, ShieldCheck, UserPlus, UsersRound } from "lucide-react";
+import { canAccessAdminPath, canManageRoleAssignments, hasPermission } from "@/lib/authorization";
+import { ExternalLink, KeyRound, ShieldCheck, UserPlus, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { SQ_HUB_URL } from "@/lib/sqCore";
 import { PaginationBar } from "@/components/PaginationBar";
 import { TemporaryReactivationPanel } from "@/components/employment/TemporaryReactivationPanel";
 import { AdminShell } from "@/layouts/AdminShell";
 import {
   AccountActivationApiError,
+  createActivationLink,
+  type ActivationLinkResult,
   issueAccountActivation,
-  prepareBoardAccount,
+  readMailDeliveries,
   sendActivationInvitation,
   type ActivationInvitationResult,
 } from "@/lib/accountActivation";
+import { RiwayatKirimanSurel } from "@/components/RiwayatKirimanSurel";
+import { DialogHasilAktivasi } from "@/components/access/DialogHasilAktivasi";
+import { isiDialogTautan, isiDialogUndangan } from "@/components/access/hasilAktivasi";
+import type { TautanAktivasi } from "@/components/access/tautanAktivasi";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
+import type { KirimanSurel } from "@/lib/mailDelivery";
 import { AdminApiError } from "@/lib/adminEmployees";
 import {
   createRoleAssignment,
@@ -60,9 +70,18 @@ export function AdminAccessPage() {
   return (
     <AdminShell
       active="access"
-      title="Account, Role & Scope"
-      description="Account type tetap terpisah dari role. Employee aktif memperoleh base self-service setelah account aktif; assignment di bawah hanya untuk akses tambahan."
+      title="Akun & Akses"
+      description="Setiap pegawai mendapat layanan pegawai begitu akunnya aktif. Peran di bawah hanya untuk akses tambahan."
     >
+      {/* AUTH-MON-001: halaman ini melihat akun satu per satu; pantauan melihat semuanya sekaligus.
+          Tautannya disaring: sejak izin bacanya terpisah, ada akun yang boleh membuka Akun & Akses
+          tetapi tidak pantauannya, dan tautan yang berakhir 404 lebih buruk daripada tidak ada. */}
+      {canAccessAdminPath(session, "/admin/access/aktivasi") ? (
+        <p className="mb-4 text-sm text-muted-foreground">
+          Untuk melihat siapa yang masih menggantung dan sudah berapa lama, buka{" "}
+          <a href="/admin/access/aktivasi" className="font-bold text-brand-primary-deep underline">Pantauan aktivasi</a>.
+        </p>
+      ) : null}
       {loadError ? <div className="mb-4 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{loadError}</div> : null}
       {data ? (
         <AdminAccessWorkspace session={session} data={data} onDataChange={setData} />
@@ -89,7 +108,9 @@ function roleScopes(role: AccessRole | undefined): Scope[] {
 
 // AUTH-002-INVITE: what HC sees per channel after "Kirim aktivasi". Contacts arrive masked.
 const EMAIL_RESULT: Record<ActivationInvitationResult["emailStatus"], string> = {
-  sent: "Email Akun SQ terkirim",
+  // Bukan "terkirim": yang diketahui adalah server surat kita menerimanya (keluhan owner 22 Des
+  // 2026). Kata "terkirim" membuat HC berhenti mencari ketika surelnya tidak pernah sampai.
+  sent: "Email Akun SQ diserahkan ke server surat (belum tentu sampai ke kotak masuk)",
   not_needed: "Akun SQ sudah punya kata sandi, email tidak diperlukan",
   failed: "Email gagal dikirim",
 };
@@ -106,8 +127,51 @@ const WHATSAPP_RESULT: Record<string, string> = {
 function invitationSummaryLine(invitation: NonNullable<AccessAdminResponse["accounts"][number]["latestInvitation"]>) {
   const when = new Date(invitation.sentAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
   if (invitation.completedAt) return `Aktivasi selesai saat login pertama (dikirim ${when}).`;
-  if (invitation.revokedAt) return `Aktivasi yang dikirim ${when} dicabut karena status account diubah.`;
+  if (invitation.revokedAt) return `Aktivasi yang dikirim ${when} dicabut karena status akun diubah.`;
   return `Aktivasi dikirim ${when}: ${EMAIL_RESULT[invitation.emailStatus]}; ${WHATSAPP_RESULT[invitation.whatsappStatus] ?? invitation.whatsappStatus}.`;
+}
+
+
+/**
+ * AUTH-002-INVITE: whether setting this account Aktif needs HC to be warned first. True only for
+ * an employee still waiting on an Akun SQ invitation: there, Aktif changes HCIS and nothing else
+ * -- Akun SQ still holds no password -- while revoking the invitation that was the way in.
+ */
+export function perluPeringatanSetelAktif(
+  account: Pick<AccessAdminResponse["accounts"][number], "principalType" | "status">,
+  status: string,
+  usesInvitation: boolean,
+): boolean {
+  return status === "active"
+    && usesInvitation
+    && account.principalType === "EMPLOYEE"
+    && account.status === "invited";
+}
+
+/**
+ * AUTH-003-WA: the WhatsApp activation link sits beside "Kirim aktivasi", never in place of it.
+ * It is a fallback for an employee whose Akun SQ already exists -- "Kirim aktivasi" is what makes
+ * it -- but whose activation e-mail did not arrive.
+ */
+export function bolehBuatTautanWhatsApp(
+  account: Pick<AccessAdminResponse["accounts"][number], "principalType" | "status" | "akunSqPrepared">,
+  usesInvitation: boolean,
+): boolean {
+  return usesInvitation
+    && account.principalType === "EMPLOYEE"
+    && account.status === "invited"
+    && account.akunSqPrepared === true;
+}
+
+/** AUTH-003-WA: what HC reads about a contact. "Belum diketahui" when Akun SQ could not answer. */
+export function labelVerifikasiKontak(
+  contacts: { emailVerified: boolean; whatsappVerified: boolean } | null | undefined,
+): { whatsapp: string; email: string } | null {
+  if (!contacts) return null;
+  return {
+    whatsapp: contacts.whatsappVerified ? "WhatsApp terverifikasi" : "WhatsApp belum terverifikasi",
+    email: contacts.emailVerified ? "Email terverifikasi" : "Email belum terverifikasi",
+  };
 }
 
 function accountLabel(account: AccessAdminResponse["accounts"][number]) {
@@ -131,6 +195,12 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [listLoading, setListLoading] = useState(false);
+  /**
+   * Kegagalan memuat daftar berdiri di dekat daftarnya, bukan di toast: toast hanya memuat satu
+   * pesan, dan muat ulang yang gagal sesudah sebuah tindakan berhasil akan menghapus kabar
+   * keberhasilannya — pemakai lalu mengira tindakannya gagal dan mengulanginya.
+   */
+  const [listError, setListError] = useState<string | null>(null);
   const listRequest = useRef(0);
   const firstQuery = useRef(true);
   const [roleId, setRoleId] = useState(() => data.roles[0]?.id ?? "");
@@ -144,21 +214,31 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
   const [startsOn, setStartsOn] = useState("");
   const [endsOn, setEndsOn] = useState("");
   const [reason, setReason] = useState("");
-  const [boardEmail, setBoardEmail] = useState("");
-  const [activationLink, setActivationLink] = useState<{
+  const [activationLink, setActivationLink] = useState<TautanAktivasi | null>(null);
+  // HUB-IMPL-028: riwayat kiriman surel satu akun, dibuka atas permintaan HC.
+  const [riwayatKiriman, setRiwayatKiriman] = useState<{
     accountId: string;
-    url: string;
-    expiresAt: string;
+    mode: string;
+    kiriman: KirimanSurel[];
   } | null>(null);
   const [invitationResult, setInvitationResult] = useState<{
     accountName: string;
+    accountId: string;
     result: ActivationInvitationResult;
+    /** UI-TOAST-001: naik tiap pengiriman, supaya hasil yang sama pun disorot lagi. */
+    nomor: number;
   } | null>(null);
+  const nomorHasilKirim = useRef(0);
+  // AUTH-003-WA: hasil kedua tombol aktivasi, sebagai dialog di tengah layar.
+  const [hasilTautan, setHasilTautan] = useState<{ nama: string; accountId: string; hasil: ActivationLinkResult } | null>(null);
   const usesInvitation = data.activationMethod === "invitation";
   const [busy, setBusy] = useState(false);
   const [includeInactive, setIncludeInactive] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  /**
+   * UI-TOAST-001: satu pemberitahuan melayang, bukan spanduk di puncak halaman. Pada daftar akun
+   * yang panjang spanduk itu tidak pernah terlihat oleh pemakai yang sudah menggulir ke bawah.
+   */
+  const { toast, setNotice: kabarBerhasil, setError: kabarGalat, hapusKabar } = useKabar();
   const [seatChecks, setSeatChecks] = useState<RoleSeatChecksResponse | null>(null);
   const [seatError, setSeatError] = useState<string | null>(null);
 
@@ -190,9 +270,10 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       onDataChange(result);
       if (!roleId) setRoleId(result.roles[0]?.id ?? "");
       if (!unitId) setUnitId(result.units[0]?.id ?? "");
+      setListError(null);
     } catch (cause) {
       if (request === listRequest.current) {
-        setError(cause instanceof AdminApiError ? cause.message : "Daftar account tidak dapat dimuat.");
+        setListError(cause instanceof AdminApiError ? cause.message : "Daftar akun tidak dapat dimuat.");
       }
     } finally {
       if (request === listRequest.current) setListLoading(false);
@@ -217,21 +298,22 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
 
   const publishActivationLink = async (accountId: string) => {
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
       const result = await issueAccountActivation(accountId);
       setActivationLink({
         accountId,
         url: new URL(result.activationPath, window.location.origin).toString(),
         expiresAt: result.expiresAt,
+        message: null,
+        maskedPhone: null,
       });
-      setNotice("Link aktivasi baru dibuat. Link sebelumnya untuk account ini otomatis tidak berlaku.");
+      kabarBerhasil("Tautan aktivasi baru dibuat. Tautan sebelumnya untuk akun ini otomatis tidak berlaku.");
     } catch (cause) {
-      setError(
+      kabarGalat(
         cause instanceof AccountActivationApiError
           ? cause.message
-          : "Link aktivasi gagal dibuat.",
+          : "Tautan aktivasi gagal dibuat.",
       );
     } finally {
       setBusy(false);
@@ -242,55 +324,91 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     const name = account.employeeName ?? account.email;
     if (!window.confirm(`Kirim aktivasi Akun SQ ke email dan WhatsApp ${name}?`)) return;
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     setInvitationResult(null);
     try {
       const result = await sendActivationInvitation(account.id);
-      setInvitationResult({ accountName: name, result });
+      nomorHasilKirim.current += 1;
+      setHasilTautan(null);
+      setInvitationResult({ accountName: name, accountId: account.id, result, nomor: nomorHasilKirim.current });
       await reload();
     } catch (cause) {
-      setError(cause instanceof AccountActivationApiError ? cause.message : "Aktivasi gagal dikirim.");
+      kabarGalat(cause instanceof AccountActivationApiError ? cause.message : "Aktivasi gagal dikirim.");
     } finally {
       setBusy(false);
     }
   };
 
-  const submitBoardAccount = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!boardEmail.trim()) return;
+
+  /**
+   * AUTH-003-WA: the fallback when the activation e-mail does not arrive. HC makes the link here
+   * and sends it over WhatsApp itself, to that employee's own number, one at a time.
+   */
+  /**
+   * HUB-IMPL-028 §5: jawaban atas "kenapa surelnya tidak sampai", tanpa membuka cPanel. Dibaca
+   * per akun saat HC memintanya, bukan ikut dimuat untuk seluruh halaman.
+   */
+  const bukaRiwayatKiriman = async (accountId: string) => {
+    if (riwayatKiriman?.accountId === accountId) {
+      setRiwayatKiriman(null);
+      return;
+    }
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
-      const account = await prepareBoardAccount(boardEmail.trim());
-      if (usesInvitation) {
-        // AUTH-002: with Akun SQ an Organ Yayasan account is activated by mapping its Akun SQ
-        // identity, never by a local password link.
-        setBoardEmail("");
-        setNotice(
-          "Account Organ Yayasan disiapkan. Aktivasinya lewat Akun SQ: identitas Akun SQ dipetakan oleh Admin Platform, lalu status diubah menjadi Aktif.",
-        );
-        await reload();
-        return;
-      }
-      const activation = await issueAccountActivation(account.id);
-      setActivationLink({
-        accountId: account.id,
-        url: new URL(activation.activationPath, window.location.origin).toString(),
-        expiresAt: activation.expiresAt,
-      });
-      setBoardEmail("");
-      setNotice("Account Organ Yayasan disiapkan dan link aktivasi siap dibagikan.");
-      await reload();
+      const hasil = await readMailDeliveries(accountId);
+      setRiwayatKiriman({ accountId, mode: hasil.mode, kiriman: hasil.deliveries });
     } catch (cause) {
-      setError(
-        cause instanceof AccountActivationApiError
-          ? cause.message
-          : "Account Organ Yayasan gagal disiapkan.",
+      kabarGalat(cause instanceof Error ? cause.message : "Riwayat kiriman surel tidak dapat dibaca.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const publishWhatsAppLink = async (account: AccessAdminResponse["accounts"][number]) => {
+    const name = account.employeeName ?? account.email;
+    if (!window.confirm(
+      `Buat tautan aktivasi untuk ${name}?\n\nTautan ini memberi kemampuan membuat kata sandi Akun SQ, jadi kirimkan hanya ke nomor WhatsApp pegawai itu sendiri.`,
+    )) return;
+    setBusy(true);
+    hapusKabar();
+    try {
+      const result = await createActivationLink(account.id);
+      // Hasilnya berdiri sebagai dialog di tengah layar, bukan kotak di puncak halaman: pada
+      // daftar akun yang panjang HC sudah menggulir jauh ke bawah saat menekan tombolnya.
+      // Satu hasil di layar pada satu waktu: dua lapisan bertumpuk membuat yang di bawah tidak
+      // pernah terbaca.
+      setInvitationResult(null);
+      setHasilTautan({ nama: name, accountId: account.id, hasil: result });
+      if (result.delivery === "manual") {
+        setActivationLink({
+          accountId: account.id,
+          url: result.url,
+          expiresAt: result.expiresAt,
+          message: result.message,
+          maskedPhone: result.maskedPhone,
+        });
+      } else {
+        // Terkirim: tidak ada tautan untuk disalin, dan kotak salin yang lama -- bila masih
+        // terbuka dari penekanan sebelumnya -- harus hilang, karena tautannya sudah gugur.
+        setActivationLink(null);
+      }
+    } catch (cause) {
+      kabarGalat(
+        cause instanceof AccountActivationApiError ? cause.message : "Tautan aktivasi gagal dibuat.",
       );
     } finally {
       setBusy(false);
+    }
+  };
+
+  const copyActivationMessage = async () => {
+    if (!activationLink?.message) return;
+    try {
+      await navigator.clipboard.writeText(activationLink.message);
+      kabarBerhasil("Pesan aktivasi disalin. Tempelkan ke WhatsApp pegawai itu sendiri.");
+    } catch {
+      kabarGalat("Papan klip ditolak peramban. Pilih dan salin pesan aktivasi secara manual.");
     }
   };
 
@@ -298,9 +416,9 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     if (!activationLink) return;
     try {
       await navigator.clipboard.writeText(activationLink.url);
-      setNotice("Link aktivasi disalin.");
+      kabarBerhasil("Tautan aktivasi disalin.");
     } catch {
-      setNotice("Pilih dan salin link aktivasi secara manual.");
+      kabarGalat("Papan klip ditolak peramban. Pilih dan salin tautan aktivasi secara manual.");
     }
   };
 
@@ -308,8 +426,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     event.preventDefault();
     if (!selectedAccountId || !roleId) return;
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
       await createRoleAssignment(selectedAccountId, {
         roleId,
@@ -319,11 +436,11 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
         endsOn: endsOn || null,
         reason: reason.trim() || null,
       });
-      setNotice("Role assignment berhasil ditambahkan.");
+      kabarBerhasil("Peran berhasil ditambahkan.");
       setReason("");
       await reload();
     } catch (cause) {
-      setError(cause instanceof AdminApiError ? cause.message : "Role assignment gagal disimpan.");
+      kabarGalat(cause instanceof AdminApiError ? cause.message : "Peran gagal disimpan.");
     } finally {
       setBusy(false);
     }
@@ -333,16 +450,28 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
     accountId: string,
     status: "invited" | "active" | "suspended" | "inactive",
   ) => {
+    const account = data.accounts.find((candidate) => candidate.id === accountId);
+    if (account && perluPeringatanSetelAktif(account, status, usesInvitation)) {
+      const confirmed = window.confirm(
+        "Menyetel Aktif tidak memberi pegawai ini kata sandi di Akun SQ."
+        + " Kecuali ia memang sudah punya kata sandi di sana, ia tetap tidak bisa masuk:"
+        + " yang memberinya cara masuk hanya email pembuat kata sandi dari \"Kirim aktivasi\"."
+        + "\n\nAktivasi yang masih berjalan juga akan dicabut. Tetap setel Aktif?",
+      );
+      if (!confirmed) {
+        await reload();
+        return;
+      }
+    }
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
       await updateAccountStatus(accountId, status);
       if (status === "inactive" && accountId === selectedAccountId) setSelectedAccount(null);
-      setNotice("Status account berhasil diperbarui.");
+      kabarBerhasil("Status akun berhasil diperbarui.");
       await reload();
     } catch (cause) {
-      setError(cause instanceof AdminApiError ? cause.message : "Status account gagal diperbarui.");
+      kabarGalat(cause instanceof AdminApiError ? cause.message : "Status akun gagal diperbarui.");
     } finally {
       setBusy(false);
     }
@@ -350,14 +479,13 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
 
   const removeAssignment = async (assignmentId: string) => {
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
       await removeRoleAssignment(assignmentId);
-      setNotice("Role assignment berhasil dicabut.");
+      kabarBerhasil("Peran berhasil dicabut.");
       await reload();
     } catch (cause) {
-      setError(cause instanceof AdminApiError ? cause.message : "Role assignment gagal dicabut.");
+      kabarGalat(cause instanceof AdminApiError ? cause.message : "Peran gagal dicabut.");
     } finally {
       setBusy(false);
     }
@@ -366,15 +494,14 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
   // AUTH-015: a link grants the role to the seat holder, so the account list is reloaded too.
   const changeSeatLink = async (action: () => Promise<unknown>, done: string, failed: string) => {
     setBusy(true);
-    setError(null);
-    setNotice(null);
+    hapusKabar();
     try {
       await action();
-      setNotice(done);
+      kabarBerhasil(done);
       await reload();
       return true;
     } catch (cause) {
-      setError(cause instanceof AdminApiError ? cause.message : failed);
+      kabarGalat(cause instanceof AdminApiError ? cause.message : failed);
       return false;
     } finally {
       setBusy(false);
@@ -383,11 +510,11 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
 
   const summary = data.summary;
   const summaryCards = [
-    { label: "Semua account", value: summary.accounts, icon: UsersRound },
-    { label: "Account aktif", value: summary.active, icon: ShieldCheck },
+    { label: "Semua akun", value: summary.accounts, icon: UsersRound },
+    { label: "Akun aktif", value: summary.active, icon: ShieldCheck },
     { label: "Disiapkan", value: summary.invited, icon: UserPlus },
     {
-      label: "Pegawai aktif tanpa account",
+      label: "Pegawai aktif tanpa akun",
       value: summary.unaccountedActiveEmployees,
       icon: KeyRound,
     },
@@ -395,63 +522,46 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
 
   return (
     <>
-      {error ? <div className="mb-4 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
-      {notice ? <div className="mb-4 rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink">{notice}</div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
 
-      {invitationResult ? (
-        <section className="mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4" aria-live="polite">
-          <p className="text-sm font-bold text-brand-heading">Aktivasi untuk {invitationResult.accountName}</p>
-          <ul className="mt-2 space-y-1 text-xs leading-5 text-foreground">
-            <li>
-              {EMAIL_RESULT[invitationResult.result.emailStatus]}
-              {invitationResult.result.emailStatus === "sent"
-                ? ` ke ${invitationResult.result.maskedEmail}. Tautan pembuat kata sandi berlaku ${invitationResult.result.emailLinkHours} jam.`
-                : invitationResult.result.emailStatus === "failed"
-                  ? ". Coba kirim ulang nanti; bila tetap gagal, minta Admin Platform memeriksa Akun SQ-nya."
-                  : "."}
-            </li>
-            <li>
-              {WHATSAPP_RESULT[invitationResult.result.whatsappStatus]}
-              {invitationResult.result.whatsappStatus === "sent" && invitationResult.result.maskedPhone
-                ? ` ke ${invitationResult.result.maskedPhone}.`
-                : "."}
-            </li>
-            {invitationResult.result.hubAccess === "revoked" ? (
-              <li className="font-semibold text-danger-ink">
-                Akses HCIS orang ini di Admin SQ pernah dicabut. Admin Platform perlu memberi akses lagi sebelum ia bisa masuk.
-              </li>
-            ) : null}
-          </ul>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Account menjadi Aktif otomatis saat pegawai pertama kali masuk HCIS dengan Akun SQ.
-          </p>
-        </section>
+      {hasilTautan ? (
+        <DialogHasilAktivasi
+          isi={isiDialogTautan(hasilTautan.nama, hasilTautan.hasil)}
+          {...(hasilTautan.hasil.delivery === "manual"
+            ? {
+                salinan: {
+                  message: hasilTautan.hasil.message,
+                  onSalinTautan: () => void copyActivationLink(),
+                  onSalinPesan: () => void copyActivationMessage(),
+                },
+              }
+            : {})}
+          kembaliKe={`[data-aksi-akun="${hasilTautan.accountId}"]`}
+          onTutup={() => {
+            setHasilTautan(null);
+            // Tautannya dibuang bersama dialognya. Ia kredensial hidup; membiarkannya di state
+            // SPA sampai tombol berikutnya ditekan berarti ia tinggal berjam-jam di tab yang
+            // dibiarkan terbuka, terbaca lewat React DevTools atau heap snapshot. PR ini
+            // berjanji HCIS "melupakannya"; di sinilah janji itu ditepati.
+            setActivationLink(null);
+          }}
+        />
       ) : null}
 
-      {activationLink ? (
-        <section className="mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4">
-          <p className="text-sm font-bold text-brand-heading">Link aktivasi — tampil sekali di sesi ini</p>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Berlaku sampai {new Date(activationLink.expiresAt).toLocaleString("id-ID")}. Membuat link baru akan menonaktifkan link sebelumnya.
-          </p>
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <input
-              readOnly
-              value={activationLink.url}
-              onFocus={(event) => event.currentTarget.select()}
-              className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-surface-raised px-3 text-xs"
-              aria-label="Link aktivasi"
-            />
-            <button
-              type="button"
-              onClick={() => void copyActivationLink()}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground"
-            >
-              <Copy className="h-4 w-4" aria-hidden="true" />
-              Salin link
-            </button>
-          </div>
-        </section>
+      {invitationResult && !hasilTautan ? (
+        <DialogHasilAktivasi
+          isi={isiDialogUndangan({
+            nama: invitationResult.accountName,
+            emailStatus: invitationResult.result.emailStatus,
+            maskedEmail: invitationResult.result.maskedEmail,
+            emailLinkHours: invitationResult.result.emailLinkHours,
+            hubAccess: invitationResult.result.hubAccess,
+            whatsappStatus: invitationResult.result.whatsappStatus,
+            maskedPhone: invitationResult.result.maskedPhone,
+          })}
+          kembaliKe={`[data-aksi-akun="${invitationResult.accountId}"]`}
+          onTutup={() => setInvitationResult(null)}
+        />
       ) : null}
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -477,7 +587,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
           try {
             return (await previewRoleSeatLink({ roleKey, positionKey, reason: "pratinjau" })).holders;
           } catch (cause) {
-            setError(cause instanceof AdminApiError ? cause.message : "Pemegang jabatan tidak dapat dimuat.");
+            kabarGalat(cause instanceof AdminApiError ? cause.message : "Pemegang jabatan tidak dapat dimuat.");
             return null;
           }
         }}
@@ -486,39 +596,38 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
 
       {canPrepareBoard ? (
       <section className="mt-5 rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
-        <h2 className="text-base font-bold text-brand-heading">Account Organ Yayasan</h2>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">
-          Account ini terpisah dari employee master dan setelah aktif masuk ke dashboard Organ Yayasan.
+        <h2 className="text-base font-bold text-brand-heading">Akun Organ Yayasan</h2>
+        <p className="mt-1 text-sm leading-6 text-foreground">
+          Akun Organ Yayasan tidak dibuat dari sini. Buka SQ Hub → Admin → Organ Yayasan, lalu pilih Tambah anggota lalu jalur
+          <strong> Belum punya Akun SQ</strong>: di sana Akun SQ dibuat, surel aktivasinya dikirim, dan akses
+          aplikasinya diberikan sekaligus.
         </p>
-        <form onSubmit={submitBoardAccount} className="mt-4 flex flex-col gap-3 sm:flex-row">
-          <input
-            type="email"
-            value={boardEmail}
-            onChange={(event) => setBoardEmail(event.target.value)}
-            placeholder="email@contoh.id"
-            className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 text-sm"
-          />
-          <button
-            type="submit"
-            disabled={busy || !boardEmail.trim()}
-            className="h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50"
-          >
-            {usesInvitation ? "Siapkan account" : "Siapkan account & link aktivasi"}
-          </button>
-        </form>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+          Formulir lama di tempat ini dicabut karena tidak membuat Akun SQ dan tidak mengirim surel apa pun.
+        </p>
+        <a
+          href={`${SQ_HUB_URL}/admin/organ`}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2"
+        >
+          Buka Organ Yayasan di SQ Hub
+          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          <span className="sr-only">(terbuka di tab baru)</span>
+        </a>
       </section>
       ) : null}
 
       {canManageRoles ? (
       <section className="mt-5 rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
-        <h2 className="text-base font-bold text-brand-heading">Tambah role tambahan</h2>
+        <h2 className="text-base font-bold text-brand-heading">Tambah peran</h2>
         <p className="mt-1 text-xs text-muted-foreground">Pilih akun dan perannya. Cakupan peran diisi otomatis bila hanya ada satu yang berfungsi.</p>
         <form onSubmit={submitAssignment} className="mt-4 grid gap-3 lg:grid-cols-3">
           <div className="flex h-10 items-center rounded-xl border border-border bg-surface px-3 text-sm" aria-live="polite">
             {selectedAccount ? (
               <span className="truncate font-semibold text-brand-heading">{selectedAccount.label}</span>
             ) : (
-              <span className="text-muted-foreground">Pilih account dari daftar di bawah</span>
+              <span className="text-muted-foreground">Pilih akun dari daftar di bawah</span>
             )}
           </div>
           <select value={roleId} onChange={(event) => setRoleId(event.target.value)} className="h-10 rounded-xl border border-border bg-surface px-3 text-sm">
@@ -542,25 +651,28 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
           {selectedRole?.description ? (
             <p className="text-xs leading-5 text-muted-foreground lg:col-span-3">{selectedRole.description}</p>
           ) : null}
-          <input type="date" value={startsOn} onChange={(event) => setStartsOn(event.target.value)} className="h-10 rounded-xl border border-border bg-surface px-3 text-sm" aria-label="Tanggal mulai assignment" />
-          <input type="date" value={endsOn} onChange={(event) => setEndsOn(event.target.value)} className="h-10 rounded-xl border border-border bg-surface px-3 text-sm" aria-label="Tanggal selesai assignment" />
+          <input type="date" value={startsOn} onChange={(event) => setStartsOn(event.target.value)} className="h-10 rounded-xl border border-border bg-surface px-3 text-sm" aria-label="Tanggal mulai peran" />
+          <input type="date" value={endsOn} onChange={(event) => setEndsOn(event.target.value)} className="h-10 rounded-xl border border-border bg-surface px-3 text-sm" aria-label="Tanggal selesai peran" />
           <input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Alasan / mandat (opsional)" className="h-10 rounded-xl border border-border bg-surface px-3 text-sm lg:col-span-2" />
           <button type="submit" disabled={busy || !selectedAccountId || !roleId} className="h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50">
-            Tambah assignment
+            Tambah peran
           </button>
         </form>
       </section>
       ) : (
       <section className="mt-5 rounded-2xl border border-border/70 bg-surface-raised p-5 text-xs leading-5 text-muted-foreground shadow-[var(--shadow-soft)]">
-        Role tambahan hanya dapat diberikan atau dicabut oleh Super Admin. Daftar di bawah menampilkan assignment yang berlaku.
+        Peran tambahan hanya dapat diberikan atau dicabut oleh Super Admin. Daftar di bawah menampilkan peran yang berlaku.
       </section>
       )}
 
       <section className="mt-5 space-y-3">
         <div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-surface-raised p-4 shadow-[var(--shadow-soft)] sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm font-bold text-brand-heading">Daftar account</p>
-            <p className="mt-1 text-xs text-muted-foreground">Account nonaktif disembunyikan secara default, tetapi histori tetap dipertahankan.</p>
+            <p className="text-sm font-bold text-brand-heading">Daftar akun</p>
+            {listError ? (
+              <p role="alert" className="mt-1 text-xs font-semibold leading-5 text-danger-ink">{listError}</p>
+            ) : null}
+            <p className="mt-1 text-xs text-muted-foreground">Akun nonaktif disembunyikan, tetapi riwayatnya tetap disimpan.</p>
           </div>
           <form
             className="flex flex-wrap items-center gap-2"
@@ -576,7 +688,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder="Cari nama, NIP, atau email"
               className="h-9 w-56 rounded-xl border border-border bg-surface px-3 text-xs"
-              aria-label="Cari account"
+              aria-label="Cari akun"
             />
             <button type="submit" disabled={listLoading} className="h-9 rounded-xl border border-border bg-surface px-3 text-xs font-bold disabled:opacity-50">Cari</button>
             <label className="flex shrink-0 items-center gap-2 text-xs font-semibold text-muted-foreground">
@@ -593,7 +705,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
           </form>
         </div>
         {visibleAccounts.length === 0 ? (
-          <p className="rounded-2xl border border-border/70 bg-surface-raised p-5 text-sm text-muted-foreground">Tidak ada account yang cocok.</p>
+          <p className="rounded-2xl border border-border/70 bg-surface-raised p-5 text-sm text-muted-foreground">Tidak ada akun yang cocok.</p>
         ) : null}
         {visibleAccounts.map((account) => (
           <article key={account.id} className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
@@ -608,6 +720,16 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
                 {account.latestInvitation ? (
                   <p className="mt-1 text-xs text-muted-foreground">{invitationSummaryLine(account.latestInvitation)}</p>
                 ) : null}
+                {account.principalType === "EMPLOYEE" && labelVerifikasiKontak(account.contacts) ? (
+                  <p className="mt-1 flex flex-wrap gap-2 text-2xs font-bold">
+                    <span className={account.contacts?.whatsappVerified ? "rounded-full bg-brand-primary-pale px-2.5 py-1 text-brand-primary-deep" : "rounded-full bg-muted px-2.5 py-1 text-muted-foreground"}>
+                      {labelVerifikasiKontak(account.contacts)!.whatsapp}
+                    </span>
+                    <span className={account.contacts?.emailVerified ? "rounded-full bg-brand-primary-pale px-2.5 py-1 text-brand-primary-deep" : "rounded-full bg-muted px-2.5 py-1 text-muted-foreground"}>
+                      {labelVerifikasiKontak(account.contacts)!.email}
+                    </span>
+                  </p>
+                ) : null}
               </div>
               {account.principalType !== "SUPER_ADMIN" ? (
                 <div className="flex flex-wrap gap-2">
@@ -618,7 +740,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
                       disabled={busy || selectedAccountId === account.id}
                       className="h-9 rounded-xl border border-brand-primary/30 bg-surface-raised px-3 text-xs font-bold text-brand-primary-deep disabled:opacity-50"
                     >
-                      {selectedAccountId === account.id ? "Dipilih untuk role" : "Pilih untuk role"}
+                      {selectedAccountId === account.id ? "Dipilih untuk peran" : "Pilih untuk peran"}
                     </button>
                   ) : null}
                   {account.status === "invited" && usesInvitation && account.principalType === "EMPLOYEE" ? (
@@ -626,9 +748,31 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
                       type="button"
                       onClick={() => void sendInvitation(account)}
                       disabled={busy}
+                      data-aksi-akun={account.id}
                       className="h-9 rounded-xl bg-brand-primary px-3 text-xs font-bold text-brand-foreground disabled:opacity-50"
                     >
                       {account.latestInvitation && !account.latestInvitation.revokedAt ? "Kirim ulang aktivasi" : "Kirim aktivasi"}
+                    </button>
+                  ) : null}
+                  {usesInvitation && account.principalType === "EMPLOYEE" ? (
+                    <button
+                      type="button"
+                      onClick={() => void bukaRiwayatKiriman(account.id)}
+                      disabled={busy}
+                      className="h-9 rounded-xl border border-border bg-surface-raised px-3 text-xs font-bold text-foreground disabled:opacity-50"
+                    >
+                      {riwayatKiriman?.accountId === account.id ? "Tutup riwayat kiriman" : "Riwayat kiriman surel"}
+                    </button>
+                  ) : null}
+                  {bolehBuatTautanWhatsApp(account, usesInvitation) ? (
+                    <button
+                      type="button"
+                      onClick={() => void publishWhatsAppLink(account)}
+                      disabled={busy}
+                      data-aksi-akun={account.id}
+                      className="h-9 rounded-xl border border-brand-primary/40 bg-surface-raised px-3 text-xs font-bold text-brand-primary-deep disabled:opacity-50"
+                    >
+                      Buat tautan aktivasi (untuk WhatsApp)
                     </button>
                   ) : null}
                   {account.status === "invited" && !usesInvitation ? (
@@ -638,7 +782,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
                       disabled={busy}
                       className="h-9 rounded-xl bg-brand-primary px-3 text-xs font-bold text-brand-foreground disabled:opacity-50"
                     >
-                      Buat link aktivasi
+                      Buat tautan aktivasi
                     </button>
                   ) : null}
                   <select
@@ -656,6 +800,10 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
               ) : null}
             </div>
 
+            {riwayatKiriman?.accountId === account.id ? (
+              <RiwayatKirimanSurel mode={riwayatKiriman.mode} kiriman={riwayatKiriman.kiriman} />
+            ) : null}
+
             {account.assignments.length ? (
               <div className="mt-4 flex flex-wrap gap-2">
                 {account.assignments.map((assignment) => (
@@ -669,7 +817,7 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
                 ))}
               </div>
             ) : (
-              <p className="mt-4 text-xs text-muted-foreground">Tidak ada role tambahan.</p>
+              <p className="mt-4 text-xs text-muted-foreground">Tidak ada peran tambahan.</p>
             )}
             {/* AUTH-015: roles held through a seat, apart from direct grants and not revocable here. */}
             {account.seatRoles?.length ? (
@@ -703,13 +851,13 @@ export function AdminAccessWorkspace({ session, data, onDataChange }: {
       </section>
 
       <section className="mt-5 rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
-        <h2 className="text-base font-bold text-brand-heading">Role system</h2>
+        <h2 className="text-base font-bold text-brand-heading">Daftar peran</h2>
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           {data.roles.map((role) => (
             <div key={role.id} className="rounded-xl bg-surface p-4">
               <p className="text-sm font-bold">{role.name}</p>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">{role.description ?? "—"}</p>
-              <p className="mt-2 text-2xs font-semibold text-brand-primary-deep">{role.permissions.join(" · ") || "Belum ada permission"}</p>
+              <p className="mt-2 text-2xs font-semibold text-brand-primary-deep">{role.permissions.join(" · ") || "Belum ada izin"}</p>
             </div>
           ))}
         </div>

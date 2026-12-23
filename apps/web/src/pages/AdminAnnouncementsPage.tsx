@@ -15,6 +15,8 @@ import {
   type AdminAnnouncement,
   type AnnouncementAudience,
 } from "@/lib/announcements";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 function formatDate(value: string | null) {
   if (!value) return "-";
@@ -27,8 +29,8 @@ export function AdminAnnouncementsPage() {
   const [units, setUnits] = useState<ReferenceOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
   const [form, setForm] = useState({
     title: "", body: "", level: "NORMAL" as AdminAnnouncement["level"],
     unitId: "", displayUntil: "",
@@ -92,8 +94,7 @@ export function AdminAnnouncementsPage() {
 
   return (
     <AdminShell active="services" title="Pengumuman" description="Pengumuman organisasi untuk pegawai.">
-      {error ? <div className="mb-5 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
-      {notice ? <div className="mb-5 rounded-2xl border border-border bg-surface p-4 text-sm text-brand-heading">{notice}</div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
 
       {loading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Memuat pengumuman...</div>

@@ -263,7 +263,7 @@ async function loadWorkingCalendar(
     throw new PlannedLeaveRouteError(
       409,
       "LEAVE_CALENDAR_NOT_CONFIGURED",
-      "Kalender hari kerja belum dikonfigurasi.",
+      "Kalender hari kerja belum diatur.",
     );
   }
   return { workingWeekdays, exceptions: exceptions.rows };
@@ -308,7 +308,7 @@ async function hydrateApprovalChain(
         throw new PlannedLeaveRouteError(
           409,
           "APPROVER_ACCOUNT_NOT_READY",
-          "Akun governance approver belum aktif.",
+          "Akun penyetuju dari Organ Yayasan belum aktif.",
         );
       }
       return {
@@ -320,21 +320,21 @@ async function hydrateApprovalChain(
       };
     }
     if (!step.employeeId) {
-      throw new PlannedLeaveRouteError(409, "APPROVER_NOT_ACTIVE", "Principal approver tidak valid.");
+      throw new PlannedLeaveRouteError(409, "APPROVER_NOT_ACTIVE", "Data penyetuju tidak benar. Hubungi Human Capital.");
     }
     const actor = byId.get(step.employeeId);
     if (!actor || actor.status !== "active") {
       throw new PlannedLeaveRouteError(
         409,
         "APPROVER_NOT_ACTIVE",
-        "Rantai persetujuan berisi approver yang tidak aktif.",
+        "Salah satu penyetuju pengajuan ini tidak aktif. Hubungi Human Capital.",
       );
     }
     if (!actor.accountId || actor.accountStatus !== "active") {
       throw new PlannedLeaveRouteError(
         409,
         "APPROVER_ACCOUNT_NOT_READY",
-        `Akun approver ${actor.fullName} belum aktif.`,
+        `Akun penyetuju ${actor.fullName} belum aktif.`,
       );
     }
     return {
@@ -444,7 +444,7 @@ async function requireHcActualApprover(db: Pool | PoolClient, principal: AuthPri
     throw new PlannedLeaveRouteError(
       403,
       "HC_APPROVAL_FORBIDDEN",
-      "Akun ini tidak memiliki mandat actual approval Human Capital.",
+      "Akun ini tidak berwenang memberi persetujuan Human Capital.",
     );
   }
 }
@@ -1274,10 +1274,10 @@ export async function registerPlannedLeaveRoutes(
         );
         const task = result.rows[0];
         if (!task) {
-          throw new PlannedLeaveRouteError(404, "HC_TASK_NOT_FOUND", "Task approval tidak ditemukan.");
+          throw new PlannedLeaveRouteError(404, "HC_TASK_NOT_FOUND", "Pengajuan yang menunggu persetujuan tidak ditemukan.");
         }
         if (task.taskStatus !== "pending" || task.requestStatus !== "in_review") {
-          throw new PlannedLeaveRouteError(409, "HC_TASK_NOT_PENDING", "Task approval sudah tidak aktif.");
+          throw new PlannedLeaveRouteError(409, "HC_TASK_NOT_PENDING", "Pengajuan ini sudah tidak menunggu persetujuan.");
         }
 
         const approved = body.data.decision === "approve";

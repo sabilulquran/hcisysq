@@ -338,7 +338,7 @@ export function EmployeeShiftSwapPage() {
           ) : null}
           {!loadingCandidates && !requesterHasActiveSwap && candidates.length === 0 ? (
             <p className="mt-3 rounded-xl bg-surface p-3 text-xs text-muted-foreground">
-              Tidak ada rekan satu unit dengan shift berbeda yang eligible pada tanggal ini.
+              Tidak ada rekan satu unit dengan shift berbeda yang dapat diajak bertukar pada tanggal ini.
             </p>
           ) : null}
 

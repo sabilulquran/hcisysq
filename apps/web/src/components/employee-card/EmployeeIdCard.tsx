@@ -10,6 +10,14 @@ import { formatDate, qrPath, verifyUrl, type EmployeeCard } from "@/lib/employee
 
 export const CARD_WIDTH_MM = 54;
 export const CARD_HEIGHT_MM = 85.6;
+/**
+ * D-15: extra colour around the card for a print shop, which cuts it off. 58 × 90 mm in total, so
+ * a cut that lands a little off still goes through colour and not through a white edge.
+ */
+export const CARD_BLEED_X_MM = 2;
+export const CARD_BLEED_Y_MM = 2.2;
+export const CARD_BLEED_WIDTH_MM = CARD_WIDTH_MM + 2 * CARD_BLEED_X_MM;
+export const CARD_BLEED_HEIGHT_MM = CARD_HEIGHT_MM + 2 * CARD_BLEED_Y_MM;
 
 const TEAL = "#1DA3A4";
 const TEAL_DEEP = "#117A7B";
@@ -28,9 +36,16 @@ interface FaceProps {
   /** On screen: pixels per millimetre. Omitted when printing, where 1 unit is 1 mm. */
   scale?: number;
   className?: string;
+  /** Adds the print-shop bleed (D-15) around the same card; nothing inside the card moves. */
+  bleed?: boolean;
 }
 
-function Face({ scale, className, label, children }: { scale?: number; className?: string; label: string; children: ReactNode }) {
+/** A colour band that touches an edge of the card, height in card units. */
+interface Band { color: string; height: number }
+
+function Face({ scale, className, label, bleed, top, bottom, children }: {
+  scale?: number; className?: string; label: string; bleed?: boolean; top: Band; bottom: Band; children: ReactNode;
+}) {
   const style = {
     "--card-u": scale ? `${scale}px` : "1mm",
     width: u(CARD_WIDTH_MM),
@@ -45,8 +60,24 @@ function Face({ scale, className, label, children }: { scale?: number; className
     WebkitPrintColorAdjust: "exact",
     boxSizing: "border-box",
   } as CSSProperties;
-  return <section aria-label={label} className={className} style={style}>{children}</section>;
+  if (!bleed) return <section aria-label={label} className={className} style={style}>{children}</section>;
+  const band = { position: "absolute", left: 0, width: "100%" } as const;
+  return (
+    <section aria-label={label} className={className}
+      style={{ ...style, width: u(CARD_BLEED_WIDTH_MM), height: u(CARD_BLEED_HEIGHT_MM), borderRadius: 0 }}>
+      <div style={{ ...band, top: 0, height: u(top.height + CARD_BLEED_Y_MM), background: top.color }} />
+      <div style={{ ...band, bottom: 0, height: u(bottom.height + CARD_BLEED_Y_MM), background: bottom.color }} />
+      {/* No background of its own: a white box edge would show as a hairline along the cut. */}
+      <div style={{ ...style, position: "absolute", left: u(CARD_BLEED_X_MM), top: u(CARD_BLEED_Y_MM), borderRadius: 0, background: "transparent" }}>
+        {children}
+      </div>
+    </section>
+  );
 }
+
+const FRONT_TOP: Band = { color: TEAL, height: 19.7 };
+const YELLOW_STRIP: Band = { color: YELLOW, height: 1.7 };
+const BACK_BOTTOM: Band = { color: TEAL_DEEP, height: 16 };
 
 function PhotoPlaceholder() {
   return (
@@ -76,10 +107,10 @@ function nameSize(name: string) {
   return 3.5;
 }
 
-export function EmployeeIdCardFront({ card, photoUrl, scale, className, origin }: FaceProps & { photoUrl?: string | null; origin?: string }) {
+export function EmployeeIdCardFront({ card, photoUrl, scale, className, origin, bleed }: FaceProps & { photoUrl?: string | null; origin?: string }) {
   return (
-    <Face scale={scale} className={className} label="Kartu pegawai, sisi depan">
-      <div style={{ position: "absolute", left: 0, top: 0, width: "100%", height: u(19.7), background: TEAL }} />
+    <Face scale={scale} className={className} label="Kartu pegawai, sisi depan" bleed={bleed} top={FRONT_TOP} bottom={YELLOW_STRIP}>
+      <div style={{ position: "absolute", left: 0, top: 0, width: "100%", height: u(FRONT_TOP.height), background: FRONT_TOP.color }} />
       <img src={ysqLogoWhite} alt="Islamic Tahfizh School Sabilul Qur'an"
         style={{ position: "absolute", left: u(2.7), top: u(2.7), width: u(25), height: "auto" }} />
       <span style={{
@@ -115,7 +146,7 @@ export function EmployeeIdCardFront({ card, photoUrl, scale, className, origin }
           <span style={{ fontSize: u(1.45), color: MUTED }}>Pindai untuk cek</span>
         </div>
       </div>
-      <div style={{ position: "absolute", left: 0, bottom: 0, width: "100%", height: u(1.7), background: YELLOW }} />
+      <div style={{ position: "absolute", left: 0, bottom: 0, width: "100%", height: u(YELLOW_STRIP.height), background: YELLOW_STRIP.color }} />
     </Face>
   );
 }
@@ -129,13 +160,13 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function EmployeeIdCardBack({ card, signatureUrl, scale, className }: FaceProps & { signatureUrl?: string | null }) {
+export function EmployeeIdCardBack({ card, signatureUrl, scale, className, bleed }: FaceProps & { signatureUrl?: string | null }) {
   const issued = new Date(new Date(card.issuedAt).getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
   return (
-    <Face scale={scale} className={className} label="Kartu pegawai, sisi belakang">
-      <div style={{ position: "absolute", left: 0, top: 0, width: "100%", height: u(1.7), background: YELLOW }} />
+    <Face scale={scale} className={className} label="Kartu pegawai, sisi belakang" bleed={bleed} top={YELLOW_STRIP} bottom={BACK_BOTTOM}>
+      <div style={{ position: "absolute", left: 0, top: 0, width: "100%", height: u(YELLOW_STRIP.height), background: YELLOW_STRIP.color }} />
       <div style={{
-        position: "absolute", left: 0, top: u(1.7), width: "100%", bottom: u(16), boxSizing: "border-box",
+        position: "absolute", left: 0, top: u(YELLOW_STRIP.height), width: "100%", bottom: u(BACK_BOTTOM.height), boxSizing: "border-box",
         padding: `${u(5)} ${u(4)} 0`, display: "flex", flexDirection: "column", alignItems: "center", gap: u(2), textAlign: "center",
       }}>
         <img src={ysqMark} alt="Logo Sabilul Qur'an" style={{ width: u(12), height: u(12) }} />
@@ -167,8 +198,8 @@ export function EmployeeIdCardBack({ card, signatureUrl, scale, className }: Fac
         </div>
       </div>
       <div style={{
-        position: "absolute", left: 0, bottom: 0, width: "100%", height: u(16), boxSizing: "border-box", padding: `${u(2.3)} ${u(3.3)}`,
-        background: TEAL_DEEP, color: "#FFFFFF", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center",
+        position: "absolute", left: 0, bottom: 0, width: "100%", height: u(BACK_BOTTOM.height), boxSizing: "border-box", padding: `${u(2.3)} ${u(3.3)}`,
+        background: BACK_BOTTOM.color, color: "#FFFFFF", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center",
         gap: u(0.5), textAlign: "center",
       }}>
         <span style={{ fontSize: u(1.85), fontWeight: 800 }}>www.sabilulquran.or.id</span>

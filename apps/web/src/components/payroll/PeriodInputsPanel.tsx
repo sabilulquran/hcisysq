@@ -130,8 +130,7 @@ export function PeriodInputsPanel({
           </p>
         ) : (
           <p className="text-xs text-muted-foreground">
-            Rapel, penyesuaian, prorata, dan override yang diketik operator. Lembur dan kehadiran PKWT datang dari
-            kehadiran lewat tombol “Ambil lembur &amp; kehadiran”, dan ditimpa setiap kali tombol itu dijalankan.
+            Rapel, penyesuaian, prorata, dan nilai pengganti yang diketik petugas. Lembur dan kehadiran PKWT datang dari kehadiran lewat tombol “Ambil lembur &amp; kehadiran”, dan ditimpa setiap kali tombol itu dijalankan.
           </p>
         )}
       </header>

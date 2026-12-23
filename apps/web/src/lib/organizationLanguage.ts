@@ -175,7 +175,7 @@ function invalidReferenceSentence(code: string, name: string | null): string | n
   if (!/^INVALID_.*(PARENT|REFERENCE)$/.test(code)) return null;
   return name
     ? `${name} menunjuk ke unit atau jabatan yang sudah tidak ada.`
-    : "Ada item yang menunjuk ke unit atau jabatan yang sudah tidak ada.";
+    : "Ada isian yang menunjuk ke unit atau jabatan yang sudah tidak ada.";
 }
 
 /**
@@ -371,7 +371,7 @@ export function organizationModeBanner(
     if (!nonLegacy.some((setting) => setting.mode === "STRUCTURE")) {
       return {
         ...LEGACY_BANNER,
-        detail: `${LEGACY_BANNER.detail} ${nonLegacy.length} pengaturan uji banding (SHADOW) berlaku hari ini: `
+        detail: `${LEGACY_BANNER.detail} ${nonLegacy.length} pengaturan uji banding berlaku hari ini: `
           + "bagan dibandingkan dengan data lama, tetapi keputusan tetap dari data lama.",
       };
     }
@@ -381,7 +381,7 @@ export function organizationModeBanner(
       certain: true,
       source: "MIXED",
       title: "Sebagian unit sudah tidak memakai data atasan lama.",
-      detail: `${nonLegacy.length} pengaturan berlaku hari ini (${modes.join(", ")}). Unit dan jenis pengajuan lain tetap pada mode Legacy (data atasan lama). Periksa daftar pengaturan rollout untuk mengetahui unit dan jenis pengajuan yang terdampak.`,
+      detail: `${nonLegacy.length} pengaturan berlaku hari ini (${modes.join(", ")}). Unit dan jenis pengajuan lain tetap pada mode Legacy (data atasan lama). Lihat daftar Mode persetujuan per unit untuk mengetahui unit dan jenis pengajuan yang terdampak.`,
     };
   }
   if (rollout.updatedAt === undefined) {
@@ -395,7 +395,7 @@ export function organizationModeBanner(
     certain: false,
     source: "UNKNOWN",
     title: "Mode persetujuan tidak dapat dipastikan dari halaman ini.",
-    detail: `Sudah ada pengaturan rollout yang tercatat (${wording}), tetapi halaman ini belum dapat menampilkan mode yang berlaku untuk setiap unit dan jenis pengajuan. Periksa pengaturan rollout sebelum menyimpulkan.`,
+    detail: `Sudah ada pengaturan mode persetujuan yang tercatat (${wording}), tetapi halaman ini belum dapat menampilkan mode yang berlaku untuk setiap unit dan jenis pengajuan. Periksa pengaturan itu sebelum menyimpulkan.`,
   };
 }
 
@@ -593,7 +593,7 @@ export function organizationItemInUseSentence(input: {
 }): string {
   const uses = input.uses ?? [];
   if (uses.length === 0) {
-    return "Item ini masih dipakai, jadi belum bisa dihapus atau dinonaktifkan.";
+    return "Data ini masih dipakai, jadi belum bisa dihapus atau dinonaktifkan.";
   }
   const counted = new Map<string, { count: number; names: string[] }>();
   for (const use of uses) {

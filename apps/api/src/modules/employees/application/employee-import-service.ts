@@ -21,7 +21,7 @@ export class EmployeeImportService {
     const isCsv = lowerFilename.endsWith(".csv");
     const isXlsx = lowerFilename.endsWith(".xlsx");
     if (!isCsv && !isXlsx) {
-      throw new Error("Employee import hanya menerima file .csv atau .xlsx.");
+      throw new Error("Impor pegawai hanya menerima berkas .csv atau .xlsx.");
     }
 
     const parsedRows = isCsv

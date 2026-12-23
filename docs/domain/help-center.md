@@ -128,6 +128,10 @@ REIMB-001 menambah topik `REIMBURSEMENT` ("Reimbursement", tautan `/app/reimburs
 
 Owner menetapkan 6 hari kerja per semester mulai 1 Januari 2027 (10 Desember 2026; LEAVE-012, `leave-annual-quota-rules.md`). FAQ hak Cuti Tahunan sejak 0186 masih menyebut aturan semester "mulai tanggal yang ditetapkan yayasan". Migration `0195_help_center_annual_leave_terms.sql` menyebut tanggalnya, dengan aturan 8.1 yang sama (isi harus masih teks 0186; draf awal dikoreksi di tempat, terbitan isi awal yang belum pernah disimpan HC disunting dengan versi naik, suntingan HC dibiarkan; CR dibuang sebelum membandingkan).
 
+### 8.2b FAQ hak Cuti Tahunan menyebut 1 Juli 2026 (2026-12-17)
+
+Owner memajukan aturan 6 hari per semester ke semester yang sedang berjalan (17 Desember 2026; LEAVE-012 §1). Migration `0200_help_center_annual_leave_semester_now.sql` mengganti tanggal 1 Januari 2027 pada FAQ hak Cuti Tahunan dengan 1 Juli 2026, dengan aturan 8.1 yang sama; isi harus masih persis teks 0195, sehingga suntingan HC tetap menang dan menjalankan ulang tidak mengubah apa pun.
+
 ### 8.3 Topik Kehadiran mengikuti presensi HP yang berjalan (2026-12-09)
 
 Isi awal Kehadiran 0130 masih menjelaskan layar presensi HP pertama (tombol terpisah "1. Baca GPS", "2. Buka kamera", "3. Ambil foto", dan kotak "Persiapan presensi" sebelum Clock in), membatasi klarifikasi pada tanggal berstatus terlambat/belum lengkap/tidak hadir, dan tidak menjelaskan beda scan yang diterima dengan hasil kalkulasi. Sejak ATT-006-UX2/UX3 alurnya: Clock in → ambil foto dalam bingkai persegi → atur potongan 1:1 → pratinjau akhir (Blob yang sama dengan yang diunggah) dan lokasi yang dibaca saat Clock in → kirim; klarifikasi terbuka untuk setiap tanggal dalam 7 hari. Migration `0188_help_center_attendance_guide.sql`, dengan aturan 8.1 yang sama (judul dan isi harus masih teks 0130; draf awal dikoreksi di tempat tetap versi 1, terbitan isi awal yang belum pernah disimpan HC disunting dengan versi naik, suntingan dan arsip HC dibiarkan; CR dibuang sebelum membandingkan):
@@ -139,6 +143,10 @@ Isi awal Kehadiran 0130 masih menjelaskan layar presensi HP pertama (tombol terp
 FAQ Justifikasi/Koreksi waktu, tukar shift, dan jadwal salah masih sesuai layar dan tidak diubah. Topik Lembur tidak disentuh.
 
 **Rollback/recovery:** hapus baris `help_audit_events`, `help_article_revisions`, dan `help_articles` untuk dua id FAQ baru (tercantum di migration). Teks empat artikel yang dikoreksi dikembalikan dengan menjalankan bagian `draft`/`draft_revision` migration dengan teks lama dan baru ditukar, atau oleh HC di layar admin bila sudah terbit. Build lama membaca artikel yang sama tanpa perubahan perilaku.
+
+### 8.4 Istilah isi awal mengikuti layar (2026-12-17)
+
+Layar pegawai tidak lagi memakai kata "approval", "approver", "server", atau "kalkulasi", dan tab di HP bernama **Persetujuan** (UI-LANG-001, `docs/design/ui-guidelines.md`). Isi awal Pusat Bantuan masih mengutip kata lama. Migration `0201_help_center_plain_language.sql` mengganti kata dan kutipan label itu saja, tanpa mengubah arti, aturan, atau angka, dengan aturan 8.1 yang sama: draf awal yang belum disentuh dikoreksi di tempat tetap versi 1, terbitan isi awal yang belum pernah disimpan HC disunting dengan versi naik, suntingan dan arsip HC dibiarkan. Artikel yang sudah disimpan HC dan masih menyebut kata lama diperbaiki HC di layar admin.
 
 ## 9. API
 

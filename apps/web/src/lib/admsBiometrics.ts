@@ -113,7 +113,7 @@ export interface BiometricReplicaItem {
 async function readJson<T>(response: Response): Promise<T> {
   const body = (await response.json().catch(() => null)) as T | { message?: string } | null;
   if (response.ok) return body as T;
-  throw new Error((body as { message?: string } | null)?.message ?? "Control plane biometric tidak dapat diproses.");
+  throw new Error((body as { message?: string } | null)?.message ?? "Data biometrik tidak dapat diproses.");
 }
 
 export async function getBiometricControlPlane(deviceId: string) {
@@ -184,13 +184,13 @@ export function biometricCapabilityStateLabel(state: BiometricCapabilityState) {
 
 export function biometricCapabilityReason(reason: string | null) {
   if (!reason) return null;
-  if (reason === "global_collection_off") return "Koleksi global OFF";
-  if (reason === "device_collection_off") return "Koleksi mesin OFF";
-  if (reason === "device_not_active") return "Lifecycle mesin tidak aktif";
-  if (reason === "device_context_required") return "Pilih konteks mesin";
-  if (reason === "biometric_keyring_not_configured") return "Keyring maintenance belum siap";
-  if (reason === "physical_protocol_not_verified") return "Protokol fisik belum dibuktikan aman";
-  if (reason === "retention_policy_pending") return "Kebijakan retensi/destruction belum disetujui";
+  if (reason === "global_collection_off") return "Pengumpulan biometrik belum diaktifkan";
+  if (reason === "device_collection_off") return "Pengumpulan biometrik belum diaktifkan di mesin ini";
+  if (reason === "device_not_active") return "Mesin tidak aktif";
+  if (reason === "device_context_required") return "Pilih mesin lebih dulu";
+  if (reason === "biometric_keyring_not_configured") return "Kunci penyimpanan biometrik belum siap";
+  if (reason === "physical_protocol_not_verified") return "Belum diuji aman pada mesin ini";
+  if (reason === "retention_policy_pending") return "Kebijakan penyimpanan dan pemusnahan belum disetujui";
   return reason.replaceAll("_", " ");
 }
 

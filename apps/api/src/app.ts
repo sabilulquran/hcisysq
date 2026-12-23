@@ -25,8 +25,10 @@ import { registerWorkArrangementRoutes } from "./modules/attendance/work-arrange
 import { registerAttendanceWorkforceRoutes } from "./modules/attendance/workforce-routes.js";
 import { registerAccountActivationAdminRoutes } from "./modules/auth/admin-account-activation-routes.js";
 import { registerAccountActivationRoutes } from "./modules/auth/activation-routes.js";
-import { cookieHeaderWithBearerSession } from "./modules/auth/bearer-session.js";
+import { canonicalCookieHeader, cookieHeaderWithBearerSession } from "./modules/auth/bearer-session.js";
 import { isCrossSiteMutation, publicOrigin } from "./modules/auth/csrf.js";
+import { readGateCookies, withGateContext } from "./modules/auth/gate.js";
+import { AUTH_COOKIE_NAME, AuthError, readCookie } from "./modules/auth/service.js";
 import { registerChecklistRoutes } from "./modules/checklists/routes.js";
 import { registerChecklistRunner } from "./modules/checklists/runner.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
@@ -118,7 +120,7 @@ export function logUrl(url: string) {
 
 const INTERNAL_ERROR_BODY = {
   code: "INTERNAL_ERROR",
-  message: "Terjadi kesalahan pada server. Coba lagi beberapa saat.",
+  message: "Terjadi kesalahan di HCIS. Coba lagi beberapa saat.",
 };
 
 export function securityHeaders(config: Pick<ApiConfig, "NODE_ENV">): Record<string, string> {
@@ -164,6 +166,37 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
     if (!reply.hasHeader("Vary")) reply.header("Vary", "Authorization, Cookie");
   });
 
+  // The same condition every AuthService is built with: Secure cookies, hence `__Host-` names.
+  const secureCookies = config.NODE_ENV === "production";
+
+  // SQ-GATE (SQ Hub HUB-IMPL-025 §4.3): every request carries what the gate check needs, and the
+  // check itself lives in AuthService.getSession, which every route already goes through. Reading
+  // the cookies HERE, before the bearer hook below rewrites the cookie header, is what keeps the
+  // rule honest: `browserSessionToken` is the token a real browser sent, so a session resolved
+  // from a bearer token, a device or a job is never measured against a browser marker.
+  // SEC-11: it is read through canonicalCookieHeader, because under Secure cookies the browser
+  // sends the session as `__Host-hcis_session`; reading the bare name from the raw header would
+  // find nothing (or a planted pair) and the gate would silently never run.
+  //
+  // In local auth mode there is no Akun SQ, so there is no gate to be on the wrong side of and no
+  // start route to be sent to: no context is bound, and the check does not run. That is the
+  // development and break-glass path only; production HCIS is AUTH_MODE=oidc.
+  app.addHook("onRequest", (request, _reply, done) => {
+    if (config.AUTH_MODE !== "oidc") return done();
+    const cookieHeader = request.headers.cookie;
+    const canonical = cookieHeader === undefined ? undefined : canonicalCookieHeader(cookieHeader, secureCookies);
+    withGateContext(
+      {
+        cookies: readGateCookies(cookieHeader, config.HCIS_GATE_COOKIE_NAME),
+        browserSessionToken: readCookie(canonical ?? cookieHeader, AUTH_COOKIE_NAME),
+        ipAddress: request.ip || null,
+        userAgent: request.headers["user-agent"]?.slice(0, 500) ?? null,
+        onRecheckSuppressed: () => request.log.info({ url: logUrl(request.url) }, "gate.recheck_suppressed"),
+      },
+      done,
+    );
+  });
+
   // SEC-11 + MOBILE-001 §2A.2. Two things, in this order, before any route guard reads a cookie:
   // the credential cookies are canonicalized from their `__Host-` wire names, dropping any
   // unprefixed pair a sibling SQ Suite application could have planted; then the session token from
@@ -171,7 +204,7 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   // presenting it as the cookie the API already reads. A real session cookie always wins; see
   // bearer-session.ts for both rules and for why CSRF is unaffected.
   app.addHook("onRequest", async (request) => {
-    const cookieHeader = cookieHeaderWithBearerSession(request, config.NODE_ENV === "production");
+    const cookieHeader = cookieHeaderWithBearerSession(request, secureCookies);
     if (cookieHeader !== undefined) request.headers.cookie = cookieHeader;
   });
 
@@ -295,6 +328,12 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   registerChecklistRunner(app, pool, config);
 
   app.setErrorHandler((error, request, reply) => {
+    // SQ-GATE: the gate check lives inside AuthService.getSession so that no route can forget it,
+    // which means it refuses by throwing. Routes that already catch AuthError are unaffected;
+    // this gives the same body `{ code, message }` to the ones that do not.
+    if (error instanceof AuthError) {
+      return reply.status(error.statusCode).send({ code: error.code, message: error.message });
+    }
     const databaseError = error as Error & { code?: string; constraint?: string };
     if (
       databaseError.code === "23514" &&
@@ -311,7 +350,7 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
     ) {
       return reply.status(409).send({
         code: "ADMS_MAPPING_OVERLAP",
-        message: "Rentang mapping PIN bertabrakan dengan histori mapping yang sudah ada.",
+        message: "Masa berlaku PIN ini bertumpuk dengan riwayat hubungan PIN yang sudah ada.",
       });
     }
     if (

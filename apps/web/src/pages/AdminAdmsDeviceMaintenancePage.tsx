@@ -10,6 +10,8 @@ import { clearPhysicalData, rebootDevice } from "@/lib/admsPhysicalParity";
 import { hasPermission } from "@/lib/authorization";
 import { commandStatusLabel } from "@/lib/admsAdmin";
 import { listAdmsDevices, type AdmsDevice } from "@/lib/attendance";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 function fmt(value: string | null) {
   if (!value) return "—";
@@ -31,8 +33,8 @@ export function AdminAdmsDeviceMaintenancePage() {
   const [replacementDeviceId, setReplacementDeviceId] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
 
   const load = useCallback(async () => {
     const [operations, jobs, fleet] = await Promise.all([
@@ -50,7 +52,7 @@ export function AdminAdmsDeviceMaintenancePage() {
     void load().then(() => setError(null)).catch((cause: unknown) => {
       setError(cause instanceof Error ? cause.message : "Perawatan mesin tidak dapat dimuat.");
     }).finally(() => setLoading(false));
-  }, [load]);
+  }, [setError, load]);
 
   const rebootCapability = useMemo(() => capabilityByKey(capabilities, "reboot"), [capabilities]);
 
@@ -90,7 +92,7 @@ export function AdminAdmsDeviceMaintenancePage() {
     const capabilityKey = kind === "clear-attendance" ? "clear_attendance" : kind === "clear-photo" ? "clear_photo_cache" : "clear_all_data";
     const capability = capabilityByKey(capabilities, capabilityKey);
     if (capability?.state !== "available") return;
-    const action = kind === "clear-attendance" ? "Bersihkan transaksi di mesin" : kind === "clear-photo" ? "Bersihkan cache foto" : "Hapus seluruh data mesin";
+    const action = kind === "clear-attendance" ? "Bersihkan transaksi di mesin" : kind === "clear-photo" ? "Bersihkan foto sementara" : "Hapus seluruh data mesin";
     const phrase = kind === "clear-attendance" ? `CLEAR ATTENDANCE ${device.serialNumber}` : kind === "clear-photo" ? `CLEAR PHOTO ${device.serialNumber}` : `CLEAR ALL DATA ${device.serialNumber}`;
     const confirmation = window.prompt(`${action} berdampak langsung pada mesin dan tidak menghapus riwayat mentah HCIS. Ketik persis:\n${phrase}`);
     if (confirmation !== phrase) return;
@@ -116,7 +118,7 @@ export function AdminAdmsDeviceMaintenancePage() {
         note: retirementNote.trim(),
         replacementDeviceId: replacementDeviceId || null,
       });
-      setNotice("Mesin sudah dipensiunkan. Riwayat transaksi, mapping, dan audit tetap dipertahankan.");
+      setNotice("Mesin sudah dipensiunkan. Riwayat transaksi, hubungan PIN, dan catatan perubahan tetap disimpan.");
       setError(null);
       setRetirementNote("");
       setReplacementDeviceId("");
@@ -134,15 +136,12 @@ export function AdminAdmsDeviceMaintenancePage() {
 
   const risks = [
     { key: "clear-attendance" as const, capability: "clear_attendance", label: "Bersihkan transaksi di mesin", detail: "Menghapus catatan transaksi pada mesin. Riwayat yang sudah masuk HCIS tetap disimpan." },
-    { key: "clear-photo" as const, capability: "clear_photo_cache", label: "Bersihkan cache foto", detail: "Menghapus cache foto pada mesin tanpa menghapus data kehadiran HCIS." },
+    { key: "clear-photo" as const, capability: "clear_photo_cache", label: "Bersihkan foto sementara", detail: "Menghapus foto sementara di mesin tanpa menghapus data kehadiran HCIS." },
     { key: "clear-all" as const, capability: "clear_all_data", label: "Hapus seluruh data mesin", detail: "Mengosongkan data mesin. Gunakan hanya untuk pemulihan yang sudah direncanakan." },
   ];
 
   return (
     <div className="space-y-5">
-      {notice ? <div className="rounded-xl border border-success-line bg-success-soft p-3 text-sm text-success-ink">{notice}</div> : null}
-      {error ? <div className="rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger-ink">{error}</div> : null}
-
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="font-bold text-brand-heading">Perawatan aman</h2>
         <p className="mt-1 text-xs text-muted-foreground">Tindakan yang umum dibutuhkan saat merawat mesin.</p>
@@ -154,7 +153,7 @@ export function AdminAdmsDeviceMaintenancePage() {
 
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="font-bold text-brand-heading">Riwayat tindakan</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Ringkasan tindakan terbaru tanpa detail protokol mesin.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Ringkasan tindakan terbaru pada mesin ini.</p>
         <div className="mt-4 divide-y divide-border/60 rounded-xl border border-border/70">
           {history.length === 0 ? <p className="p-4 text-sm text-muted-foreground">Belum ada riwayat tindakan.</p> : history.map((item) => (
             <div key={item.id} className="grid gap-1 p-3 sm:grid-cols-[minmax(0,1fr)_10rem_11rem] sm:items-center"><div className="text-sm font-semibold text-brand-heading">{item.action}</div><div className="text-xs font-semibold">{commandStatusLabel(item.status)}</div><div className="text-xs text-muted-foreground">{fmt(item.completedAt ?? item.createdAt)}</div></div>
@@ -197,6 +196,8 @@ export function AdminAdmsDeviceMaintenancePage() {
       ) : (
         <div className="flex gap-2 rounded-xl border border-warning-line bg-warning-soft p-4 text-xs text-warning-ink"><AlertTriangle className="h-4 w-4 shrink-0" /> Tindakan berisiko tinggi hanya tersedia untuk petugas dengan izin khusus.</div>
       )}
+      <Toast toast={toast} onTutup={hapusKabar} />
+
     </div>
   );
 }

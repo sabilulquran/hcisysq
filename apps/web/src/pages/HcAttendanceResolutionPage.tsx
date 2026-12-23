@@ -84,7 +84,7 @@ export function HcAttendanceResolutionPage() {
           ? "Usulan penggunaan Cuti Tahunan sudah dikirim ke pegawai untuk persetujuan."
           : result.status === "resolved"
             ? "Ketidakhadiran sudah memiliki penyelesaian final."
-            : "Kasus ditandai untuk review lanjutan.",
+            : "Kasus ditandai untuk ditinjau lebih lanjut.",
       );
       await load();
     } catch (cause) {
@@ -208,7 +208,7 @@ export function HcAttendanceResolutionPage() {
                   <div className="rounded-2xl border border-border/70 bg-surface p-4">
                     <p className="text-sm font-bold text-brand-heading">Pilih penyelesaian</p>
                     <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                      Ini menetapkan klasifikasi kehadiran. Dampak upah nanti dibaca modul payroll dari hasil final, bukan dihitung di halaman ini.
+                      Pilihan ini menetapkan status kehadiran. Pengaruhnya ke gaji dihitung di payroll, bukan di halaman ini.
                     </p>
 
                     <label className="mt-4 block text-xs font-semibold text-muted-foreground">
@@ -269,7 +269,7 @@ export function HcAttendanceResolutionPage() {
                           onClick={() => void decide(item.caseId, "manual_review")}
                           className="min-h-10 rounded-xl px-4 text-xs font-semibold text-muted-foreground underline-offset-4 hover:underline disabled:opacity-50"
                         >
-                          Tahan untuk review administratif
+                          Tahan untuk ditinjau administrasi
                         </button>
                       </div>
                     )}

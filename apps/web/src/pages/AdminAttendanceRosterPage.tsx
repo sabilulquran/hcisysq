@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Send } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Loader2, Send } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { AttendanceAdvancedNotice, AttendanceWorkforceShell } from "@/components/attendance/workforce/AttendanceWorkforceShell";
@@ -7,6 +7,8 @@ import {
   publishAttendanceRoster,
   type AttendanceRosterWorkspace,
 } from "@/lib/workforceAttendance";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 // ATT-011-8: the old weekly roster screen is a read-only "Tampilan lanjutan". New drafts cannot be made
 // or edited here any more; schedules change through Kalender. The one action left is applying a draft
@@ -32,8 +34,8 @@ export function AdminAttendanceRosterPage() {
   const [weekStart, setWeekStart] = useState(() => mondayOf());
   const [data, setData] = useState<AttendanceRosterWorkspace | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
 
   const load = async () => {
     setData(await getAttendanceRosterWeek(weekStart));
@@ -42,7 +44,7 @@ export function AdminAttendanceRosterPage() {
     void getAttendanceRosterWeek(weekStart)
       .then(setData)
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Jadwal per tanggal tidak dapat dimuat."));
-  }, [weekStart]);
+  }, [setError, weekStart]);
 
   const draft = data?.rosters.find((item) => item.status === "DRAFT") ?? null;
   const published = data?.rosters.find((item) => item.status === "PUBLISHED") ?? null;
@@ -70,8 +72,7 @@ export function AdminAttendanceRosterPage() {
   return (
     <AttendanceWorkforceShell tab="dates" title="Jadwal per tanggal (lama)" description="Tampilan lanjutan, baca saja: jadwal per tanggal yang diterapkan lewat layar lama atau tukar shift, per minggu.">
       <AttendanceAdvancedNotice />
-      {error ? <div className="mb-4 flex gap-3 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink"><AlertTriangle className="h-4 w-4" /> {error}</div> : null}
-      {notice ? <div className="mb-4 flex gap-3 rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink"><CheckCircle2 className="h-4 w-4" /> {notice}</div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
 
       <section className="overflow-hidden rounded-2xl border border-border/70 bg-surface-raised shadow-[var(--shadow-soft)]">
         <header className="flex flex-col gap-4 border-b border-border/70 p-5 lg:flex-row lg:items-center lg:justify-between">

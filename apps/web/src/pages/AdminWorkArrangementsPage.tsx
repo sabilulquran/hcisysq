@@ -110,7 +110,7 @@ export function AdminWorkArrangementsPage() {
 
   const apply = (item: ArrangementDetail) => void run(async () => {
     await applyScheduleChange(item.id);
-    return "Jadwal pegawai diubah dan roster baru diterbitkan.";
+    return "Jadwal pegawai sudah diubah.";
   }, item);
 
   const cancel = (item: ArrangementDetail) => {

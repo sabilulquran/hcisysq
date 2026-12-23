@@ -91,7 +91,7 @@ Waktu & Kehadiran
 | clarification `correction` / `justification` | Perbaiki jam / Terima alasan |
 | overtime `submitted/approved/rejected/cancelled` | Menunggu / Disetujui / Ditolak / Dibatalkan |
 
-UUID, "canonical", "materialized", "append-only", "authoritative", dan enum Inggris tidak boleh tampil di layar utama. Boleh tampil di panel "Detail teknis" yang tertutup secara default.
+UUID, "canonical", "materialized", "append-only", "authoritative", dan enum Inggris tidak boleh tampil di layar utama. Boleh tampil di panel "Detail teknis" yang tertutup secara default. Aturan bahasa untuk seluruh HCIS: UI-LANG-001 di `docs/design/ui-guidelines.md`.
 
 ## 4. Shift
 

@@ -53,7 +53,7 @@ describe("AUTH-012 login entry hand-off to Akun SQ", () => {
 
   it("shows the configuration error instead of a hand-off when the mode cannot load", () => {
     const html = render({ mode: null, modeError: true, search: {} });
-    expect(html).toContain("belum dapat memuat konfigurasi autentikasi");
+    expect(html).toContain("HCIS belum dapat menyiapkan halaman masuk");
     expect(html).not.toContain("Membuka Akun SQ");
   });
 });

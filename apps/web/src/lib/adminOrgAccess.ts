@@ -67,6 +67,11 @@ export interface EmployeeDetailResponse {
     accountStatus: "invited" | "active" | "suspended" | "inactive" | null;
   };
   /**
+   * AUTH-002-INVITE: `invitation` berarti aktivasi berjalan lewat Akun SQ, dan tautan kata sandi
+   * HCIS yang lama selalu ditolak. Boleh kosong: jawaban lama tidak memuatnya.
+   */
+  activationMethod?: "link" | "invitation";
+  /**
    * ORG-004 D-R11: dari mana atasan langsung dibaca. `legacyReadBy` adalah alur yang masih membaca
    * kolom lama; kosong (`superseded`) berarti atasan datang dari bagan untuk semua alur dan kolom
    * lama tidak dapat diubah. `structural` diisi bila Cuti Tahunan orang ini sudah `STRUCTURE`.
@@ -113,6 +118,10 @@ export interface AccessAccount {
   createdAt: string;
   /** AUTH-002-INVITE: latest "Kirim aktivasi" for this account, without contacts. */
   latestInvitation?: ActivationInvitationSummary | null;
+  /** AUTH-003-WA: an Akun SQ exists, so a WhatsApp activation link can be made for this account. */
+  akunSqPrepared?: boolean;
+  /** AUTH-003-WA: verification of the two contacts, from Akun SQ. Null when it could not answer. */
+  contacts?: { emailVerified: boolean; emailPresent: boolean; whatsappVerified: boolean } | null;
   assignments: RoleAssignment[];
   /** AUTH-015: roles held because of a seat, not granted directly. `effective` is false while the account is not active. */
   seatRoles?: Array<{

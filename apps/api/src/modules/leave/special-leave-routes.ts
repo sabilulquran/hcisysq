@@ -227,7 +227,7 @@ async function requireHcPermission(db: Pool | PoolClient, principal: AuthPrincip
     throw new EmployeeSpecialLeaveError(
       403,
       "HC_VALIDATION_FORBIDDEN",
-      "Akun ini tidak memiliki penugasan Human Capital aktif pada scope organisasi.",
+      "Akun ini tidak memiliki penugasan Human Capital yang berlaku untuk seluruh organisasi.",
     );
   }
 }
@@ -259,7 +259,7 @@ async function loadWorkingCalendar(
     throw new EmployeeSpecialLeaveError(
       409,
       "LEAVE_CALENDAR_NOT_CONFIGURED",
-      "Kalender hari kerja belum dikonfigurasi oleh administrator.",
+      "Kalender hari kerja belum diatur. Hubungi Human Capital.",
     );
   }
   return { workingWeekdays, exceptions: exceptionResult.rows };
@@ -558,7 +558,7 @@ export async function registerSpecialLeaveRoutes(
     if (!parsed.success) {
       return reply.status(400).send({
         code: "INVALID_SPECIAL_LEAVE_REQUEST",
-        message: "Data preview Cuti Khusus tidak valid.",
+        message: "Data pemeriksaan Cuti Khusus tidak valid.",
       });
     }
 

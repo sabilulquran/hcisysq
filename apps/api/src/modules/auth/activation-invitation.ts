@@ -128,11 +128,11 @@ function assertInvitable(account: AccountRow) {
   if (account.principalType !== "EMPLOYEE") {
     throw refusal(
       "ACTIVATION_INVITE_EMPLOYEE_ONLY",
-      "Kirim aktivasi hanya untuk account pegawai. Account Organ Yayasan memakai alur pemetaan Akun SQ.",
+      "Kirim aktivasi hanya untuk akun pegawai. Akun Organ Yayasan memakai alur pemetaan Akun SQ.",
     );
   }
   if (account.status !== "invited") {
-    throw refusal("ACCOUNT_NOT_INVITED", "Aktivasi hanya dapat dikirim untuk account yang masih berstatus Disiapkan.");
+    throw refusal("ACCOUNT_NOT_INVITED", "Aktivasi hanya dapat dikirim untuk akun yang masih berstatus Disiapkan.");
   }
   if (!account.employeeId || account.employeeStatus !== "active") {
     throw refusal("EMPLOYEE_NOT_ACTIVE", "Aktivasi hanya untuk pegawai yang masih aktif.");
@@ -242,8 +242,8 @@ export class ActivationInvitationService {
             throw refusal(
               error.code === "IDENTITY_ALREADY_ASSIGNED" ? "AKUN_SQ_ALREADY_MAPPED" : "ACCOUNT_MAPPED_TO_OTHER_AKUN_SQ",
               error.code === "IDENTITY_ALREADY_ASSIGNED"
-                ? "Akun SQ pegawai ini sudah terhubung ke account HCIS lain."
-                : "Account ini sudah terhubung ke Akun SQ lain. Pemetaan perlu diperiksa operator.",
+                ? "Akun SQ pegawai ini sudah terhubung ke akun HCIS lain."
+                : "Akun ini sudah terhubung ke Akun SQ lain. Pemetaan perlu diperiksa operator.",
             );
           }
           throw error;
@@ -339,7 +339,7 @@ export class ActivationInvitationService {
         FOR UPDATE OF a`,
       [accountId],
     )).rows[0];
-    if (!row) throw refusal("ACCOUNT_NOT_FOUND", "Account tidak ditemukan.", 404);
+    if (!row) throw refusal("ACCOUNT_NOT_FOUND", "Akun tidak ditemukan.", 404);
     return row;
   }
 
@@ -395,14 +395,14 @@ export class ActivationInvitationService {
     if (recent?.lastAt && Date.now() - recent.lastAt.getTime() < cooldownMs) {
       throw refusal(
         "ACTIVATION_INVITE_RATE_LIMITED",
-        `Aktivasi untuk account ini baru saja dikirim. Tunggu ${INVITATION_COOLDOWN_MINUTES} menit sebelum mengirim ulang.`,
+        `Aktivasi untuk akun ini baru saja dikirim. Tunggu ${INVITATION_COOLDOWN_MINUTES} menit sebelum mengirim ulang.`,
         429,
       );
     }
     if ((recent?.dayCount ?? 0) >= INVITATION_DAILY_LIMIT) {
       throw refusal(
         "ACTIVATION_INVITE_RATE_LIMITED",
-        `Aktivasi untuk account ini sudah dikirim ${INVITATION_DAILY_LIMIT} kali dalam 24 jam. Coba lagi besok.`,
+        `Aktivasi untuk akun ini sudah dikirim ${INVITATION_DAILY_LIMIT} kali dalam 24 jam. Coba lagi besok.`,
         429,
       );
     }
@@ -478,19 +478,23 @@ export async function activateInvitedAccountOnSignIn(
 
 /**
  * AUTH-002-INVITE: any status change closes open invitations, so a later sign-in can never
- * activate an account HC moved away from `invited` (completed when HC activated it by hand).
+ * activate an account HC moved away from `invited`.
+ *
+ * Every status change revokes, including a move to `active`. `completed_at` is reserved for the
+ * one thing it can honestly mean: the employee signed in and the invitation did its work. Marking
+ * a hand-made activation "completed" made the screen report an activation that never happened --
+ * worst exactly when the e-mail had failed, which is when HC reaches for this. Both columns
+ * exclude the row from the sign-in query below, so the guard is unchanged.
  */
 export async function closeOpenInvitations(
   db: Pick<PoolClient, "query">,
   accountId: string,
-  newStatus: "invited" | "active" | "suspended" | "inactive",
 ): Promise<number> {
   const result = await db.query(
     `UPDATE account_activation_invitations
-        SET completed_at = CASE WHEN $2 = 'active' THEN now() ELSE NULL END,
-            revoked_at = CASE WHEN $2 = 'active' THEN NULL ELSE now() END
+        SET revoked_at = now()
       WHERE account_id = $1 AND completed_at IS NULL AND revoked_at IS NULL`,
-    [accountId, newStatus],
+    [accountId],
   );
   return result.rowCount ?? 0;
 }

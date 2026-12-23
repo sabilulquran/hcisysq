@@ -297,8 +297,17 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     return { sql, changes };
   }
 
+  /** UI-LANG-001: 0201 runs last and replaces words, so the stored text is the older text in those words. */
+  async function read0201() {
+    const sql = (await readFile(new URL("../migrations/0201_help_center_plain_language.sql", import.meta.url), "utf8"))
+      .replace(/\r\n/g, "\n");
+    const phrases = [...sql.matchAll(/^ {2}\(\d+, \$help\$(.*?)\$help\$, \$help\$(.*?)\$help\$\)/gm)].map((match) => [match[1]!, match[2]!] as const);
+    return { sql, phrases, plain: (text: string) => phrases.reduce((result, [old, next]) => result.replaceAll(old, next), text) };
+  }
+
   it("HELP-001 §8.3: migration 0188 follows the running HP attendance flow and stays unreviewed", async () => {
     const { changes } = await read0188();
+    const { plain } = await read0201();
     expect(changes.map((change) => change.id)).toEqual(ATTENDANCE_0188);
     const rows = await client.query<{ id: string; version: number; status: string; origin: string; title: string; body: string; revisionBody: string; revisionTitle: string; audits: number }>(
       `SELECT a.id, a.version, a.status, a.origin, a.title, a.body, r.body AS "revisionBody", r.title AS "revisionTitle",
@@ -322,8 +331,8 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
       expect(row.body, row.id).not.toMatch(/Baca GPS|Persiapan presensi|Klarifikasi saya|Belum lengkap, Terlambat, atau Tidak hadir, paling/);
     }
     for (const change of changes) {
-      expect(byId.get(change.id)!.body).toBe(change.next);
-      expect(byId.get(change.id)!.title).toBe(change.nextTitle);
+      expect(byId.get(change.id)!.body).toBe(plain(change.next));
+      expect(byId.get(change.id)!.title).toBe(plain(change.nextTitle));
     }
     const guide = byId.get(ATTENDANCE_0188[0]!)!.body;
     for (const words of ["Ambil foto", "Gunakan foto ini", "pratinjau akhir", "Kirim clock in", "Belum dihitung",
@@ -381,6 +390,72 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     expect((await client.query("SELECT 1 FROM help_audit_events WHERE metadata->>'migration' = '0188'")).rowCount).toBe(3);
     expect((await client.query("SELECT 1 FROM help_articles WHERE id = ANY($1::uuid[])", [NEW_0188])).rowCount).toBe(2);
     expect((await client.query("SELECT 1 FROM help_article_revisions WHERE article_id = ANY($1::uuid[])", [NEW_0188])).rowCount).toBe(2);
+  });
+
+  it("UI-LANG-001: migration 0201 leaves no old screen word in the initial content and stays unreviewed", async () => {
+    const { phrases } = await read0201();
+    expect(phrases).toHaveLength(13);
+    const rows = await client.query<{ id: string; version: number; status: string; title: string; body: string; revisionTitle: string; revisionBody: string; audits: number }>(
+      `SELECT a.id, a.version, a.status, a.title, a.body, r.title AS "revisionTitle", r.body AS "revisionBody",
+              (SELECT count(*)::int FROM help_audit_events e
+                WHERE e.article_id = a.id AND e.event_type = 'help.article.seed_corrected'
+                  AND e.metadata->>'migration' = '0201' AND e.reason IS NOT NULL) AS audits
+         FROM help_articles a
+         JOIN help_article_revisions r ON r.article_id = a.id AND r.version = 1
+        WHERE a.origin = 'SEED'`,
+    );
+    for (const row of rows.rows) {
+      expect(`${row.title} ${row.body}`, row.id).not.toMatch(/\bapprov(al|er)\b|\bserver\b|dipublikasikan|kalkulasi/i);
+      expect(row, row.id).toMatchObject({ version: 1, status: "DRAFT", revisionTitle: row.title, revisionBody: row.body });
+    }
+    expect(rows.rows.filter((row) => row.audits === 1).length).toBeGreaterThanOrEqual(9);
+    expect(rows.rows.every((row) => row.audits <= 1)).toBe(true);
+    const bodies = rows.rows.map((row) => row.body).join(" ");
+    expect(bodies).toContain("Beranda, Hadir, Cuti, Persetujuan, dan Lainnya");
+    expect(bodies).toContain("Belum ada slip gaji yang diterbitkan");
+  });
+
+  it("UI-LANG-001: migration 0201 edits a published untouched seed, never overrides HC, and re-runs cleanly", async () => {
+    const { sql } = await read0201();
+    const seeds = await client.query<{ id: string }>("SELECT id FROM help_articles WHERE origin = 'SEED' ORDER BY id LIMIT 4");
+    const [published, saved, archived, draft] = seeds.rows.map((row) => row.id) as [string, string, string, string];
+    const old = "Disetujui atasan langsung lalu approver unit.\r\nSetelah itu HC diberi tahu.";
+    await client.query("UPDATE help_articles SET body = $2 WHERE id = ANY($1::uuid[])", [seeds.rows.map((row) => row.id), old]);
+    await client.query("UPDATE help_articles SET status = 'PUBLISHED', published_at = now() WHERE id = ANY($1::uuid[])", [[published, saved]]);
+    await client.query("UPDATE help_articles SET status = 'ARCHIVED', archived_at = now() WHERE id = $1", [archived]);
+    await client.query("UPDATE help_articles SET version = 2 WHERE id = $1", [saved]);
+    await client.query(
+      `INSERT INTO help_article_revisions(id, article_id, version, kind, topic, title, body, status, actor_account_id)
+       SELECT $2, id, 2, kind, topic, title, body, status, $3 FROM help_articles WHERE id = $1`,
+      [saved, randomUUID(), accounts.hc],
+    );
+    await client.query("DELETE FROM help_audit_events WHERE metadata->>'migration' = '0201'");
+
+    await client.query(sql);
+    const rows = await client.query<{ id: string; version: number; body: string }>(
+      "SELECT id, version, body FROM help_articles WHERE id = ANY($1::uuid[])", [seeds.rows.map((row) => row.id)],
+    );
+    const byId = new Map(rows.rows.map((row) => [row.id, row]));
+    const next = old.replace("approver unit", "penyetuju unit");
+    expect(byId.get(published)).toMatchObject({ version: 2, body: next });
+    expect(byId.get(draft)).toMatchObject({ version: 1, body: next });
+    expect(byId.get(saved)).toMatchObject({ version: 2, body: old });
+    expect(byId.get(archived)).toMatchObject({ version: 1, body: old });
+    const revisions = await client.query<{ version: number; body: string }>(
+      "SELECT version, body FROM help_article_revisions WHERE article_id = $1 AND version = 2 AND actor_account_id IS NULL AND change_note ~ 'UI-LANG-001'",
+      [published],
+    );
+    expect(revisions.rows).toEqual([{ version: 2, body: next }]);
+    const audits = async () => (await client.query<{ article_id: string; event_type: string }>(
+      "SELECT article_id, event_type FROM help_audit_events WHERE metadata->>'migration' = '0201' ORDER BY event_type",
+    )).rows;
+    const expected = [
+      { article_id: published, event_type: "help.article.edited" },
+      { article_id: draft, event_type: "help.article.seed_corrected" },
+    ];
+    expect(await audits()).toEqual(expected);
+    await client.query(sql);
+    expect(await audits()).toEqual(expected);
   });
 
   it("HELP-001-A: a reader sees only published articles, in lists, counts and by id", async () => {

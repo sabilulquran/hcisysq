@@ -65,7 +65,7 @@ describe("SEC-10 generic 5xx body", () => {
     const app = await appWithBoom(baseConfig);
     const response = await app.inject({ method: "GET", url: "/synthetic/boom" });
     expect(response.statusCode).toBe(500);
-    expect(response.json()).toEqual({ code: "INTERNAL_ERROR", message: "Terjadi kesalahan pada server. Coba lagi beberapa saat." });
+    expect(response.json()).toEqual({ code: "INTERNAL_ERROR", message: "Terjadi kesalahan di HCIS. Coba lagi beberapa saat." });
     expect(response.body).not.toContain("secret_table");
     await app.close();
   });

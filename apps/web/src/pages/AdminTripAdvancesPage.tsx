@@ -524,8 +524,7 @@ export function AdminTripAdvancesPage() {
       <section className="mb-6 rounded-3xl border border-border/75 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-sm font-bold text-brand-heading">Golongan uang saku per klasifikasi jabatan</h2>
         <p className="text-xs text-muted-foreground">
-          Golongan seorang pegawai berasal dari klasifikasi jabatannya (ORG-011), bukan dari teks jabatan. Klasifikasi yang
-          belum dipetakan membuat perkiraan uang harian pegawai itu berhenti dengan galat konfigurasi, bukan memakai tarif termurah.
+          Golongan seorang pegawai berasal dari klasifikasi jabatannya, bukan dari nama jabatan. Bila klasifikasinya belum dipetakan, uang harian pegawai itu tidak dapat dihitung; HCIS tidak memakai tarif termurah.
         </p>
         {unmappedCodes.length > 0 ? (
           <p role="status" className="mt-3 rounded-xl border border-border bg-surface px-3 py-2 text-xs text-brand-heading">

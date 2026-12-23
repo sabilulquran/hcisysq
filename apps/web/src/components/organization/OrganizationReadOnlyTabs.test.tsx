@@ -90,7 +90,7 @@ describe("ORG-008-2b Kesiapan", () => {
 
     expect(text).toContain("23 pegawai aktif belum punya unit maupun jabatan");
     // An older server sends no split: the total is shown, and says the cause is not broken down.
-    expect(text).toContain("7 pegawai yang atasannya belum ditunjuk bagan — sebabnya tidak dirinci");
+    expect(text).toContain("7 pegawai yang atasannya belum ditunjuk bagan — sebabnya belum dirinci");
     // ORG-004 D-R8: the readiness list no longer uses the single conflating
     // label (the legacy comparison below keeps its own "belum bisa ditentukan").
     expect(text).not.toContain("pegawai yang atasannya belum bisa ditentukan");
@@ -183,7 +183,7 @@ describe("ORG-008-2b Kesiapan", () => {
     const text = visibleText(html);
 
     expect(text).toContain("Dibanding data atasan lama");
-    expect(text).toContain("tidak mengubah mode persetujuan");
+    expect(text).toContain("hanya untuk dilihat dan tidak mengubah apa pun");
     expect(text).toContain("398");
   });
 

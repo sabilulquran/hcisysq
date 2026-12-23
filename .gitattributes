@@ -1,0 +1,10 @@
+# Akhiran baris disimpan LF di repository, apa pun sistem operasi yang dipakai menulis.
+#
+# Tanpa aturan ini, berkas baru yang ditulis di mesin Windows masuk ber-CRLF: seluruh
+# berkas terbaca sebagai berubah, diff-nya tidak bisa dibaca orang, dan gate "Validate
+# diff whitespace" (`git diff --check`) menolak setiap barisnya. Repo operasi dan SQ Hub
+# memakai aturan yang sama.
+#
+# Berkas yang checkout-nya perlu CRLF (mis. skrip .bat/.cmd) ditambahkan di bawah sebagai
+# pengecualian, bukan dengan melonggarkan aturan ini.
+* text=auto eol=lf

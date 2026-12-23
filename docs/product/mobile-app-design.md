@@ -145,7 +145,8 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
 
 | Topik | Usulan |
 | --- | --- |
-| Masuk | OAuth2 Authorization Code + PKCE ke Akun SQ lewat peramban sistem (bukan WebView), token di penyimpanan aman perangkat |
+| Masuk | **Sudah dibangun (MOBILE-002).** Sign-in berjalan di peramban sistem lewat alur OIDC yang sama dengan web; callback menyerahkan kode sekali pakai ke skema aplikasi, aplikasi menukarnya jadi token sesi lewat koneksinya sendiri, lalu menyimpannya di penyimpanan aman perangkat. Kode terikat PKCE, jadi aplikasi penyadap tidak bisa menukarnya — tapi lihat M-09 untuk aplikasi jahat yang memulai alurnya sendiri |
+| Keluar | **Sisi server sudah dibangun.** Sesi HCIS dicabut, dan `/auth/logout` mengembalikan `logoutUrl` berisi `id_token_hint` dari ID token yang disimpan terenkripsi di server. Sesi Akun SQ baru benar-benar berakhir bila aplikasi membuka URL itu di peramban sistem — lihat M-08 |
 | Umur sesi | Refresh token panjang supaya pegawai tidak diminta masuk tiap hari; dicabut saat pegawai keluar kerja, mengikuti jalur offboarding yang sudah ada |
 | Kunci aplikasi | Sidik jari atau wajah perangkat sebagai buka cepat — di native ini murah, jadi masuk R1 |
 | Notifikasi | FCM untuk Android. WhatsApp lewat Kirim SQ tetap jalur yang dijamin sampai bagi yang belum memasang. **Jangan bangun jalur ketiga** |
@@ -184,16 +185,62 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
 
 1. **Urus akun Play Store atas nama yayasan sekarang.** Nomor D-U-N-S bisa makan waktu
    sampai 30 hari; ini jalur kritis terpanjang dan tidak bergantung pada kode apa pun.
-2. **Bangun jalur masuk token di API** (OAuth2 PKCE ke Akun SQ + `Bearer` untuk rute
-   pegawai). Ini menyentuh autentikasi, jadi lewat review independen. Tanpa ini tidak
-   ada aplikasi yang bisa dibuat.
+2. ~~**Bangun jalur masuk token di API.**~~ **Selesai 14-15 Desember 2026:** API menerima
+   sesi lewat `Authorization: Bearer` (MOBILE-001, PR #477), dan serah terima sign-in dari
+   Akun SQ ke aplikasi sudah ada (MOBILE-002). Keduanya mati sampai
+   `MOBILE_APP_REDIRECT_URI` diisi di `final.env`.
 
-   **Nama cookie berbeda antara lokal dan production (SEC-11).** Token sesi tidak pernah
-   ada di badan respons, jadi klien non-peramban hanya bisa mengambilnya dari `Set-Cookie`
-   pada `/auth/login` atau `/auth/callback`. Namanya `__Host-hcis_session` di production
-   dan `hcis_session` pada pengembangan lokal tanpa HTTPS. Klien yang dibangun dan diuji
-   lokal lalu membaca `hcis_session` saja akan **diam-diam kehilangan kredensial** di
-   production — tanpa galat, tanpa 4xx. Baca nama mana pun yang ada, jangan salah satu saja.
+   Yang masih terbuka dari MOBILE-002, harus diputuskan **sebelum `MOBILE_APP_REDIRECT_URI`
+   diisi di production** — tanpa kunci itu kedua rute menjawab 404:
+
+   - **M-08 — sisi server selesai 15 Desember 2026, menunggu verifikasi ujung ke ujung.**
+     Sesi yang tidak punya peramban menyimpan ID token-nya sendiri, terenkripsi di
+     `auth_sessions` dengan `AUTH_ENCRYPTION_KEY` (migration `0198`), dan logout membacanya di
+     statement yang mencabut sesi itu lalu menghapusnya. ID token tidak disimpan di perangkat
+     **di antara** masuk dan keluar — itu yang berubah dari rencana semula, yang akan
+     mengembalikannya ke aplikasi di `/auth/mobile/exchange`.
+
+     Dua hal yang **tidak** benar dan sempat tertulis di sini: ID token tetap sampai ke aplikasi
+     **saat logout**, karena ia ada di query `logoutUrl` yang dikembalikan `/auth/logout` —
+     persis seperti jalur peramban. Dan klien native mengendalikan header-nya sendiri, jadi ia
+     bisa mengirim cookie ID token (`__Host-hcis_oidc_id_token` di production) yang menang atas
+     hint tersimpan; Akun SQ tetap
+     memverifikasi tanda tangan dan audience, jadi yang bisa disodorkan hanyalah token yang
+     memang sudah dipegangnya.
+
+     **Kewajiban sisi aplikasi, dan satu-satunya yang membuat celah ini benar-benar tertutup:**
+     aplikasi harus membuka `logoutUrl` itu **di peramban sistem** (Custom Tab / `ACTION_VIEW`),
+     bukan di WebView dalam aplikasi dan bukan diambil dengan HTTP client-nya sendiri. Sesi Akun
+     SQ ada di peramban sistem; kalau `logoutUrl` dibuka di tempat lain, sesi itu tetap hidup dan
+     M-08 tetap terbuka — hanya saja semua orang mengira sudah tertutup.
+
+     Dua hal yang harus diverifikasi di staging sebelum dinyalakan: **(a)** umur ID token di
+     Keycloak biasanya menit sedangkan sesi HCIS 8 jam, jadi pastikan logout dengan hint berumur
+     beberapa jam benar-benar mengakhiri sesi, bukan memunculkan layar konfirmasi; **(b)**
+     `post_logout_redirect_uri` masih URL web HCIS, bukan skema aplikasi, jadi setelah logout
+     Custom Tab mendarat di halaman web dan tidak menutup sendiri — itu UX yang belum dipikirkan.
+
+     Sesi peramban tetap memakai cookie-nya dan tidak berubah.
+   - **M-09 (DRAFT)** — skema aplikasi tidak dimiliki siapa pun, jadi PKCE menutup penyadapan
+     tapi tidak menutup aplikasi jahat yang **memulai** alurnya sendiri dengan tantangannya
+     sendiri. Bila sesi Akun SQ korban masih hidup di peramban sistem, alurnya selesai tanpa
+     interaksi (korban hanya melihat jendela peramban berkedip). Yang benar-benar menutup:
+     Android App Links / iOS Universal Links, yaitu target `https` yang diverifikasi lewat
+     `assetlinks.json` / `apple-app-site-association` dan tidak bisa diklaim aplikasi lain —
+     tapi validasi `MOBILE_APP_REDIRECT_URI` saat ini melarang `https` sama sekali. Alternatif
+     lebih murah: Akun SQ menampilkan layar persetujuan untuk client seluler, sehingga alurnya
+     tidak pernah selesai tanpa interaksi. Pilihan ketiga: diterima sebagai risiko.
+   - **M-10 (DRAFT)** — penjaga `Sec-Fetch-Site` harus diuji di perangkat nyata (Android Custom
+     Tab, iOS `ASWebAuthenticationSession`) sebelum dinyalakan. Aplikasi **wajib** memakai
+     keduanya, tanpa meneruskan referrer dan tanpa WebView di dalam aplikasi: kalau peramban
+     melaporkan `cross-site`, setiap sign-in gagal dengan 400 dan itu tidak akan terlihat sampai
+     pengguna pertama mencoba.
+
+   **Nama cookie berbeda antara lokal dan production (SEC-11).** Aplikasi menerima token lewat
+   serah terima MOBILE-002, bukan dari cookie. Klien lain yang mengambil sesi dari `Set-Cookie`
+   harus tahu namanya `__Host-hcis_session` di production dan `hcis_session` pada pengembangan
+   lokal tanpa HTTPS. Klien yang membaca `hcis_session` saja akan **diam-diam kehilangan
+   kredensial** di production.
 3. Ukur dua hal di §6 butir 1 dan 2 di Mi8.
 4. Kepala HCM memutuskan §7, terutama M-04 (isi R1).
 5. Tulis `MOBILE-IMPL-001` untuk R1 Android saja. Tidak ada kode sebelum itu.

@@ -335,6 +335,103 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
+  # MOBILE-002: sign-in for the native app. Both answer 404 until MOBILE_APP_REDIRECT_URI is set.
+  /auth/mobile/start:
+    get:
+      tags: [Session]
+      operationId: startMobileSignIn
+      summary: Begin sign-in for the native app
+      description: >-
+        Opened by the app in the system browser, never by a web page: a request that reports any
+        Sec-Fetch-Site other than `none` is refused. Redirects to Akun SQ and parks the app's PKCE
+        challenge in a cookie bound to this sign-in. The callback then hands back a one-time code
+        instead of setting a session cookie.
+      parameters:
+        - name: code_challenge
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{43}$'
+          description: Base64url SHA-256 of the app's code verifier.
+        - name: code_challenge_method
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [S256]
+      responses:
+        '302':
+          description: Redirect to Akun SQ
+        '400':
+          description: Missing or malformed challenge, or not opened by the app
+        '404':
+          description: App sign-in is not configured on this environment
+        '503':
+          description: Akun SQ unreachable
+
+  /auth/mobile/exchange:
+    post:
+      tags: [Session]
+      operationId: exchangeMobileHandoffCode
+      summary: Trade a one-time code for the session token
+      description: >-
+        Called by the app over its own connection. The code is single-use, dies two minutes after
+        it is issued, and is refused without the verifier behind the challenge sent at start, so an
+        app that merely intercepted the redirect cannot redeem it. The token returned is the same
+        session token the `hcis_session` cookie would carry; the app sends it as `SessionBearer`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, code_verifier]
+              properties:
+                code:
+                  type: string
+                code_verifier:
+                  type: string
+                  pattern: '^[A-Za-z0-9\-._~]{43,128}$'
+      responses:
+        '200':
+          description: The session, with the token the app stores
+        '401':
+          description: Unknown, spent, expired or wrongly verified code
+        '404':
+          description: App sign-in is not configured on this environment
+
+  # AUTH-016: called by Akun SQ, server to server, never by a browser.
+  /auth/oidc/backchannel-logout:
+    post:
+      tags: [Session]
+      operationId: receiveBackchannelLogout
+      summary: End the HCIS sessions of an Akun SQ session that has ended
+      description: >-
+        OpenID Connect Back-Channel Logout 1.0. Ends exactly the HCIS sessions created from the Akun
+        SQ session named by the token's `sid`; other devices of the same person are untouched. The
+        signed token is the only credential. Repeating a call is harmless.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [logout_token]
+              properties:
+                logout_token:
+                  type: string
+      responses:
+        '200':
+          description: Accepted, whether or not a session was still open
+        '400':
+          description: Missing, malformed, wrongly signed, expired, or sid-less logout token
+        '404':
+          description: Akun SQ sign-in is not enabled on this environment
+        '503':
+          description: Akun SQ signing keys could not be read
+
   /auth/launcher:
     get:
       tags: [Session]
@@ -356,6 +453,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AppLauncher'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /auth/sesi:
+    get:
+      tags: [Session]
+      operationId: getSessionIdentity
+      summary: The account this browser is signed in as, for a refusal screen
+      description: >-
+        SQ Suite app-shell rule ("Wajib untuk aplikasi baru"): a refusal screen must name the
+        account it is refusing. Reads the session cookie and nothing else — no Application Access
+        check and no permission check — so it still answers while every other route is refusing.
+        The SQ-GATE per-request check still applies, so it never names an account whose Akun SQ
+        session has been replaced. Carries no NIP, NIK or e-mail address.
+      responses:
+        '200':
+          description: Display name and Akun SQ username of the session behind the cookie
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [displayName, username, directoryName]
+                properties:
+                  displayName:
+                    type: string
+                    description: >-
+                      For the refusal screen, which is allowed to name the account it refuses:
+                      the employee's name, or the local part of the account e-mail when there is
+                      no employee record.
+                  username:
+                    type: string
+                    nullable: true
+                    description: >-
+                      `preferred_username` of the Akun SQ session. Null for a local sign-in and
+                      for sessions created before migration 0203.
+                  directoryName:
+                    type: string
+                    nullable: true
+                    description: >-
+                      The employee's own name, and null when there is none. SQ-GATE section 5
+                      forbids the one-time account-changed notice from showing a username, an
+                      e-mail, a NIP or a NIK, so the notice reads this field and no other.
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
@@ -3750,6 +3892,111 @@ paths:
         '429': { description: ACTIVATION_INVITE_RATE_LIMITED }
         '502': { description: SQ Hub answered for another realm or employee }
         '503': { description: SQ_HUB_UNAVAILABLE }
+  /admin/access/accounts/{accountId}/activation-link:
+    post:
+      tags: [Employees]
+      operationId: createAccountActivationLink
+      summary: Mint one Akun SQ activation link for HC to send over WhatsApp (AUTH-003-WA)
+      description: >
+        The fallback when the activation e-mail does not arrive. OIDC mode only, EMPLOYEE accounts in
+        status invited whose Akun SQ already exists (send the invitation first) and whose WhatsApp
+        number is on file. Requires access.manage. HCIS asks SQ Hub (HUB-IMPL-027) for the link; the
+        token, the password page and the write to Keycloak all live in Akun SQ. The link is single use,
+        expires in expiresInHours, and retires any earlier link for that account. HCIS keeps nothing.
+        Owner decision 22 Dec 2026: HCIS sends the link itself, over Kirim, to the employee's WhatsApp
+        number — one employee per call, never a batch. On that path the response carries NO link and no
+        message: the link is a credential, and nobody but the employee ever holds it. url and message
+        appear only when delivery is manual, i.e. the send did not happen and reason says why. The
+        message text, link included, is held in Kirim's own message store for as long as Kirim keeps
+        it — that is the one place outside Akun SQ where a live link rests.
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201':
+          description: >
+            Whether the link was sent, when it expires, and the masked number. On the manual fallback
+            only, the link and the ready-to-send message as well.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delivery, expiresAt, expiresInHours, maskedPhone]
+                properties:
+                  delivery:
+                    type: string
+                    enum: [handed_to_kirim, manual]
+                    description: >
+                      handed_to_kirim = Kirim accepted the message into its queue (HTTP 202) and no
+                      link is returned. Deliberately not "sent": whether it reaches the employee's
+                      WhatsApp is not visible from HCIS, and Kirim drops a message it cannot deliver
+                      before expiresAt without telling anyone.
+                  expiresAt: { type: string, format: date-time }
+                  expiresInHours: { type: integer }
+                  maskedPhone: { type: string }
+                  url:
+                    type: string
+                    format: uri
+                    description: Manual fallback only. A credential — never log, audit or store it.
+                  message:
+                    type: string
+                    description: Manual fallback only. The WhatsApp text for HC to paste; contains the link.
+                  reason:
+                    type: string
+                    description: Manual fallback only. Why the message was not sent, for HC to read.
+                  reasonCode:
+                    type: string
+                    enum: [WHATSAPP_DRY_RUN, WHATSAPP_NOT_ALLOWLISTED, WHATSAPP_REJECTED, WHATSAPP_UNAVAILABLE]
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Precondition failed or Akun SQ refused (code says which: AKUN_SQ_NOT_PREPARED, EMPLOYEE_PHONE_MISSING, ACCOUNT_NOT_INVITED, PASSWORD_ALREADY_SET, ...)' }
+        '503': { description: 'SQ_HUB_UNAVAILABLE or ACTIVATION_LINK_UNCONFIGURED' }
+  /admin/access/accounts/{accountId}/mail-deliveries:
+    get:
+      tags: [Employees]
+      operationId: readAccountMailDeliveries
+      summary: Read Akun SQ's own record of the e-mails sent to this account (HUB-IMPL-028)
+      description: >
+        Why an activation e-mail did or did not arrive, without opening cPanel. Requires
+        access.manage. HCIS stores nothing of this: it forwards Akun SQ's delivery log, which already
+        holds the address masked and never the link or its token. An account with no Akun SQ identity,
+        an HCIS that is not wired to Akun SQ, and an Akun SQ that does not answer all give 200 with an
+        empty list; mode says which (none = the account has no Akun SQ identity yet; unavailable =
+        HCIS is not wired to Akun SQ or it did not answer; keycloak = the mail still goes through Akun
+        SQ, so only the hand-off is known; smtp or log = Akun SQ sent it itself and the mail server's
+        reply is recorded). Ten newest per account, no paging (ENG-LIST-001 exception: a per-account
+        diagnostic read, not a growing list).
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The newest deliveries for this account, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mode, deliveries]
+                properties:
+                  mode: { type: string, enum: [smtp, keycloak, log, none, unavailable] }
+                  deliveries:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, toMasked, transport, status, serverReply, errorCode, occurredAt]
+                      properties:
+                        id: { type: string }
+                        kind: { type: string, enum: [activation, email_verification, test] }
+                        toMasked: { type: string }
+                        transport: { type: string, enum: [smtp, keycloak, log] }
+                        status: { type: string, enum: [sent, rejected, failed, handed_to_keycloak] }
+                        serverReply: { type: string, nullable: true }
+                        errorCode: { type: string, nullable: true }
+                        occurredAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /admin/employee-imports:
     get:
       tags: [Employees]

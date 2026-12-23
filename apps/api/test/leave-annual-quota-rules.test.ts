@@ -168,3 +168,118 @@ describe("LEAVE-012 term rule versions", () => {
     ]);
   });
 });
+
+/**
+ * LEAVE-012 §1, owner decision 17 December 2026: the 6-6 rule starts with the semester already
+ * running (1 July 2026, the first half-year boundary at or before that day), not in 2027. 2026 is
+ * then the first year that holds both rules, which is what these pin.
+ */
+describe("LEAVE-012 the semester rule from the running semester (2026-07-01)", () => {
+  const NOW_RULES: AnnualLeaveQuotaRule[] = [
+    { effectiveFrom: "1900-01-01", scheme: "QUARTER", periodLimitDays: 3 },
+    { effectiveFrom: "2026-07-01", scheme: "SEMESTER", periodLimitDays: 6 },
+  ];
+  const employee = { employmentStartedOn: "2015-09-01" };
+
+  it("lays 2026 out under both rules: three-month terms until June, one semester from July", () => {
+    const december = calculateAnnualLeaveYearView({
+      ...employee,
+      referenceDate: "2026-12-17",
+      quotaRules: NOW_RULES,
+    });
+    expect(december).toMatchObject({
+      quotaScheme: "SEMESTER",
+      currentPeriodKey: "JUL_DEC",
+      currentPeriodLimitDays: 6,
+      availableNowDays: 6,
+    });
+    // The closed first half keeps the terms it was recorded under, so the screen never claims the
+    // employee had a six-day semester in a half year that was governed by three-month terms.
+    expect(december.periods.map((period) => [period.key, period.allocationDays])).toEqual([
+      ["JAN_MAR", 3],
+      ["APR_JUN", 3],
+      ["JUL_DEC", 6],
+    ]);
+    // The year still holds exactly the 12-day annual right (DRAFT Q-6).
+    expect(december.eligiblePeriodAllocationDaysInYear).toBe(12);
+    // And it agrees with how the ledger divides the same year.
+    expect(annualLedgerPeriods(2026, NOW_RULES).map((period) => [period.key, period.allocationDays])).toEqual(
+      december.periods.map((period) => [period.key, period.allocationDays]),
+    );
+  });
+
+  it("reads a leave date before 1 July 2026 under the three-month rule it was recorded with", () => {
+    const march = calculateAnnualLeaveYearView({
+      ...employee,
+      referenceDate: "2026-03-10",
+      quotaRules: NOW_RULES,
+    });
+    expect(march).toMatchObject({
+      quotaScheme: "QUARTER",
+      currentPeriodKey: "JAN_MAR",
+      currentPeriodLimitDays: 3,
+    });
+  });
+
+  it("gives nobody a day back and takes nobody's away: a semester reads both its quarters", () => {
+    const used = calculateAnnualLeaveYearView({
+      ...employee,
+      referenceDate: "2026-12-17",
+      // Three days used in Juli-September under the old terms still count, once.
+      usedDaysByQuarter: { JUL_SEP: 3 },
+      quotaRules: NOW_RULES,
+    });
+    expect(used.availableNowDays).toBe(3);
+    // Under the three-month rule the same day held 3 days in Oktober-Desember, so the change can
+    // only add: six minus what the half year already used is never less than three minus nothing.
+    const asQuarters = calculateAnnualLeaveYearView({
+      ...employee,
+      referenceDate: "2026-12-17",
+      usedDaysByQuarter: { JUL_SEP: 3 },
+      quotaRules: [NOW_RULES[0]!],
+    });
+    expect(used.availableNowDays).toBeGreaterThanOrEqual(asQuarters.availableNowDays);
+  });
+
+  it("refuses a request over the semester limit and accepts one inside it", () => {
+    const base = {
+      entitlementGroup: "non_education" as const,
+      employmentStartedOn: employee.employmentStartedOn,
+      submittedOn: "2026-12-17",
+      leaveStartOn: "2026-12-24",
+      leaveEndOn: "2026-12-31",
+      semesterEffectiveFrom: NOW_RULES,
+    };
+    expect(validateAnnualLeaveRequest({ ...base, requestedWorkingDays: 6 })).toMatchObject({
+      periodKey: "JUL_DEC",
+      periodLimitDays: 6,
+      availableDaysBeforeRequest: 6,
+      availableDaysAfterRequest: 0,
+    });
+    // Four days already used: the old rule would have refused two more in Oktober-Desember.
+    expect(
+      validateAnnualLeaveRequest({ ...base, requestedWorkingDays: 2, usedDaysByQuarter: { OCT_DEC: 4 } }),
+    ).toMatchObject({ availableDaysBeforeRequest: 2, availableDaysAfterRequest: 0 });
+    expect(() =>
+      validateAnnualLeaveRequest({ ...base, requestedWorkingDays: 1, usedDaysByQuarter: { OCT_DEC: 6 } }),
+    ).toThrow(AnnualLeaveRequestPolicyError);
+  });
+
+  it("posts no extra right when a half year that already accrued 3 + 3 becomes one semester", () => {
+    // The two three-month rights of Juli-Desember 2026 add up to the semester's six, so reading
+    // the ledger after the change posts nothing (spec Q-5).
+    const postings = planAnnualLedgerPosting({
+      year: 2026,
+      today: "2026-12-17",
+      employmentStartedOn: employee.employmentStartedOn,
+      semesterEffectiveFrom: NOW_RULES,
+      totals: {
+        JAN_MAR: { ACCRUAL: 3, EXPIRY: -3 },
+        APR_JUN: { ACCRUAL: 3, EXPIRY: -3 },
+        JUL_SEP: { ACCRUAL: 3 },
+        OCT_DEC: { ACCRUAL: 3 },
+      },
+    });
+    expect(postings).toEqual([]);
+  });
+});

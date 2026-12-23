@@ -42,6 +42,10 @@ export function canAccessAdminPath(session: AuthSession | null, path: string): b
     "leave.configuration.manage", "payslips.import", "attendance.devices.read",
     "attendance.schedule.manage", "attendance.policy.manage", "attendance.clarification.manage", "attendance.reports.read", "attendance.overtime.manage", "attendance.shift_swap.manage",
     "attendance.calculation.run",
+    // AUTH-MON-001: kalau kelak ada peran yang hanya memegang kunci baca ini, cangkang admin
+    // memulangkannya ke "/" sebelum butir menunya sempat tampil. Sama persis dengan cacat yang
+    // sudah dua kali dicatat di bawah untuk ORG-011 dan PAY-003.
+    "activation.monitor.read",
     // ORG-011: the catalog permissions are HC-only and belong to no other bundle, so without
     // them here the shell bounced an account that holds only the catalog straight back to the
     // home page and the menu entry below could never be reached. Same defect PAY-003 hit.
@@ -207,6 +211,12 @@ export function canAccessAdminPath(session: AuthSession | null, path: string): b
   // ORG-012: HC-only; Super Admin legacy compatibility never carries committees.*.
   if (path === "/admin/committees") return hasPermission(session, "committees.read");
   if (path === "/admin/access") return hasPermission(session, "access.manage");
+  // AUTH-MON-001: pantauan aktivasi berdiri di balik izin yang sama dengan Akun & Akses.
+  // AUTH-MON-001 (keputusan owner 22 Des 2026): Kepala HC melihat pantauan aktivasi tanpa
+  // memegang access.manage, yang juga membuka pengiriman aktivasi dan pengelolaan akses.
+  // Satu kunci, sama persis dengan rutenya. Administrator HC memegangnya lewat migrasi 0204, dan
+  // akun break-glass lewat ADMIN_PERMISSIONS.
+  if (path === "/admin/access/aktivasi") return hasPermission(session, "activation.monitor.read");
   return false;
 }
 

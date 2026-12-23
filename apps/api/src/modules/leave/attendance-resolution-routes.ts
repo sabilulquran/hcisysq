@@ -197,7 +197,7 @@ async function requireHcPermission(db: Pool | PoolClient, principal: AuthPrincip
     throw new AttendanceResolutionRouteError(
       403,
       "ATTENDANCE_RESOLUTION_FORBIDDEN",
-      "Akun ini tidak memiliki penugasan Human Capital aktif pada scope organisasi.",
+      "Akun ini tidak memiliki penugasan Human Capital yang berlaku untuk seluruh organisasi.",
     );
   }
 }
@@ -226,7 +226,7 @@ async function loadWorkingCalendar(
     throw new AttendanceResolutionRouteError(
       409,
       "LEAVE_CALENDAR_NOT_CONFIGURED",
-      "Kalender hari kerja belum dikonfigurasi.",
+      "Kalender hari kerja belum diatur.",
     );
   }
   return { workingWeekdays, exceptions: exceptions.rows };

@@ -344,10 +344,10 @@ async function copyTripChain(db: Queryable, tripId: string): Promise<ChainStep[]
   const chain: ChainStep[] = [];
   for (const row of found.rows) {
     if (row.status !== "active" || row.scope !== "MANAGED") {
-      throw new TripAdvanceError(409, "APPROVER_NOT_ACTIVE", "Rantai approval berisi approver yang tidak aktif.");
+      throw new TripAdvanceError(409, "APPROVER_NOT_ACTIVE", "Salah satu penyetuju pengajuan ini tidak aktif. Hubungi Human Capital.");
     }
     if (row.accountStatus !== "active") {
-      throw new TripAdvanceError(409, "APPROVER_ACCOUNT_NOT_READY", `Akun approver ${row.name} belum aktif.`);
+      throw new TripAdvanceError(409, "APPROVER_ACCOUNT_NOT_READY", `Akun penyetuju ${row.name} belum aktif.`);
     }
     if (seen.has(row.employeeId)) continue;
     seen.add(row.employeeId);
@@ -1001,9 +1001,9 @@ export async function registerTripAdvanceRoutes(
         [params.data.stepId],
       );
       const current = found.rows[0];
-      if (!current) throw new TripAdvanceError(404, "APPROVAL_STEP_NOT_FOUND", "Tahap approval tidak ditemukan.");
+      if (!current) throw new TripAdvanceError(404, "APPROVAL_STEP_NOT_FOUND", "Tahap persetujuan tidak ditemukan.");
       if (current.approverEmployeeId !== actor.id) {
-        throw new TripAdvanceError(403, "APPROVAL_FORBIDDEN", "Tahap approval ini bukan milik akun Anda.");
+        throw new TripAdvanceError(403, "APPROVAL_FORBIDDEN", "Tahap persetujuan ini bukan milik akun Anda.");
       }
       const all = await client.query<LeaveApprovalStepState>(
         `SELECT id, step_order AS "order", status FROM trip_advance_approval_steps WHERE advance_id = $1 ORDER BY step_order ASC`,

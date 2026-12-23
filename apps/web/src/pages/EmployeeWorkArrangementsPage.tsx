@@ -245,8 +245,7 @@ export function EmployeeWorkArrangementsPage() {
         <p className="sq-eyebrow text-brand-primary-deep">Waktu &amp; Kehadiran</p>
         <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Tugas Luar, WFH &amp; Ubah Jadwal</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Ajukan tugas di luar lokasi kerja, bekerja dari rumah atau lokasi lain, atau ubah shift Anda. Atasan langsung lalu
-          approver unit menyetujui. Yang disetujui menjelaskan hari tanpa scan di rekap kehadiran; jam absen tidak diisi otomatis.
+          Ajukan tugas di luar lokasi kerja, bekerja dari rumah atau lokasi lain, atau ubah shift Anda. Atasan langsung lalu penyetuju unit menyetujui. Yang disetujui menjelaskan hari tanpa scan di rekap kehadiran; jam absen tidak diisi otomatis.
         </p>
         {/* ATT-006-UX3: dua layar ini mudah tertukar. "Ubah jadwal" di sini mengubah jadwal Anda
             sendiri; menukarnya dengan jadwal rekan adalah Tukar Shift. */}

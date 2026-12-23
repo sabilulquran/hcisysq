@@ -92,7 +92,7 @@ export async function loadPembinaThreshold(db: Queryable, date: string): Promise
   if (!row) {
     throw new LoanApprovalPolicyError(
       "LOAN_APPROVAL_POLICY_NOT_CONFIGURED",
-      "Ambang persetujuan Pembina belum dikonfigurasi. Hubungi Human Capital.",
+      "Ambang persetujuan Pembina belum diatur. Hubungi Human Capital.",
     );
   }
   return toRupiah(row.threshold);

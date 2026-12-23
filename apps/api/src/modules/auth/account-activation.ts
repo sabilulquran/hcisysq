@@ -88,7 +88,7 @@ function invalidActivationLink(): AccountActivationError {
   return new AccountActivationError(
     410,
     "ACTIVATION_LINK_INVALID",
-    "Link aktivasi tidak berlaku atau sudah kedaluwarsa. Minta link aktivasi baru kepada administrator.",
+    "Tautan aktivasi tidak berlaku atau sudah kedaluwarsa. Minta tautan aktivasi baru kepada administrator.",
   );
 }
 
@@ -160,35 +160,35 @@ export class AccountActivationService {
       );
       const account = accountResult.rows[0];
       if (!account) {
-        throw new AccountActivationError(404, "ACCOUNT_NOT_FOUND", "Account tidak ditemukan.");
+        throw new AccountActivationError(404, "ACCOUNT_NOT_FOUND", "Akun tidak ditemukan.");
       }
       await assertAccountManagementTarget(client, actor, accountId);
       if (account.principalType === "SUPER_ADMIN") {
         throw new AccountActivationError(
           403,
           "SUPER_ADMIN_ACTIVATION_PROTECTED",
-          "Aktivasi Super Admin tidak menggunakan alur undangan account biasa.",
+          "Aktivasi Super Admin tidak menggunakan alur undangan akun biasa.",
         );
       }
       if (account.status !== "invited") {
         throw new AccountActivationError(
           409,
           "ACCOUNT_NOT_INVITED",
-          "Link aktivasi hanya dapat diterbitkan untuk account yang masih berstatus invited.",
+          "Tautan aktivasi hanya dapat dibuat untuk akun yang belum diaktifkan.",
         );
       }
       if (account.passwordHash) {
         throw new AccountActivationError(
           409,
           "ACCOUNT_ALREADY_ACTIVATED",
-          "Account sudah pernah diaktifkan. Gunakan alur pemulihan kata sandi untuk mengganti kredensial.",
+          "Akun ini sudah punya kata sandi, jadi tautan aktivasi tidak dibuat.",
         );
       }
       if (account.principalType === "EMPLOYEE" && account.employeeStatus !== "active") {
         throw new AccountActivationError(
           409,
           "EMPLOYEE_NOT_ACTIVE",
-          "Account pegawai hanya dapat diaktivasi ketika employee masih aktif.",
+          "Akun pegawai hanya dapat diaktifkan selama pegawainya masih aktif.",
         );
       }
 

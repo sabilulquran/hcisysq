@@ -68,7 +68,7 @@ async function readJson<T>(response: Response): Promise<T> {
     if (!response.ok) {
       throw new AdminApiError(response.status, "UNEXPECTED_RESPONSE", "Permintaan gagal diproses.");
     }
-    throw new AdminApiError(response.status, "UNEXPECTED_RESPONSE", "Jawaban server tidak dikenali.");
+    throw new AdminApiError(response.status, "UNEXPECTED_RESPONSE", "Jawaban HCIS tidak dikenali. Muat ulang halaman.");
   }
   if (!response.ok) {
     const problem = (body ?? {}) as { code?: string; message?: string };

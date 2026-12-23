@@ -177,6 +177,8 @@ describe("SEC-05 login bound to the starting browser", () => {
   it("sets a short-lived HttpOnly cookie named by the state hash when sign-in starts", async () => {
     const { response } = await inject("/auth/oidc/start");
     const state = new URL(String(response.headers.location)).searchParams.get("state")!;
+    // SQ-GATE section 4.3: an ORDINARY start arms no loop guard. It settles no session, so a
+    // witness planted here would cover a session row the gate has already moved past.
     expect(setCookies(response.headers["set-cookie"])).toEqual([
       `${cookieName(state)}=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`,
     ]);

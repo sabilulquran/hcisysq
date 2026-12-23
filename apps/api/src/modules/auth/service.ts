@@ -2,10 +2,19 @@ import { randomUUID } from "node:crypto";
 
 import type { Pool } from "pg";
 import { loadEmploymentAccessState } from "./employment-access.js";
+import {
+  currentGateContext,
+  GATE_CHANGED_CODE,
+  GATE_NEEDS_CHECK_CODE,
+  GateCookieWriter,
+  gateOutcome,
+} from "./gate.js";
+import { mobileFlowCookieName } from "./mobile-handoff.js";
 import { resolveAuthorizationContext, resolveSessionAuthorization } from "./permissions.js";
 
 import {
   decryptSecret,
+  encryptSecret,
   generateSessionToken,
   hashPassword,
   hashRecoveryCode,
@@ -79,6 +88,8 @@ interface SessionRow {
   email: string;
   principalType: PrincipalType;
   expiresAt: Date;
+  /** SQ-GATE: the Akun SQ session this one was born from; NULL before AUTH-016 and for local logins. */
+  oidcSid: string | null;
 }
 
 interface RateState {
@@ -122,6 +133,8 @@ export class AuthError extends Error {
 export class AuthService {
   private readonly attempts = new Map<string, RateState>();
   private readonly sessionTtlSeconds: number;
+  /** SQ-GATE §3: the gate's four cookies, written with this service's own `Secure` decision. */
+  readonly gateCookies: GateCookieWriter;
 
   getAuthorizationContext(principal: AuthPrincipal) {
     return resolveAuthorizationContext(this.pool, principal);
@@ -137,13 +150,17 @@ export class AuthService {
     private readonly encryptionKey: string,
     sessionTtlHours: number,
     private readonly secureCookies: boolean,
+    /** SQ-GATE §3: `HCIS_GATE_COOKIE_NAME`; one name per environment, never `__Host-`. */
+    gateCookieName?: string,
   ) {
     this.sessionTtlSeconds = sessionTtlHours * 60 * 60;
+    this.gateCookies = new GateCookieWriter(secureCookies, gateCookieName);
   }
 
   async login(input: LoginInput, context: RequestContext): Promise<{
     session: AuthSessionResult;
     setCookie: string;
+    token: string;
   }> {
     const email = input.email.trim().toLowerCase();
     const rateKey = `${context.ipAddress ?? "unknown"}|${email}`;
@@ -193,7 +210,11 @@ export class AuthService {
     accountId: string,
     context: RequestContext,
     auditEvent = "auth.session.created",
-  ): Promise<{ session: AuthSessionResult; setCookie: string }> {
+    /** AUTH-016: the Akun SQ session this sign-in came from; null when there is none. */
+    oidcSid: string | null = null,
+    /** The Akun SQ username, shown on the refusal screen beside the display name. */
+    oidcUsername: string | null = null,
+  ): Promise<{ session: AuthSessionResult; setCookie: string; token: string }> {
     const account = await this.findAccountById(accountId);
     if (!account || account.status !== "active") {
       throw new AuthError(403, "ACCOUNT_INACTIVE", "Akun HCIS tidak aktif.");
@@ -204,7 +225,7 @@ export class AuthService {
       await this.audit("auth.login.employment_ended", context, account.id, account.email);
       throw new AuthError(403, "EMPLOYMENT_ENDED", "Hubungan kerja sudah berakhir, sehingga akun HCIS tidak aktif.");
     }
-    return this.createSession(account, context, auditEvent);
+    return this.createSession(account, context, auditEvent, oidcSid, oidcUsername);
   }
 
   async getSession(token: string | null): Promise<AuthSessionResult | null> {
@@ -217,7 +238,8 @@ export class AuthService {
           a.id AS "accountId",
           a.email,
           a.principal_type AS "principalType",
-          s.expires_at AS "expiresAt"
+          s.expires_at AS "expiresAt",
+          s.oidc_sid AS "oidcSid"
         FROM auth_sessions s
         JOIN accounts a ON a.id = s.account_id
         WHERE s.token_hash = $1
@@ -232,6 +254,8 @@ export class AuthService {
 
     const row = result.rows[0];
     if (!row) return null;
+
+    await this.assertGate(token, row.oidcSid);
 
     await this.pool.query(
       `UPDATE auth_sessions SET last_seen_at = now() WHERE id = $1`,
@@ -248,10 +272,149 @@ export class AuthService {
     };
   }
 
-  async logout(token: string | null, context: RequestContext): Promise<void> {
-    if (!token) return;
+  /**
+   * SQ-GATE (HUB-IMPL-025 §4.3). Every route in HCIS resolves its session through getSession, so
+   * this is the one place the check lives: no route can forget it, and none has to remember it.
+   *
+   * It applies to cookie-borne browser sessions alone. A session resolved from anything else —
+   * the native app's bearer token (MOBILE-001/002), an ADMS device, the CLI, a background runner —
+   * has no browser behind it, therefore no `sq_gerbang` cookie to compare against, and is left
+   * exactly as it was.
+   */
+  private async assertGate(token: string, sessionSid: string | null): Promise<void> {
+    const gate = currentGateContext();
+    if (!gate || gate.browserSessionToken === null || gate.browserSessionToken !== token) return;
 
-    const result = await this.pool.query<{ accountId: string; email: string }>(
+    const outcome = gateOutcome(gate.cookies, sessionSid);
+    if (outcome.kind === "pass") {
+      if (outcome.recheckSuppressed) gate.onRecheckSuppressed?.();
+      return;
+    }
+
+    if (outcome.kind === "changed") {
+      // The browser holds another Akun SQ session now. This row is of no use to anyone again.
+      await this.revokeAndAudit(
+        "s.token_hash = $1",
+        [hashSessionToken(token)],
+        "auth.gate.session_revoked",
+        { ipAddress: gate.ipAddress, userAgent: gate.userAgent },
+      );
+      throw new AuthError(
+        401,
+        GATE_CHANGED_CODE,
+        "Akun SQ di peramban ini sudah berganti, sehingga sesi HCIS ini berakhir.",
+      );
+    }
+
+    // Nothing to compare yet: a session from before this release, or a browser that lost the
+    // shared cookie. The row is left alone; one silent check settles it.
+    throw new AuthError(
+      401,
+      GATE_NEEDS_CHECK_CODE,
+      "Sesi HCIS perlu dicocokkan dengan Akun SQ di peramban ini.",
+    );
+  }
+
+  /**
+   * SQ-GATE §4.2.4 and §4.2.5: the session this browser already held ends at every successful
+   * callback, whoever it belonged to, and its account identity is returned so the callback can
+   * tell whether the account actually changed (§5, the one-time notice). Returns null only when
+   * the token names no session row at all.
+   *
+   * **The row is matched without a "still alive" filter, deliberately.** On the ordinary path the
+   * gate check has already revoked this very row moments earlier — `GERBANG_BERUBAH` revokes, then
+   * sends the browser to the start route, and the callback arrives here afterwards. A filter on
+   * `revoked_at IS NULL AND expires_at > now()` would find nothing on exactly the journey §5
+   * exists for, and the person would silently become somebody else with no word of explanation.
+   * `revoked_at` keeps its first value, so the audit trail still says when the session really
+   * ended; only issuer and subject are read — never a name, an e-mail or a token.
+   */
+  async revokePreviousBrowserSession(
+    token: string,
+    context: RequestContext,
+  ): Promise<{ issuer: string | null; subject: string | null } | null> {
+    const result = await this.pool.query<{
+      accountId: string;
+      email: string;
+      issuer: string | null;
+      subject: string | null;
+    }>(
+      `
+        UPDATE auth_sessions s
+        SET revoked_at = COALESCE(s.revoked_at, now()),
+          oidc_id_token_ciphertext = NULL, oidc_id_token_iv = NULL, oidc_id_token_tag = NULL
+        FROM accounts a
+        WHERE s.account_id = a.id
+          AND s.token_hash = $1
+        RETURNING a.id AS "accountId", a.email,
+          a.identity_issuer AS "issuer", a.identity_subject AS "subject"
+      `,
+      [hashSessionToken(token)],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    await this.audit("auth.session.replaced_by_gate", context, row.accountId, row.email);
+    return { issuer: row.issuer, subject: row.subject };
+  }
+
+  /**
+   * SQ-GATE / app-shell rule: who this browser is signed in as, for the refusal screen. Display
+   * name and Akun SQ username only — never NIP or NIK, which the refusal screen must not show.
+   */
+  async getSessionIdentity(
+    token: string | null,
+  ): Promise<{ displayName: string; username: string | null; directoryName: string | null } | null> {
+    if (!token) return null;
+    const result = await this.pool.query<{ fullName: string | null; email: string; username: string | null }>(
+      `
+        SELECT e.full_name AS "fullName", a.email, s.oidc_username AS "username"
+        FROM auth_sessions s
+        JOIN accounts a ON a.id = s.account_id
+        LEFT JOIN employees e ON e.id = a.employee_id
+        WHERE s.token_hash = $1
+          AND s.revoked_at IS NULL
+          AND s.expires_at > now()
+          AND a.status = 'active'
+        LIMIT 1
+      `,
+      [hashSessionToken(token)],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    // Two different names, because two screens are allowed two different things.
+    //
+    // `displayName` is for the refusal screen, which exists to tell somebody which account is
+    // being refused: the app-shell rule lets it carry the username beside the name, and an
+    // account with no employee record (a board member, a super admin) still has to be named
+    // somehow, so the local part of the e-mail is the least revealing fallback left.
+    //
+    // `directoryName` is the employee's own name and nothing derived from anything else. It is
+    // null when there is none, because SQ-GATE §5 forbids the one-time notice from showing a
+    // username, an e-mail, a NIP or a NIK — so the notice would rather say nothing than
+    // substitute one of those.
+    const directoryName = row.fullName?.trim() || null;
+    return {
+      displayName: directoryName ?? (row.email.split("@")[0] || "Pengguna HCIS"),
+      username: row.username,
+      directoryName,
+    };
+  }
+
+  /**
+   * Ends a session, and returns the ID token it was created with, if it kept one. MOBILE-002 M-08:
+   * a session with no browser behind it stores that token here, because RP-initiated logout needs
+   * it and there is no cookie to carry it back.
+   */
+  async logout(token: string | null, context: RequestContext): Promise<string | null> {
+    if (!token) return null;
+
+    const result = await this.pool.query<{
+      accountId: string;
+      email: string;
+      ciphertext: string | null;
+      iv: string | null;
+      tag: string | null;
+    }>(
       `
         UPDATE auth_sessions s
         SET revoked_at = now()
@@ -259,13 +422,102 @@ export class AuthService {
         WHERE s.token_hash = $1
           AND s.account_id = a.id
           AND s.revoked_at IS NULL
-        RETURNING a.id AS "accountId", a.email
+        RETURNING a.id AS "accountId", a.email,
+          s.oidc_id_token_ciphertext AS "ciphertext",
+          s.oidc_id_token_iv AS "iv",
+          s.oidc_id_token_tag AS "tag"
       `,
       [hashSessionToken(token)],
     );
 
     const row = result.rows[0];
-    if (row) await this.audit("auth.logout", context, row.accountId, row.email);
+    if (!row) return null;
+    await this.audit("auth.logout", context, row.accountId, row.email);
+    if (!row.ciphertext || !row.iv || !row.tag) return null;
+
+    // Spent: the hint is worth nothing once the session is revoked, so it does not sit in the
+    // table — and in every backup of it — for the rest of the row's life. A separate statement,
+    // because UPDATE ... RETURNING hands back the new values, not the ones being replaced, and
+    // PostgreSQL 16 has no way to ask for the old ones.
+    try {
+      await this.pool.query(
+        `
+          UPDATE auth_sessions
+          SET oidc_id_token_ciphertext = NULL, oidc_id_token_iv = NULL, oidc_id_token_tag = NULL
+          WHERE token_hash = $1
+        `,
+        [hashSessionToken(token)],
+      );
+    } catch {
+      // Best effort, and deliberately silent. The session is already revoked; throwing here would
+      // answer the sign-out with a 500, so the caller never receives the logout URL and the Akun
+      // SQ session lives on — the very failure this hint exists to prevent. A hint left behind is
+      // dead data; a sign-out that half happened is not.
+    }
+
+    try {
+      return decryptSecret(
+        { ciphertext: row.ciphertext, iv: row.iv, tag: row.tag },
+        this.encryptionKey,
+      );
+    } catch {
+      // A key rotation leaves the old hint unreadable. The session is revoked either way; losing
+      // the hint only means Akun SQ is asked to end its own session without one.
+      return null;
+    }
+  }
+
+  /**
+   * AUTH-016: Akun SQ ended one of its sessions, so every HCIS session that came from it ends too.
+   * Only an exact `sid` matches: the same person's sessions on other devices, and sessions older
+   * than the column, are left alone. Repeating the call changes nothing.
+   */
+  async endSessionsOfOidcSid(sid: string, context: RequestContext): Promise<number> {
+    return this.revokeAndAudit("s.oidc_sid = $1", [sid], "auth.backchannel_logout", context);
+  }
+
+  /** `condition` is always one of the literals written above, never anything from a request. */
+  private async revokeAndAudit(
+    condition: string,
+    params: string[],
+    eventType: string,
+    context: RequestContext,
+  ): Promise<number> {
+    const result = await this.pool.query<{ accountId: string; email: string }>(
+      `
+        UPDATE auth_sessions s
+        SET revoked_at = now(),
+          oidc_id_token_ciphertext = NULL, oidc_id_token_iv = NULL, oidc_id_token_tag = NULL
+        FROM accounts a
+        WHERE s.account_id = a.id
+          AND s.revoked_at IS NULL
+          AND s.expires_at > now()
+          AND ${condition}
+        RETURNING a.id AS "accountId", a.email
+      `,
+      params,
+    );
+    for (const row of result.rows) await this.audit(eventType, context, row.accountId, row.email);
+    return result.rows.length;
+  }
+
+  /**
+   * MOBILE-002 M-08: keeps the ID token of a session that has no browser to hold it, encrypted
+   * like the MFA secret. What this buys is narrow and worth stating exactly: the token is not
+   * stored on the device BETWEEN sign-in and sign-out. It does reach the app at sign-out, inside
+   * the logout URL, exactly as it reaches a browser.
+   */
+  async rememberOidcIdToken(token: string, idToken: string): Promise<void> {
+    const encrypted = encryptSecret(idToken, this.encryptionKey);
+    await this.pool.query(
+      `
+        UPDATE auth_sessions
+        SET oidc_id_token_ciphertext = $2, oidc_id_token_iv = $3, oidc_id_token_tag = $4
+        WHERE token_hash = $1
+          AND revoked_at IS NULL
+      `,
+      [hashSessionToken(token), encrypted.ciphertext, encrypted.iv, encrypted.tag],
+    );
   }
 
   /**
@@ -293,7 +545,9 @@ export class AuthService {
     account: AccountRow,
     context: RequestContext,
     auditEvent: string,
-  ): Promise<{ session: AuthSessionResult; setCookie: string }> {
+    oidcSid: string | null = null,
+    oidcUsername: string | null = null,
+  ): Promise<{ session: AuthSessionResult; setCookie: string; token: string }> {
     const { token, hash } = generateSessionToken();
     const sessionId = randomUUID();
     const expiresAt = new Date(Date.now() + this.sessionTtlSeconds * 1000);
@@ -301,10 +555,10 @@ export class AuthService {
     await this.pool.query(
       `
         INSERT INTO auth_sessions (
-          id, account_id, token_hash, expires_at, ip_address, user_agent
-        ) VALUES ($1, $2, $3, $4, $5, $6)
+          id, account_id, token_hash, expires_at, ip_address, user_agent, oidc_sid, oidc_username
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
       `,
-      [sessionId, account.id, hash, expiresAt, context.ipAddress, context.userAgent],
+      [sessionId, account.id, hash, expiresAt, context.ipAddress, context.userAgent, oidcSid, oidcUsername],
     );
 
     await this.audit(auditEvent, context, account.id, account.email);
@@ -315,6 +569,8 @@ export class AuthService {
         expiresAt: expiresAt.toISOString(),
       },
       setCookie: this.buildSessionCookie(token),
+      // MOBILE-002: the mobile handoff needs the token itself; every other caller sends the cookie.
+      token,
     };
   }
 
@@ -414,9 +670,13 @@ export class AuthService {
     };
   }
 
+  /**
+   * SQ-GATE §3 `<prefix>_idt`: no Max-Age, so it lives and dies with the browser session like the
+   * session cookie it belongs to. HCIS keeps the name it has always had.
+   */
   buildOidcIdTokenCookie(idToken: string): string {
     const secure = this.secureCookies ? "; Secure" : "";
-    return `${oidcIdTokenCookieName(this.secureCookies)}=${idToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${this.sessionTtlSeconds}${secure}`;
+    return `${oidcIdTokenCookieName(this.secureCookies)}=${idToken}; Path=/; HttpOnly; SameSite=Lax${secure}`;
   }
 
   buildOidcStateCookie(stateHash: string, maxAgeSeconds: number): string {
@@ -433,14 +693,45 @@ export class AuthService {
     return readCookie(cookieHeader, oidcStateCookieName(stateHash, this.secureCookies)) === "1";
   }
 
+  /**
+   * MOBILE-002: marks a sign-in that the native app started, so the callback hands back a one-time
+   * code instead of a session cookie. Bound to the state hash exactly like the SEC-05 cookie, so it
+   * cannot leak from one sign-in into another.
+   */
+  buildMobileFlowCookie(stateHash: string, challenge: string, maxAgeSeconds: number): string {
+    const secure = this.secureCookies ? "; Secure" : "";
+    return `${mobileFlowCookieName(stateHash, this.secureCookies)}=${challenge}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
+  }
+
+  clearMobileFlowCookie(stateHash: string): string {
+    const secure = this.secureCookies ? "; Secure" : "";
+    return `${mobileFlowCookieName(stateHash, this.secureCookies)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+  }
+
+  /**
+   * The app's PKCE challenge, parked in the marker cookie so the callback needs no server state.
+   * A challenge is public in OAuth — it is the digest, never the verifier — so the cookie gives
+   * away nothing. Returns the raw value, cookie present but malformed included, so the callback
+   * can clear whatever is there.
+   */
+  readMobileFlowCookie(cookieHeader: string | undefined, stateHash: string): string | null {
+    return readCookie(cookieHeader, mobileFlowCookieName(stateHash, this.secureCookies)) ?? null;
+  }
+
   clearOidcIdTokenCookie(): string {
     const secure = this.secureCookies ? "; Secure" : "";
     return `${oidcIdTokenCookieName(this.secureCookies)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
   }
 
+  /**
+   * SQ-GATE §3: a browser-session cookie, with no Max-Age, exactly like the Keycloak identity
+   * cookie. Closing the browser drops both together, so the pair can no longer fall out of step —
+   * which is how one browser came to hold two live accounts on 18 December 2026. The server-side
+   * idle and maximum lifetimes are unchanged: `expires_at` still rules.
+   */
   private buildSessionCookie(token: string): string {
     const secure = this.secureCookies ? "; Secure" : "";
-    return `${sessionCookieName(this.secureCookies)}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${this.sessionTtlSeconds}${secure}`;
+    return `${sessionCookieName(this.secureCookies)}=${token}; Path=/; HttpOnly; SameSite=Lax${secure}`;
   }
 
   private assertRateLimit(key: string): void {

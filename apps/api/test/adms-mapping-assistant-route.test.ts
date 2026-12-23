@@ -38,12 +38,12 @@ function createPool(principalType: "SUPER_ADMIN" | "EMPLOYEE" = "SUPER_ADMIN") {
     if (sql.includes("WITH raw AS")) {
       return {
         rows: [{
-          pin: "205291319",
+          pin: "900000001",
           eventCount: 2,
           firstEventAt: new Date("2026-08-28T14:20:48.000Z"),
           lastEventAt: new Date("2026-08-29T23:19:26.000Z"),
-          rosterDisplayName: "Muhammad Kamal Faza",
-          cardNumber: "3576446775",
+          rosterDisplayName: "Muhammad Contoh Pegawai",
+          cardNumber: "1000000001",
           privilege: "0",
           verifyMode: null,
           rosterObservedAt: new Date("2026-08-30T01:36:08.000Z"),
@@ -58,7 +58,7 @@ function createPool(principalType: "SUPER_ADMIN" | "EMPLOYEE" = "SUPER_ADMIN") {
           {
             id: "00000000-0000-4000-8000-000000000201",
             employeeNumber: "EMP-201",
-            fullName: "Muhammad Kamal Faza",
+            fullName: "Muhammad Contoh Pegawai",
             unitName: "SDIT",
             positionName: "Guru",
           },
@@ -95,12 +95,12 @@ describe("ATT-005 mapping assistant Admin route", () => {
       autoMapping: false,
       scoring: { basis: "name_only", candidateLimit: 5, minimumSimilarity: 35 },
       items: [{
-        pin: "205291319",
-        rosterDisplayName: "Muhammad Kamal Faza",
+        pin: "900000001",
+        rosterDisplayName: "Muhammad Contoh Pegawai",
         requiresUserInfo: false,
         candidates: [{
           employeeNumber: "EMP-201",
-          fullName: "Muhammad Kamal Faza",
+          fullName: "Muhammad Contoh Pegawai",
           similarity: 100,
           matchKind: "exact_name",
         }],

@@ -39,6 +39,9 @@ import {
   type EmploymentTimelineItem,
   type EmploymentView,
 } from "@/lib/employment";
+import { Toast } from "@/components/Toast";
+import { useSorotHasil } from "@/components/sorotHasil";
+import { useKabar } from "@/components/useKabar";
 
 export type EmployeeDetailTab = "ringkasan" | "kepegawaian" | "penempatan" | "pendidikan" | "keluarga" | "dokumen";
 
@@ -102,7 +105,7 @@ function accountStatusLabel(status: string | null) {
   if (status === "invited") return "Menunggu aktivasi";
   if (status === "suspended") return "Ditangguhkan";
   if (status === "inactive") return "Nonaktif";
-  return "Belum ada account";
+  return "Belum ada akun";
 }
 
 /**
@@ -145,6 +148,30 @@ export function OutsideHcisReadOnlyMaster({
   );
 }
 
+/**
+ * AUTH-002-INVITE / AUTH-003-WA — apa yang boleh ditawarkan kartu "Akun & akses" di layar ini.
+ *
+ * Tautan kata sandi HCIS adalah jalur lama. Di mode Akun SQ, API menolaknya untuk setiap akun
+ * pegawai (`ACTIVATION_USES_INVITATION`), jadi tombolnya tidak pernah bisa berhasil: yang terlihat
+ * hanyalah penolakan, dan dulu penolakan itu juga menelan pemuatan ulang sesudah akun dibuat.
+ * Aktivasi yang sebenarnya ada di Akun & Akses, dan hanya layar itu yang tahu kapan tautan
+ * WhatsApp boleh muncul (Akun SQ-nya sudah disiapkan).
+ */
+export function bolehBuatTautanKataSandiHcis(input: {
+  activationMethod?: "link" | "invitation";
+  accountStatus: "invited" | "active" | "suspended" | "inactive" | null;
+  outsideHcis: boolean;
+}): boolean {
+  // Modenya harus diketahui dan harus `link`. Selama jawabannya belum tiba, bidangnya kosong, dan
+  // halaman ini sudah dirender -- tidak ada layar tunggu. Menawarkan jalur lama pada saat itu
+  // berarti menampilkan tombol dan janji "berlaku 24 jam" yang justru dibuang perbaikan ini.
+  // Salah ke arah ini hanya menyembunyikan tombol development sekejap; salah ke arah sebaliknya
+  // mengembalikan tombol yang di production tidak pernah bisa berhasil.
+  if (input.activationMethod !== "link") return false;
+  if (input.outsideHcis) return false;
+  return input.accountStatus === "invited";
+}
+
 export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) {
   const [data, setData] = useState<EmployeeDetailResponse | null>(null);
   const [managerId, setManagerId] = useState("");
@@ -161,8 +188,11 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
   const [savingManager, setSavingManager] = useState(false);
   const [preparingAccount, setPreparingAccount] = useState(false);
   const [issuingActivation, setIssuingActivation] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
+  // Tombol "Buat tautan aktivasi" berdiri jauh di bawah, kotak hasilnya di puncak halaman: tarik
+  // pandangan ke sana, sama seperti di Akun & Akses. Tiap tautan baru menghasilkan tanda baru.
+  const kotakTautan = useSorotHasil<HTMLElement>(activationLink ? activationLink.url : null);
   // EMP-011: the document worklist links straight to ?tab=dokumen. The open tab stays in the URL so a
   // link to a pop-up inside a tab (for example `?tab=pendidikan&pendidikan=<id>`) opens that tab too.
   const [tab, setTab] = useState<EmployeeDetailTab>(() => {
@@ -249,7 +279,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
     return () => {
       mounted = false;
     };
-  }, [employeeId]);
+  }, [setError, employeeId]);
 
   const saveContact = async (event: FormEvent) => {
     event.preventDefault();
@@ -261,7 +291,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
         email: contactEmail.trim() ? contactEmail.trim() : null,
         phone: contactPhone.trim() ? contactPhone.trim() : null,
       });
-      setNotice("Kontak employee master berhasil diperbarui. Email account login, bila sudah ada, tidak diubah otomatis.");
+      setNotice("Kontak pegawai berhasil diperbarui. Email akun untuk masuk, bila sudah ada, tidak ikut berubah.");
       await reload();
     } catch (cause) {
       setError(cause instanceof AdminApiError ? cause.message : "Kontak pegawai gagal diperbarui.");
@@ -296,12 +326,12 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
         url: new URL(result.activationPath, window.location.origin).toString(),
         expiresAt: result.expiresAt,
       });
-      setNotice("Link aktivasi siap dibagikan. Link sebelumnya untuk account ini otomatis tidak berlaku.");
+      setNotice("Tautan aktivasi siap dibagikan. Tautan sebelumnya untuk akun ini otomatis tidak berlaku.");
     } catch (cause) {
       setError(
         cause instanceof AccountActivationApiError
           ? cause.message
-          : "Link aktivasi gagal dibuat.",
+          : "Tautan aktivasi gagal dibuat.",
       );
     } finally {
       setIssuingActivation(false);
@@ -317,18 +347,25 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
         employeeId,
         ...(accountEmail.trim() ? { email: accountEmail.trim() } : {}),
       });
-      const activation = await issueAccountActivation(account.id);
-      setActivationLink({
-        url: new URL(activation.activationPath, window.location.origin).toString(),
-        expiresAt: activation.expiresAt,
-      });
-      setNotice("Account pegawai disiapkan dan link aktivasi siap dibagikan.");
+      if (pakaiAkunSq) {
+        // Di mode Akun SQ tidak ada tautan kata sandi HCIS untuk dibuat: memintanya di sini hanya
+        // menghasilkan penolakan, dan dulu penolakan itu memakan `reload()` di bawahnya, sehingga
+        // akun yang sudah jadi tidak pernah muncul di layar.
+        setNotice("Akun pegawai disiapkan. Lanjutkan dengan Kirim aktivasi di Akun & akses.");
+      } else {
+        const activation = await issueAccountActivation(account.id);
+        setActivationLink({
+          url: new URL(activation.activationPath, window.location.origin).toString(),
+          expiresAt: activation.expiresAt,
+        });
+        setNotice("Akun pegawai disiapkan dan tautan aktivasi siap dibagikan.");
+      }
       await reload();
     } catch (cause) {
       if (cause instanceof AccountActivationApiError || cause instanceof AdminApiError) {
         setError(cause.message);
       } else {
-        setError("Account pegawai gagal disiapkan.");
+        setError("Akun pegawai gagal disiapkan.");
       }
     } finally {
       setPreparingAccount(false);
@@ -339,9 +376,9 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
     if (!activationLink) return;
     try {
       await navigator.clipboard.writeText(activationLink.url);
-      setNotice("Link aktivasi disalin.");
+      setNotice("Tautan aktivasi disalin.");
     } catch {
-      setNotice("Pilih dan salin link aktivasi secara manual.");
+      setNotice("Pilih dan salin tautan aktivasi secara manual.");
     }
   };
 
@@ -369,26 +406,31 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
   const atasanTakDikenal = Boolean(managerId) && !kandidatTerpilih;
   // S2B §8.7: a marked record is read-only, so no tab offers a write control.
   const outsideHcis = employee?.managementScope === "OUTSIDE_HCIS";
+  /**
+   * AUTH-002-INVITE / AUTH-003-WA: di mode Akun SQ, tautan kata sandi HCIS selalu ditolak oleh
+   * API, jadi menawarkannya di sini berarti menawarkan tombol yang tidak pernah bisa berhasil.
+   * Aktivasinya ada di Akun & Akses: Kirim aktivasi, lalu tautan WhatsApp bila surelnya tidak sampai.
+   */
+  const pakaiAkunSq = data?.activationMethod !== "link";
 
   return (
     <AdminShell
       active="employees"
       title={employee?.fullName ?? "Detail Pegawai"}
-      description={employee ? `${employee.employeeNumber} · ${employee.unitName ?? "Tanpa unit"} · ${employee.positionName ?? "Tanpa jabatan"}` : "Memuat employee master..."}
+      description={employee ? `${employee.employeeNumber} · ${employee.unitName ?? "Tanpa unit"} · ${employee.positionName ?? "Tanpa jabatan"}` : "Memuat data pegawai..."}
     >
       <a href="/admin/employees" className="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-brand-primary-deep">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Kembali ke daftar pegawai
       </a>
 
-      {error ? <div className="mb-4 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
-      {notice ? <div className="mb-4 rounded-2xl border border-success-line bg-success-soft p-4 text-sm text-success-ink">{notice}</div> : null}
+      <Toast toast={toast} onTutup={hapusKabar} />
 
       {activationLink ? (
-        <section className="mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4">
-          <p className="text-sm font-bold text-brand-heading">Link aktivasi</p>
+        <section ref={kotakTautan} tabIndex={-1} className="mb-5 rounded-2xl border border-brand-primary/30 bg-brand-primary-pale p-4">
+          <p className="text-sm font-bold text-brand-heading">Tautan aktivasi</p>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Berlaku sampai {new Date(activationLink.expiresAt).toLocaleString("id-ID")}. Link hanya ditampilkan pada sesi halaman ini.
+            Berlaku sampai {new Date(activationLink.expiresAt).toLocaleString("id-ID")}. Tautan hanya ditampilkan pada sesi halaman ini.
           </p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <input
@@ -396,7 +438,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
               value={activationLink.url}
               onFocus={(event) => event.currentTarget.select()}
               className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-surface-raised px-3 text-xs"
-              aria-label="Link aktivasi"
+              aria-label="Tautan aktivasi"
             />
             <button
               type="button"
@@ -404,7 +446,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
               className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground"
             >
               <Copy className="h-4 w-4" aria-hidden="true" />
-              Salin link
+              Salin tautan
             </button>
           </div>
         </section>
@@ -584,7 +626,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
             </summary>
           <form onSubmit={saveContact} className="border-t border-border/70 p-4">
             <p className="text-xs leading-5 text-muted-foreground">
-              Gunakan setelah Admin mengonfirmasi email/nomor HP dengan pegawai. Perubahan ini tidak mengubah email account login yang sudah terpisah.
+              Gunakan setelah Admin memastikan email/nomor HP kepada pegawai. Perubahan ini tidak mengubah email akun untuk masuk.
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-semibold text-muted-foreground">
@@ -701,28 +743,39 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
         <article className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
           <div className="flex items-center gap-3">
             <ShieldCheck className="h-5 w-5 text-brand-primary-deep" aria-hidden="true" />
-            <h2 className="text-base font-bold text-brand-heading">Account & akses</h2>
+            <h2 className="text-base font-bold text-brand-heading">Akun & akses</h2>
           </div>
           <p className="mt-3 text-sm font-semibold">{accountStatusLabel(employee?.accountStatus ?? null)}</p>
           {employee?.accountId ? (
             <>
               <p className="mt-1 break-all text-sm text-muted-foreground">{employee.accountEmail}</p>
-              {employee.accountStatus === "invited" && !outsideHcis ? (
+              {bolehBuatTautanKataSandiHcis({
+                ...(data?.activationMethod ? { activationMethod: data.activationMethod } : {}),
+                accountStatus: employee.accountStatus,
+                outsideHcis,
+              }) ? (
                 <button
                   type="button"
                   onClick={() => void issueActivation(employee.accountId!)}
                   disabled={issuingActivation}
                   className="mt-4 h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50"
                 >
-                  {issuingActivation ? "Membuat link..." : "Buat link aktivasi"}
+                  {issuingActivation ? "Membuat tautan..." : "Buat tautan aktivasi"}
                 </button>
               ) : null}
+              {employee.accountStatus === "invited" && !outsideHcis && pakaiAkunSq ? (
+                <p className="mt-4 text-xs leading-5 text-muted-foreground">
+                  Aktivasinya dijalankan dari <a href="/admin/access" className="font-semibold text-brand-primary-deep">Akun &amp; akses</a>:
+                  tekan <strong>Kirim aktivasi</strong> lebih dulu supaya Akun SQ pegawai ini dibuat. Bila emailnya tidak
+                  sampai, tombol <strong>Buat tautan aktivasi (untuk WhatsApp)</strong> muncul di sana.
+                </p>
+              ) : null}
               <a href="/admin/access" className="mt-4 block text-sm font-semibold text-brand-primary-deep">
-                Kelola role & scope →
+                Kelola peran →
               </a>
             </>
           ) : outsideHcis ? (
-            <p className="mt-2 text-xs leading-5 text-muted-foreground">Account tidak disiapkan untuk data di luar pengelolaan HCIS.</p>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">Akun tidak disiapkan untuk data di luar pengelolaan HCIS.</p>
           ) : (
             <div className="mt-4 space-y-3">
               <input
@@ -738,25 +791,33 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
                 disabled={preparingAccount || employee?.status !== "active"}
                 className="h-10 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground disabled:opacity-50"
               >
-                {preparingAccount ? "Menyiapkan..." : "Siapkan account & link aktivasi"}
+                {preparingAccount ? "Menyiapkan..." : pakaiAkunSq ? "Siapkan akun" : "Siapkan akun & tautan aktivasi"}
               </button>
-              <p className="text-xs leading-5 text-muted-foreground">
-                Account dibuat sebagai <strong>invited</strong>. Link aktivasi berlaku 24 jam dan password dibuat langsung oleh pegawai.
-              </p>
+              {pakaiAkunSq ? (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Akun dibuat dengan status <strong>menunggu aktivasi</strong>. Langkah berikutnya ada di{" "}
+                  <a href="/admin/access" className="font-semibold text-brand-primary-deep">Akun &amp; akses</a>:
+                  tekan <strong>Kirim aktivasi</strong> supaya Akun SQ pegawai ini dibuat, lalu pegawai membuat kata sandinya sendiri.
+                </p>
+              ) : (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Akun dibuat dengan status <strong>menunggu aktivasi</strong>. Tautan aktivasi berlaku 24 jam dan kata sandi dibuat langsung oleh pegawai.
+                </p>
+              )}
             </div>
           )}
         </article>
 
         <article className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
-          <h2 className="text-base font-bold text-brand-heading">Role tambahan</h2>
-          <p className="mt-1 text-xs text-muted-foreground">Base employee self-service tidak ditampilkan sebagai role; hanya assignment tambahan yang tercatat di sini.</p>
+          <h2 className="text-base font-bold text-brand-heading">Peran tambahan</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Layanan pegawai dimiliki semua pegawai, jadi tidak ditampilkan di sini. Yang tercatat hanya peran tambahan.</p>
           <div className="mt-4 space-y-3">
             {data?.assignments.length ? data.assignments.map((assignment) => (
               <div key={assignment.id} className="rounded-xl border border-border/70 bg-surface p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-bold">{assignment.roleName}</p>
                   <span className="rounded-full bg-brand-primary-pale px-2.5 py-1 text-xs font-bold text-brand-primary-deep">
-                    {assignment.scopeType === "unit" ? assignment.organizationalUnitName : assignment.scopeType}
+                    {assignment.scopeType === "unit" ? assignment.organizationalUnitName : assignment.scopeType === "organization" ? "Seluruh organisasi" : "Diri sendiri"}
                   </span>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
@@ -765,7 +826,7 @@ export function AdminEmployeeDetailPage({ employeeId }: { employeeId: string }) 
                 </p>
               </div>
             )) : (
-              <p className="rounded-xl bg-surface p-4 text-sm text-muted-foreground">Belum ada role tambahan.</p>
+              <p className="rounded-xl bg-surface p-4 text-sm text-muted-foreground">Belum ada peran tambahan.</p>
             )}
           </div>
         </article>

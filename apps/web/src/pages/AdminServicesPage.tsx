@@ -104,7 +104,7 @@ export function AdminServicesPage() {
     <AdminShell
       active="services"
       title="Katalog Modul HCIS"
-      description="Lihat modul yang sudah tersedia dan arah pengembangan yang belum aktif. Status Tersedia selalu mengarah ke GUI operasional nyata; modul lain tetap ditandai sesuai tahapnya."
+      description="Lihat modul yang sudah dapat dipakai dan yang masih direncanakan."
     >
       <div className="space-y-8">
         {adminServiceCategories.map((category) => {

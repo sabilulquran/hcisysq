@@ -286,7 +286,7 @@ describe.skipIf(!allowed)("LOAN-002 seat chain under STRUCTURE (PostgreSQL)", ()
     });
     expect(response.statusCode, response.body).toBe(409);
     expect(response.json().code).toBe("LOAN_UNIT_APPROVER_SELF");
-    expect(response.json().message).not.toContain("belum dikonfigurasi");
+    expect(response.json().message).not.toContain("belum diatur");
   });
 
   it("M4 (D-19): a requester whose own organ account holds a seat cannot submit at all", async () => {

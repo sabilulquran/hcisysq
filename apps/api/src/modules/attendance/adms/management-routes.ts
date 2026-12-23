@@ -93,7 +93,7 @@ const PHYSICAL_ACTION_LABELS: Record<string, string> = {
   biometric_restore: "Pulihkan biometrik",
   biometric_delete: "Hapus biometrik terpilih",
   clear_attendance: "Bersihkan transaksi di mesin",
-  clear_photo_cache: "Bersihkan cache foto",
+  clear_photo_cache: "Bersihkan foto sementara",
   clear_all_data: "Hapus seluruh data mesin",
 };
 

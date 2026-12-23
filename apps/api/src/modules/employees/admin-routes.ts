@@ -262,7 +262,7 @@ export async function registerEmployeeAdminRoutes(
 
     const parsed = pageQuerySchema.safeParse(request.query);
     if (!parsed.success) {
-      return reply.status(400).send({ code: "INVALID_QUERY", message: "Halaman riwayat import tidak valid." });
+      return reply.status(400).send({ code: "INVALID_QUERY", message: "Halaman riwayat impor tidak valid." });
     }
 
     const [result, count] = await Promise.all([pool.query<ImportHistoryRow>(
@@ -311,7 +311,7 @@ export async function registerEmployeeAdminRoutes(
       if (!Buffer.isBuffer(request.body)) {
         return reply.status(400).send({
           code: "INVALID_IMPORT_FILE",
-          message: "Body upload harus berupa file CSV atau XLSX.",
+          message: "Yang diunggah harus berupa berkas CSV atau XLSX.",
         });
       }
 
@@ -323,7 +323,7 @@ export async function registerEmployeeAdminRoutes(
       if (!lower.endsWith(".csv") && !lower.endsWith(".xlsx")) {
         return reply.status(400).send({
           code: "INVALID_IMPORT_FILE",
-          message: "Employee import hanya menerima file .csv atau .xlsx.",
+          message: "Impor pegawai hanya menerima berkas .csv atau .xlsx.",
         });
       }
 
@@ -346,7 +346,7 @@ export async function registerEmployeeAdminRoutes(
           message:
             error instanceof Error
               ? error.message
-              : "File import tidak dapat dipreview.",
+              : "Berkas impor tidak dapat diperiksa.",
         });
       }
     },
@@ -358,16 +358,16 @@ export async function registerEmployeeAdminRoutes(
 
     const parsed = importIdSchema.safeParse(request.params);
     if (!parsed.success) {
-      return reply.status(400).send({ code: "INVALID_IMPORT_ID", message: "Import ID tidak valid." });
+      return reply.status(400).send({ code: "INVALID_IMPORT_ID", message: "Data impor tidak valid." });
     }
     const query = importRowsQuerySchema.safeParse(request.query);
     if (!query.success) {
-      return reply.status(400).send({ code: "INVALID_QUERY", message: "Halaman atau saringan baris import tidak valid." });
+      return reply.status(400).send({ code: "INVALID_QUERY", message: "Halaman atau saringan baris impor tidak valid." });
     }
 
     const preview = await imports.getPreviewPage(parsed.data.importId, query.data, query.data.filter);
     if (!preview) {
-      return reply.status(404).send({ code: "IMPORT_NOT_FOUND", message: "Riwayat import tidak ditemukan." });
+      return reply.status(404).send({ code: "IMPORT_NOT_FOUND", message: "Riwayat impor tidak ditemukan." });
     }
 
     reply.header("Cache-Control", "no-store");
@@ -380,7 +380,7 @@ export async function registerEmployeeAdminRoutes(
 
     const parsed = importIdSchema.safeParse(request.params);
     if (!parsed.success) {
-      return reply.status(400).send({ code: "INVALID_IMPORT_ID", message: "Import ID tidak valid." });
+      return reply.status(400).send({ code: "INVALID_IMPORT_ID", message: "Data impor tidak valid." });
     }
 
     try {

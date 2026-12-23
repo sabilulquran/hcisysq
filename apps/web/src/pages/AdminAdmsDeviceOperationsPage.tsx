@@ -35,6 +35,8 @@ import {
   type AdmsWorkCodeItem,
   type OperationsCapabilityState,
 } from "@/lib/admsOperations";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 const PAGE_SIZE = 8;
 
@@ -72,8 +74,8 @@ export function AdminAdmsDeviceOperationsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
   const [workCode, setWorkCode] = useState("");
   const [workCodeName, setWorkCodeName] = useState("");
   const [messageAudience, setMessageAudience] = useState<"public" | "private">("public");
@@ -110,7 +112,7 @@ export function AdminAdmsDeviceOperationsPage() {
       .then(() => setError(null))
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Workspace operasional tidak dapat dimuat."))
       .finally(() => setLoading(false));
-  }, [load]);
+  }, [setError, load]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -122,7 +124,7 @@ export function AdminAdmsDeviceOperationsPage() {
     } finally {
       setRefreshing(false);
     }
-  }, [load]);
+  }, [setError, load]);
 
   const workTotalPages = Math.max(1, Math.ceil(workCodes.length / PAGE_SIZE));
   const messageTotalPages = Math.max(1, Math.ceil(messages.length / PAGE_SIZE));
@@ -153,7 +155,7 @@ export function AdminAdmsDeviceOperationsPage() {
     } finally {
       setBusy(null);
     }
-  }, [load, workCode, workCodeName]);
+  }, [setError, setNotice, load, workCode, workCodeName]);
 
   const updateWorkTarget = useCallback(async (item: AdmsWorkCodeItem, desiredState: "present" | "absent") => {
     setBusy(`work-target:${item.id}`);
@@ -167,7 +169,7 @@ export function AdminAdmsDeviceOperationsPage() {
     } finally {
       setBusy(null);
     }
-  }, [deviceId, load]);
+  }, [setError, setNotice, deviceId, load]);
 
   const searchEmployees = useCallback(async () => {
     if (!employeeQuery.trim()) return;
@@ -181,7 +183,7 @@ export function AdminAdmsDeviceOperationsPage() {
     } finally {
       setEmployeeLoading(false);
     }
-  }, [employeeQuery]);
+  }, [setError, employeeQuery]);
 
   const submitMessage = useCallback(async () => {
     if (!messageTitle.trim() || !messageText.trim()) return;
@@ -210,7 +212,7 @@ export function AdminAdmsDeviceOperationsPage() {
     } finally {
       setBusy(null);
     }
-  }, [load, messageAudience, messageText, messageTitle, selectedEmployee]);
+  }, [setError, setNotice, load, messageAudience, messageText, messageTitle, selectedEmployee]);
 
   const updateMessageTarget = useCallback(async (item: AdmsDeviceMessageItem, desiredState: "present" | "absent") => {
     setBusy(`message-target:${item.id}`);
@@ -224,7 +226,7 @@ export function AdminAdmsDeviceOperationsPage() {
     } finally {
       setBusy(null);
     }
-  }, [deviceId, load]);
+  }, [setError, setNotice, deviceId, load]);
 
   const clearPending = useCallback(async () => {
     if (!window.confirm("Batalkan hanya command yang masih pending dan belum pernah delivered? Command delivered/acknowledged tidak akan disentuh.")) return;
@@ -239,7 +241,7 @@ export function AdminAdmsDeviceOperationsPage() {
     } finally {
       setBusy(null);
     }
-  }, [deviceId, load]);
+  }, [setError, setNotice, deviceId, load]);
 
   const importOffline = useCallback(async () => {
     if (!offlineFile) return;
@@ -256,7 +258,7 @@ export function AdminAdmsDeviceOperationsPage() {
     } finally {
       setBusy(null);
     }
-  }, [deviceId, load, offlineFile]);
+  }, [setError, setNotice, deviceId, load, offlineFile]);
 
   if (loading) {
     return <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Memuat operasional WDMS…</div>;
@@ -287,8 +289,7 @@ export function AdminAdmsDeviceOperationsPage() {
           <div className="rounded-xl bg-surface p-3"><div className="text-2xs text-muted-foreground">Katalog Work Code</div><div className="mt-1 text-xl font-bold text-brand-heading">{workCodes.length}</div></div>
           <div className="rounded-xl bg-warning-soft p-3"><div className="text-2xs text-warning-ink">Hardware gated</div><div className="mt-1 text-xl font-bold text-warning-ink">{blockedHardware.length}</div></div>
         </div>
-        {notice ? <div className="mt-4 rounded-xl border border-success-line bg-success-soft p-3 text-xs leading-5 text-success-ink">{notice}</div> : null}
-        {error ? <div className="mt-4 rounded-xl border border-danger-line bg-danger-soft p-3 text-xs leading-5 text-danger-ink">{error}</div> : null}
+        <Toast toast={toast} onTutup={hapusKabar} />
       </section>
 
       <div className="grid gap-4 xl:grid-cols-2">

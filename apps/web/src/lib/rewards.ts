@@ -253,7 +253,7 @@ export function sourceMessage(status: SourceStatus): { tone: "info" | "warning" 
     return {
       tone: "info",
       title: "Sumber belum tersedia",
-      body: "Papan skor aplikasi Al-Qur'an belum tersambung ke HCIS. Kandidat tidak disusun otomatis; HC dapat mengimpor snapshot bulanan dari CSV sebagai jalur sementara.",
+      body: "Papan skor aplikasi Al-Qur'an belum tersambung ke HCIS. Kandidat tidak disusun otomatis; untuk sementara HC dapat mengimpor data bulanan dari CSV.",
     };
   }
   if (status === "UNAVAILABLE") {

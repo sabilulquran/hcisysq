@@ -52,7 +52,7 @@ function sortedSteps(steps: readonly LeaveApprovalStepState[]) {
     if (seen.has(step.order)) {
       throw new LeaveWorkflowError(
         "STEP_ORDER_INVALID",
-        "Urutan approval tidak boleh duplikat.",
+        "Urutan persetujuan tidak boleh sama.",
       );
     }
     seen.add(step.order);
@@ -65,7 +65,7 @@ function assertSequentialSnapshotState(steps: readonly LeaveApprovalStepState[])
   if (pendingSteps.length !== 1) {
     throw new LeaveWorkflowError(
       "APPROVAL_STATE_INVALID",
-      "Snapshot approval harus memiliki tepat satu tahap aktif selama pengajuan masih diproses.",
+      "Harus ada tepat satu tahap persetujuan yang aktif selama pengajuan masih diproses.",
     );
   }
 
@@ -74,13 +74,13 @@ function assertSequentialSnapshotState(steps: readonly LeaveApprovalStepState[])
     if (step.order < pending.order && step.status !== "approved") {
       throw new LeaveWorkflowError(
         "APPROVAL_STATE_INVALID",
-        "Tahap sebelum approver aktif harus sudah disetujui.",
+        "Tahap sebelum penyetuju aktif harus sudah disetujui.",
       );
     }
     if (step.order > pending.order && step.status !== "waiting") {
       throw new LeaveWorkflowError(
         "APPROVAL_STATE_INVALID",
-        "Tahap setelah approver aktif harus tetap menunggu.",
+        "Tahap setelah penyetuju aktif harus tetap menunggu.",
       );
     }
   }
@@ -95,7 +95,7 @@ export function decideLeaveApprovalStep(input: {
   if (input.requestStatus !== "in_review") {
     throw new LeaveWorkflowError(
       "REQUEST_NOT_REVIEWABLE",
-      "Pengajuan tidak lagi dalam proses approval.",
+      "Pengajuan tidak lagi menunggu persetujuan.",
     );
   }
 
@@ -106,7 +106,7 @@ export function decideLeaveApprovalStep(input: {
   if (!current || current.status !== "pending") {
     throw new LeaveWorkflowError(
       "STEP_NOT_PENDING",
-      "Tahap approval ini bukan tahap aktif.",
+      "Tahap persetujuan ini bukan tahap aktif.",
     );
   }
 
@@ -142,7 +142,7 @@ export function assertLeaveStepPostponable(input: {
   if (input.requestStatus !== "in_review") {
     throw new LeaveWorkflowError(
       "REQUEST_NOT_REVIEWABLE",
-      "Pengajuan tidak lagi dalam proses approval.",
+      "Pengajuan tidak lagi menunggu persetujuan.",
     );
   }
   if (input.lineHandling !== "approval" || !input.policySupported) {
@@ -157,7 +157,7 @@ export function assertLeaveStepPostponable(input: {
   if (!current || current.status !== "pending") {
     throw new LeaveWorkflowError(
       "STEP_NOT_PENDING",
-      "Tahap approval ini bukan tahap aktif.",
+      "Tahap persetujuan ini bukan tahap aktif.",
     );
   }
   return {

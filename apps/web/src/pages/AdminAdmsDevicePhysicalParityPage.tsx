@@ -28,6 +28,8 @@ import {
   type PhysicalOperationHistoryItem,
   type WdmsEvidence,
 } from "@/lib/admsPhysicalParity";
+import { Toast } from "@/components/Toast";
+import { useKabar } from "@/components/useKabar";
 
 function fmt(value: string | null) {
   if (!value) return "—";
@@ -50,8 +52,8 @@ export function AdminAdmsDevicePhysicalParityPage() {
   const [packages, setPackages] = useState<FirmwarePackageItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // UI-TOAST-001: kabar tindakan melayang, bukan spanduk di puncak halaman.
+  const { toast, setNotice, setError, hapusKabar } = useKabar();
 
   const [duplicateSeconds, setDuplicateSeconds] = useState(2);
   const [employeeId, setEmployeeId] = useState("");
@@ -94,7 +96,7 @@ export function AdminAdmsDevicePhysicalParityPage() {
       .then(() => setError(null))
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Physical parity tidak dapat dimuat."))
       .finally(() => setLoading(false));
-  }, [load]);
+  }, [setError, load]);
 
   const serial = matrix?.device.serialNumber ?? "";
   const biometricGateReady = Boolean(
@@ -129,7 +131,7 @@ export function AdminAdmsDevicePhysicalParityPage() {
     } finally {
       setBusy(null);
     }
-  }, [load]);
+  }, [setError, setNotice, load]);
 
   if (loading && !matrix) {
     return <div className="mt-4 flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Memuat full physical parity…</div>;
@@ -171,8 +173,7 @@ export function AdminAdmsDevicePhysicalParityPage() {
           </div>
           <button type="button" disabled={busy !== null} onClick={() => void load()} className="inline-flex h-9 items-center gap-2 rounded-xl border border-border px-3 text-xs font-semibold disabled:opacity-50"><RefreshCw className="h-3.5 w-3.5" /> Muat ulang</button>
         </div>
-        {notice ? <div className="mt-4 rounded-xl border border-success-line bg-success-soft p-3 text-xs text-success-ink">{notice}</div> : null}
-        {error ? <div className="mt-4 rounded-xl border border-danger-line bg-danger-soft p-3 text-xs text-danger-ink">{error}</div> : null}
+        <Toast toast={toast} onTutup={hapusKabar} />
       </section>
 
       <section className="rounded-2xl border border-border/70 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">

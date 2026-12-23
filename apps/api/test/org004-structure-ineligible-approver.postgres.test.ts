@@ -444,7 +444,7 @@ describe.skipIf(!allowed)("ORG-004 penyetuju yang belum layak dalam mode STRUCTU
       expect(refused.statusCode, refused.body).toBe(409);
       expect(refused.json()).toEqual({
         code: "APPROVER_ACCOUNT_NOT_READY",
-        message: "Akun approver Pegawai kepalaUnit belum aktif.",
+        message: "Akun penyetuju Pegawai kepalaUnit belum aktif.",
       });
     });
 

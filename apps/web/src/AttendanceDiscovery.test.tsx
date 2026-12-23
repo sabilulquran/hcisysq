@@ -262,7 +262,7 @@ describe("HC and device-operator navigation", () => {
     const html = renderToStaticMarkup(
       <SavedFilterBar deviceId="synthetic-device" viewKey="transactions" criteria={{ query: "" }} onApply={() => undefined} canManage={false} />,
     );
-    expect(html).toContain("Mode baca saja");
+    expect(html).toContain("Hanya dapat dilihat");
     expect(html).not.toContain(">Hapus<");
     expect(html).not.toContain(">Simpan<");
     expect(html).toContain(">Terapkan<");

@@ -12,6 +12,7 @@ import {
   generateTotpSecret,
   hashPassword,
 } from "../src/modules/auth/crypto.js";
+import { gateMarker } from "../src/modules/auth/gate.js";
 import {
   AUTH_COOKIE_NAME,
   AuthService,
@@ -290,5 +291,88 @@ describe("SEC-11 end to end with Secure cookies", () => {
     });
     expect(response.statusCode).toBe(200);
     await app.close();
+  });
+});
+
+/**
+ * SQ-GATE reads the browser's own session token before the bearer hook runs. With Secure cookies
+ * that token arrives as `__Host-hcis_session`; a gate that looked for the bare name would find
+ * nothing, decide there is no browser behind the request, and let every session through unchecked —
+ * silently, in production only. These tests are what stands between that and one browser holding
+ * two accounts again.
+ */
+describe("SEC-11 keeps SQ-GATE in force with Secure cookies", () => {
+  const SID = "sso-1";
+  const config = {
+    NODE_ENV: "production", HOST: "127.0.0.1", PORT: 3001, DATABASE_URL: "postgres://synthetic@127.0.0.1:1/unused",
+    AUTH_MODE: "oidc", AUTH_ENCRYPTION_KEY: encryptionKey, AUTH_SESSION_TTL_HOURS: 8,
+    HCIS_GATE_COOKIE_NAME: "sq_gerbang",
+    OIDC_ISSUER: "https://login.example.invalid/realms/sq-staff", OIDC_CLIENT_ID: "hcis",
+    OIDC_CLIENT_SECRET: "synthetic-secret",
+    OIDC_REDIRECT_URI: "https://hcis.example.invalid/auth/callback",
+    OIDC_POST_LOGOUT_REDIRECT_URI: "https://hcis.example.invalid/",
+    SQ_HUB_APPLICATION_ACCESS_URL: "https://hub.example.invalid/internal/v1/application-access/check",
+    SQ_HUB_MACHINE_CLIENT_ID: "machine", SQ_HUB_MACHINE_CLIENT_SECRET: "synthetic-secret",
+  } as ApiConfig;
+
+  function gatedPool() {
+    const revoked: string[] = [];
+    const hash = createHash("sha256").update(TOKEN).digest("hex");
+    const pool = {
+      query: async (text: string, values?: unknown[]) => {
+        if (text.includes("UPDATE auth_sessions") && text.includes("revoked_at = now()")) {
+          revoked.push(String(values?.[0]));
+          return { rows: [{ accountId: "account-1", email: "staf.sintetis@example.invalid" }], rowCount: 1 };
+        }
+        if (text.includes("FROM auth_sessions s") && text.includes("SELECT") && values?.[0] === hash) {
+          return {
+            rows: [{
+              sessionId: "session-1", accountId: "account-1", email: "staf.sintetis@example.invalid",
+              principalType: "EMPLOYEE", expiresAt: new Date(Date.now() + 3_600_000), oidcSid: SID,
+            }],
+            rowCount: 1,
+          };
+        }
+        return { rows: [], rowCount: 0 };
+      },
+    } as unknown as Pool;
+    return { pool, revoked, hash };
+  }
+
+  async function me(headers: Record<string, string>) {
+    const { pool, revoked, hash } = gatedPool();
+    const app = await createApp(config, pool);
+    try {
+      const response = await app.inject({ method: "GET", url: "/auth/me", headers });
+      return { status: response.statusCode, code: response.json().code as string | undefined, revoked, hash };
+    } finally {
+      await app.close();
+    }
+  }
+
+  it("serves a prefixed session whose marker matches", async () => {
+    const result = await me({ cookie: `${PREFIXED_SESSION}=${TOKEN}; sq_gerbang=${gateMarker(SID)}` });
+    expect(result.status).toBe(200);
+    expect(result.revoked).toEqual([]);
+  });
+
+  it("revokes a prefixed session when the browser moved to another account", async () => {
+    const result = await me({ cookie: `${PREFIXED_SESSION}=${TOKEN}; sq_gerbang=${gateMarker("sso-another")}` });
+    expect(result).toMatchObject({ status: 401, code: "GERBANG_BERUBAH" });
+    expect(result.revoked).toEqual([result.hash]);
+  });
+
+  it("asks for a check when a prefixed session has no marker beside it", async () => {
+    const result = await me({ cookie: `${PREFIXED_SESSION}=${TOKEN}` });
+    expect(result).toMatchObject({ status: 401, code: "GERBANG_PERLU_DIPERIKSA" });
+  });
+
+  it("does not measure a bearer session against a marker, planted cookie or not", async () => {
+    const result = await me({
+      authorization: `Bearer ${TOKEN}`,
+      cookie: `${AUTH_COOKIE_NAME}=${TOKEN}; sq_gerbang=${gateMarker("sso-another")}`,
+    });
+    expect(result.status).toBe(200);
+    expect(result.revoked).toEqual([]);
   });
 });

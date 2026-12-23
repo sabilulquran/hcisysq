@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { AuthError, type AuthPrincipal } from "./service.js";
 import {
   ACCESS_REACTIVATION_PERMISSION,
+  ACTIVATION_MONITOR_READ_PERMISSION,
   LEAVE_BALANCE_ADJUST_PERMISSION,
   ADMIN_PERMISSIONS, ANNOUNCEMENT_PERMISSIONS, BOARD_READ_PERMISSION, BOARD_VIEWER_ROLE_KEY,
   GOVERNANCE_PAYROLL_READ_PERMISSION, GOVERNANCE_PAYROLL_READER_ROLE_KEY,
@@ -58,6 +59,10 @@ const HCIS_PERMISSIONS: readonly string[] = [
   ...EMPLOYEE_CARD_PERMISSIONS, ...EMPLOYEE_DOCUMENT_PERMISSIONS, ...WORK_ARRANGEMENT_PERMISSIONS,
   ACCESS_REACTIVATION_PERMISSION,
   LEAVE_BALANCE_ADJUST_PERMISSION,
+  // AUTH-MON-001: tanpa baris ini kedua peran yang memegangnya (human_capital_admin dan
+  // human_capital_lead) berhenti bisa diberikan sama sekali -- peran yang membawa satu izin di
+  // luar daftar ini ditolak seluruhnya, bukan izinnya saja yang disaring.
+  ACTIVATION_MONITOR_READ_PERMISSION,
   "employees.read.unit", "attendance.read.unit",
   "leave.approve", "leave.hc.approve", ...REPORT_PERMISSIONS, BOARD_READ_PERMISSION,
   ...PAYROLL_PERMISSIONS,
@@ -186,7 +191,7 @@ export function isSeatLinkableRole(role: AssignableRole): boolean {
 export function assertRoleGrantor(actor: AuthPrincipal, channel: GrantChannel): void {
   if (channel === "break_glass") {
     if (actor.principalType !== "SUPER_ADMIN") {
-      throw new AuthError(403, "ROLE_GRANT_SUPER_ADMIN_ONLY", "Hanya Super Admin yang dapat memberikan atau mencabut role.");
+      throw new AuthError(403, "ROLE_GRANT_SUPER_ADMIN_ONLY", "Hanya Super Admin yang dapat memberikan atau mencabut peran.");
     }
     return;
   }
@@ -198,7 +203,7 @@ export function assertRoleGrantor(actor: AuthPrincipal, channel: GrantChannel): 
 }
 
 function forbidden(): never {
-  throw new AuthError(403, "ROLE_DELEGATION_FORBIDDEN", "Assignment di luar mandat administrasi akun ini.");
+  throw new AuthError(403, "ROLE_DELEGATION_FORBIDDEN", "Penugasan peran ini di luar wewenang akun Anda.");
 }
 
 async function requireDelegation(
@@ -213,7 +218,7 @@ async function requireDelegation(
      WHERE role.id = $1 GROUP BY role.id`, [roleId],
   );
   const role = result.rows[0];
-  if (!role) throw new AuthError(404, "ROLE_NOT_FOUND", "Role tidak ditemukan.");
+  if (!role) throw new AuthError(404, "ROLE_NOT_FOUND", "Peran tidak ditemukan.");
   // A separate code from ROLE_DELEGATION_FORBIDDEN on purpose: this is not "outside your mandate",
   // it is "no role may ever carry this", and an operator chasing a 403 should be told which.
   if (carriesIdentityPermission(role)) {
@@ -235,7 +240,7 @@ async function lockTargetAccount(db: PoolClient, accountId: string): Promise<Loc
      WHERE account.id = $1 FOR UPDATE OF account`, [accountId],
   );
   const target = result.rows[0];
-  if (!target) throw new AuthError(404, "ACCOUNT_NOT_FOUND", "Account tidak ditemukan.");
+  if (!target) throw new AuthError(404, "ACCOUNT_NOT_FOUND", "Akun tidak ditemukan.");
   if (target.principalType !== "EMPLOYEE" && target.principalType !== "FOUNDATION_BOARD") forbidden();
   return target;
 }
@@ -246,7 +251,7 @@ function assertTargetForRole(target: LockedTarget, roleKey: string): void {
     // "governance Organ Yayasan" rather than "penyetuju": since ADR-0008 the table also holds a
     // read-only role, so calling every one of them an approver would be wrong on screen.
     throw new AuthError(403, "ROLE_TARGET_INVALID", governance
-      ? "Peran governance Organ Yayasan hanya untuk akun Organ Yayasan."
+      ? "Peran Organ Yayasan hanya untuk akun Organ Yayasan."
       : "Peran ini hanya dapat diberikan ke akun pegawai.");
   }
 }
@@ -313,7 +318,7 @@ export async function createRoleAssignment(
     // and an end date at the end of the term.
     if (isGovernanceOrganRole(role.roleKey)) {
       if (input.scopeType !== "organization" || input.organizationalUnitId) {
-        throw new AuthError(400, "ROLE_SCOPE_INVALID", "Peran governance Organ Yayasan hanya dapat diberikan dengan scope organisasi.");
+        throw new AuthError(400, "ROLE_SCOPE_INVALID", "Peran Organ Yayasan hanya dapat diberikan untuk seluruh organisasi.");
       }
       if (!input.reason?.trim()) {
         throw new AuthError(400, "ROLE_REASON_REQUIRED", "Alasan penugasan wajib diisi, misalnya nomor SK kepengurusan.");
@@ -327,23 +332,23 @@ export async function createRoleAssignment(
     // unit-scoped grant of it would satisfy no guard anyway. The reason names who appointed them.
     if (role.roleKey === MODULE_ADMIN_ROLE_KEY &&
       (input.scopeType !== "organization" || !input.reason?.trim())) {
-      throw new AuthError(400, "ADMIN_ORGANIZATION_MANDATE_REQUIRED", "Admin Modul memerlukan scope organisasi dan alasan penugasan.");
+      throw new AuthError(400, "ADMIN_ORGANIZATION_MANDATE_REQUIRED", "Admin Modul harus berlaku untuk seluruh organisasi dan disertai alasan penugasan.");
     }
     if (role.roleKey === "human_capital_admin" &&
       (input.scopeType !== "organization" || !input.reason?.trim())) {
-      throw new AuthError(400, "ADMIN_ORGANIZATION_MANDATE_REQUIRED", "Admin HC memerlukan scope organisasi dan alasan penugasan.");
+      throw new AuthError(400, "ADMIN_ORGANIZATION_MANDATE_REQUIRED", "Admin HC harus berlaku untuk seluruh organisasi dan disertai alasan penugasan.");
     }
     // ORG-008-8: Kepala HC publishes structure and changes approval policy for the whole foundation.
     // A unit-scoped grant would satisfy no organization guard anyway, so it is refused rather than
     // stored as an assignment that silently does nothing; the mandate names who appointed them.
     if (role.roleKey === HC_LEAD_ROLE_KEY &&
       (input.scopeType !== "organization" || !input.reason?.trim())) {
-      throw new AuthError(400, "ADMIN_ORGANIZATION_MANDATE_REQUIRED", "Kepala HC memerlukan scope organisasi dan alasan penugasan.");
+      throw new AuthError(400, "ADMIN_ORGANIZATION_MANDATE_REQUIRED", "Kepala HC harus berlaku untuk seluruh organisasi dan disertai alasan penugasan.");
     }
     // ORG-010 §1.1: the board-view role is organization scope only and needs a reason naming the mandate.
     if (role.roleKey === BOARD_VIEWER_ROLE_KEY) {
       if (input.scopeType !== "organization" || input.organizationalUnitId) {
-        throw new AuthError(400, "ROLE_SCOPE_INVALID", "Panel Organ Yayasan hanya dapat diberikan dengan scope organisasi.");
+        throw new AuthError(400, "ROLE_SCOPE_INVALID", "Panel Organ Yayasan hanya dapat diberikan untuk seluruh organisasi.");
       }
       if (!input.reason?.trim()) {
         throw new AuthError(400, "ROLE_REASON_REQUIRED", "Alasan penugasan wajib diisi, misalnya nomor SK kepengurusan.");
@@ -382,13 +387,13 @@ export async function removeRoleAssignment(
     const result = await db.query<{ accountId: string; roleId: string }>(
       `SELECT account_id AS "accountId", role_id AS "roleId" FROM account_role_assignments WHERE id = $1`, [assignmentId]);
     const assignment = result.rows[0];
-    if (!assignment) throw new AuthError(404, "ASSIGNMENT_NOT_FOUND", "Assignment tidak ditemukan.");
+    if (!assignment) throw new AuthError(404, "ASSIGNMENT_NOT_FOUND", "Penugasan peran tidak ditemukan.");
     // Removal only narrows access, so it does not re-check the target type: an assignment that
     // should never have existed (old data, a seed) must stay removable.
     await lockTargetAccount(db, assignment.accountId);
     await requireDelegation(db, actor, assignment.accountId, assignment.roleId, context.channel);
     const removed = await db.query("DELETE FROM account_role_assignments WHERE id = $1 RETURNING id", [assignmentId]);
-    if (!removed.rowCount) throw new AuthError(404, "ASSIGNMENT_NOT_FOUND", "Assignment tidak ditemukan.");
+    if (!removed.rowCount) throw new AuthError(404, "ASSIGNMENT_NOT_FOUND", "Penugasan peran tidak ditemukan.");
     await writeGrantAudit(db, "role.assignment.removed", actor, context, assignmentId, assignment);
   });
 }
@@ -423,7 +428,7 @@ export async function assertAccountManagementTarget(
   if (!(await hasEffectiveOrganizationPermission(db, actor, "access.manage"))) forbidden();
   const account = await db.query<{ principalType: string }>(
     `SELECT principal_type AS "principalType" FROM accounts WHERE id = $1`, [targetId]);
-  if (!account.rows[0]) throw new AuthError(404, "ACCOUNT_NOT_FOUND", "Account tidak ditemukan.");
+  if (!account.rows[0]) throw new AuthError(404, "ACCOUNT_NOT_FOUND", "Akun tidak ditemukan.");
   if (account.rows[0].principalType === "SUPER_ADMIN") forbidden();
   if (account.rows[0].principalType === "FOUNDATION_BOARD") {
     if (!(await hasEffectiveOrganizationPermission(db, actor, "access.governance.manage"))) forbidden();

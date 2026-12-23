@@ -19,6 +19,7 @@ import { ADMIN_PERMISSIONS, EMPLOYMENT_PERMISSIONS, HC_ADMIN_PERMISSIONS } from 
 import { AuthService, type AuthPrincipal } from "../src/modules/auth/service.js";
 import { registerGovernanceSummaryRoutes } from "../src/modules/governance/routes.js";
 import { createGovernanceTokenVerifier } from "../src/modules/governance/token-verifier.js";
+import { createBrowserSession } from "./support/browser-session.js";
 
 // ORG-010 §11 "Tests required". Isolated loopback database and a disposable schema; synthetic data only.
 const databaseUrl = process.env.HCIS_AUTH011_TEST_DATABASE_URL;
@@ -64,8 +65,8 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
         CASE WHEN $4='SUPER_ADMIN' THEN 'synthetic' END,CASE WHEN $4='SUPER_ADMIN' THEN 'synthetic' END,
         CASE WHEN $4='SUPER_ADMIN' THEN 'synthetic' END)`,
     [id, employeeId, `${name}@example.invalid`, principalType, issuer, subject]);
-    const session = await auth.createSessionForAccountId(id, context);
-    const actor = { principal: session.session.principal, cookie: session.setCookie.split(";")[0]!, employeeId, subject };
+    const session = await createBrowserSession(auth, id, context);
+    const actor = { principal: session.session.principal, cookie: session.cookie, employeeId, subject };
     actors.set(name, actor);
     return actor;
   }
@@ -717,6 +718,58 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
     });
   });
 
+  // ORGAN-ACC-001: SQL-nya dijalankan sekali terhadap skema sungguhan. Uji tiruan di
+  // `auth-oidc-identity-mapping.test.ts` menjaga perilakunya, tetapi tidak bisa membuktikan
+  // bahwa INSERT-nya lolos constraint `accounts` -- dan baris inilah yang memberi akses Organ.
+  describe("ORGAN-ACC-001 createBoardAccount terhadap skema sungguhan", () => {
+    async function dalamTransaksi<T>(operasi: (service: OidcIdentityMappingService) => Promise<T>): Promise<T> {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const hasil = await operasi(new OidcIdentityMappingService(client));
+        await client.query("COMMIT");
+        return hasil;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally { client.release(); }
+    }
+
+    it("menyisipkan baris yang aktif dan tertaut, dan memberi akses Organ", async () => {
+      const surel = `organ.baru.${randomUUID()}@example.invalid`;
+      const subject = `subject-organ-${randomUUID()}`;
+      const hasil = await dalamTransaksi((service) =>
+        service.createBoardAccount({ email: surel, issuer, subject, apply: true }));
+
+      expect(hasil.status).toBe("created");
+      const baris = (await pool.query(
+        `SELECT principal_type, status, employee_id, identity_issuer, identity_subject
+           FROM accounts WHERE id = $1`, [hasil.account.id])).rows[0];
+      expect(baris).toMatchObject({
+        principal_type: "FOUNDATION_BOARD", status: "active", employee_id: null,
+        identity_issuer: issuer, identity_subject: subject,
+      });
+      // Dan inilah akibatnya yang sebenarnya: baris ini saja sudah membuka Ringkasan Yayasan.
+      const audit = (await pool.query(
+        `SELECT user_agent FROM auth_audit_events
+          WHERE account_id = $1 AND event_type = 'auth.oidc.board_account_created'`, [hasil.account.id])).rows;
+      expect(audit).toHaveLength(1);
+      expect(audit[0].user_agent).toBe("operator-cli:map-oidc-identity");
+    });
+
+    it("menolak surel yang sudah dipakai, tanpa meninggalkan baris", async () => {
+      const ada = await addActor(`bentrok_${randomUUID().slice(0, 8)}`, "FOUNDATION_BOARD");
+      const surel = (await pool.query("SELECT email FROM accounts WHERE id=$1", [ada.principal.id])).rows[0].email;
+      const sebelum = Number((await pool.query("SELECT count(*) FROM accounts")).rows[0].count);
+
+      await expect(dalamTransaksi((service) =>
+        service.createBoardAccount({ email: surel, issuer, subject: `subject-${randomUUID()}`, apply: true })))
+        .rejects.toMatchObject({ code: "EMAIL_ALREADY_USED" });
+
+      expect(Number((await pool.query("SELECT count(*) FROM accounts")).rows[0].count)).toBe(sebelum);
+    });
+  });
+
   describe("ORG-010-I identity hand-over", () => {
     async function inTransaction<T>(operation: (service: OidcIdentityMappingService) => Promise<T>): Promise<T> {
       const client = await pool.connect();
@@ -785,7 +838,7 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
       await pool.query("INSERT INTO auth_oidc_transactions(state_hash,code_verifier,nonce,expires_at) VALUES($1,'synthetic','synthetic',now()+interval '1 minute')",
         [createHash("sha256").update(stateValue).digest("hex")]);
       const login = new OidcLoginService(pool,
-        { completeAuthorization: vi.fn(async () => ({ issuer, subject: member.subject })) } as unknown as OidcProvider,
+        { completeAuthorization: vi.fn(async () => ({ issuer, subject: member.subject, sid: "sso-handover" })) } as unknown as OidcProvider,
         { isAllowed: vi.fn(async () => true) } as unknown as SqHubApplicationAccessClient, auth);
       const result = await login.complete(new URL(`https://hcis.example.invalid/auth/callback?state=${stateValue}`), context, () => true);
       expect(result.session.principal).toMatchObject({ id: employee.principal.id, principalType: "EMPLOYEE" });

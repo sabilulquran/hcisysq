@@ -2,7 +2,7 @@
 
 **Status:** ACCEPTED PRODUCT DIRECTION
 **Decision date:** 2026-09-18
-**Updated:** 2026-12-04 (CAL-001 ownership scheduled to move to Kerja SQ, SQ-Hub ADR-0015) · 2026-11-16 (terms aligned to SQ-Hub ADR-0014; recruitment, DOC-003 and CAL-001 notes)
+**Updated:** 2026-12-17 (RPT-001 recorded as implemented; it shipped on 2026-11-03 and the entry still read DISCOVERY) · 2026-12-04 (CAL-001 ownership scheduled to move to Kerja SQ, SQ-Hub ADR-0015) · 2026-11-16 (terms aligned to SQ-Hub ADR-0014; recruitment, DOC-003 and CAL-001 notes)
 **Related:** UX-001 and `docs/product/feature-parity.yaml`
 **Reference benchmark:** `docs/product/semarthris-benchmark-2026-09-22.md`
 **Legacy parity audit:** `docs/product/legacy-parity-audit-2026-11-02.md` (legacy features not recorded before are listed below as DISCOVERY)
@@ -92,6 +92,7 @@ See `docs/domain/payroll-engine-discovery.md`.
 ### 4. Performance and development
 
 - Performance review and KPI — PERF-001. Package 1 (cycles, self-assessment, rating by the structural line manager, HC validation, A–D predicate, history and recap) is implemented; see `docs/domain/performance-review.md`. The PAY-003 link (spec §11, `payroll-calculation-v1.md` §5.5) is built behind the versioned payroll policy `PERFORMANCE_PERCENT`, which is off by default; until HC/owner switches it on, results do not feed tunjangan kinerja.
+- Performance review pilot — PERF-002. The owner's decision of 17 December 2026 ("mulai pilot satu semester") runs the first real cycle inside PERF-001 rather than in a new application: one `SEMESTER` cycle for ganjil 2026/2027 scored in January 2027, three rubrics (guru, tenaga kependidikan, pegawai umum), raters assigned by HC while the approval rollout is still `LEGACY`, and employees without an active account rated without a self-assessment. Results are a record and a basis for pembinaan only; `PERFORMANCE_PERCENT` stays off. Build items: the HC screen for rubric versions, and the recap fix for a cycle scored against several rubrics (PERF-001 §15.1 TL-1). See `docs/domain/performance-pilot-semester.md`.
 - Training / LMS and learning records — TRAIN-001. Package 1 (training record keeping: programs, sessions with time blocking, participants, attendance, internal and external records, certificates, yearly hours) is implemented; see `docs/domain/training.md`. R3 evaluation (four levels: reaction, learning, application, result; instruments, pre/post tests, supervisor assessment, recap) is implemented; see `docs/domain/training-evaluation.md`. R4 online modules (server-hosted video that cannot be skipped or sped up, readings, quizzes, completion into the training record) are implemented behind a switch that is off until media capacity is provided; see `docs/domain/training-online-modules.md`.
 
 - Employee awards — REWARD-001. Monthly awards whose candidates come only from the tilawah scoreboard of the Al-Qur'an application (SQ-Hub ADR-0013); the Kepala HCM decides, publication sends a notification, an announcement and a certificate. Package 1 is implemented (2026-11-17, `docs/domain/rewards.md` §13); not an input to PERF-001 and not a payroll component. Staff open the Al-Qur'an application itself from the HCIS "Al-Qur'an" menu; reading data stays in that application. Until Al-Qur'an R1 provides the snapshot contract (`rewards.md` §12), the award screens say the source is not available yet and HC may import a monthly CSV snapshot instead (DRAFT).
@@ -181,7 +182,7 @@ Candidate remains distinct from Employee until the accepted hire/activation boun
 
 ### 9. Reporting and user support
 
-- HR reports and exports — RPT-001 (DISCOVERY). Legacy HC could download the employee list, a leave report and a payroll summary as CSV, besides the monthly attendance report. HCIS already has attendance reports (ATT-009, ATT-014) but no employee-list export and no leave report. Every export needs its own permission, scope filtering before the export, an audit event, and leaves out identity and bank numbers by default.
+- HR reports and exports — RPT-001. Package 1 is implemented and in production since the release of 2026-11-03 (`docs/domain/hr-reports.md`): five reports — employee list, leave, overtime, business travel and training — paged on screen and exported as CSV or XLSX, under `reports.read.*` / `reports.export.*` scoped to the organization or to a unit. An export never reaches wider than the account may read, takes structured filters only, and is audited; identity and bank numbers are left out. The payroll summary of the legacy report screen is not part of it: PAY-003 owns payroll exports.
 - In-app help center — HELP-001. Package 1 is implemented (`docs/domain/help-center.md`): FAQ and a short guide per service on a fixed topic list, search, HC contacts, and an HC admin screen with revisions and audit history. The initial content ships as drafts for HC to review before publishing. There is no contact form; a form must not grow into general chat, which stays outside HCIS.
 
 ## UX presentation

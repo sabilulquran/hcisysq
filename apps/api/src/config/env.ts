@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { assertGateCookieName, DEFAULT_GATE_COOKIE_NAME } from "../modules/auth/gate.js";
 import { deriveLauncherUrl } from "../modules/auth/launcher.js";
 
 const envSchema = z
@@ -22,6 +23,27 @@ const envSchema = z
       (value) => value === "" ? undefined : value,
       z.string().min(1).optional(),
     ),
+    /**
+     * SQ-GATE (HUB-IMPL-025 §3): the name of the shared marker cookie. Configurable because the
+     * marker is shared by domain and not by deployment — HCIS staging on
+     * `hcis-staging.sabilulquran.or.id` writes into the same parent domain as production, and two
+     * unrelated SSO sessions under one cookie name revoke each other without end. Every
+     * application of one environment uses the same name; two environments on one parent domain
+     * use different ones. A `__Host-`/`__Secure-` name is refused: the browser would drop the
+     * cookie in silence and the gate would see nothing, for ever.
+     */
+    HCIS_GATE_COOKIE_NAME: z
+      .string()
+      .trim()
+      .min(1)
+      .default(DEFAULT_GATE_COOKIE_NAME)
+      .superRefine((value, ctx) => {
+        try {
+          assertGateCookieName(value);
+        } catch (error) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: (error as Error).message });
+        }
+      }),
     OIDC_ISSUER: z.string().url().optional(),
     OIDC_CLIENT_ID: z.string().trim().min(1).optional(),
     OIDC_CLIENT_SECRET: z.string().min(1).optional(),
@@ -160,6 +182,23 @@ const envSchema = z
         const url = new URL(value);
         return url.protocol === "https:" && !url.search && !url.hash && !url.username && !url.password;
       }, "ORGAN_PORTAL_URL must be an https URL without query, fragment or credentials").optional(),
+    ),
+    // MOBILE-002: where the OIDC callback hands the native app its one-time code. A private app
+    // scheme only, never http(s) — an https target would let a web page receive the handoff — and
+    // with no query or fragment of its own, since the code is appended as a query parameter.
+    MOBILE_APP_REDIRECT_URI: z.preprocess(
+      (value) => value === "" ? undefined : value,
+      z.string().refine((value) => {
+        try {
+          const url = new URL(value);
+          // An allowlist, not a denylist: a reverse-DNS scheme is what an app id gives you, and
+          // nothing else gets through — not javascript:, data: or Android's intent:.
+          return /^[a-z][a-z0-9+.-]*(\.[a-z0-9+-]+)+:$/.test(url.protocol)
+            && !url.search && !url.hash && !url.username && !url.password;
+        } catch {
+          return false;
+        }
+      }, "MOBILE_APP_REDIRECT_URI must be a reverse-DNS app scheme URI without query, fragment or credentials").optional(),
     ),
     // CAL-001 §9.2: `log` sends nothing (dry run). `kirim` hands messages to Kirim SQ on SQ Hub.
     // SQ Hub KIRIM-IMPL-003 §6: HCIS uses the machine client it already holds for SQ Hub

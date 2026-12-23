@@ -89,7 +89,7 @@ export function EmployeeNotificationsPage() {
             <p className="sq-eyebrow text-brand-primary-deep">Informasi</p>
             <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Notifikasi</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Pemberitahuan transaksi HCIS yang ditujukan khusus untuk akun Anda. Membaca notifikasi tidak menjalankan persetujuan apa pun.
+              Pemberitahuan HCIS untuk Anda. Membaca notifikasi tidak berarti menyetujui pengajuan.
             </p>
           </div>
           <button
@@ -146,7 +146,7 @@ export function EmployeeNotificationsPage() {
             <div className="p-10 text-center">
               <BellRing className="mx-auto h-8 w-8 text-muted-foreground" />
               <p className="mt-3 font-bold text-brand-heading">{state === "unread" ? "Tidak ada notifikasi baru" : "Belum ada notifikasi"}</p>
-              <p className="mt-1 text-sm text-muted-foreground">Notifikasi workflow baru akan muncul di sini.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Notifikasi baru akan muncul di sini.</p>
             </div>
           )}
         </section>

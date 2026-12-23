@@ -191,10 +191,10 @@ Cuti
   - Kalender Kerja
 
 Payslip
-  - Pengelolaan Payslip
+  - Pengelolaan Slip Gaji
 
 Sistem
-  - Account & Akses
+  - Akun & Akses
 ```
 
 Requirements:

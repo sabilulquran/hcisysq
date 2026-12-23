@@ -137,13 +137,13 @@ function sendAdminError(reply: FastifyReply, error: unknown) {
   ) {
     return reply.status(409).send({
       code: "ADMS_PIN_ALREADY_MAPPED",
-      message: "PIN tersebut sudah mempunyai mapping aktif pada mesin ini.",
+      message: "PIN tersebut sudah terhubung ke pegawai di mesin ini.",
     });
   }
   if (databaseError.code === "23514" && /overlaps existing mapping/.test(databaseError.message)) {
     return reply.status(409).send({
       code: "ADMS_MAPPING_OVERLAP",
-      message: "Masa berlaku mapping bertumpuk dengan mapping lain untuk PIN yang sama.",
+      message: "Masa berlakunya bertumpuk dengan hubungan PIN yang sudah ada di mesin ini.",
     });
   }
   throw error;
@@ -580,7 +580,7 @@ export async function registerAdmsAdminRoutes(
     const params = deviceIdSchema.safeParse(request.params);
     const body = createMappingSchema.safeParse(request.body);
     if (!params.success || !body.success) {
-      return reply.status(400).send({ code: "INVALID_ADMS_MAPPING", message: "Mapping PIN tidak valid." });
+      return reply.status(400).send({ code: "INVALID_ADMS_MAPPING", message: "Hubungan PIN tidak valid." });
     }
     try {
       const client = await pool.connect();
@@ -789,7 +789,7 @@ export async function registerAdmsAdminRoutes(
     if (!principal) return;
     const params = mappingIdSchema.safeParse(request.params);
     if (!params.success) {
-      return reply.status(400).send({ code: "INVALID_ADMS_MAPPING", message: "ID mapping tidak valid." });
+      return reply.status(400).send({ code: "INVALID_ADMS_MAPPING", message: "Hubungan PIN tidak valid." });
     }
     try {
       const client = await pool.connect();

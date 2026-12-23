@@ -501,7 +501,7 @@ export function publishPayrollPayslips(periodId: string) {
 }
 
 const STATE_LABELS: Record<PayrollPeriodState, string> = {
-  DRAFT: "Draft",
+  DRAFT: "Draf",
   COLLECTING: "Pengumpulan input",
   CALCULATED: "Sudah dihitung",
   SUBMITTED: "Diajukan",
@@ -618,9 +618,9 @@ const INPUT_LABELS: Record<PayrollInputKey, string> = {
   PRORATION_FACTOR: "Faktor prorata",
   FULL_PAY_DESPITE_LEAVING: "Bayar penuh meski berhenti",
   OTHER_INCOME: "Penghasilan lain",
-  TEACHING_HOURS_PER_WEEK_OVERRIDE: "Override jam mengajar/minggu",
-  ANNUAL_PERFORMANCE_OVERRIDE: "Override kinerja tahunan",
-  MONTHLY_PERFORMANCE_OVERRIDE: "Override kinerja bulanan",
+  TEACHING_HOURS_PER_WEEK_OVERRIDE: "Pengganti jam mengajar/minggu",
+  ANNUAL_PERFORMANCE_OVERRIDE: "Pengganti kinerja tahunan",
+  MONTHLY_PERFORMANCE_OVERRIDE: "Pengganti kinerja bulanan",
   THR_AVERAGE_WAGE: "Rata-rata upah THR (honorer/lepas)",
 };
 

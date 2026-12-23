@@ -18,13 +18,18 @@
     "payroll:tax-identity-import": "node --env-file=.env.local --import tsx src/modules/payroll/cli/payroll-tax-identity-import.ts",
     "employment:decision-document": "node --env-file=.env.local --import tsx src/modules/employment/cli/employment-decision-document.ts",
     "employment:category-change": "node --env-file=.env.local --import tsx src/modules/employment/cli/employment-category-change.ts",
+    "organization:rollout": "node --env-file=.env.local --import tsx src/modules/organization/cli/organization-rollout.ts",
+    "employment:rollout": "node --env-file=.env.local --import tsx src/modules/employment/cli/employment-rollout.ts",
     "employment:refresh-projection": "node --env-file=.env.local --import tsx src/modules/employment/cli/employment-refresh-projection.ts",
     "auth:break-glass": "node --env-file=.env.local --import tsx src/modules/auth/cli/break-glass.ts",
-    "documents:export-doc003": "node --env-file=.env.local --import tsx src/modules/documents/cli/export-doc003.ts"
+    "documents:export-doc003": "node --env-file=.env.local --import tsx src/modules/documents/cli/export-doc003.ts",
+    "demo:anonymize": "node --env-file=.env.local --import tsx scripts/demo/anonymize-demo-data.ts",
+    "demo:logins": "node --env-file=.env.local --import tsx scripts/demo/seed-demo-logins.ts",
+    "demo:totp": "node --env-file=.env.local --import tsx scripts/demo/print-demo-totp.ts"
   },
   "dependencies": {
     "exceljs": "^4.4.0",
-    "fastify": "^5.6.2",
+    "fastify": "^5.12.10",
     "openid-client": "6.8.7",
     "pg": "^8.16.3",
     "zod": "^3.24.2",

@@ -122,7 +122,7 @@ export function EmploymentStateNotice({ view, subject }: { view: EmploymentView<
       return (
         <Notice tone="warning">
           <Lock className="mr-1 inline h-4 w-4" aria-hidden="true" />
-          Akun ini tidak memiliki izin melihat riwayat kepegawaian. Minta pengelola akses meninjau role akun ini.
+          Akun ini tidak memiliki izin melihat riwayat kepegawaian. Minta pengelola akses meninjau peran akun ini.
         </Notice>
       );
     case "error":
@@ -280,7 +280,7 @@ function snapshotTitle(snapshot: Record<string, unknown>): string | null {
 function timelineSentence(item: EmploymentTimelineItem): string {
   if (item.actionType === "BASELINE") {
     const title = snapshotTitle(item.newSnapshot);
-    return `Data awal dari master pegawai${title ? ` · ${title}` : ""}. Riwayat sebelum data awal tidak tercatat.`;
+    return `Data awal dari data pegawai${title ? ` · ${title}` : ""}. Riwayat sebelum data awal tidak tercatat.`;
   }
   const from = snapshotTitle(item.previousSnapshot);
   const to = snapshotTitle(item.newSnapshot);

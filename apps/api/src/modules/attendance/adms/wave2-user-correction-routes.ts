@@ -107,12 +107,12 @@ export async function registerAdmsWave2UserCorrectionRoutes(
         await client.query("ROLLBACK");
         return reply.status(409).send({
           code: "ADMS_PIN_NOT_MAPPED",
-          message: "Sync nama hanya boleh dilakukan setelah PIN dimapping eksplisit ke pegawai HCIS.",
+          message: "Nama hanya dapat dikirim setelah PIN dihubungkan ke pegawai HCIS.",
         });
       }
       if (targetMapping.employeeStatus !== "active") {
         await client.query("ROLLBACK");
-        return reply.status(409).send({ code: "EMPLOYEE_NOT_ACTIVE", message: "Pegawai mapping sudah tidak aktif." });
+        return reply.status(409).send({ code: "EMPLOYEE_NOT_ACTIVE", message: "Pegawai yang terhubung sudah tidak aktif." });
       }
 
       const roster = await client.query<{ displayName: string | null; lastSeenAt: Date }>(
@@ -327,7 +327,7 @@ export async function registerAdmsWave2UserCorrectionRoutes(
       }
       if (targetMapping.employeeStatus !== "active") {
         await client.query("ROLLBACK");
-        return reply.status(409).send({ code: "EMPLOYEE_NOT_ACTIVE", message: "Pegawai mapping sudah tidak aktif." });
+        return reply.status(409).send({ code: "EMPLOYEE_NOT_ACTIVE", message: "Pegawai yang terhubung sudah tidak aktif." });
       }
 
       const legacyRoster = await client.query<{ displayName: string | null; cardNumber: string | null }>(

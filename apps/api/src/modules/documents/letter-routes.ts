@@ -277,7 +277,7 @@ export async function registerLetterRoutes(
     );
     const employeeId = result.rows[0]?.employeeId;
     if (!employeeId) {
-      await send(reply, 403, { code: "EMPLOYEE_LINK_REQUIRED", message: "Account employee tidak terhubung ke employee aktif." });
+      await send(reply, 403, { code: "EMPLOYEE_LINK_REQUIRED", message: "Akun ini tidak terhubung ke pegawai aktif." });
       return null;
     }
     return { principal, employeeId };

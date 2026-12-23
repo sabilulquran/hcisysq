@@ -138,7 +138,7 @@ export function RoundDetailView({
       <section className="rounded-2xl border border-border/75 bg-surface p-4 text-sm">
         <p className="font-bold text-brand-heading">{monthLabel(round.month)} · {ROUND_STATUS_LABELS[round.status]}</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Sumber: {SOURCE_KIND_LABELS[round.sourceKind]} · versi snapshot {round.snapshotVersion} · {round.snapshotRowCount} baris
+          Sumber: {SOURCE_KIND_LABELS[round.sourceKind]} · versi data {round.snapshotVersion} · {round.snapshotRowCount} baris
         </p>
         {round.sourceKind === "MANUAL_IMPORT" ? (
           <p className="mt-2 rounded-xl bg-warning-soft p-2 text-xs text-warning-ink">
@@ -151,7 +151,7 @@ export function RoundDetailView({
           </p>
         ) : null}
         {round.viewer.isImporter ? (
-          <p className="mt-2 text-xs text-muted-foreground">Anda mengimpor snapshot ini, jadi tidak dapat memutuskan kandidatnya.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Anda yang mengimpor data ini, jadi tidak dapat memutuskan kandidatnya.</p>
         ) : null}
         {round.cancelReason ? <p className="mt-2 text-xs text-muted-foreground">Dibatalkan: {round.cancelReason}</p> : null}
         {round.publishedByName ? <p className="mt-2 text-xs text-muted-foreground">Diterbitkan oleh {round.publishedByName}</p> : null}
@@ -350,7 +350,7 @@ export function AdminRewardsPage() {
 
   const onAction = (action: "award" | "decline" | "next" | "publish" | "cancel" | "revoke" | "retry", id: string) => {
     if (action === "award") void run(async () => { await awardCandidate(id); return "Kandidat ditetapkan."; });
-    if (action === "next") void run(async () => { await takeNextRank(id); return "Peringkat berikutnya ditambahkan dari snapshot yang sama."; });
+    if (action === "next") void run(async () => { await takeNextRank(id); return "Peringkat berikutnya ditambahkan dari data yang sama."; });
     if (action === "retry") void run(async () => { await retryEffect(id); return "Pengiriman dicoba lagi."; });
     if (action === "publish") {
       if (!window.confirm("Terbitkan putaran ini? Penerima diberi tahu, pengumuman terbit, dan putaran tidak bisa diubah lagi.")) return;
@@ -372,7 +372,7 @@ export function AdminRewardsPage() {
       const csv = await importFile.text();
       const result = await importSnapshot(month, importNote.trim(), csv);
       openRound(result.id);
-      return `Snapshot diimpor: ${result.rows} baris, ${result.candidates} kandidat.`;
+      return `Data diimpor: ${result.rows} baris, ${result.candidates} kandidat.`;
     });
   };
 
@@ -408,7 +408,7 @@ export function AdminRewardsPage() {
               {canImport && source?.manualImportOpen ? (
                 <div className="space-y-3 sm:col-span-2">
                   <p className="text-xs text-muted-foreground">
-                    Impor snapshot manual (sementara, sampai aplikasi Al-Qur&apos;an tersambung). Kolom CSV:{" "}
+                    Impor data bulanan dari CSV (sementara, sampai aplikasi Al-Qur&apos;an tersambung). Kolom CSV:{" "}
                     <code className="rounded bg-muted px-1 break-all">{MANUAL_CSV_TEMPLATE.split("\n")[0]}</code>. Cakupan diisi YAYASAN atau nama/kode unit; label kosong, otomatis, atau mandiri.
                     Kepala HCM yang memutuskan; pengimpor tidak dapat memutuskan.
                   </p>
@@ -421,7 +421,7 @@ export function AdminRewardsPage() {
                   </label>
                   <button type="button" disabled={busy || !importFile || importNote.trim().length < 5 || !month} onClick={submitImport}
                     className={`${button} bg-brand-primary text-brand-foreground`}>
-                    <Upload className="h-4 w-4" aria-hidden="true" />Impor snapshot
+                    <Upload className="h-4 w-4" aria-hidden="true" />Impor data
                   </button>
                 </div>
               ) : null}

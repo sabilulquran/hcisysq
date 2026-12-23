@@ -1,6 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 
+import { trimCookieText } from "./cookie-text.js";
+
 /**
  * SQ-GATE — satu peramban, satu akun (SQ Hub HUB-IMPL-025, ADR-0019 rev 3).
  *
@@ -149,7 +151,7 @@ export const GATE_NEEDS_CHECK_CODE = "GERBANG_PERLU_DIPERIKSA";
 /**
  * What a request carries into the gate check. One of these is bound to every HTTP request, before
  * the bearer-session hook rewrites the cookie header, so `browserSessionToken` is the token a real
- * browser sent in `hcis_session` and nothing else. A session resolved from any other credential —
+ * browser sent in its session cookie and nothing else. A session resolved from any other credential —
  * the native app's bearer token (MOBILE-001/002), a device, a background job — is never matched
  * against a browser marker, because there is no browser behind it to hold one.
  */
@@ -179,8 +181,8 @@ export function readCookieValues(cookieHeader: string | undefined, name: string)
   for (const chunk of cookieHeader.split(";")) {
     const separator = chunk.indexOf("=");
     if (separator < 0) continue;
-    if (chunk.slice(0, separator).trim() !== name) continue;
-    const value = chunk.slice(separator + 1).trim();
+    if (trimCookieText(chunk.slice(0, separator)) !== name) continue;
+    const value = trimCookieText(chunk.slice(separator + 1));
     if (value) values.push(value);
   }
   return values;

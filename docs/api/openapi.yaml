@@ -379,7 +379,7 @@ paths:
         Called by the app over its own connection. The code is single-use, dies two minutes after
         it is issued, and is refused without the verifier behind the challenge sent at start, so an
         app that merely intercepted the redirect cannot redeem it. The token returned is the same
-        session token the `hcis_session` cookie would carry; the app sends it as `SessionBearer`.
+        session token the session cookie would carry; the app sends it as `SessionBearer`.
       requestBody:
         required: true
         content:
@@ -4301,7 +4301,7 @@ components:
         permissions and the same immediate revocation; a session cookie on the request always
         wins over this header, and a request carrying Authorization twice is refused.
 
-        It is accepted wherever the hcis_session cookie is, which is every route that
+        It is accepted wherever the session cookie (`__Host-hcis_session`, SEC-11) is, which is every route that
         authenticates a person, and is therefore not listed per operation. The machine schemes
         below are separate: they carry a JWT, are pinned to their own operations, and never
         accept a session token.

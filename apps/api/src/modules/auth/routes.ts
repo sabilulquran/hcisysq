@@ -169,7 +169,8 @@ export async function registerAuthRoutes(
 
     try {
       const result = await auth.login(parsed.data, requestContext(request));
-      reply.header("Set-Cookie", result.setCookie);
+      // SEC-11: drop the pre-prefix cookies this browser may still hold, alongside the real one.
+      reply.header("Set-Cookie", [result.setCookie, ...auth.clearLegacyCookies()]);
       return reply.send({ ...result.session, authorization: await auth.getSessionAuthorization(result.session.principal) });
     } catch (error) {
       if (error instanceof AuthError) return sendAuthError(reply, error);
@@ -365,6 +366,7 @@ export async function registerAuthRoutes(
         auth.gateCookies.recheck(gateMarkersOf(request)),
         result.idToken ? auth.buildOidcIdTokenCookie(result.idToken) : auth.clearOidcIdTokenCookie(),
         ...(result.accountChanged ? [auth.gateCookies.accountNotice()] : []),
+        ...auth.clearLegacyCookies(),
         ...clearState,
       ]);
       return reply.redirect(result.returnTo ?? "/");
@@ -378,6 +380,7 @@ export async function registerAuthRoutes(
           auth.clearSessionCookie(),
           auth.gateCookies.clearGate(),
           auth.clearOidcIdTokenCookie(),
+          ...auth.clearLegacyCookies(),
           ...clearState,
         ]);
         return reply.redirect(oidcStartPath(error.returnTo));
@@ -529,6 +532,7 @@ export async function registerAuthRoutes(
       auth.clearSessionCookie(),
       auth.clearOidcIdTokenCookie(),
       auth.gateCookies.clearGate(),
+      ...auth.clearLegacyCookies(),
     ]);
 
     if (!oidcLogin) return reply.status(204).send();

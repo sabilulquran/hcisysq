@@ -25,7 +25,7 @@ import { registerWorkArrangementRoutes } from "./modules/attendance/work-arrange
 import { registerAttendanceWorkforceRoutes } from "./modules/attendance/workforce-routes.js";
 import { registerAccountActivationAdminRoutes } from "./modules/auth/admin-account-activation-routes.js";
 import { registerAccountActivationRoutes } from "./modules/auth/activation-routes.js";
-import { cookieHeaderWithBearerSession } from "./modules/auth/bearer-session.js";
+import { canonicalCookieHeader, cookieHeaderWithBearerSession } from "./modules/auth/bearer-session.js";
 import { isCrossSiteMutation, publicOrigin } from "./modules/auth/csrf.js";
 import { readGateCookies, withGateContext } from "./modules/auth/gate.js";
 import { AUTH_COOKIE_NAME, AuthError, readCookie } from "./modules/auth/service.js";
@@ -166,21 +166,29 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
     if (!reply.hasHeader("Vary")) reply.header("Vary", "Authorization, Cookie");
   });
 
+  // The same condition every AuthService is built with: Secure cookies, hence `__Host-` names.
+  const secureCookies = config.NODE_ENV === "production";
+
   // SQ-GATE (SQ Hub HUB-IMPL-025 §4.3): every request carries what the gate check needs, and the
   // check itself lives in AuthService.getSession, which every route already goes through. Reading
   // the cookies HERE, before the bearer hook below rewrites the cookie header, is what keeps the
   // rule honest: `browserSessionToken` is the token a real browser sent, so a session resolved
   // from a bearer token, a device or a job is never measured against a browser marker.
+  // SEC-11: it is read through canonicalCookieHeader, because under Secure cookies the browser
+  // sends the session as `__Host-hcis_session`; reading the bare name from the raw header would
+  // find nothing (or a planted pair) and the gate would silently never run.
   //
   // In local auth mode there is no Akun SQ, so there is no gate to be on the wrong side of and no
   // start route to be sent to: no context is bound, and the check does not run. That is the
   // development and break-glass path only; production HCIS is AUTH_MODE=oidc.
   app.addHook("onRequest", (request, _reply, done) => {
     if (config.AUTH_MODE !== "oidc") return done();
+    const cookieHeader = request.headers.cookie;
+    const canonical = cookieHeader === undefined ? undefined : canonicalCookieHeader(cookieHeader, secureCookies);
     withGateContext(
       {
-        cookies: readGateCookies(request.headers.cookie, config.HCIS_GATE_COOKIE_NAME),
-        browserSessionToken: readCookie(request.headers.cookie, AUTH_COOKIE_NAME),
+        cookies: readGateCookies(cookieHeader, config.HCIS_GATE_COOKIE_NAME),
+        browserSessionToken: readCookie(canonical ?? cookieHeader, AUTH_COOKIE_NAME),
         ipAddress: request.ip || null,
         userAgent: request.headers["user-agent"]?.slice(0, 500) ?? null,
         onRecheckSuppressed: () => request.log.info({ url: logUrl(request.url) }, "gate.recheck_suppressed"),
@@ -189,11 +197,14 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
     );
   });
 
-  // MOBILE-001 §2A.2: accept the session token from `Authorization: Bearer` for clients with no
-  // cookie jar (the native app), by presenting it to the rest of the API as the cookie it already
-  // reads. A real session cookie always wins; see bearer-session.ts for why CSRF is unaffected.
+  // SEC-11 + MOBILE-001 §2A.2. Two things, in this order, before any route guard reads a cookie:
+  // the credential cookies are canonicalized from their `__Host-` wire names, dropping any
+  // unprefixed pair a sibling SQ Suite application could have planted; then the session token from
+  // `Authorization: Bearer` is accepted for clients with no cookie jar (the native app), by
+  // presenting it as the cookie the API already reads. A real session cookie always wins; see
+  // bearer-session.ts for both rules and for why CSRF is unaffected.
   app.addHook("onRequest", async (request) => {
-    const cookieHeader = cookieHeaderWithBearerSession(request);
+    const cookieHeader = cookieHeaderWithBearerSession(request, secureCookies);
     if (cookieHeader !== undefined) request.headers.cookie = cookieHeader;
   });
 
@@ -218,7 +229,9 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   );
 
   // EMP-005 §8.5: the employment guard is registered before every route, so a
-  // plugin context added later cannot escape it.
+  // plugin context added later cannot escape it. It reads the session cookie in its own
+  // root-level onRequest hook, so it must stay BELOW the SEC-11 hook above, which is what
+  // canonicalizes that cookie — see auth-host-session-cookie.test.ts.
   await registerTemporaryReactivationRoutes(app, pool, config);
   await registerSystemRoutes(app, pool);
   await registerAdmsPhysicalParityDeviceRoutes(app, pool, config);

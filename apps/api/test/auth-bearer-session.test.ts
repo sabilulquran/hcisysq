@@ -52,40 +52,40 @@ describe("readBearerSessionToken", () => {
     };
     expect(authorizationHeaderCount(request)).toBe(2);
     expect(readBearerSessionToken(request)).toBeNull();
-    expect(cookieHeaderWithBearerSession(request)).toBeUndefined();
+    expect(cookieHeaderWithBearerSession(request, false)).toBeUndefined();
   });
 });
 
 describe("cookieHeaderWithBearerSession", () => {
   it("presents the bearer session as the session cookie", () => {
-    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN}`))).toBe(`hcis_session=${TOKEN}`);
+    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN}`), false)).toBe(`hcis_session=${TOKEN}`);
   });
 
   it("keeps the other cookies of the request", () => {
-    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN}`, "theme=dark"))).toBe(
+    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN}`, "theme=dark"), false)).toBe(
       `theme=dark; hcis_session=${TOKEN}`,
     );
   });
 
   it("never displaces the person signed in to the browser", () => {
-    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN}`, `hcis_session=${BROWSER_TOKEN}`))).toBeUndefined();
+    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN}`, `hcis_session=${BROWSER_TOKEN}`), false)).toBeUndefined();
   });
 
   it("drops a cleared session cookie that would otherwise hide the bearer", () => {
-    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN}`, "hcis_session=; theme=dark"))).toBe(
+    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN}`, "hcis_session=; theme=dark"), false)).toBe(
       `theme=dark; hcis_session=${TOKEN}`,
     );
-    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN}`, "hcis_session="))).toBe(`hcis_session=${TOKEN}`);
+    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN}`, "hcis_session="), false)).toBe(`hcis_session=${TOKEN}`);
   });
 
   it("leaves a request with no usable bearer untouched", () => {
-    expect(cookieHeaderWithBearerSession(carrier(undefined, "theme=dark"))).toBeUndefined();
-    expect(cookieHeaderWithBearerSession(carrier())).toBeUndefined();
-    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN};hcis_session=forged`))).toBeUndefined();
+    expect(cookieHeaderWithBearerSession(carrier(undefined, "theme=dark"), false)).toBeUndefined();
+    expect(cookieHeaderWithBearerSession(carrier(), false)).toBeUndefined();
+    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN};hcis_session=forged`), false)).toBeUndefined();
   });
 
   it("leaves a cookie header of an unexpected type alone", () => {
-    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN}`, ["theme=dark"]))).toBeUndefined();
+    expect(cookieHeaderWithBearerSession(carrier(`Bearer ${TOKEN}`, ["theme=dark"]), false)).toBeUndefined();
   });
 });
 

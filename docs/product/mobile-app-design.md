@@ -203,7 +203,8 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
      Dua hal yang **tidak** benar dan sempat tertulis di sini: ID token tetap sampai ke aplikasi
      **saat logout**, karena ia ada di query `logoutUrl` yang dikembalikan `/auth/logout` —
      persis seperti jalur peramban. Dan klien native mengendalikan header-nya sendiri, jadi ia
-     bisa mengirim cookie `hcis_oidc_id_token` yang menang atas hint tersimpan; Akun SQ tetap
+     bisa mengirim cookie ID token (`__Host-hcis_oidc_id_token` di production) yang menang atas
+     hint tersimpan; Akun SQ tetap
      memverifikasi tanda tangan dan audience, jadi yang bisa disodorkan hanyalah token yang
      memang sudah dipegangnya.
 
@@ -234,6 +235,12 @@ awal. Izin kamera dan lokasi diminta **pada saat dipakai**, bukan di pembukaan.
      keduanya, tanpa meneruskan referrer dan tanpa WebView di dalam aplikasi: kalau peramban
      melaporkan `cross-site`, setiap sign-in gagal dengan 400 dan itu tidak akan terlihat sampai
      pengguna pertama mencoba.
+
+   **Nama cookie berbeda antara lokal dan production (SEC-11).** Aplikasi menerima token lewat
+   serah terima MOBILE-002, bukan dari cookie. Klien lain yang mengambil sesi dari `Set-Cookie`
+   harus tahu namanya `__Host-hcis_session` di production dan `hcis_session` pada pengembangan
+   lokal tanpa HTTPS. Klien yang membaca `hcis_session` saja akan **diam-diam kehilangan
+   kredensial** di production.
 3. Ukur dua hal di §6 butir 1 dan 2 di Mi8.
 4. Kepala HCM memutuskan §7, terutama M-04 (isi R1).
 5. Tulis `MOBILE-IMPL-001` untuk R1 Android saja. Tidak ada kode sebelum itu.

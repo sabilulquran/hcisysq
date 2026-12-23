@@ -109,7 +109,10 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
     adminRoleId = roles.rows.find((row) => row.key === "human_capital_admin")!.id;
     unitId = randomUUID();
     await pool.query("INSERT INTO organizational_units(id,name,normalized_name) VALUES ($1,'Unit Sintetis','unit-sintetis')", [unitId]);
-    auth = new AuthService(pool, "11".repeat(32), 8, true);
+    // SEC-11: mint sessions in the same mode as the app under test (NODE_ENV "test", so cookies
+    // are not Secure). With Secure cookies the session cookie is named `__Host-hcis_session`,
+    // which this app would not read — the prefixed name is exercised in auth-host-session-cookie.
+    auth = new AuthService(pool, "11".repeat(32), 8, false);
 
     await addActor("board", "FOUNDATION_BOARD");
     await addActor("super", "SUPER_ADMIN");

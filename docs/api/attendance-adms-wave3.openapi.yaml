@@ -388,7 +388,8 @@ components:
     cookieAuth:
       type: apiKey
       in: cookie
-      name: hcis_session
+      # SEC-11: `__Host-` wherever cookies are Secure; bare in local development.
+      name: __Host-hcis_session
   parameters:
     DeviceId:
       name: deviceId

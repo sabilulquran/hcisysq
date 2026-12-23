@@ -18,7 +18,7 @@ import {
   type ResolvedSchedule,
 } from "./engine.js";
 import { attendanceHcRecipients } from "./overtime-hc-notify.js";
-import { resolveShiftSwapApprover, supervisorCanDecide } from "./shift-swap-approver.js";
+import { ACTIVE_SHIFT_SWAP_STATUSES_SQL, resolveShiftSwapApprover, supervisorCanDecide } from "./shift-swap-approver.js";
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const createSchema = z.object({
@@ -190,7 +190,7 @@ function ensureBeforeEarliestShift(
 }
 
 function activeStatusesSql() {
-  return "('awaiting_counterpart','awaiting_supervisor','awaiting_hc')";
+  return ACTIVE_SHIFT_SWAP_STATUSES_SQL;
 }
 
 async function lockParticipants(
@@ -497,7 +497,7 @@ async function notifyHc(
   client: PoolClient,
   item: ShiftSwapRow,
   actorAccountId: string,
-  message: { event: string; title: string; body: string },
+  message: { event: string; title: string; body: string; needsDecision?: boolean },
 ) {
   const involved = await client.query<{ id: string }>(
     "SELECT id FROM accounts WHERE employee_id = ANY($1::uuid[]) AND principal_type = 'EMPLOYEE'",
@@ -506,6 +506,7 @@ async function notifyHc(
   const recipients = await attendanceHcRecipients(client, "attendance.shift_swap.manage", {
     employeeId: item.requesterEmployeeId,
     excludeAccountIds: [actorAccountId, ...involved.rows.map((row) => row.id)],
+    organizationOnly: message.needsDecision ?? false,
   });
   for (const accountId of recipients.accountIds) {
     await notifyAccount(client, {
@@ -554,6 +555,19 @@ async function decideSwap(
     // Only the supervisor stored on the request; anyone else learns nothing about it.
     if (!item || (stage === "supervisor" && item.supervisorEmployeeId !== input.supervisorEmployeeId)) {
       throw new ShiftSwapError(404, "SHIFT_SWAP_NOT_FOUND", "Pengajuan tukar shift tidak ditemukan.");
+    }
+    if (stage === "hc") {
+      // APR-001: nobody decides their own swap, as requester or as colleague, HC staff included.
+      const own = await client.query(
+        "SELECT 1 FROM accounts WHERE id = $1 AND employee_id = ANY($2::uuid[])",
+        [input.accountId, [item.requesterEmployeeId, item.counterpartEmployeeId]],
+      );
+      if (own.rows[0]) {
+        throw new ShiftSwapError(403, "SHIFT_SWAP_OWN_DECISION", "Anda bagian dari tukar shift ini, jadi petugas Human Capital lain yang memutuskan.");
+      }
+    } else if (!(await supervisorCanDecide(client, input.supervisorEmployeeId!))) {
+      // EMP-005 S2B §8.7: marked outside HCIS management since the colleague agreed.
+      throw new ShiftSwapError(403, "SHIFT_SWAP_SUPERVISOR_NOT_ELIGIBLE", "Data Anda di luar pengelolaan HCIS, jadi Anda tidak dapat memutuskan tukar shift.");
     }
     if (item.status !== `awaiting_${stage}` || item.counterpartDecision !== "accepted") {
       if (stage === "hc" && item.status === "awaiting_supervisor") {
@@ -864,7 +878,8 @@ export async function registerAttendanceShiftSwapRoutes(
       reply.header("Cache-Control", "no-store");
       return reply.send({
         employeeId: employee.id,
-        items: rows.rows.map(rowResponse),
+        // Why HC decides can say something about the supervisor's account: for the HC screen only.
+        items: rows.rows.map(({ hcFallbackReason, ...row }) => { void hcFallbackReason; return rowResponse(row); }),
       });
     } catch (error) {
       return sendError(reply, error);
@@ -1071,7 +1086,7 @@ export async function registerAttendanceShiftSwapRoutes(
           [
             item.id, status, counterpartDecision, principal.id, body.data.note ?? null,
             JSON.stringify(status === "awaiting_hc" && item.supervisorEmployeeId
-              ? { fallbackReason: "ACCOUNT_NOT_ACTIVE" }
+              ? { fallbackReason: "SUPERVISOR_UNAVAILABLE" }
               : {}),
           ],
         );
@@ -1109,6 +1124,7 @@ export async function registerAttendanceShiftSwapRoutes(
         } else if (status === "awaiting_hc") {
           await notifyHc(client, item, principal.id, {
             event: "awaiting_hc",
+            needsDecision: true,
             title: "Tukar shift menunggu Human Capital",
             body: `Tukar shift ${await swapPeople(client, item)} pada ${item.workDate} perlu diputuskan Human Capital karena atasan langsungnya belum bisa memutus. Buka Waktu & Kehadiran → Jadwal → Tukar shift.`,
           });

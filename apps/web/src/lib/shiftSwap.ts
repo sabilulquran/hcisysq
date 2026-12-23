@@ -25,11 +25,14 @@ export function isShiftSwapActive(status: ShiftSwapStatus) {
 }
 
 /** Why a swap is decided by HC instead of the direct supervisor, in words HC can act on. */
-export function hcFallbackLabel(reason: string | null) {
+export function hcFallbackLabel(reason: string | null | undefined) {
+  if (!reason) return "Diajukan sebelum keputusan pindah ke atasan langsung.";
   if (reason === "ACCOUNT_NOT_ACTIVE") return "Akun atasan langsungnya belum aktif.";
   if (reason === "COUNTERPART") return "Atasan langsungnya adalah rekan tukar shift ini.";
   if (reason === "NOT_AN_EMPLOYEE") return "Atasan langsungnya memakai akun organ yayasan.";
-  return "Atasan langsungnya belum tercatat di bagan organisasi.";
+  if (reason === "SUPERVISOR_UNAVAILABLE") return "Atasan langsungnya sudah tidak bisa memutuskan.";
+  if (reason === "SELF" || reason === "AUTHORITY_SELF_RESOLUTION") return "Pemohon adalah atasan di unitnya sendiri.";
+  return "Bagan organisasi belum menunjuk atasan yang bisa memutuskan.";
 }
 
 export interface ShiftSwapCandidate {
@@ -78,7 +81,8 @@ export interface ShiftSwapItem {
   supervisorDecision: "approved" | "rejected" | null;
   supervisorDecisionNote: string | null;
   supervisorDecidedAt: string | null;
-  hcFallbackReason: string | null;
+  /** HC list only. */
+  hcFallbackReason?: string | null;
   hcDecision: "approved" | "rejected" | null;
   hcDecisionNote: string | null;
   hcDecidedAt: string | null;

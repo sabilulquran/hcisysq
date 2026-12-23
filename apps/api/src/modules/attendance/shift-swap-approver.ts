@@ -17,6 +17,9 @@ import {
 
 type Db = Pool | PoolClient;
 
+/** Statuses in which a swap still holds its two people on that date, for every module that must know. */
+export const ACTIVE_SHIFT_SWAP_STATUSES_SQL = "('awaiting_counterpart','awaiting_supervisor','awaiting_hc')";
+
 export interface ShiftSwapApprover {
   supervisorEmployeeId: string | null;
   snapshot: Record<string, unknown> & { fallbackReason?: string };

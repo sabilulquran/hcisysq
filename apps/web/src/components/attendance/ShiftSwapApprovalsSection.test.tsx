@@ -55,7 +55,9 @@ describe("ATT-008 supervisor queue", () => {
   it("tells HC why it decides, and lets a waiting request be cancelled", () => {
     expect(hcFallbackLabel("ACCOUNT_NOT_ACTIVE")).toBe("Akun atasan langsungnya belum aktif.");
     expect(hcFallbackLabel("COUNTERPART")).toContain("rekan tukar shift");
-    expect(hcFallbackLabel("STRUCTURE_NOT_CONFIGURED")).toContain("belum tercatat");
+    expect(hcFallbackLabel("STRUCTURE_NOT_CONFIGURED")).toContain("belum menunjuk atasan");
+    expect(hcFallbackLabel("AUTHORITY_SELF_RESOLUTION")).toContain("Pemohon adalah atasan");
+    expect(hcFallbackLabel(null)).toContain("sebelum keputusan pindah");
     expect(isShiftSwapActive("awaiting_supervisor")).toBe(true);
     expect(isShiftSwapActive("rejected_by_supervisor")).toBe(false);
   });

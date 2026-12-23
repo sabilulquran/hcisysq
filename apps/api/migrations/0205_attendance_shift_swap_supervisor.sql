@@ -8,8 +8,12 @@
 -- Constraint lama dihapus tanpa IF EXISTS dengan sengaja: bila namanya berbeda, migrasi harus gagal,
 -- bukan meninggalkan dua aturan status yang saling bertentangan.
 --
--- Down: hanya aman selama belum ada baris berstatus awaiting_supervisor / rejected_by_supervisor atau
--- keputusan atasan. Kode lama tetap dapat berjalan di atas skema ini tanpa down.
+-- Mundur ke kode lama: skema ini boleh tetap terpasang, dan pengajuan baru berjalan seperti dulu. Tetapi
+-- kode lama tidak mengenal awaiting_supervisor, sehingga pengajuan yang sedang menunggu atasan tidak bisa
+-- diputus maupun dibatalkan. Sesudah mundur, serahkan ke HC:
+--   UPDATE attendance_shift_swap_requests SET status = 'awaiting_hc', updated_at = now()
+--    WHERE status = 'awaiting_supervisor';
+-- Down skema hanya aman selama belum ada keputusan atasan yang tersimpan.
 
 ALTER TABLE attendance_shift_swap_requests
   ADD COLUMN supervisor_employee_id uuid NULL REFERENCES employees(id) ON DELETE RESTRICT,

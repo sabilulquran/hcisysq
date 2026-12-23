@@ -278,8 +278,46 @@ describe.skipIf(!allowed)("ATT-008 supervisor decides a shift swap (PostgreSQL)"
     const id = await file();
     await client.query("UPDATE accounts SET status = 'suspended' WHERE id = $1", [accounts.boss]);
     expect(await agree(id)).toBe("awaiting_hc");
-    expect(await stored(id)).toMatchObject({ snapshot: { fallbackReason: "ACCOUNT_NOT_ACTIVE" } });
+    expect(await stored(id)).toMatchObject({ snapshot: { fallbackReason: "SUPERVISOR_UNAVAILABLE" } });
     expect((await decideHc(id)).statusCode).toBe(200);
+  });
+
+  it("asks the HC staff who can decide, not a unit-scoped holder who cannot", async () => {
+    await client.query("UPDATE accounts SET status = 'invited' WHERE id = $1", [accounts.boss]);
+    await client.query(
+      `INSERT INTO account_role_assignments(id, account_id, role_id, scope_type, organizational_unit_id, reason)
+       SELECT $1, $2, role.id, 'unit', employee.organizational_unit_id, 'Synthetic unit HC'
+       FROM roles role, employees employee WHERE role.role_key = 'human_capital' AND employee.id = $3`,
+      [randomUUID(), accounts.other, ids.staff],
+    );
+    await agree(await file());
+    expect(await notices("officer")).toEqual(["Tukar shift menunggu Human Capital"]);
+    expect(await notices("other")).toEqual([]);
+  });
+
+  it("lets no HC officer decide a swap they are part of", async () => {
+    // The boss agrees as the colleague, and also holds the HC permission.
+    const id = await file("boss");
+    await agree(id, "boss");
+    people.hc = accounts.boss;
+    const own = await as("boss")("POST", `/admin/attendance/shift-swaps/${id}/decision`, { decision: "approve" });
+    expect(own.statusCode).toBe(403);
+    expect(own.json().code).toBe("SHIFT_SWAP_OWN_DECISION");
+    people.hc = accounts.staff;
+    expect((await as("staff")("POST", `/admin/attendance/shift-swaps/${id}/decision`, { decision: "reject" })).statusCode).toBe(403);
+    people.hc = accounts.officer;
+    expect((await decideHc(id)).statusCode).toBe(200);
+  });
+
+  it("refuses a supervisor marked outside HCIS after the colleague agreed, and tells the parties nothing about it", async () => {
+    const id = await file();
+    await agree(id);
+    await client.query("UPDATE employees SET management_scope = 'OUTSIDE_HCIS', management_scope_reason = 'BUMY', management_scope_note = 'Synthetic', management_scope_marked_at = now() WHERE id = $1", [ids.boss]);
+    expect((await decide("boss", id)).json().code).toBe("SHIFT_SWAP_SUPERVISOR_NOT_ELIGIBLE");
+    const mine = (await as("staff")("GET", "/attendance/shift-swaps/me")).json().items[0];
+    expect(mine).toMatchObject({ id, status: "awaiting_supervisor", supervisorName: "Synthetic boss" });
+    expect(mine).not.toHaveProperty("hcFallbackReason");
+    expect((await as("staff")("POST", `/attendance/shift-swaps/${id}/cancel`)).statusCode).toBe(204);
   });
 
   it("goes to HC when the supervisor is the colleague, or the chart names nobody", async () => {

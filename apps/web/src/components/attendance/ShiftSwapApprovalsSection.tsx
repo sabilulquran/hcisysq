@@ -59,7 +59,12 @@ export function ShiftSwapApprovalsSection() {
 
   const load = async (target = page) => {
     try {
-      const result = await getShiftSwapApprovals(target);
+      let result = await getShiftSwapApprovals(target);
+      // The last request on a later page was decided: step back instead of showing an empty page.
+      if (result.items.length === 0 && target > 1) {
+        result = await getShiftSwapApprovals(result.pagination.pageCount);
+        setPage(result.pagination.page);
+      }
       setItems(result.items);
       setPaging(result.pagination);
       setError(null);
@@ -77,13 +82,19 @@ export function ShiftSwapApprovalsSection() {
 
   const decide = async (item: ShiftSwapItem, decision: "approve" | "reject") => {
     const note = decision === "reject" ? window.prompt("Alasan penolakan (minimal 5 karakter):") : null;
-    if (decision === "reject" && (!note || note.trim().length < 5)) return;
+    if (decision === "reject" && note === null) return;
+    if (decision === "reject" && note!.trim().length < 5) {
+      setError("Tukar shift belum ditolak: alasannya minimal 5 karakter.");
+      return;
+    }
     setActing(item.id);
     setError(null);
     try {
       await decideShiftSwapAsSupervisor(item.id, decision, note?.trim() || null);
       await load();
     } catch (cause) {
+      // Reload first: a cancelled or already decided request should leave the list, the reason stays.
+      await load();
       setError(cause instanceof Error ? cause.message : "Keputusan tidak dapat disimpan.");
     } finally {
       setActing(null);
@@ -104,7 +115,7 @@ export function ShiftSwapApprovalsSection() {
       {error ? <p role="alert" className="px-5 py-4 text-sm text-danger-ink">{error}</p> : null}
       {loading ? (
         <div className="flex items-center gap-2 px-5 py-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Memuat...</div>
-      ) : items.length === 0 && !error ? (
+      ) : items.length === 0 ? (
         <p className="px-5 py-10 text-sm text-muted-foreground">Tidak ada tukar shift yang menunggu.</p>
       ) : (
         <div className="divide-y divide-border/70">

@@ -111,7 +111,12 @@ Asumsi `DRAFT` (2026-12-24):
 - **S-3** Jalur cadangan ke HC dipakai bila bagan tidak menunjuk atasan, akun atasannya belum aktif,
   atasannya adalah rekan tukar itu sendiri, atau kursinya dipegang akun organ yayasan. Alasannya disimpan di
   `approver_snapshot.fallbackReason` dan ditampilkan di layar HC. Akun atasan diperiksa lagi saat rekan
-  menyetujui; bila sudah tidak aktif, pengajuan ke HC.
+  menyetujui; bila sudah tidak aktif, pengajuan ke HC. Alasan itu tidak ditampilkan kepada pegawai.
+  Pemberitahuannya hanya ke petugas HC tingkat organisasi, karena hanya mereka yang bisa memutus.
+- **S-4** Tidak ada yang memutus tukar shiftnya sendiri, termasuk petugas HC yang menjadi pemohon atau
+  rekan (`403 SHIFT_SWAP_OWN_DECISION`); petugas HC lain yang memutuskan.
+- **S-5** Pengingat pagi (`approval.pending_digest`) belum memuat tukar shift; atasan menerima satu
+  pemberitahuan dalam aplikasi saat gilirannya tiba.
 
 ## HC decision (jalur cadangan)
 

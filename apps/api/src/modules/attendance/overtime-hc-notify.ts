@@ -28,7 +28,9 @@ export async function overtimeHcRecipients(
 export async function attendanceHcRecipients(
   client: Pick<PoolClient, "query">,
   permission: AdminPermission,
-  input: { employeeId: string; excludeAccountIds: string[]; asOf?: string },
+  // `organizationOnly`: for a notice that asks HC to act. The admin routes accept organisation-scoped
+  // permission only, so a unit-scoped holder could read such a notice but not do what it asks.
+  input: { employeeId: string; excludeAccountIds: string[]; asOf?: string; organizationOnly?: boolean },
 ): Promise<{ accountIds: string[]; scope: "unit" | "organization"; unitIds: string[] }> {
   const asOf = input.asOf ?? jakartaBusinessDate();
   const employee = await client.query<{ organizationalUnitId: string | null }>(
@@ -38,7 +40,7 @@ export async function attendanceHcRecipients(
   const snapshot = await new PostgresOrganizationRepository(client).loadEffectiveSnapshot(asOf);
   const unitIds = employeeUnitChain(snapshot, { id: input.employeeId, organizationalUnitId: employee.rows[0]?.organizationalUnitId ?? null }, asOf);
   const exclude = input.excludeAccountIds.filter(Boolean);
-  if (unitIds.length) {
+  if (unitIds.length && !input.organizationOnly) {
     const unit = await client.query<{ accountId: string }>(
       `SELECT DISTINCT account.id AS "accountId"
        FROM account_role_assignments assignment

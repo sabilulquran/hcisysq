@@ -36,6 +36,34 @@ const launcherResponseSchema = z.object({
 
 export type LauncherApplication = z.infer<typeof launcherApplicationSchema>;
 
+// ORG-010-Q (amendment 2026-12-24, DRAFT): SQ Hub POST /internal/v1/organ-membership/check, the
+// membership fact SQ Hub owns. Strict both ways: a member always names its organ, a non-member never
+// does, and any other shape is treated as "SQ Hub could not answer", never as membership.
+const organMembershipSchema = z.union([
+  z.object({ member: z.literal(true), organ: z.enum(["pembina", "pengurus", "pengawas"]) }).strict(),
+  z.object({ member: z.literal(false), organ: z.null() }).strict(),
+]);
+
+export type OrganMembership = z.infer<typeof organMembershipSchema>;
+
+/**
+ * The membership check sits next to the access check on SQ Hub, so its URL is derived from
+ * SQ_HUB_APPLICATION_ACCESS_URL (".../application-access/check" -> ".../organ-membership/check").
+ * Returns null when the configured path is not the expected one.
+ */
+export function deriveOrganMembershipUrl(accessCheckUrl: string): string | null {
+  try {
+    const url = new URL(accessCheckUrl);
+    if (!url.pathname.endsWith("/application-access/check")) return null;
+    url.pathname = url.pathname.replace(/\/application-access\/check$/, "/organ-membership/check");
+    url.search = "";
+    url.hash = "";
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 export class ApplicationAccessError extends Error {
   constructor(message: string) {
     super(message);
@@ -60,6 +88,7 @@ export class SqHubApplicationAccessClient {
     private readonly accessCheckUrl: string,
     private readonly launcherUrl: string | null = deriveLauncherUrl(accessCheckUrl),
     private readonly now: () => number = Date.now,
+    private readonly organMembershipUrl: string | null = deriveOrganMembershipUrl(accessCheckUrl),
   ) {
     this.issuer = issuer.replace(/\/$/, "");
   }
@@ -149,6 +178,45 @@ export class SqHubApplicationAccessClient {
     } catch (error) {
       if (error instanceof ApplicationAccessError) throw error;
       throw new ApplicationAccessError("SQ Hub launcher could not be read");
+    }
+  }
+
+  /**
+   * ORG-010-Q: whether SQ Hub records this identity as an active organ member today, with the same
+   * machine client as the access check. Any failure, including a malformed answer, is an
+   * ApplicationAccessError: the caller must fail closed and never read it as membership.
+   */
+  async checkOrganMembership(identity: Pick<OidcIdentity, "issuer" | "subject">): Promise<OrganMembership> {
+    if (!this.organMembershipUrl) {
+      throw new ApplicationAccessError("SQ Hub organ-membership URL is not configured");
+    }
+    try {
+      const accessToken = await this.getMachineAccessToken();
+      const response = await fetch(this.organMembershipUrl, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        // Strict body on SQ Hub: issuer and subject only.
+        body: JSON.stringify({ identity: { issuer: identity.issuer, subject: identity.subject } }),
+        signal: AbortSignal.timeout(5_000),
+      });
+
+      if (!response.ok) {
+        this.forgetTokenIfRejected(response.status);
+        throw new ApplicationAccessError(`SQ Hub organ-membership check returned HTTP ${response.status}`);
+      }
+
+      const parsed = organMembershipSchema.safeParse(await response.json());
+      if (!parsed.success) {
+        throw new ApplicationAccessError("SQ Hub organ-membership check returned an invalid response");
+      }
+      return parsed.data;
+    } catch (error) {
+      if (error instanceof ApplicationAccessError) throw error;
+      throw new ApplicationAccessError("SQ Hub organ membership could not be verified");
     }
   }
 

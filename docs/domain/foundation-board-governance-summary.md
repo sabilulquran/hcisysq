@@ -147,7 +147,7 @@ After the token checks:
 
 No HCIS session is created, no cookie is set, and no refresh happens.
 
-Since the amendment of 2026-12-24 (`DRAFT`, ORG-010-Q), a refusal at step 1 or 3 on `GET /governance/summary` only is followed by a question to SQ Hub about organ membership; see that amendment.
+Since the amendment of 2026-12-24 (`DRAFT`, ORG-010-Q), a refusal at step 1, 3 or 4 (`HCIS_ACCESS_DENIED` only, not `APPLICATION_ACCESS_UNAVAILABLE`) on `GET /governance/summary` only is followed by a question to SQ Hub about organ membership; see that amendment and its revision of the same day.
 
 ### 3.4 Bearer only on this route
 
@@ -294,7 +294,7 @@ Decided by the owner on 2026-10-17 (D2): a salaried Pengurus keeps their real ca
 | 403 | `OIDC_ACCOUNT_NOT_MAPPED` | no single account for `iss + sub` |
 | 403 | `ACCOUNT_INACTIVE` | account not active |
 | 403 | `BOARD_ACCESS_REQUIRED` | no board access per §1.3 |
-| 403 | `HCIS_ACCESS_DENIED` | Application Access denied (D3) |
+| 403 | `HCIS_ACCESS_DENIED` | Application Access denied (D3); on the summary route only when SQ Hub also does not record an active organ membership (revision 2026-12-24, `DRAFT`) |
 | 503 | `APPLICATION_ACCESS_UNAVAILABLE` | Application Access check failed (D3) |
 | 503 | `ORGAN_MEMBERSHIP_UNAVAILABLE` | amendment 2026-12-24 (`DRAFT`): SQ Hub organ-membership check failed or answered malformed; summary route only |
 | 503 | `JWKS_UNAVAILABLE` | signing keys unreachable within the deadline (D9) |
@@ -498,6 +498,29 @@ Tests: `apps/web/src/pages/FoundationBoardPage.test.tsx` (moved, pending step ke
 **Rollout.** SQ Hub must serve the new route before or with this release; until then every unmapped or non-board caller of the summary gets `503 ORGAN_MEMBERSHIP_UNAVAILABLE` instead of `403`. **Rollback:** redeploy the previous release; no database or configuration change is involved.
 
 Tests: `apps/api/test/governance-organ-membership.test.ts` (client, URL, strict schema) and the ORG-010-Q block in `apps/api/test/org010-board-governance.postgres.test.ts`.
+
+### Revision 2026-12-24: the summary comes with membership, not with Application Access (`DRAFT`)
+
+**Status: `DRAFT`.** Owner direction of 2026-12-24, recorded as a draft until the owner confirms it in the PRD.
+
+**Why.** Application Access to HCIS means "may use HCIS as staff" and is granted on its own; SQ Hub stops granting it to organ members just because they are members. Under rule 4 above, every organ member without that grant would be refused the summary again. Reading the governance summary is a right that comes with organ membership itself.
+
+**Rule, replacing rules 2, 4 and 5 above; everything else in the amendment stands:**
+
+- 2'. The membership question is asked when §3.3 refuses with `OIDC_ACCOUNT_NOT_MAPPED`, `BOARD_ACCESS_REQUIRED`, or `HCIS_ACCESS_DENIED` whose SQ Hub decision code is about this person's grant: `NO_GRANT` or `GRANT_REVOKED`. `APPLICATION_ACCESS_UNAVAILABLE` (SQ Hub unreachable on the access check) stays `503` and does not lead to the membership question; `ACCOUNT_INACTIVE` stays refused (rule 6).
+- 3'. HCIS off on SQ Hub refuses everyone, members included: an `HCIS_ACCESS_DENIED` with decision `APPLICATION_INACTIVE` or `UNKNOWN_APPLICATION` (or any code other than the two above) stays `403 HCIS_ACCESS_DENIED`, and membership is not asked.
+- 4'. `member: true` → served, without a grant of HCIS. A member refused at §3.3 step 1 or 3 never reached the access check, so SQ Hub is asked once (same request as D3) whether HCIS is on: `active_grant`, `NO_GRANT` or `GRANT_REVOKED` → served; `APPLICATION_INACTIVE` or `UNKNOWN_APPLICATION` → `403 HCIS_ACCESS_DENIED`; unreachable or malformed → `503 APPLICATION_ACCESS_UNAVAILABLE`. A non-member is refused before this question, with the original code.
+- 5'. Served on membership → the summary without the `decisions` block, audited as `governance.summary.served` with reason code `ORGAN_MEMBERSHIP` and the mapped account ID, or none when unmapped. This holds also for a board holder refused at §3.3 step 4: on membership it reads, but does not decide.
+- Application Access alone still opens nothing: a non-member keeps the original refusal whether SQ Hub grants HCIS or not.
+- Callers resolved by §3.3 (board holders granted HCIS) are unchanged and never trigger the membership call. `/governance/employees` (ORG-014), the decision routes (ORG-015) and every payroll route (`payroll.governance.results.read`, ADR-0008) still require the full §3.3 resolution including Application Access, and are never reachable through membership.
+
+- ORG-010-Q (revised): an identity refused only for missing mapping, board access or Application Access to HCIS reads the summary, without decisions, while SQ Hub records it as an active organ member; a non-member keeps the original refusal; SQ Hub failure is `503`; inactive accounts stay refused; membership never opens the employee list, decisions or payroll.
+
+**Audit.** The refused SQ Hub decision code is not stored: `auth_audit_events` has no metadata column, and `reason_code` keeps its §7 meaning (`HCIS_ACCESS_DENIED`). Recording the code needs a migration and is left `TBD`.
+
+**Rollout.** No SQ Hub change is needed for HCIS to accept this; SQ Hub may stop granting Application Access to organ members once this is released. **Rollback:** redeploy the previous release (members then need Application Access again); no database or configuration change is involved.
+
+Tests: the ORG-010-Q block in `apps/api/test/org010-board-governance.postgres.test.ts`, including each SQ Hub decision code, members refused on `/governance/employees` and both `/governance/payroll` routes, and a non-member with Application Access granted still refused the summary; `checkAccess` in `apps/api/test/governance-organ-membership.test.ts`.
 
 ## Product Owner decisions (2026-10-17)
 

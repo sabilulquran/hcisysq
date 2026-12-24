@@ -18,6 +18,9 @@ const accessDecisionSchema = z
   })
   .strict();
 
+/** SQ Hub's reason for an access answer; NO_GRANT and GRANT_REVOKED are about the person, the rest about HCIS. */
+export type AccessDecisionCode = z.infer<typeof accessDecisionSchema>["decision"];
+
 // AUTH-013: SQ Hub POST /internal/v1/application-access/launcher. Unknown fields are dropped;
 // only https/http links are kept so a bad row can never become a script link in the launcher.
 const launcherApplicationSchema = z.object({
@@ -107,6 +110,17 @@ export class SqHubApplicationAccessClient {
   }
 
   async isAllowed(identity: OidcIdentity): Promise<boolean> {
+    return (await this.checkAccess(identity)).allowed;
+  }
+
+  /**
+   * The access answer with SQ Hub's decision code, for a caller that must tell a person's missing
+   * grant (NO_GRANT, GRANT_REVOKED) from HCIS being off on SQ Hub (APPLICATION_INACTIVE,
+   * UNKNOWN_APPLICATION). Same request, same failures as isAllowed.
+   */
+  async checkAccess(
+    identity: Pick<OidcIdentity, "issuer" | "subject">,
+  ): Promise<{ allowed: boolean; decision: AccessDecisionCode }> {
     try {
       const accessToken = await this.getMachineAccessToken();
 
@@ -136,7 +150,7 @@ export class SqHubApplicationAccessClient {
         throw new ApplicationAccessError("SQ Hub access check returned an invalid response");
       }
 
-      return parsed.data.allowed;
+      return { allowed: parsed.data.allowed, decision: parsed.data.decision };
     } catch (error) {
       if (error instanceof ApplicationAccessError) throw error;
       throw new ApplicationAccessError("SQ Hub application access could not be verified");

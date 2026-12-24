@@ -114,3 +114,24 @@ describe("ORG-010-Q SQ Hub organ-membership client", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("ORG-010-Q access decision code (revision 2026-12-24, DRAFT)", () => {
+  it.each(["active_grant", "NO_GRANT", "GRANT_REVOKED", "APPLICATION_INACTIVE", "UNKNOWN_APPLICATION"] as const)(
+    "returns SQ Hub's decision %s with the answer, from the same request isAllowed makes",
+    async (decision) => {
+      const allowed = decision === "active_grant";
+      const fetchMock = vi.fn(async () => jsonResponse({ allowed, applicationKey: "hcis", decision }));
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(client().checkAccess(IDENTITY)).resolves.toEqual({ allowed, decision });
+      await expect(client().isAllowed({ ...IDENTITY } as Parameters<SqHubApplicationAccessClient["isAllowed"]>[0])).resolves.toBe(allowed);
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe(ACCESS_CHECK_URL);
+      expect(JSON.parse(String(init.body))).toEqual({ identity: IDENTITY, applicationKey: "hcis" });
+    },
+  );
+
+  it("never reads an unknown decision code as an answer", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ allowed: false, applicationKey: "hcis", decision: "SOMETHING_NEW" })));
+    await expect(client().checkAccess(IDENTITY)).rejects.toBeInstanceOf(ApplicationAccessError);
+  });
+});

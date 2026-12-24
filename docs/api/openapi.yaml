@@ -158,9 +158,11 @@ paths:
         No session or cookie is created. Every response sets Cache-Control no-store
         (200: private, no-store). Served and denied requests are audited without token or body.
         ORG-010-Q (amendment 2026-12-24, revised the same day, DRAFT): a caller refused with
-        OIDC_ACCOUNT_NOT_MAPPED, BOARD_ACCESS_REQUIRED or HCIS_ACCESS_DENIED is served without the
-        decisions block when SQ Hub POST /internal/v1/organ-membership/check answers member true;
-        Application Access is not required on that path. Member false keeps the original 403, SQ Hub
+        OIDC_ACCOUNT_NOT_MAPPED, BOARD_ACCESS_REQUIRED or HCIS_ACCESS_DENIED (SQ Hub decision NO_GRANT
+        or GRANT_REVOKED only) is served without the decisions block when SQ Hub
+        POST /internal/v1/organ-membership/check answers member true; a grant of HCIS is not required,
+        but HCIS off on SQ Hub (APPLICATION_INACTIVE, UNKNOWN_APPLICATION) is 403 HCIS_ACCESS_DENIED for
+        members too. Member false keeps the original 403, SQ Hub
         failure is 503 ORGAN_MEMBERSHIP_UNAVAILABLE, APPLICATION_ACCESS_UNAVAILABLE stays 503, and
         ACCOUNT_INACTIVE is never lifted. Served on that basis is audited with reason code ORGAN_MEMBERSHIP.
       security:

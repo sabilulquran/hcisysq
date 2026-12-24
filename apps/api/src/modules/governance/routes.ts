@@ -5,7 +5,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
 
 import { getOidcRuntimeConfig, isGovernanceSummaryEnabled, type ApiConfig } from "../../config/env.js";
-import { SqHubApplicationAccessClient } from "../auth/application-access.js";
+import { ApplicationAccessError, SqHubApplicationAccessClient, type OrganMembership } from "../auth/application-access.js";
 import { readBearerToken } from "../organization-directory/machine-auth.js";
 import {
   GovernanceAccountDenied as SummaryDenied,
@@ -34,6 +34,8 @@ import {
 export interface GovernanceSummaryDependencies {
   verifyToken: VerifyGovernanceToken;
   applicationAccess: Pick<SqHubApplicationAccessClient, "isAllowed">;
+  /** ORG-010-Q (DRAFT): SQ Hub's organ-membership fact, asked on the summary route only. */
+  organMembership: Pick<SqHubApplicationAccessClient, "checkOrganMembership">;
   applicationKey: string;
   publicOrigin: string;
   /** ORG-014: `azp` values allowed on the employee list (the portal client only, by default). */
@@ -52,7 +54,16 @@ const MESSAGES: Record<string, string> = {
   BOARD_ACCESS_REQUIRED: "Akun ini tidak memiliki akses Panel Organ Yayasan.",
   HCIS_ACCESS_DENIED: "Akses ke HCIS tidak diberikan.",
   APPLICATION_ACCESS_UNAVAILABLE: "Akses HCIS belum dapat diverifikasi. Coba lagi.",
+  ORGAN_MEMBERSHIP_UNAVAILABLE: "Keanggotaan Organ Yayasan belum dapat diverifikasi. Coba lagi.",
 };
+
+/**
+ * ORG-010-Q (amendment 2026-12-24, DRAFT): the two refusals SQ Hub's organ-membership fact may lift
+ * on the summary route. ACCOUNT_INACTIVE is deliberately absent: an inactive HCIS account is never
+ * bypassed.
+ */
+const ORGAN_MEMBERSHIP_FALLBACK = new Set(["OIDC_ACCOUNT_NOT_MAPPED", "BOARD_ACCESS_REQUIRED"]);
+const ORGAN_MEMBERSHIP_BASIS = "ORGAN_MEMBERSHIP";
 
 type ResolvedAccount = ResolvedGovernanceAccount;
 
@@ -61,15 +72,18 @@ function productionDependencies(config: ApiConfig): GovernanceSummaryDependencie
   const allowedClients = new Set(
     (config.GOVERNANCE_SUMMARY_ALLOWED_CLIENTS ?? "").split(",").map((value) => value.trim()).filter(Boolean),
   );
+  // One client, so the membership check reuses the access check's machine token.
+  const hub = new SqHubApplicationAccessClient(
+    oidc.issuer, oidc.machineClientId, oidc.machineClientSecret, oidc.applicationAccessUrl,
+  );
   return {
     verifyToken: createGovernanceTokenVerifier({
       issuer: oidc.issuer,
       audience: config.GOVERNANCE_SUMMARY_AUDIENCE!,
       allowedClients,
     }),
-    applicationAccess: new SqHubApplicationAccessClient(
-      oidc.issuer, oidc.machineClientId, oidc.machineClientSecret, oidc.applicationAccessUrl,
-    ),
+    applicationAccess: hub,
+    organMembership: hub,
     applicationKey: config.GOVERNANCE_SUMMARY_APPLICATION_KEY!,
     employeeListClients: new Set(
       (config.GOVERNANCE_EMPLOYEES_ALLOWED_CLIENTS ?? "sq-organ").split(",").map((value) => value.trim()).filter(Boolean),
@@ -149,6 +163,35 @@ export function registerGovernanceSummaryRoutes(
     return { count: row?.count ?? 0, oldestSubmittedAt: row?.oldest ?? null, path: organ ? "/board" : "/app/approvals" };
   }
 
+  /**
+   * ORG-010-Q (DRAFT): a caller refused only for lacking an HCIS mapping or board access may still read
+   * the summary while SQ Hub records them as an active organ member and grants them Application Access
+   * to HCIS. Returns the refusal to send, or null to serve. SQ Hub unreachable or malformed is 503:
+   * never an allowance.
+   */
+  async function organMembershipRefusal(
+    identity: GovernanceIdentity, original: SummaryDenied,
+  ): Promise<{ statusCode: number; code: string } | null> {
+    const hubIdentity = { issuer: identity.issuer, subject: identity.subject };
+    let membership: OrganMembership;
+    try {
+      membership = await dependencies!.organMembership.checkOrganMembership(hubIdentity);
+    } catch (error) {
+      if (!(error instanceof ApplicationAccessError)) throw error;
+      return { statusCode: 503, code: "ORGAN_MEMBERSHIP_UNAVAILABLE" };
+    }
+    if (!membership.member) return { statusCode: original.statusCode, code: original.code };
+    // D3 still holds: the identity itself must be granted HCIS on SQ Hub.
+    let allowed: boolean;
+    try {
+      allowed = await dependencies!.applicationAccess.isAllowed(hubIdentity);
+    } catch (error) {
+      if (!(error instanceof ApplicationAccessError)) throw error;
+      return { statusCode: 503, code: "APPLICATION_ACCESS_UNAVAILABLE" };
+    }
+    return allowed ? null : { statusCode: 403, code: "HCIS_ACCESS_DENIED" };
+  }
+
   async function loadEmploymentHistory(): Promise<{ mode: EmploymentRolloutMode | null; spans: EmploymentSpan[] }> {
     const mode = await pool.query<{ mode: EmploymentRolloutMode }>("SELECT mode FROM employment_rollout_settings WHERE id = 1");
     const current = mode.rows[0]?.mode ?? null;
@@ -186,16 +229,29 @@ export function registerGovernanceSummaryRoutes(
         return await deny(request, reply, error.statusCode, error.code, null);
       }
 
-      let account: ResolvedAccount;
+      // `account` is null only when the caller is served on SQ Hub's organ-membership fact (ORG-010-Q);
+      // `auditAccountId` is then the mapped account, if any, or null.
+      let account: ResolvedAccount | null;
+      let auditAccountId: string | null;
+      let basis: string | null = null;
       try {
         account = await resolveAccount(identity);
+        auditAccountId = account.id;
       } catch (error) {
         if (!(error instanceof SummaryDenied)) throw error;
-        return await deny(request, reply, error.statusCode, error.code, error.accountId);
+        if (!ORGAN_MEMBERSHIP_FALLBACK.has(error.code)) {
+          return await deny(request, reply, error.statusCode, error.code, error.accountId);
+        }
+        const refusal = await organMembershipRefusal(identity, error);
+        if (refusal) return await deny(request, reply, refusal.statusCode, refusal.code, error.accountId);
+        account = null;
+        auditAccountId = error.accountId;
+        basis = ORGAN_MEMBERSHIP_BASIS;
       }
 
+      // Membership is a right to read, not to decide: no decisions block without a board account.
       const [aggregates, history, pendingDecisions] = await Promise.all([
-        loadBoardAggregates(pool), loadEmploymentHistory(), loadPendingDecisions(account),
+        loadBoardAggregates(pool), loadEmploymentHistory(), account ? loadPendingDecisions(account) : Promise.resolve(null),
       ]);
       const summary = buildGovernanceSummary({
         aggregates,
@@ -206,7 +262,7 @@ export function registerGovernanceSummaryRoutes(
         now: dependencies.now?.() ?? new Date(),
         pendingDecisions,
       });
-      await audit(request, "governance.summary.served", account.id, null);
+      await audit(request, "governance.summary.served", auditAccountId, basis);
       reply.header("Cache-Control", "private, no-store");
       return reply.status(200).send(summary);
     } catch (error) {

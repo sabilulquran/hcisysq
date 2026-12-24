@@ -147,6 +147,8 @@ After the token checks:
 
 No HCIS session is created, no cookie is set, and no refresh happens.
 
+Since the amendment of 2026-12-24 (`DRAFT`, ORG-010-Q), a refusal at step 1 or 3 on `GET /governance/summary` only is followed by a question to SQ Hub about organ membership; see that amendment.
+
 ### 3.4 Bearer only on this route
 
 - Only `GET /governance/summary` and, since ORG-014 (2026-11-13), `GET /governance/employees` read the `Authorization` header for a user identity. No other HCIS route accepts the exchanged token: every other user route keeps the cookie session. A test sends a valid exchanged token to `/board/dashboard`, `/auth/me`, an `/app` route and an `/admin` route and expects `401`.
@@ -294,6 +296,7 @@ Decided by the owner on 2026-10-17 (D2): a salaried Pengurus keeps their real ca
 | 403 | `BOARD_ACCESS_REQUIRED` | no board access per §1.3 |
 | 403 | `HCIS_ACCESS_DENIED` | Application Access denied (D3) |
 | 503 | `APPLICATION_ACCESS_UNAVAILABLE` | Application Access check failed (D3) |
+| 503 | `ORGAN_MEMBERSHIP_UNAVAILABLE` | amendment 2026-12-24 (`DRAFT`): SQ Hub organ-membership check failed or answered malformed; summary route only |
 | 503 | `JWKS_UNAVAILABLE` | signing keys unreachable within the deadline (D9) |
 | 500 | — | database error; body has no detail |
 
@@ -306,7 +309,7 @@ Written to `auth_audit_events` (account ID when known, event type, IP, user agen
 | Event | When |
 | --- | --- |
 | `role.assignment.created` / `role.assignment.removed` | existing events, now also for the board-view role (role key, scope, dates, reason length, actor) |
-| `governance.summary.served` | `200` returned |
+| `governance.summary.served` | `200` returned; reason code `ORGAN_MEMBERSHIP` when served on SQ Hub's organ-membership fact (amendment 2026-12-24, `DRAFT`), account ID then only when the identity is mapped |
 | `governance.summary.denied` | any `401`/`403`, with a reason code from §7; account ID only when mapping succeeded |
 | `auth.oidc.identity_handed_over` | §5 step 2 applied: old account ID, new account ID, actor (operator) |
 | `board.dashboard.viewed` | Not added (D10); `/board` reads stay unaudited as today |
@@ -473,6 +476,28 @@ The owner decided on 2026-12-22 (SQ Hub ORGAN-IMPL-002 K-3) that organ accounts 
 3. **API.** Unchanged. An account that may not approve at all (`403 APPROVAL_FORBIDDEN` on the inbox) counts as having nothing waiting. Known follow-up: the governance summary still links organ accounts to `/board` (`detailUrl`, attention links, `decisions[].href`); with nothing waiting there, `/board` sends them straight back to the portal.
 
 Tests: `apps/web/src/pages/FoundationBoardPage.test.tsx` (moved, pending step kept, unreadable inbox kept).
+
+## Amendment 2026-12-24: an active organ member may read the summary (`DRAFT`, SQ Hub ORGAN-IMPL-003)
+
+**Status: `DRAFT`.** No owner decision yet; taken as the most reasonable default so a new organ member does not meet an error in the Portal Organ Yayasan. Revisit when the owner decides.
+
+**Why.** A new Pembina, Pengurus or Pengawas often has an SQ Account that never signed in to HCIS, or an Employee account without `board.read`. SQ Hub grants them Application Access to HCIS when it records the membership (ORGAN-IMPL-002 §5), yet this route refused them with `OIDC_ACCOUNT_NOT_MAPPED` or `BOARD_ACCESS_REQUIRED`. SQ Hub owns the membership fact; HCIS owns the rule that uses it.
+
+**Rule (ORG-010-Q).** On `GET /governance/summary` only:
+
+1. Callers resolved by §3.3 behave exactly as before; SQ Hub is not asked about membership.
+2. When §3.3 refuses with `OIDC_ACCOUNT_NOT_MAPPED` or `BOARD_ACCESS_REQUIRED`, HCIS asks SQ Hub `POST /internal/v1/organ-membership/check` with `{ identity: { issuer, subject } }`, using the same machine client and token as the Application Access check. The URL is derived from `SQ_HUB_APPLICATION_ACCESS_URL` (`.../application-access/check` → `.../organ-membership/check`). The answer must be exactly `{ member: true, organ: "pembina" | "pengurus" | "pengawas" }` or `{ member: false, organ: null }`.
+3. `member: false` → the original `403` code. SQ Hub unreachable, non-2xx, or any other shape → `503 ORGAN_MEMBERSHIP_UNAVAILABLE`. Never an allowance.
+4. `member: true` → SQ Hub Application Access for HCIS is still re-checked for the identity (D3): denied → `403 HCIS_ACCESS_DENIED`, unavailable → `503 APPLICATION_ACCESS_UNAVAILABLE`.
+5. Allowed → the same summary, without the `decisions` block: membership is a right to read, not to decide. Audited as `governance.summary.served` with reason code `ORGAN_MEMBERSHIP` and the mapped account ID, or none when unmapped.
+6. `ACCOUNT_INACTIVE` is never lifted: an inactive HCIS account stays refused and SQ Hub is not asked.
+7. Unchanged: `/governance/employees` (ORG-014), the decision routes (ORG-015), the payroll routes (ADR-0008), `/board`, and every cookie route. Membership does not create, map or activate an HCIS account.
+
+- ORG-010-Q: an identity refused only for missing mapping or board access reads the summary, without decisions, while SQ Hub records it as an active organ member and grants it HCIS; SQ Hub failure is `503`, inactive accounts stay refused, and resolved callers never trigger the membership call.
+
+**Rollout.** SQ Hub must serve the new route before or with this release; until then every unmapped or non-board caller of the summary gets `503 ORGAN_MEMBERSHIP_UNAVAILABLE` instead of `403`. **Rollback:** redeploy the previous release; no database or configuration change is involved.
+
+Tests: `apps/api/test/governance-organ-membership.test.ts` (client, URL, strict schema) and the ORG-010-Q block in `apps/api/test/org010-board-governance.postgres.test.ts`.
 
 ## Product Owner decisions (2026-10-17)
 

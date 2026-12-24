@@ -360,16 +360,21 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
     let summary: ReturnType<typeof Fastify>;
     let logs: string[];
     let access: { isAllowed: ReturnType<typeof vi.fn> };
+    // ORG-010 amendment 2026-12-24 (DRAFT): SQ Hub's organ-membership fact. Not a member by default,
+    // so every refusal below keeps its original code.
+    let membership: { checkOrganMembership: ReturnType<typeof vi.fn> };
     const enabledConfig = { ...baseConfig, GOVERNANCE_SUMMARY_ENABLED: "true" } as ApiConfig;
 
     beforeAll(async () => {
       logs = [];
       access = { isAllowed: vi.fn(async () => true) };
+      membership = { checkOrganMembership: vi.fn(async () => ({ member: false, organ: null })) };
       const stream = new Writable({ write(chunk, _encoding, done) { logs.push(String(chunk)); done(); } });
       summary = Fastify({ logger: { level: "trace", stream } });
       registerGovernanceSummaryRoutes(summary, pool, enabledConfig, {
         verifyToken: createGovernanceTokenVerifier({ issuer, audience: AUDIENCE, allowedClients: new Set([HUB_CLIENT]) }),
         applicationAccess: access as unknown as Pick<SqHubApplicationAccessClient, "isAllowed">,
+        organMembership: membership as unknown as Pick<SqHubApplicationAccessClient, "checkOrganMembership">,
         applicationKey: "hcis",
         publicOrigin: "https://hcis.example.invalid",
       });
@@ -377,7 +382,12 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
     });
 
     afterAll(async () => { await summary?.close(); });
-    beforeEach(() => { access.isAllowed.mockReset(); access.isAllowed.mockResolvedValue(true); });
+    beforeEach(() => {
+      access.isAllowed.mockReset();
+      access.isAllowed.mockResolvedValue(true);
+      membership.checkOrganMembership.mockReset();
+      membership.checkOrganMembership.mockResolvedValue({ member: false, organ: null });
+    });
 
     const call = (headers: Record<string, string | string[]> = {}) =>
       summary.inject({ method: "GET", url: "/governance/summary", headers });
@@ -578,6 +588,7 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
       registerGovernanceSummaryRoutes(portal, pool, enabledConfig, {
         verifyToken: createGovernanceTokenVerifier({ issuer, audience: AUDIENCE, allowedClients: new Set([HUB_CLIENT, "sq-organ"]) }),
         applicationAccess: access as unknown as Pick<SqHubApplicationAccessClient, "isAllowed">,
+        organMembership: membership as unknown as Pick<SqHubApplicationAccessClient, "checkOrganMembership">,
         applicationKey: "hcis",
         publicOrigin: "https://hcis.example.invalid",
       });
@@ -593,6 +604,7 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
       registerGovernanceSummaryRoutes(portal, pool, enabledConfig, {
         verifyToken: createGovernanceTokenVerifier({ issuer, audience: AUDIENCE, allowedClients: new Set([HUB_CLIENT, "sq-organ"]) }),
         applicationAccess: access as unknown as Pick<SqHubApplicationAccessClient, "isAllowed">,
+        organMembership: membership as unknown as Pick<SqHubApplicationAccessClient, "checkOrganMembership">,
         applicationKey: "hcis",
         publicOrigin: "https://hcis.example.invalid",
       });
@@ -637,6 +649,7 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
       registerGovernanceSummaryRoutes(hubOnly, pool, enabledConfig, {
         verifyToken: createGovernanceTokenVerifier({ issuer, audience: AUDIENCE, allowedClients: new Set([HUB_CLIENT, "sq-organ"]) }),
         applicationAccess: access as unknown as Pick<SqHubApplicationAccessClient, "isAllowed">,
+        organMembership: membership as unknown as Pick<SqHubApplicationAccessClient, "checkOrganMembership">,
         applicationKey: "hcis",
         publicOrigin: "https://hcis.example.invalid",
       });
@@ -657,6 +670,105 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
       expect((await lastAudit()).account_id).toBe(actors.get("board")!.principal.id);
     });
 
+    describe("ORG-010-Q organ membership from SQ Hub (amendment 2026-12-24, DRAFT)", () => {
+      const member = { member: true, organ: "pengurus" };
+      const bearerFor = async (subject: string) => ({ authorization: `Bearer ${await token({ sub: subject })}` });
+
+      it("does not ask SQ Hub when the account resolves the normal way, and serves exactly as before", async () => {
+        for (const name of ["board", "viewer"]) {
+          const response = await call(await bearerFor(actors.get(name)!.subject));
+          expect(response.statusCode, response.body).toBe(200);
+          expect(await lastAudit()).toEqual({ account_id: actors.get(name)!.principal.id, event_type: "governance.summary.served", reason_code: null, email: null });
+        }
+        expect(membership.checkOrganMembership).not.toHaveBeenCalled();
+      });
+
+      it("serves an unmapped organ member without decisions, after Application Access, audited by basis", async () => {
+        membership.checkOrganMembership.mockResolvedValue(member);
+        const response = await call(await bearerFor("subject-organ-baru"));
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.headers["cache-control"]).toBe("private, no-store");
+        const body = response.json();
+        expect(body).toMatchObject({ contractVersion: 1, applicationKey: "hcis", title: "SDM" });
+        expect(body).not.toHaveProperty("decisions");
+        expect(membership.checkOrganMembership).toHaveBeenCalledWith({ issuer, subject: "subject-organ-baru" });
+        expect(access.isAllowed).toHaveBeenCalledWith({ issuer, subject: "subject-organ-baru" });
+        expect(await lastAudit()).toEqual({ account_id: null, event_type: "governance.summary.served", reason_code: "ORGAN_MEMBERSHIP", email: null });
+      });
+
+      it("serves a mapped employee without board access who is an organ member, still without decisions", async () => {
+        membership.checkOrganMembership.mockResolvedValue({ member: true, organ: "pengawas" });
+        const response = await call(await bearerFor(actors.get("plain")!.subject));
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.json()).not.toHaveProperty("decisions");
+        expect(access.isAllowed).toHaveBeenCalledWith({ issuer, subject: actors.get("plain")!.subject });
+        expect(await lastAudit()).toEqual({ account_id: actors.get("plain")!.principal.id, event_type: "governance.summary.served", reason_code: "ORGAN_MEMBERSHIP", email: null });
+      });
+
+      it("never lets membership bypass an inactive HCIS account", async () => {
+        membership.checkOrganMembership.mockResolvedValue(member);
+        const response = await call(await bearerFor("subject-suspended"));
+        expect([response.statusCode, response.json().code]).toEqual([403, "ACCOUNT_INACTIVE"]);
+        expect(membership.checkOrganMembership).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["unmapped", "subject-organ-bukan", "OIDC_ACCOUNT_NOT_MAPPED"],
+        ["mapped without board access", "subject-plain", "BOARD_ACCESS_REQUIRED"],
+      ])("keeps the original refusal for a %s non-member", async (_label, subject, code) => {
+        const response = await call(await bearerFor(subject));
+        expect([response.statusCode, response.json().code]).toEqual([403, code]);
+        expect(membership.checkOrganMembership).toHaveBeenCalledWith({ issuer, subject });
+        expect(access.isAllowed).not.toHaveBeenCalled();
+        const event = await lastAudit();
+        expect([event.event_type, event.reason_code]).toEqual(["governance.summary.denied", code]);
+      });
+
+      it("refuses a member whom SQ Hub denies Application Access to HCIS", async () => {
+        membership.checkOrganMembership.mockResolvedValue(member);
+        access.isAllowed.mockResolvedValue(false);
+        const denied = await call(await bearerFor("subject-organ-baru"));
+        expect([denied.statusCode, denied.json().code]).toEqual([403, "HCIS_ACCESS_DENIED"]);
+        access.isAllowed.mockRejectedValue(new ApplicationAccessError("synthetic outage"));
+        const unavailable = await call(await bearerFor("subject-organ-baru"));
+        expect([unavailable.statusCode, unavailable.json().code]).toEqual([503, "APPLICATION_ACCESS_UNAVAILABLE"]);
+        const event = await lastAudit();
+        expect([event.event_type, event.reason_code]).toEqual(["governance.summary.denied", "APPLICATION_ACCESS_UNAVAILABLE"]);
+      });
+
+      it("fails closed with 503 when SQ Hub cannot answer or answers malformed", async () => {
+        membership.checkOrganMembership.mockRejectedValue(new ApplicationAccessError("synthetic outage"));
+        for (const subject of ["subject-organ-baru", "subject-plain"]) {
+          const response = await call(await bearerFor(subject));
+          expect([response.statusCode, response.json().code]).toEqual([503, "ORGAN_MEMBERSHIP_UNAVAILABLE"]);
+          expect(response.headers["cache-control"]).toBe("no-store");
+        }
+        expect(access.isAllowed).not.toHaveBeenCalled();
+        const event = await lastAudit();
+        expect([event.event_type, event.reason_code, event.account_id]).toEqual(
+          ["governance.summary.denied", "ORGAN_MEMBERSHIP_UNAVAILABLE", actors.get("plain")!.principal.id]);
+      });
+
+      it("leaves /governance/employees untouched: membership never opens the named list", async () => {
+        membership.checkOrganMembership.mockResolvedValue(member);
+        for (const [subject, code] of [["subject-organ-baru", "OIDC_ACCOUNT_NOT_MAPPED"], ["subject-plain", "BOARD_ACCESS_REQUIRED"]] as const) {
+          const bearer = await token({ sub: subject, azp: "sq-organ" });
+          const portal = Fastify();
+          registerGovernanceSummaryRoutes(portal, pool, enabledConfig, {
+            verifyToken: createGovernanceTokenVerifier({ issuer, audience: AUDIENCE, allowedClients: new Set([HUB_CLIENT, "sq-organ"]) }),
+            applicationAccess: access as unknown as Pick<SqHubApplicationAccessClient, "isAllowed">,
+            organMembership: membership as unknown as Pick<SqHubApplicationAccessClient, "checkOrganMembership">,
+            applicationKey: "hcis",
+            publicOrigin: "https://hcis.example.invalid",
+          });
+          const response = await portal.inject({ method: "GET", url: "/governance/employees", headers: { authorization: `Bearer ${bearer}` } });
+          expect([response.statusCode, response.json().code]).toEqual([403, code]);
+          await portal.close();
+        }
+        expect(membership.checkOrganMembership).not.toHaveBeenCalled();
+      });
+    });
+
     it("returns 503 JWKS_UNAVAILABLE when signing keys are unreachable (D9)", async () => {
       const closed = createServer();
       await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
@@ -666,6 +778,7 @@ describe.skipIf(!databaseUrl)("ORG-010 board view and governance summary (Postgr
       registerGovernanceSummaryRoutes(offline, pool, enabledConfig, {
         verifyToken: createGovernanceTokenVerifier({ issuer: `http://127.0.0.1:${port}/realms/staff`, audience: AUDIENCE, allowedClients: new Set([HUB_CLIENT]) }),
         applicationAccess: access as unknown as Pick<SqHubApplicationAccessClient, "isAllowed">,
+        organMembership: membership as unknown as Pick<SqHubApplicationAccessClient, "checkOrganMembership">,
         applicationKey: "hcis", publicOrigin: "https://hcis.example.invalid",
       });
       const response = await offline.inject({ method: "GET", url: "/governance/summary", headers: { authorization: `Bearer ${await token()}` } });

@@ -49,12 +49,19 @@ export async function issueAccountActivation(accountId: string): Promise<{
  * `delivery === "manual"`: pengiriman tidak terjadi; `reason` mengatakan mengapa, dan tautan
  * beserta pesannya ada supaya HC bisa menempelnya sendiri sebagai jalan cadangan.
  */
+/** ACT-PAR-001: pasangan surel yang dikirim SQ Hub pada permintaan yang sama. */
+export interface PasanganSurel {
+  status: "sent" | "failed" | "not_applicable" | "unknown";
+  maskedEmail: string | null;
+}
+
 export type ActivationLinkResult =
   | {
       delivery: "handed_to_kirim";
       expiresAt: string;
       expiresInHours: number;
       maskedPhone: string;
+      email?: PasanganSurel;
       url?: undefined;
       message?: undefined;
       reason?: undefined;
@@ -65,6 +72,7 @@ export type ActivationLinkResult =
       expiresAt: string;
       expiresInHours: number;
       maskedPhone: string;
+      email?: PasanganSurel;
       url: string;
       message: string;
       reason: string;

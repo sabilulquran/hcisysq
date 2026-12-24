@@ -22,6 +22,17 @@ const linkResponseSchema = z.object({
   url: z.string().url().max(2048),
   expiresAt: z.string().datetime(),
   expiresInHours: z.number().int().positive().max(168),
+  /**
+   * ACT-PAR-001: SQ Hub mengirim pasangan surelnya sendiri pada permintaan yang sama, dan di sini
+   * ia mengatakan apa yang terjadi. Opsional supaya HCIS yang lebih baru tetap bekerja dengan SQ
+   * Hub yang belum dirilis -- keduanya rilis terpisah, dan urutannya tidak dijamin.
+   */
+  email: z
+    .object({
+      status: z.enum(["sent", "failed", "not_applicable"]),
+      maskedEmail: z.string().max(254).nullable(),
+    })
+    .optional(),
 });
 
 export type StaffActivationLink = z.infer<typeof linkResponseSchema>;

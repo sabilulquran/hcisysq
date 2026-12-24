@@ -9,8 +9,14 @@
  * Teksnya dipisahkan dari komponennya supaya dapat diuji tanpa DOM: repo ini tidak memakai jsdom.
  */
 
+/** ACT-PAR-001: pasangan surel yang dikirim SQ Hub pada permintaan yang sama. */
+export interface PasanganSurel {
+  status: "sent" | "failed" | "not_applicable" | "unknown";
+  maskedEmail: string | null;
+}
+
 export type HasilTautan =
-  | { delivery: "handed_to_kirim"; maskedPhone: string; expiresAt: string }
+  | { delivery: "handed_to_kirim"; maskedPhone: string; expiresAt: string; email?: PasanganSurel }
   | {
       delivery: "manual";
       maskedPhone: string;
@@ -18,7 +24,32 @@ export type HasilTautan =
       url: string;
       message: string;
       reason: string;
+      email?: PasanganSurel;
     };
+
+/**
+ * ACT-PAR-001 — satu kalimat tentang pasangan surelnya.
+ *
+ * Keputusan owner 24 Des 2026: keduanya dikirim, dan yang dipakai lebih dulu mematikan pasangannya.
+ * HC harus melihat keduanya; diam tentang surelnya akan membuat dialog ini terbaca seolah hanya
+ * WhatsApp yang dikirim, yang justru keadaan lama.
+ *
+ * `unknown` sengaja tidak menghasilkan kalimat apa pun: SQ Hub yang menjawab belum mengenal
+ * pengiriman paralel, dan menebak-nebak lebih buruk daripada diam.
+ */
+export function kalimatPasanganSurel(email: PasanganSurel | undefined): string[] {
+  if (!email || email.status === "unknown") return [];
+  const ke = email.maskedEmail ? ` ke ${email.maskedEmail}` : "";
+  if (email.status === "sent") {
+    return [
+      `Surel aktivasi juga diserahkan ke server surel${ke}. Yang dipakai lebih dulu mengaktifkan akunnya, dan tautan satunya langsung tidak berlaku.`,
+    ];
+  }
+  if (email.status === "failed") {
+    return [`Surel aktivasi${ke} tidak terkirim, jadi untuk saat ini hanya WhatsApp yang menjadi jalannya.`];
+  }
+  return ["Akun ini tidak punya alamat surel, jadi hanya WhatsApp yang dikirim."];
+}
 
 export interface IsiDialog {
   nada: "berhasil" | "perhatian" | "gagal";
@@ -55,7 +86,8 @@ export function isiDialogTautan(nama: string, hasil: HasilTautan): IsiDialog {
         "Diterima Kirim belum berarti sampai ke WhatsApp pegawai: nomor yang tidak terdaftar di WhatsApp atau perangkat Kirim yang sedang mati membuat pesannya terbuang tanpa pemberitahuan.",
         `Tautan berlaku sampai ${waktuPanjang(hasil.expiresAt)} dan hanya bisa dipakai satu kali.`,
         "Tautannya tidak ditampilkan di sini: ia kredensial, dan tidak perlu melewati tangan siapa pun.",
-        "Tautan lain untuk pegawai ini, bila ada, sudah tidak berlaku.",
+        ...kalimatPasanganSurel(hasil.email),
+        "Tautan WhatsApp lain untuk pegawai ini, bila ada, sudah tidak berlaku.",
       ],
       langkah: "Tidak ada yang perlu Anda salin. Bila pegawai mengatakan pesannya tidak datang, tanyakan ke Admin Platform apakah Kirim benar-benar mengirimkannya sebelum menekan tombol ini lagi — tiap penekanan menggugurkan tautan sebelumnya.",
     };
@@ -67,7 +99,8 @@ export function isiDialogTautan(nama: string, hasil: HasilTautan): IsiDialog {
       hasil.reason,
       `Nomor tujuan: ${hasil.maskedPhone}.`,
       `Tautan berlaku sampai ${waktuPanjang(hasil.expiresAt)} dan hanya bisa dipakai satu kali.`,
-      "Tautan lain untuk pegawai ini, bila ada, sudah tidak berlaku.",
+      ...kalimatPasanganSurel(hasil.email),
+      "Tautan WhatsApp lain untuk pegawai ini, bila ada, sudah tidak berlaku.",
     ],
     langkah: "Salin pesan di bawah dan kirimkan sendiri lewat WhatsApp, hanya ke nomor pegawai itu.",
   };

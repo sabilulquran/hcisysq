@@ -78,12 +78,25 @@ interface LinkAccountRow {
  * `"manual"`: pengiriman tidak terjadi sama sekali, alasannya ada di `reason`, dan tautan beserta
  * pesannya dikembalikan supaya HC bisa menempelnya sendiri sebagai jalan cadangan.
  */
+/**
+ * ACT-PAR-001: apa yang terjadi pada pasangan surel dari tautan ini. SQ Hub mengirimnya pada
+ * permintaan yang sama, jadi HC harus melihat keduanya, bukan hanya WhatsApp-nya.
+ *
+ * `unknown` berarti SQ Hub yang menjawab belum mengenal pengiriman paralel -- keduanya dirilis
+ * terpisah, jadi keadaan itu nyata dan tidak boleh ditampilkan sebagai "tidak terkirim".
+ */
+export interface PasanganSurel {
+  status: "sent" | "failed" | "not_applicable" | "unknown";
+  maskedEmail: string | null;
+}
+
 export type ActivationLinkResult =
   | {
       delivery: "handed_to_kirim";
       expiresAt: string;
       expiresInHours: number;
       maskedPhone: string;
+      email: PasanganSurel;
       url?: undefined;
       message?: undefined;
       reason?: undefined;
@@ -94,6 +107,7 @@ export type ActivationLinkResult =
       expiresAt: string;
       expiresInHours: number;
       maskedPhone: string;
+      email: PasanganSurel;
       url: string;
       message: string;
       /** Kalimat untuk HC: mengapa pesannya tidak terkirim sendiri. */
@@ -271,7 +285,14 @@ export class ActivationLinkService {
       // Sengaja diam: lihat alasannya di atas.
     }
 
-    const dasar = { expiresAt: link.expiresAt, expiresInHours: link.expiresInHours, maskedPhone: masked };
+    const dasar = {
+      expiresAt: link.expiresAt,
+      expiresInHours: link.expiresInHours,
+      maskedPhone: masked,
+      // ACT-PAR-001: SQ Hub yang lebih lama tidak menyebut pasangan surelnya sama sekali. Itu
+      // bukan "tidak terkirim", jadi jangan dilaporkan begitu.
+      email: (link.email ?? { status: "unknown", maskedEmail: null }) as PasanganSurel,
+    };
     if (kirim.ok) return { delivery: "handed_to_kirim", ...dasar };
     return {
       delivery: "manual",

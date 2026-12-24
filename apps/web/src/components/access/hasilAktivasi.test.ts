@@ -124,3 +124,44 @@ describe("AUTH-002-INVITE status WhatsApp pada dialog undangan", () => {
     expect(isi.kalimat.join(" ")).not.toContain("WhatsApp");
   });
 });
+
+// ACT-PAR-001 — keputusan owner 24 Des 2026: keduanya dikirim, dan yang dipakai lebih dulu
+// mematikan pasangannya. Yang dijaga di sini: dialognya tidak pernah diam tentang surelnya,
+// dan tidak pernah mengarang ketika SQ Hub belum mengenal pengiriman paralel.
+describe("ACT-PAR-001 pasangan surel pada dialog tautan", () => {
+  const dasar = { delivery: "handed_to_kirim" as const, maskedPhone: "+62812•••••890", expiresAt: BESOK };
+
+  it("menyebut surel yang ikut dikirim, dan bahwa salah satunya akan mati", () => {
+    const isi = isiDialogTautan("Pegawai Contoh", {
+      ...dasar, email: { status: "sent", maskedEmail: "pe••••@contoh.test" },
+    });
+    const teks = isi.kalimat.join(" ");
+    expect(teks).toContain("pe••••@contoh.test");
+    expect(teks).toMatch(/dipakai lebih dulu/i);
+    expect(isi.nada).toBe("berhasil");
+  });
+
+  it("mengatakan terus terang ketika surelnya gagal, tanpa mengubah nada menjadi gagal", () => {
+    // Tautan WhatsApp-nya tetap terbit dan terkirim; yang hilang hanya jalan keduanya.
+    const isi = isiDialogTautan("Pegawai Contoh", {
+      ...dasar, email: { status: "failed", maskedEmail: "pe••••@contoh.test" },
+    });
+    expect(isi.kalimat.join(" ")).toMatch(/tidak terkirim/i);
+    expect(isi.nada).toBe("berhasil");
+  });
+
+  it("tidak mengarang apa pun ketika SQ Hub belum mengenal pengiriman paralel", () => {
+    // `unknown` bukan "tidak terkirim": keduanya dirilis terpisah, jadi keadaan ini nyata.
+    const isi = isiDialogTautan("Pegawai Contoh", { ...dasar, email: { status: "unknown", maskedEmail: null } });
+    const teks = isi.kalimat.join(" ");
+    expect(teks).not.toMatch(/surel/i);
+    expect(isiDialogTautan("Pegawai Contoh", dasar).kalimat.join(" ")).not.toMatch(/surel/i);
+  });
+
+  it("mengatakan ketika akunnya memang tidak punya alamat surel", () => {
+    const isi = isiDialogTautan("Pegawai Contoh", {
+      ...dasar, email: { status: "not_applicable", maskedEmail: null },
+    });
+    expect(isi.kalimat.join(" ")).toMatch(/tidak punya alamat surel/i);
+  });
+});

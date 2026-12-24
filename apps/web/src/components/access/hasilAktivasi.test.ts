@@ -124,3 +124,87 @@ describe("AUTH-002-INVITE status WhatsApp pada dialog undangan", () => {
     expect(isi.kalimat.join(" ")).not.toContain("WhatsApp");
   });
 });
+
+// ACT-PAR-001 — keputusan owner 24 Des 2026: keduanya dikirim, dan yang dipakai lebih dulu
+// mematikan pasangannya. Yang dijaga di sini: dialognya tidak pernah diam tentang surelnya,
+// dan tidak pernah mengarang ketika SQ Hub belum mengenal pengiriman paralel.
+describe("ACT-PAR-001 pasangan surel pada dialog tautan", () => {
+  const dasar = { delivery: "handed_to_kirim" as const, maskedPhone: "+62812•••••890", expiresAt: BESOK };
+
+  it("menyebut surel yang ikut dikirim, dan bahwa salah satunya akan mati", () => {
+    const isi = isiDialogTautan("Pegawai Contoh", {
+      ...dasar, email: { status: "sent", maskedEmail: "pe••••@contoh.test" },
+    });
+    const teks = isi.kalimat.join(" ");
+    expect(teks).toContain("pe••••@contoh.test");
+    expect(teks).toMatch(/dipakai lebih dulu/i);
+    expect(isi.nada).toBe("berhasil");
+  });
+
+  it("mengatakan terus terang ketika surelnya gagal, tanpa mengubah nada menjadi gagal", () => {
+    // Tautan WhatsApp-nya tetap terbit dan terkirim; yang hilang hanya jalan keduanya.
+    const isi = isiDialogTautan("Pegawai Contoh", {
+      ...dasar, email: { status: "failed", maskedEmail: "pe••••@contoh.test" },
+    });
+    expect(isi.kalimat.join(" ")).toMatch(/tidak terkirim/i);
+    expect(isi.nada).toBe("berhasil");
+  });
+
+  it("tidak mengarang apa pun ketika SQ Hub belum mengenal pengiriman paralel", () => {
+    // `unknown` bukan "tidak terkirim": keduanya dirilis terpisah, jadi keadaan ini nyata.
+    const isi = isiDialogTautan("Pegawai Contoh", { ...dasar, email: { status: "unknown", maskedEmail: null } });
+    const teks = isi.kalimat.join(" ");
+    expect(teks).not.toMatch(/surel/i);
+    expect(isiDialogTautan("Pegawai Contoh", dasar).kalimat.join(" ")).not.toMatch(/surel/i);
+  });
+
+  it("mengatakan ketika akunnya memang tidak punya alamat surel", () => {
+    const isi = isiDialogTautan("Pegawai Contoh", {
+      ...dasar, email: { status: "not_applicable", maskedEmail: null },
+    });
+    expect(isi.kalimat.join(" ")).toMatch(/tidak punya alamat surel/i);
+  });
+
+  it("diam, bukan mengarang, pada status yang belum dikenal", () => {
+    // Dulu status tak dikenal jatuh ke kalimat "akun ini tidak punya alamat surel" -- sebuah
+    // pernyataan tentang data pegawai yang bisa membuat HC pergi menyunting berkas yang lengkap.
+    const isi = isiDialogTautan("Pegawai Contoh", {
+      ...dasar, email: { status: "queued" as never, maskedEmail: "pe\u2022\u2022\u2022\u2022@contoh.test" },
+    });
+    expect(isi.kalimat.join(" ")).not.toMatch(/surel/i);
+  });
+
+  it("tidak menenangkan HC tentang WhatsApp ketika WhatsApp pun belum terkirim", () => {
+    // Kirim SQ mati **dan** surelnya gagal: nol pesan sampai ke pegawai, dan satu-satunya salinan
+    // kredensialnya ada di layar HC. Kalimat lama berbunyi "hanya WhatsApp yang menjadi jalannya".
+    const isi = isiDialogTautan("Pegawai Contoh", {
+      delivery: "manual", maskedPhone: "+62812\u2022\u2022\u2022\u2022\u2022890", expiresAt: BESOK,
+      url: "https://hub.contoh.test/aktivasi#t=x", message: "pesan", reason: "Kirim sedang tidak dapat dihubungi.",
+      email: { status: "failed", maskedEmail: "pe\u2022\u2022\u2022\u2022@contoh.test" },
+    });
+    const teks = isi.kalimat.join(" ");
+    expect(teks).toMatch(/tidak terkirim/i);
+    expect(teks).not.toMatch(/hanya WhatsApp yang menjadi jalannya/i);
+    expect(teks).not.toMatch(/hanya WhatsApp yang dikirim/i);
+  });
+
+  it("mempersempit klaim pencabutan hanya ketika SQ Hub terbukti mengenal pengiriman paralel", () => {
+    // SQ Hub yang belum dirilis masih mencabut semua saluran, dan itulah yang terbaca `unknown`.
+    const tahu = isiDialogTautan("Pegawai Contoh", { ...dasar, email: { status: "sent", maskedEmail: null } });
+    expect(tahu.kalimat.join(" ")).toContain("Tautan WhatsApp lain");
+    const belum = isiDialogTautan("Pegawai Contoh", dasar);
+    expect(belum.kalimat.join(" ")).toContain("Tautan lain");
+    expect(belum.kalimat.join(" ")).not.toContain("Tautan WhatsApp lain");
+  });
+
+  it("menyebut pasangan surelnya pada cabang manual juga", () => {
+    // Cabang `manual` dulu tidak pernah diuji sama sekali: menghapus kalimat surelnya di sana
+    // akan meninggalkan seluruh berkas uji ini hijau.
+    const isi = isiDialogTautan("Pegawai Contoh", {
+      delivery: "manual", maskedPhone: "+62812\u2022\u2022\u2022\u2022\u2022890", expiresAt: BESOK,
+      url: "https://hub.contoh.test/aktivasi#t=x", message: "pesan", reason: "Kirim sedang tidak dapat dihubungi.",
+      email: { status: "sent", maskedEmail: "pe\u2022\u2022\u2022\u2022@contoh.test" },
+    });
+    expect(isi.kalimat.join(" ")).toContain("pe\u2022\u2022\u2022\u2022@contoh.test");
+  });
+});

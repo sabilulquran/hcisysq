@@ -3923,13 +3923,16 @@ paths:
       responses:
         '201':
           description: >
-            Whether the link was sent, when it expires, and the masked number. On the manual fallback
-            only, the link and the ready-to-send message as well.
+            Whether the link was sent, when it expires, the masked number, and what became of the
+            e-mail pair SQ Hub sent on the same request. On the manual fallback only, the link and
+            the ready-to-send message as well. Issuing this link retires an earlier live link **in
+            the same channel** only (ACT-PAR-001): the e-mail pair is meant to stay alive until one
+            of the two is used.
           content:
             application/json:
               schema:
                 type: object
-                required: [delivery, expiresAt, expiresInHours, maskedPhone]
+                required: [delivery, expiresAt, expiresInHours, maskedPhone, email]
                 properties:
                   delivery:
                     type: string
@@ -3942,6 +3945,22 @@ paths:
                   expiresAt: { type: string, format: date-time }
                   expiresInHours: { type: integer }
                   maskedPhone: { type: string }
+                  email:
+                    type: object
+                    required: [status, maskedEmail]
+                    description: >
+                      ACT-PAR-001 (SQ Hub HUB-IMPL-027 §4.0). SQ Hub sends the e-mail pair of this
+                      link on the same request; this says what became of it. Whichever link is
+                      opened first activates the account and kills the other. unknown = the SQ Hub
+                      that answered does not yet know parallel sending — the two deploy separately
+                      and the order is not guaranteed, so this is not "failed" and must never be
+                      reported as such. The address is masked; HCIS drops any value that does not
+                      carry the mask character rather than show it.
+                    properties:
+                      status:
+                        type: string
+                        enum: [sent, failed, not_applicable, unknown]
+                      maskedEmail: { type: [string, 'null'] }
                   url:
                     type: string
                     format: uri

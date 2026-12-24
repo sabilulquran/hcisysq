@@ -18,10 +18,35 @@ export type StaffActivationInviteResult = z.infer<typeof inviteResponseSchema>;
 
 // AUTH-003-WA / SQ Hub HUB-IMPL-027: the link HC sends over WhatsApp. HCIS never sees the token
 // twice and never stores it: SQ Hub mints it, HCIS shows it once, HC pastes it.
-const linkResponseSchema = z.object({
+/** Diekspor hanya untuk uji: inilah penjagaan yang harus tidak pernah menggagalkan jawaban. */
+export const linkResponseSchema = z.object({
   url: z.string().url().max(2048),
   expiresAt: z.string().datetime(),
   expiresInHours: z.number().int().positive().max(168),
+  /**
+   * ACT-PAR-001: SQ Hub mengirim pasangan surelnya sendiri pada permintaan yang sama, dan di sini
+   * ia mengatakan apa yang terjadi. Opsional supaya HCIS yang lebih baru tetap bekerja dengan SQ
+   * Hub yang belum dirilis -- keduanya rilis terpisah, dan urutannya tidak dijamin.
+   */
+  email: z
+    .object({
+      status: z.enum(["sent", "failed", "not_applicable"]),
+      // Alamatnya datang sudah tersamar dari SQ Hub. Di sini dipastikan lagi: yang tidak
+      // bertanda samar dibuang menjadi null, bukan diteruskan ke layar. Satu bug di sisi sana
+      // tidak boleh menjadi alamat utuh di layar HC.
+      maskedEmail: z
+        .string()
+        .max(254)
+        .nullable()
+        .transform((value) => (value && value.includes("\u2022") ? value : null)),
+    })
+    // Apa pun selain bentuk di atas -- null, status baru, kunci yang hilang -- menjadi
+    // `undefined`, **bukan** kegagalan parse. Ini bukan kerapian: tanpa `.catch` satu bentuk tak
+    // terduga menggagalkan seluruh jawaban, padahal SQ Hub sudah menerbitkan tautannya dan sudah
+    // mengirim surelnya. HC akan membaca "Akun SQ belum dapat dihubungi", menekan tombol lagi,
+    // dan tekanan kedua itu menggugurkan tautan yang baru saja diterima pegawai.
+    .optional()
+    .catch(undefined),
 });
 
 export type StaffActivationLink = z.infer<typeof linkResponseSchema>;

@@ -173,7 +173,12 @@ export function activationLinkMessage(input: {
     "",
     "Tautan ini khusus untuk Anda. Jangan diteruskan kepada siapa pun.",
     "",
-    "Bila Anda pernah menerima pesan yang menyuruh membuka email dari Akun SQ, abaikan saja: cukup tautan di atas.",
+    // ACT-PAR-001: kalimat ini dulu berbunyi "bila Anda pernah menerima pesan yang menyuruh
+    // membuka email dari Akun SQ, abaikan saja". Itu ditulis (22 Des 2026) ketika surelnya adalah
+    // undangan lama yang sudah basi. Sejak pengiriman paralel, surel dengan tautan yang masih
+    // hidup berangkat pada saat yang sama -- menyuruh pegawai mengabaikannya akan meniadakan
+    // separuh dari yang baru saja dibangun.
+    "Surel berisi tautan serupa mungkin juga Anda terima. Pakai salah satu saja: yang Anda buka lebih dulu yang berlaku, dan satunya otomatis mati.",
   ].join("\n");
 }
 
@@ -279,7 +284,16 @@ export class ActivationLinkService {
         `UPDATE access_audit_events
             SET payload = payload || $2::jsonb
           WHERE id = $1`,
-        [auditId, JSON.stringify(kirim.ok ? { delivery: "handed_to_kirim" } : { delivery: "manual", reasonCode: kirim.code })],
+        [
+          auditId,
+          JSON.stringify({
+            ...(kirim.ok ? { delivery: "handed_to_kirim" } : { delivery: "manual", reasonCode: kirim.code }),
+            // ACT-PAR-001: dua saluran dibuka, jadi audit yang hanya menyebut `channel:
+            // "whatsapp"` mengecilkan apa yang terjadi. Statusnya saja -- alamatnya, bahkan yang
+            // tersamar, tidak pernah masuk ke audit.
+            emailPair: link.email?.status ?? "unknown",
+          }),
+        ],
       );
     } catch {
       // Sengaja diam: lihat alasannya di atas.
@@ -291,7 +305,9 @@ export class ActivationLinkService {
       maskedPhone: masked,
       // ACT-PAR-001: SQ Hub yang lebih lama tidak menyebut pasangan surelnya sama sekali. Itu
       // bukan "tidak terkirim", jadi jangan dilaporkan begitu.
-      email: (link.email ?? { status: "unknown", maskedEmail: null }) as PasanganSurel,
+      // `satisfies`, bukan `as`: bila enum di `linkResponseSchema` bertambah nilai, baris ini
+      // harus gagal dikompilasi. Itu justru sinyal yang dicari; `as` menghapusnya.
+      email: link.email ?? ({ status: "unknown", maskedEmail: null } satisfies PasanganSurel),
     };
     if (kirim.ok) return { delivery: "handed_to_kirim", ...dasar };
     return {

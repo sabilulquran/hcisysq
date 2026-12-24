@@ -38,17 +38,43 @@ export type HasilTautan =
  * pengiriman paralel, dan menebak-nebak lebih buruk daripada diam.
  */
 export function kalimatPasanganSurel(email: PasanganSurel | undefined): string[] {
-  if (!email || email.status === "unknown") return [];
-  const ke = email.maskedEmail ? ` ke ${email.maskedEmail}` : "";
+  if (!email) return [];
   if (email.status === "sent") {
+    const ke = email.maskedEmail ? ` ke ${email.maskedEmail}` : "";
     return [
       `Surel aktivasi juga diserahkan ke server surel${ke}. Yang dipakai lebih dulu mengaktifkan akunnya, dan tautan satunya langsung tidak berlaku.`,
     ];
   }
   if (email.status === "failed") {
-    return [`Surel aktivasi${ke} tidak terkirim, jadi untuk saat ini hanya WhatsApp yang menjadi jalannya.`];
+    // Tanpa menyebut WhatsApp sama sekali: pada cabang "manual", WhatsApp-nya juga belum
+    // terkirim, sehingga "hanya WhatsApp yang menjadi jalannya" akan menenangkan HC tentang
+    // jalan yang sebenarnya belum ada.
+    const ke = email.maskedEmail ? ` ke ${email.maskedEmail}` : "";
+    return [`Surel aktivasi${ke} tidak terkirim, jadi tidak ada tautan kedua untuk pegawai ini.`];
   }
-  return ["Akun ini tidak punya alamat surel, jadi hanya WhatsApp yang dikirim."];
+  if (email.status === "not_applicable") {
+    return ["Akun ini tidak punya alamat surel, jadi tidak ada tautan kedua untuk pegawai ini."];
+  }
+  // Termasuk `unknown`, dan termasuk status apa pun yang ditambahkan SQ Hub nanti. Diam adalah
+  // satu-satunya jawaban yang tidak mungkin salah: sebelumnya status tak dikenal jatuh ke kalimat
+  // "akun ini tidak punya alamat surel" -- sebuah pernyataan tentang data pegawai yang bisa
+  // membuat HC pergi menyunting berkas yang sebenarnya lengkap.
+  return [];
+}
+
+/**
+ * ACT-PAR-001 — kalimat tentang tautan mana yang gugur oleh penekanan tombol ini.
+ *
+ * Sejak pengiriman paralel, SQ Hub hanya mencabut tautan **di saluran yang sama**; pasangan
+ * surelnya justru harus tetap hidup. Tetapi SQ Hub yang belum dirilis masih mencabut semuanya,
+ * dan keadaan itulah yang terbaca sebagai `unknown`. Jadi klaimnya dipersempit hanya ketika
+ * jawabannya membuktikan SQ Hub sudah mengenal pengiriman paralel.
+ */
+export function kalimatPencabutan(email: PasanganSurel | undefined): string {
+  const tahu = email && email.status !== "unknown";
+  return tahu
+    ? "Tautan WhatsApp lain untuk pegawai ini, bila ada, sudah tidak berlaku."
+    : "Tautan lain untuk pegawai ini, bila ada, sudah tidak berlaku.";
 }
 
 export interface IsiDialog {
@@ -87,7 +113,7 @@ export function isiDialogTautan(nama: string, hasil: HasilTautan): IsiDialog {
         `Tautan berlaku sampai ${waktuPanjang(hasil.expiresAt)} dan hanya bisa dipakai satu kali.`,
         "Tautannya tidak ditampilkan di sini: ia kredensial, dan tidak perlu melewati tangan siapa pun.",
         ...kalimatPasanganSurel(hasil.email),
-        "Tautan WhatsApp lain untuk pegawai ini, bila ada, sudah tidak berlaku.",
+        kalimatPencabutan(hasil.email),
       ],
       langkah: "Tidak ada yang perlu Anda salin. Bila pegawai mengatakan pesannya tidak datang, tanyakan ke Admin Platform apakah Kirim benar-benar mengirimkannya sebelum menekan tombol ini lagi — tiap penekanan menggugurkan tautan sebelumnya.",
     };
@@ -100,7 +126,7 @@ export function isiDialogTautan(nama: string, hasil: HasilTautan): IsiDialog {
       `Nomor tujuan: ${hasil.maskedPhone}.`,
       `Tautan berlaku sampai ${waktuPanjang(hasil.expiresAt)} dan hanya bisa dipakai satu kali.`,
       ...kalimatPasanganSurel(hasil.email),
-      "Tautan WhatsApp lain untuk pegawai ini, bila ada, sudah tidak berlaku.",
+      kalimatPencabutan(hasil.email),
     ],
     langkah: "Salin pesan di bawah dan kirimkan sendiri lewat WhatsApp, hanya ke nomor pegawai itu.",
   };

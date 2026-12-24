@@ -58,11 +58,13 @@ const MESSAGES: Record<string, string> = {
 };
 
 /**
- * ORG-010-Q (amendment 2026-12-24, DRAFT): the two refusals SQ Hub's organ-membership fact may lift
- * on the summary route. ACCOUNT_INACTIVE is deliberately absent: an inactive HCIS account is never
- * bypassed.
+ * ORG-010-Q (amendment 2026-12-24, DRAFT): the refusals SQ Hub's organ-membership fact may lift on
+ * the summary route. Reading the summary comes with membership itself, not with Application Access
+ * to HCIS (which means "may use HCIS as staff"), so HCIS_ACCESS_DENIED is liftable too.
+ * ACCOUNT_INACTIVE is deliberately absent: an inactive HCIS account is never bypassed.
+ * APPLICATION_ACCESS_UNAVAILABLE is absent as well: an outage stays an outage.
  */
-const ORGAN_MEMBERSHIP_FALLBACK = new Set(["OIDC_ACCOUNT_NOT_MAPPED", "BOARD_ACCESS_REQUIRED"]);
+const ORGAN_MEMBERSHIP_FALLBACK = new Set(["OIDC_ACCOUNT_NOT_MAPPED", "BOARD_ACCESS_REQUIRED", "HCIS_ACCESS_DENIED"]);
 const ORGAN_MEMBERSHIP_BASIS = "ORGAN_MEMBERSHIP";
 
 type ResolvedAccount = ResolvedGovernanceAccount;
@@ -164,32 +166,22 @@ export function registerGovernanceSummaryRoutes(
   }
 
   /**
-   * ORG-010-Q (DRAFT): a caller refused only for lacking an HCIS mapping or board access may still read
-   * the summary while SQ Hub records them as an active organ member and grants them Application Access
-   * to HCIS. Returns the refusal to send, or null to serve. SQ Hub unreachable or malformed is 503:
-   * never an allowance.
+   * ORG-010-Q (DRAFT): a caller refused only for lacking an HCIS mapping, board access or Application
+   * Access to HCIS may still read the summary while SQ Hub records them as an active organ member.
+   * Application Access is not asked again: the right to read comes with the membership. Returns the
+   * refusal to send, or null to serve. SQ Hub unreachable or malformed is 503: never an allowance.
    */
   async function organMembershipRefusal(
     identity: GovernanceIdentity, original: SummaryDenied,
   ): Promise<{ statusCode: number; code: string } | null> {
-    const hubIdentity = { issuer: identity.issuer, subject: identity.subject };
     let membership: OrganMembership;
     try {
-      membership = await dependencies!.organMembership.checkOrganMembership(hubIdentity);
+      membership = await dependencies!.organMembership.checkOrganMembership({ issuer: identity.issuer, subject: identity.subject });
     } catch (error) {
       if (!(error instanceof ApplicationAccessError)) throw error;
       return { statusCode: 503, code: "ORGAN_MEMBERSHIP_UNAVAILABLE" };
     }
-    if (!membership.member) return { statusCode: original.statusCode, code: original.code };
-    // D3 still holds: the identity itself must be granted HCIS on SQ Hub.
-    let allowed: boolean;
-    try {
-      allowed = await dependencies!.applicationAccess.isAllowed(hubIdentity);
-    } catch (error) {
-      if (!(error instanceof ApplicationAccessError)) throw error;
-      return { statusCode: 503, code: "APPLICATION_ACCESS_UNAVAILABLE" };
-    }
-    return allowed ? null : { statusCode: 403, code: "HCIS_ACCESS_DENIED" };
+    return membership.member ? null : { statusCode: original.statusCode, code: original.code };
   }
 
   async function loadEmploymentHistory(): Promise<{ mode: EmploymentRolloutMode | null; spans: EmploymentSpan[] }> {

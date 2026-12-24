@@ -157,8 +157,12 @@ describe("AUTH-003-WA membuat tautan aktivasi", () => {
     expect(langkah.length).toBeGreaterThan(0);
     expect(langkah.filter((baris) => /email/i.test(baris))).toEqual([]);
     expect(langkah[0]).toContain("tautan ini");
-    // Justru sebaliknya: ia membatalkan pesan undangan yang mungkin sudah lebih dulu sampai.
-    expect(teks).toContain("abaikan saja");
+    // ACT-PAR-001: dulu pesannya berbunyi "abaikan saja" tentang surel. Itu benar ketika surelnya
+    // adalah undangan lama yang basi; sejak pengiriman paralel, surel dengan tautan yang masih
+    // hidup berangkat pada saat yang sama, jadi menyuruh mengabaikannya meniadakan jalan kedua.
+    expect(teks).not.toMatch(/abaikan/i);
+    expect(teks).toMatch(/pakai salah satu saja/i);
+    expect(teks).toMatch(/yang Anda buka lebih dulu yang berlaku/i);
   });
 
   it("memakai kunci idempoten yang diturunkan dari tautannya", async () => {

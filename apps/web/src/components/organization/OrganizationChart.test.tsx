@@ -1,7 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { OrganizationChart } from "@/components/organization/OrganizationChart";
+import {
+  ancestorPathOf,
+  flattenVisibleBranches,
+  OrganizationChart,
+} from "@/components/organization/OrganizationChart";
 import type { OrganizationNode, OrganizationPosition } from "@/lib/organizationDesigner";
 import { buildOrganizationTree, selectableOrganizationParents } from "@/lib/organizationTree";
 
@@ -63,6 +67,27 @@ function renderChart(nodes: OrganizationNode[], positions: OrganizationPosition[
       onSelect={() => undefined}
       canEdit
       onStart={() => undefined}
+    />,
+  );
+}
+
+/** ORG-017 Paket 2: tampilan pegawai — komponen yang sama, hanya untuk dilihat. */
+function renderEmployeeChart(
+  nodes: OrganizationNode[],
+  positions: OrganizationPosition[],
+  me: { nodeKey: string | null; positionKey: string | null },
+) {
+  return renderToStaticMarkup(
+    <OrganizationChart
+      nodes={nodes}
+      positions={positions}
+      selection={null}
+      onSelect={() => undefined}
+      canEdit={false}
+      onStart={() => undefined}
+      readOnly
+      me={me}
+      asOf="2026-12-26"
     />,
   );
 }
@@ -213,5 +238,108 @@ describe("Kepala HCM review: Bagan separates anggota from pejabat", () => {
 
     expect(text).toContain("2 anggota · 0 dari 1 jabatan terisi");
     expect(text).not.toContain("Pejabat dihitung per jabatan");
+  });
+});
+
+// ORG-017 Paket 2 (keputusan owner 26 Des 2026): satu bagan yang sama dipakai layar admin dan
+// pegawai, dengan alat yang benar-benar bekerja dan tanpa halaman yang ikut melebar ke samping.
+describe("ORG-017 Paket 2: bagan bersama", () => {
+  const sdit = childNode("sdit", "SDIT");
+  const smpit = childNode("smpit", "SMPIT");
+  const seated: OrganizationPosition = {
+    ...vacantPosition,
+    primaryIncumbent: {
+      employeeId: "", employeeName: "Nurul Hidayah", effectiveFrom: "2027-01-01", effectiveTo: null,
+    },
+  };
+
+  it("tidak lagi memaksa lebar kartu 22rem, jadi halaman tidak melebar ke samping", () => {
+    const html = renderChart([baseNode, sdit, smpit], [vacantPosition]);
+    expect(html).not.toContain("w-[22rem]");
+    expect(html).not.toContain("min-w-max");
+  });
+
+  it("menarik siku yang berhenti di anak terluar, bukan menjulur melewatinya", () => {
+    const third = childNode("mts", "MTs");
+    const html = renderChart([baseNode, sdit, smpit, third], [vacantPosition]);
+    const left = html.match(/data-elbow="left"/g) ?? [];
+    const right = html.match(/data-elbow="right"/g) ?? [];
+    // Tiga anak: yang pertama tanpa potongan kiri, yang terakhir tanpa potongan kanan.
+    expect(left).toHaveLength(2);
+    expect(right).toHaveLength(2);
+  });
+
+  it("menyusun pohon sebagai tree WAI-ARIA yang dapat dijelajahi papan ketik", () => {
+    const html = renderChart([baseNode, sdit], [vacantPosition]);
+    expect(html).toContain('role="tree"');
+    expect(html).toContain('role="treeitem"');
+    expect(html).toContain('role="group"');
+    expect(html).toContain('aria-expanded="true"');
+    // Satu unit saja yang dijangkau Tab; sisanya lewat tombol panah.
+    expect((html.match(/role="treeitem" aria-expanded="true" aria-selected[^>]*tabindex="0"/g) ?? []).length).toBeLessThanOrEqual(1);
+  });
+
+  it("menandai unit dan jabatan pembacanya sendiri", () => {
+    const html = renderEmployeeChart([baseNode, sdit], [seated], { nodeKey: "foundation", positionKey: "director" });
+    expect(html).toContain("Unit saya");
+    expect(html).toContain("Anda");
+    expect(html).toContain('data-me-node="true"');
+    expect(html).toContain('data-me-position="true"');
+  });
+
+  it("menawarkan Temukan saya dan Jalur saya saja hanya bila pembacanya diketahui", () => {
+    const withMe = renderEmployeeChart([baseNode, sdit], [seated], { nodeKey: "foundation", positionKey: null });
+    expect(withMe).toContain("Temukan saya");
+    expect(withMe).toContain("Jalur saya saja");
+
+    const withoutMe = renderChart([baseNode, sdit], [seated]);
+    expect(withoutMe).not.toContain("Temukan saya");
+    expect(withoutMe).not.toContain("Jalur saya saja");
+  });
+
+  it("menawarkan unduh gambar di kedua tampilan", () => {
+    expect(renderChart([baseNode], [seated])).toContain("Unduh gambar");
+    expect(renderEmployeeChart([baseNode], [seated], { nodeKey: null, positionKey: null })).toContain("Unduh gambar");
+  });
+
+  it("tidak menawarkan tombol yang mengubah apa pun pada tampilan pegawai yang kosong", () => {
+    const html = renderEmployeeChart([], [], { nodeKey: null, positionKey: null });
+    expect(html).toContain("Bagan organisasi belum terbit");
+    expect(html).not.toContain("Tambah unit pertama");
+    expect(html).not.toContain("Mulai perubahan struktur");
+  });
+
+  it("menyembunyikan pengatur perbesaran pada ponsel, karena di sana yang tampil daftar", () => {
+    const html = renderChart([baseNode], [seated]);
+    expect(html).toContain('class="hidden items-center gap-1 md:inline-flex"');
+    expect(html).toContain("Pas layar");
+  });
+
+  it("daftar ponsel memakai lipatan dan penanda yang sama dengan bagan", () => {
+    const html = renderChart([baseNode, sdit], [seated]);
+    const mobile = html.slice(html.indexOf('data-chart-view="mobile"'), html.indexOf('data-chart-view="desktop"'));
+    // Dua pohon dengan peran yang sama: daftar ponsel dan bagan laptop.
+    expect((html.match(/role="tree" aria-label="Bagan organisasi"/g) ?? [])).toHaveLength(2);
+    expect(mobile).toContain('role="treeitem"');
+    expect(mobile).toContain("SDIT");
+    // Tidak ada lagi <details open> yang mengabaikan keadaan lipatan bersama.
+    expect(mobile).not.toContain("<details");
+  });
+});
+
+describe("ORG-017 Paket 2: penolong murni", () => {
+  it("menyebut unit saya dan setiap unit di atasnya", () => {
+    const deep = { ...childNode("tu", "Tata Usaha"), parentNodeKey: "sdit" };
+    const path = ancestorPathOf([baseNode, childNode("sdit", "SDIT"), deep], "tu");
+    expect([...path]).toEqual(["tu", "sdit", "foundation"]);
+    expect(ancestorPathOf([baseNode], null).size).toBe(0);
+  });
+
+  it("membaca pohon dalam urutan baca, hanya yang sedang terbuka", () => {
+    const tree = buildOrganizationTree([baseNode, childNode("sdit", "SDIT")], [vacantPosition]);
+    const open = flattenVisibleBranches(tree, () => true).map((row) => row.key);
+    const closed = flattenVisibleBranches(tree, (key) => key !== "foundation").map((row) => row.key);
+    expect(open).toEqual(["foundation", "sdit"]);
+    expect(closed).toEqual(["foundation"]);
   });
 });

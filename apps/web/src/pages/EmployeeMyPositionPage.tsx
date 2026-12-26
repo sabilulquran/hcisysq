@@ -6,7 +6,7 @@
 // "belum diisi". Visi, misi, nilai, dan uraian jabatan masuk pada Paket 3, lewat layar pengisian
 // Human Capital; sampai itu ada, layar ini diam tentangnya.
 
-import { ArrowUp, Loader2, Scale, Stamp, UsersRound } from "lucide-react";
+import { ArrowUp, Loader2, Network, Scale, Stamp, UsersRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { AppShell } from "@/layouts/AppShell";
@@ -202,9 +202,25 @@ export function PlacementSection({ placement }: { placement: MyPositionPlacement
   }
   return (
     <section className={cn(CARD, "mt-4 p-5")} aria-labelledby="posisi-saya">
-      <div className="flex items-center gap-2">
-        <ArrowUp className="h-4 w-4 text-brand-primary-deep" aria-hidden="true" />
-        <h2 id="posisi-saya" className="text-lg font-bold text-brand-heading">Posisi saya di struktur</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <ArrowUp className="h-4 w-4 text-brand-primary-deep" aria-hidden="true" />
+          <h2 id="posisi-saya" className="text-lg font-bold text-brand-heading">Posisi saya di struktur</h2>
+        </div>
+        {/* ORG-017 Paket 2: dua tampilan yang sama isinya — jalur saya di sini, bagan penuh di
+            halaman Bagan Organisasi. */}
+        <div className="inline-flex rounded-xl border border-border bg-surface p-0.5" role="group" aria-label="Tampilan bagan">
+          <span className="inline-flex min-h-11 items-center rounded-lg bg-brand-primary px-3 text-xs font-bold text-brand-foreground">
+            Jalur saya
+          </span>
+          <a
+            href="/app/organization"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-bold text-muted-foreground hover:bg-muted"
+          >
+            <Network className="h-3.5 w-3.5" aria-hidden="true" />
+            Seluruh bagan
+          </a>
+        </div>
       </div>
       {placement.unit ? (
         <p className="mt-1 text-sm text-muted-foreground">{placement.unit.path.join(" › ")}</p>

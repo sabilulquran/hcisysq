@@ -217,6 +217,40 @@ export function attendanceFixture() {
 
         // ORG-017 "Jabatan Saya": bukti rancangan pada lebar ponsel dan laptop. Semua nama
         // karangan. `?uji=tanpa-jabatan` menunjukkan pegawai yang belum memegang jabatan.
+        // ORG-017 Paket 2 "Bagan Organisasi": bagan karangan yang cukup lebar untuk menguji
+        // geseran kanvas, siku, pencarian, dan "Jalur saya saja" pada lebar ponsel dan laptop.
+        if (url.pathname === "/api/employees/me/organization-chart") {
+          const unit = (key, name, parentKey, nodeType, memberCount, leaderPositionKey, visualRankOffset = 0) =>
+            ({ key, name, parentKey, nodeType, memberCount, leaderPositionKey, visualRankOffset });
+          const kursi = (key, unitKey, title, parentPositionKey, holderName, over = {}) =>
+            ({ key, unitKey, title, parentPositionKey, holderName, filled: holderName !== null, acting: false, visualRankOffset: 0, ...over });
+          return send(200, {
+            asOf: today,
+            published: true,
+            units: [
+              unit("u1", "Yayasan Sabilul Qur'an", null, "FOUNDATION", 6, "p1"),
+              unit("u2", "Bidang Pendidikan", "u1", "DIRECTORATE", 3, "p3"),
+              unit("u3", "Bidang Keuangan dan Umum", "u1", "DIRECTORATE", 4, "p4"),
+              unit("u4", "SDIT Sabilul Qur'an", "u2", "UNIT", 25, "p5"),
+              unit("u5", "SMPIT Sabilul Qur'an", "u2", "UNIT", 18, "p6"),
+              unit("u6", "Tata Usaha SDIT", "u4", "DEPARTMENT", 4, "p7", 1),
+            ],
+            positions: [
+              kursi("p1", "u1", "Ketua Yayasan", null, "Hasan Basri"),
+              kursi("p2", "u1", "Sekretaris Yayasan", "p1", null, { filled: true }),
+              kursi("p3", "u2", "Direktur Pendidikan", "p1", null),
+              kursi("p4", "u3", "Direktur Keuangan dan Umum", "p1", "Rahmat Hakim"),
+              kursi("p5", "u4", "Kepala Sekolah SDIT", "p3", "Nurul Hidayah"),
+              kursi("p6", "u5", "Kepala Sekolah SMPIT", "p3", "Dewi Lestari", { acting: true }),
+              kursi("p7", "u6", "Kepala Tata Usaha", "p5", "Zahra Maulida"),
+              kursi("p8", "u4", "Wakil Kepala Kurikulum", "p5", "Pegawai Uji"),
+              kursi("p9", "u4", "Wakil Kepala Kesiswaan", "p5", "Siti Aminah"),
+            ],
+            me: mode === "tanpa-jabatan" ? { unitKey: "u4", positionKey: null } : { unitKey: "u4", positionKey: "p8" },
+            truncated: false,
+          });
+        }
+
         if (url.pathname === "/api/employees/me/position") {
           const seat = (unitName, positionTitle, name, over = {}) => ({
             unitName, positionTitle, name, acting: false, filled: name !== null, heldByAccount: false, isMe: false, isDirectManager: false, ...over,

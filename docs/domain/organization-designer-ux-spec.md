@@ -157,6 +157,26 @@ Dibanding data atasan lama                                               [Buka l
 - **Anggota ≠ pejabat (tinjauan Kepala HCM 2026-12).** Setiap kotak unit menulis dua hitungan terpisah: "{n} anggota" (pegawai yang ditempatkan di unit) dan "{terisi} dari {total} jabatan terisi" (ada pejabat atau Plt), atau "belum ada jabatan". Bila anggota 0 tetapi ada jabatan terisi, kotak menambahkan "Pejabat dihitung per jabatan, bukan sebagai anggota" agar unit itu tidak terbaca kosong. Legenda bagan memuat definisi yang sama.
 - Mobile: tab Struktur Organisasi satu baris yang bisa digeser di bawah `sm` (tab aktif digulir ke tampilan) dan membungkus dari `sm` ke atas; konten halaman diberi padding bawah setinggi navigasi bawah + safe area agar baris terakhir tidak tertutup; modal memberi padding safe area bawah.
 
+#### 4.3a Bagan juga dibaca pegawai (ORG-017 Paket 2, keputusan owner 2026-12-26)
+
+Bagan bukan lagi layar admin saja. Komponen bagan yang sama dipakai dua tempat:
+
+| Tempat | Siapa | Sumber | Yang berbeda |
+|---|---|---|---|
+| `/admin/organization` tab Bagan | HC dengan izin `organization.read` | `GET /admin/organization/designer` | dapat memilih, mengubah, dan membuka panel samping |
+| `/app/organization` "Bagan Organisasi" | setiap pegawai, tanpa izin admin | `GET /employees/me/organization-chart` | `readOnly`: tidak ada tombol yang mengubah apa pun, tidak ada panel samping, tidak ada lencana kunci kursi |
+
+Yang dikirim ke pegawai hanya nama unit, nama jabatan, nama pejabat, jumlah anggota, dan penanda "ini saya". Kunci bagan diganti nomor urut sekali pakai, jadi jawaban itu tidak dapat dipakai memanggil route designer. Rinciannya di `docs/domain/my-position.md` §10.
+
+Alat bagan (berlaku di kedua tempat, kecuali yang disebut):
+
+- **Cari** membuka cabang yang tertutup dan menandai hasilnya dengan lencana "Hasil cari"; hasil tidak pernah bersembunyi di balik lipatan.
+- **Temukan saya** dan **Jalur saya saja** hanya tampil bila pembacanya diketahui — pada tampilan pegawai. "Jalur saya saja" menampilkan unit saya dan setiap unit di atasnya, tidak lebih.
+- **Pas layar** menyesuaikan perbesaran dengan lebar kanvas; **Unduh gambar** menyimpan bagan yang sedang tampak sebagai PNG (SVG bila browser gagal menggambarnya). Tidak ada pustaka bagan baru: gambarnya disusun sendiri di `organizationChartImage.ts`.
+- **Perbesar/perkecil dan Pas layar hanya tampil di layar lebar**, karena di bawah 768px yang tampil adalah daftar bertingkat. Daftar itu kini memakai lipatan dan pencarian yang sama dengan bagan; tidak ada lagi tombol yang terlihat bekerja tetapi diam.
+- Pohon memakai pola **tree WAI-ARIA**: `role="tree"`, `role="treeitem"` dengan `aria-expanded`, `role="group"` untuk anak, satu unit yang dijangkau Tab, dan tombol panah untuk berpindah, membuka, serta menutup cabang.
+- Kartu unit dipersempit (tidak ada lagi lebar tetap 22rem dan `min-w-max`), memakai inisial berwarna per tingkat, dan menyebut jumlah unit di bawahnya. Warna tidak pernah menjadi satu-satunya penanda: kursi kosong tetap bergaris putus-putus dengan ikon dan kalimatnya sendiri. **Yang menggeser hanyalah kanvas bagan**, bukan halamannya.
+
 ### 4.4 Pegawai — "atasan langsung setiap pegawai"
 
 Tabel (kartu di HP), paging 50, filter: Unit (termasuk sub-unit), Status masalah, cari nama/NIP.
@@ -485,4 +505,5 @@ Asumsi DRAFT yang belum diverifikasi: jumlah jabatan production dengan penanda j
 - ORG-008-J: Tidak ada kode, enum Inggris, atau UUID di layar utama; tombol hanya tampil bila diizinkan.
 - ORG-008-K: Banner selalu menyatakan dengan benar apakah persetujuan memakai data lama atau struktur.
 - ORG-008-L: Invariant I-1..I-10 tetap terbukti oleh test yang ada dan test paket; snapshot approval yang sudah ada tidak berubah.
+- ORG-008-N (ORG-017 Paket 2): Pegawai tanpa izin admin membuka bagan yang sama, menemukan dirinya, melihat jalurnya ke atas, dan mengunduh gambarnya; di ponsel setiap alat yang tampil benar-benar bekerja; halaman tidak pernah melebar ke samping.
 - ORG-008-M: Typecheck, lint, test, build, clean migration lulus di CI; UAT sintetis di environment nyata sebelum rilis; tidak ada data pegawai nyata di test/screenshot.

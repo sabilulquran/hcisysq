@@ -1,4 +1,6 @@
-// ORG-017 Paket 1: `GET /employees/me/position` — kedudukan pegawai yang sedang masuk, dibaca
+// ORG-017 Paket 1 dan 2: dua route baca milik pegawai sendiri.
+//
+// `GET /employees/me/position` — kedudukan pegawai yang sedang masuk, dibaca
 // dari bagan **terbit** (`loadEffectiveSnapshot`), bukan dari kolom lama dan bukan dari mode
 // rollout. Spesifikasi: docs/domain/my-position.md.
 //
@@ -7,8 +9,13 @@
 // nama orang, indikator rubrik, dan rantai penyetuju. Tidak ada nomor pegawai, surel, nomor
 // telepon, status akun, atau id pegawai di dalamnya (P-02); route designer admin tidak dipakai
 // ulang karena justru memuat hal-hal itu. Membaca kedudukan sendiri tidak diaudit (P-06).
+//
+// `GET /employees/me/organization-chart` — seluruh bagan terbit dalam bentuk yang sama sempitnya:
+// nama unit, nama jabatan, nama pejabat, jumlah anggota, dan penanda "ini saya". Kunci internal
+// bagan diganti nomor urut sekali pakai, jadi jawaban ini tidak bisa dipakai memanggil route
+// designer admin (lihat my-chart.ts).
 
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
 
 import type { ApiConfig } from "../../config/env.js";
@@ -17,6 +24,7 @@ import { resolveLeaveAuthorities } from "../leave/organization-authority.js";
 import { currentRubricFor } from "../performance/rubric-lookup.js";
 
 import { jakartaBusinessDate } from "./jakarta-date.js";
+import { buildMyChartView, chartEmployeeIds } from "./my-chart.js";
 import {
   buildMyPositionStructure,
   employeeIdsOf,
@@ -53,10 +61,13 @@ export async function registerMyPositionRoutes(
     config.NODE_ENV === "production",
   );
 
-  app.get("/employees/me/position", async (request, reply) => {
+  /** Pegawai di balik sesi ini, atau jawaban 401/403 yang sudah dikirim. Dipakai kedua route. */
+  async function requireEmployee(request: FastifyRequest, reply: FastifyReply) {
     const session = await auth.getSession(readCookie(request.headers.cookie, AUTH_COOKIE_NAME));
-    if (!session) return send(reply, 401, { code: "UNAUTHENTICATED", message: "Sesi tidak ditemukan atau sudah berakhir." });
-
+    if (!session) {
+      await send(reply, 401, { code: "UNAUTHENTICATED", message: "Sesi tidak ditemukan atau sudah berakhir." });
+      return null;
+    }
     const account = await pool.query<{ employeeId: string; fullName: string; status: string; directManagerEmployeeId: string | null; unitApproverEmployeeId: string | null }>(
       `SELECT employee.id AS "employeeId", employee.full_name AS "fullName", employee.status,
               employee.direct_manager_employee_id AS "directManagerEmployeeId",
@@ -69,7 +80,28 @@ export async function registerMyPositionRoutes(
       [session.principal.id],
     );
     const me = account.rows[0];
-    if (!me) return send(reply, 403, { code: "EMPLOYEE_ACCOUNT_REQUIRED", message: "Halaman ini hanya untuk akun pegawai." });
+    if (!me) {
+      await send(reply, 403, { code: "EMPLOYEE_ACCOUNT_REQUIRED", message: "Halaman ini hanya untuk akun pegawai." });
+      return null;
+    }
+    return me;
+  }
+
+  /** Nama pegawai untuk sekumpulan id, dalam satu query. */
+  async function namesOf(ids: string[]): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    if (!ids.length) return names;
+    const rows = await pool.query<{ id: string; fullName: string }>(
+      `SELECT id, full_name AS "fullName" FROM employees WHERE id = ANY($1::uuid[]) AND removed_at IS NULL`,
+      [ids],
+    );
+    for (const row of rows.rows) names.set(row.id, row.fullName);
+    return names;
+  }
+
+  app.get("/employees/me/position", async (request, reply) => {
+    const me = await requireEmployee(request, reply);
+    if (!me) return reply;
 
     const asOf = today();
     const snapshot = await new PostgresOrganizationRepository(pool).loadEffectiveSnapshot(asOf);
@@ -119,15 +151,7 @@ export async function registerMyPositionRoutes(
     });
 
     const approverIds = resolution?.approvalChain.flatMap((step) => (step.employeeId ? [step.employeeId] : [])) ?? [];
-    const ids = [...new Set([...employeeIdsOf(structure), ...approverIds])];
-    const names = new Map<string, string>();
-    if (ids.length) {
-      const rows = await pool.query<{ id: string; fullName: string }>(
-        `SELECT id, full_name AS "fullName" FROM employees WHERE id = ANY($1::uuid[]) AND removed_at IS NULL`,
-        [ids],
-      );
-      for (const row of rows.rows) names.set(row.id, row.fullName);
-    }
+    const names = await namesOf([...new Set([...employeeIdsOf(structure), ...approverIds])]);
 
     if (resolution) {
       // Langkah yang dipegang akun organ (ORG-013) tidak bernama pegawai; ia dilewati, bukan
@@ -149,5 +173,21 @@ export async function registerMyPositionRoutes(
       rubric: { indicators: rubric.indicators.map(({ label, description, weight }) => ({ label, description, weight })) },
       approvalChain,
     });
+  });
+
+  // Paket 2: seluruh bagan terbit, sama sempitnya dengan route di atas dan tanpa izin admin.
+  app.get("/employees/me/organization-chart", async (request, reply) => {
+    const me = await requireEmployee(request, reply);
+    if (!me) return reply;
+
+    const asOf = today();
+    const snapshot = await new PostgresOrganizationRepository(pool).loadEffectiveSnapshot(asOf);
+    if (!snapshot) {
+      return send(reply, 200, { asOf, published: false, units: [], positions: [], me: { unitKey: null, positionKey: null }, truncated: false });
+    }
+
+    const names = await namesOf(chartEmployeeIds(snapshot, asOf));
+    const view = buildMyChartView({ snapshot, employeeId: me.employeeId, asOf, names });
+    return send(reply, 200, { asOf, published: true, ...view });
   });
 }

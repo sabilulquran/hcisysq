@@ -64,6 +64,7 @@ import { AdminExpiringCertificatesPage } from "@/pages/AdminExpiringCertificates
 import { AdminEmployeeDocumentsPage } from "@/pages/AdminEmployeeDocumentsPage";
 import { EmployeeDocumentTypePage } from "@/pages/EmployeeDocumentTypePage";
 import { EmployeeMyPositionPage } from "@/pages/EmployeeMyPositionPage";
+import { EmployeeOrganizationPage } from "@/pages/EmployeeOrganizationPage";
 import { EmployeeProfilePage } from "@/pages/EmployeeProfilePage";
 import { AdminEmployeeImportPage } from "@/pages/AdminEmployeeImportPage";
 import { AdminEmployeesPage } from "@/pages/AdminEmployeesPage";
@@ -406,6 +407,14 @@ const employeeMyPositionRoute = createRoute({
   path: "/app/my-position",
   beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
   component: EmployeeMyPositionPage,
+});
+
+// ORG-017 Paket 2: bagan organisasi penuh, hanya untuk dilihat.
+const employeeOrganizationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/app/organization",
+  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  component: EmployeeOrganizationPage,
 });
 
 // EMP-011 D-18: one document type's own archive and upload flow.
@@ -1100,6 +1109,7 @@ const routeTree = rootRoute.addChildren([
   employeeLeaveRoute,
   employeeProfileRoute,
   employeeMyPositionRoute,
+  employeeOrganizationRoute,
   employeeDocumentTypeRoute,
   employeeDataChangesRoute,
   adminDataChangeRequestsRoute,

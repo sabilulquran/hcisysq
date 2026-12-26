@@ -1267,9 +1267,12 @@ export function OrganizationDesignerWorkspace({
           </div>
         </div> : null}
 
-        <div className="relative min-h-[34rem] overflow-auto bg-surface">
+        {/* ORG-017 Paket 2: yang menggeser adalah kanvas bagan di dalam, bukan kotak ini dan bukan
+            halamannya, sehingga layar admin tidak pernah ikut melebar ke samping. */}
+        <div className="relative min-h-[34rem] overflow-hidden bg-surface">
           {loading ? <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface-raised/70 text-sm font-semibold text-muted-foreground"><LoaderCircle className="mr-2 h-5 w-5 animate-spin" /> Memuat struktur...</div> : null}
           <OrganizationChart nodes={data?.nodes ?? []} positions={data?.positions ?? []} selection={selection} onSelect={setSelection} canEdit={Boolean(canEdit)} onStart={startFromEmpty}
+            imageTitle="Bagan organisasi Yayasan Sabilul Qur'an" asOf={data?.viewDate}
             onSeedFromLegacy={!hasActiveDraft && canAssignIncumbents ? () => setAction({ type: "seedFromLegacy" }) : undefined} />
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border/70 bg-surface-raised px-5 py-3 text-2xs text-muted-foreground">

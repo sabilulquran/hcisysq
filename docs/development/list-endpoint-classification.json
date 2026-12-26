@@ -1732,6 +1732,11 @@
       "reason": "ORG-017: kedudukan pegawai sendiri; rantai ke atas dibatasi 24 langkah, dan daftar bawahan serta rekan dibatasi 50 baris dengan jumlah sebenarnya tetap dilaporkan. Pengecualian tercatat di docs/domain/my-position.md §6."
     },
     {
+      "url": "/employees/me/organization-chart",
+      "list": "bounded",
+      "reason": "ORG-017 Paket 2: bagan terbit hanya berguna bila terbaca utuh, jadi satu jawaban memuat seluruh pohon; dibatasi keras 600 unit dan 2000 jabatan, dan jawaban memberi tahu bila terpotong. Pengecualian tercatat di docs/domain/my-position.md §6."
+    },
+    {
       "url": "/me/checklist-tasks",
       "list": "bounded",
       "reason": "EMP-014: tugas milik pemanggil sendiri, terbuka lebih dulu lalu yang ditutup dalam 30 hari, paling banyak 100 baris."

@@ -1,0 +1,120 @@
+# Jabatan Saya
+
+**Status:** ACCEPTED untuk Paket 1 (keputusan owner 2026-12-26: "Ya, bangun"). Hal yang belum diputuskan owner ditandai `DRAFT`.
+**Spesifikasi:** ORG-017 (kedudukan pegawai sendiri pada bagan, dan informasi jabatan yang menyertainya)
+**Tanggal:** 2026-12-26
+**Terkait:** ORG-004 (resolver kewenangan), ORG-008 (`organization-designer-ux-spec.md`), ORG-011, ORG-013, ORG-016, PERF-001 (`performance-review.md`), AUTH-011, EMP-013, HELP-001 (pola isi berstatus), UX-FLOW-001, ENG-LIST-001
+
+## 1. Tujuan
+
+Keputusan owner 26 Desember 2026 menjadikan **bagan organisasi sumber utama**: akses, peran, dan persetujuan akan mengikuti bagan. Langkah pertamanya adalah membuat bagan itu berguna bagi pegawai, bukan hanya bagi Human Capital.
+
+Sebelum ORG-017 tidak ada satu pun layar pegawai yang membaca bagan terbit. Bagan hanya ada di `/admin/organization` di balik izin `organization.manage`, dan `Profil Saya` masih membaca kolom lama (`employees.organizational_unit_id`, `employees.direct_manager_employee_id`). Akibatnya seorang guru tidak punya cara melihat di mana ia berdiri, siapa atasannya menurut bagan, atau dengan apa kerjanya diukur.
+
+**Jabatan Saya** adalah satu layar yang menjawab itu, dibaca dari bagan **terbit** dan dari aturan yang sudah ada — bukan dari salinan yang diketik ulang.
+
+Pekerjaannya dibagi tiga paket:
+
+| Paket | Isi | Status |
+| --- | --- | --- |
+| 1 | Layar pegawai `Jabatan Saya` dan `GET /employees/me/position`: posisi di struktur, hubungan kerja, ukuran penilaian, pratinjau penyetuju. | Spesifikasi ini |
+| 2 | Penggambar bagan bersama untuk Human Capital dan pegawai (`/app/organization`), beserta amendemen ORG-008. | Berikutnya |
+| 3 | Layar pengisian **Informasi organisasi** (visi, misi, nilai, arah unit, uraian jabatan) beserta impor Excel/CSV. | Berikutnya |
+
+## 2. Keputusan
+
+| # | Keputusan | Status |
+| --- | --- | --- |
+| P-01 | **Yang melihat:** hanya pegawai bersangkutan, lewat `GET /employees/me/position`. Pegawainya diambil dari sesi, tidak pernah dari permintaan, jadi tidak ada parameter yang dapat menunjuk orang lain. Tidak ada permission baru. | ACCEPTED |
+| P-02 | **Jawabannya sempit dengan sengaja.** Yang dikirim hanya nama unit, nama jabatan, nama orang, penanda Plt, indikator rubrik beserta bobot, dan rantai penyetuju. Tidak ada `employeeId`, `stableKey`, nomor pegawai, surel, nomor telepon, atau status akun. Route designer admin (`GET /admin/organization/designer`) **tidak** dipakai ulang, justru karena memuat hal-hal itu. | ACCEPTED |
+| P-03 | **Sumbernya bagan terbit**, lewat `repository.loadEffectiveSnapshot(hari ini)`. Tidak bergantung mode rollout: `organization_rollout_settings` menentukan rantai persetujuan mana yang mengikat, bukan apa yang boleh dilihat pegawai tentang strukturnya. | ACCEPTED |
+| P-04 | **Bagian yang datanya belum ada tidak ditampilkan sama sekali** — tanpa teks contoh, tanpa "belum diisi", tanpa kerangka kosong. Visi, misi, nilai, arah unit, dan uraian jabatan baru muncul setelah Paket 3 mengisinya. | ACCEPTED (owner) |
+| P-05 | **Pegawai tanpa jabatan di bagan tetap mendapat halaman**: unitnya, rantai ke atas lewat pemimpin unit, dan atasannya. Ia disebut "Anggota &lt;unit&gt;", bukan kursi kosong. | ACCEPTED |
+| P-06 | Pegawai yang tidak tercatat di bagan sama sekali tetap mendapat halaman, dengan satu keterangan yang mengarahkannya ke Human Capital. Halaman tidak pernah kosong tanpa penjelasan. | ACCEPTED |
+| P-07 | **Hubungan kerja diturunkan dari bagan, tidak pernah diketik**: atasan langsung, yang langsung di bawah saya, dan rekan setingkat. Pada Paket 3 bagian ini muncul lagi di dalam Uraian jabatan, tetap sebagai turunan. | ACCEPTED |
+| P-08 | **Ukuran penilaian** menampilkan indikator rubrik PERF-001 yang berlaku bagi jabatan saya hari ini beserta bobotnya, lewat aturan pemilihan yang sudah ada (`selectRubricVersion`). Layar ini hanya menampilkan; penilaian tetap membekukan rubriknya sendiri pada review, dan tidak ada angka yang berubah karenanya. | ACCEPTED |
+| P-09 | **Pratinjau penyetuju** memakai rantai **cuti tahunan** (`leave.annual`, `LINE_AND_UNIT`) sebagai wakil "pengajuan saya disetujui siapa". Alasannya: hampir setiap pegawai pernah mengajukan cuti, dan bentuk rantainya yang paling umum di HCIS. Pengajuan lain tetap menampilkan penyetujunya sendiri sebelum dikirim. | `DRAFT` (asumsi, menunggu koreksi owner) |
+| P-10 | Rantai yang **tidak dapat diselesaikan resolver tidak menjadi pesan galat di layar pegawai**: bagiannya tidak ditampilkan, dan kedudukannya tetap terlihat. Masalah konfigurasi adalah urusan Human Capital (ORG-008 Kesiapan), bukan beban pegawai. | ACCEPTED |
+| P-11 | Membaca kedudukan sendiri **tidak diaudit** (bukan pengungkapan ke orang lain; pola EMP-013 P-08). | ACCEPTED |
+| P-12 | Nama rekan satu unit dan bawahan langsung boleh dilihat pegawai. Yang dibagikan hanya **nama dan nama jabatan**, setara dengan papan struktur yang ditempel di kantor. | `DRAFT` (asumsi) |
+
+## 3. Actor, prasyarat, input, state
+
+- **Actor:** sesi `EMPLOYEE` yang akunnya terhubung ke `employees.id` dan belum dihapus.
+- **Prasyarat:** sesi aktif. Akun bukan pegawai (Administrator, Pengurus Yayasan) mendapat `403 EMPLOYEE_ACCOUNT_REQUIRED`; menu Jabatan Saya tidak tampil bagi mereka. Tanpa sesi: `401 UNAUTHENTICATED`.
+- **Input:** tidak ada. Tanggalnya selalu hari ini menurut waktu Jakarta.
+- **State:** hanya baca. Tidak ada transisi, tidak ada audit event baru, tidak ada migrasi.
+
+## 4. Urutan layar
+
+Satu halaman, urut dari atas:
+
+1. **Posisi saya di struktur** — jalur dari puncak sampai saya, saya ditandai "Anda" dan atasan langsung ditandai sendiri; di dalamnya **Hubungan kerja** (atasan langsung, langsung di bawah saya, rekan setingkat).
+2. **Arah yayasan** — visi, misi, nilai. *Paket 3; sampai itu ada, bagian ini tidak dirender.*
+3. **Arah unit** — visi dan misi unit kerja saya. *Paket 3.*
+4. **Uraian jabatan** — tujuan, tanggung jawab, wewenang, dan Hubungan kerja. *Paket 3.*
+5. **Ukuran penilaian** — indikator rubrik yang berlaku beserta bobotnya.
+6. **Pengajuan saya disetujui siapa** — rantai penyetuju, berurutan.
+
+Sakelar **Jalur saya / Seluruh bagan** menyusul pada Paket 2, ketika halaman bagan pegawai ada. Sebelum itu sakelarnya tidak ditampilkan, karena tidak ada tujuan untuk dibuka.
+
+Ponsel lebih dulu (lebar 375), lalu laptop. Setiap sasaran sentuh minimal 44px. Halaman ini bukan alur bertahap, jadi UX-FLOW-001 tidak mengikatnya.
+
+## 5. API
+
+`GET /employees/me/position` — sesi pegawai, tanpa permission, `Cache-Control: no-store`.
+
+| Kolom | Isi |
+| --- | --- |
+| `asOf` | Tanggal berlaku yang dipakai (hari ini, waktu Jakarta). |
+| `employeeName` | Nama pegawai yang sedang masuk. |
+| `published` | Salah bila belum ada change set `PUBLISHED` yang berlaku; `position` lalu `null`. |
+| `position.placed` | Saya punya keanggotaan unit atau jabatan pada bagan. |
+| `position.unit` | `{ name, path }` — `path` adalah nama unit dari puncak ke unit saya. |
+| `position.position` | `{ title }` atau `null`. |
+| `position.chain` | Dari puncak ke saya. Tiap langkah: `unitName`, `positionTitle` (null untuk langkah "anggota unit"), `name`, `acting`, `filled`, `isMe`, `isDirectManager`. |
+| `position.directManager` | Langkah rantai yang ditandai atasan langsung, atau `null`. |
+| `position.reports` / `reportsTotal` | Yang langsung di bawah saya, dipotong pada 50 dengan jumlah sebenarnya tetap dilaporkan. |
+| `position.peers` / `peersTotal` | Rekan setingkat, aturan potong yang sama. |
+| `rubric.indicators` | `{ label, description, weight }`. |
+| `approvalChain` | `[{ name, sources }]`, atau `null` bila tidak dapat ditentukan. |
+
+### 5.1 Bagaimana rantai dibentuk
+
+Dari saya ke atas, lalu dibalik:
+
+- Bila saya memegang jabatan: langkah berikutnya adalah **jabatan induknya**; bila jabatan itu tidak punya induk, **pemimpin unit induk** (memanjat ke leluhur terdekat yang punya binding `LEADER`, persis seperti resolver ORG-004).
+- Bila saya tidak memegang jabatan: langkah berikutnya adalah **pemimpin unit saya** (dengan pemanjatan yang sama).
+- Berhenti saat tidak ada langkah berikutnya, saat sebuah kursi berulang (penjaga terhadap bagan melingkar), atau setelah 24 langkah.
+- Kursi kosong tetap menjadi satu langkah dengan `filled: false`; ia tidak dilewati, karena justru kekosongan itulah yang perlu terlihat.
+
+Penanda atasan langsung mengikuti **jawaban resolver** (`DIRECT_MANAGER`), bukan tebakan bagan, sehingga penugasan sementara, kursi kosong yang dipanjat, dan reporting override terbaca sama seperti pada persetujuan. Bila resolver gagal, satu langkah di atas saya yang ditandai.
+
+### 5.2 Bawahan langsung dan rekan setingkat
+
+- **Bawahan**: pemegang jabatan yang induknya kursi saya, ditambah anggota unit yang kepemimpinannya jatuh ke kursi saya dan belum memegang jabatan apa pun.
+- **Rekan setingkat**: pemegang jabatan dengan induk yang sama; bagi pegawai tanpa jabatan, anggota lain unitnya yang juga tanpa jabatan.
+- Urutannya tetap: yang memegang jabatan dulu, lalu anggota unit; di dalam masing-masing menurut abjad.
+
+## 6. ENG-LIST-001
+
+Daftar orang di layar ini dibatasi 50 baris per daftar, dengan jumlah sebenarnya tetap dilaporkan ("N orang lainnya tidak ditampilkan di sini"). Pengecualian terhadap pagination server-side dicatat di sini: daftarnya adalah orang di sekitar **satu** kursi, bukan data yang bertumbuh bebas; unit terbesar di YSQ masih jauh di bawah batas itu. Bila sebuah unit melampauinya, jalan keluarnya adalah halaman bagan Paket 2, bukan pagination di layar ini.
+
+## 7. Privasi dan keamanan
+
+- Jawabannya tidak pernah memuat nomor pegawai, surel, nomor telepon, status akun, `employeeId`, atau `stableKey` (P-02). Diuji langsung: `org017-my-position-route.postgres.test.ts` memeriksa badan jawaban apa adanya terhadap setiap nilai itu.
+- Tidak ada permission baru, tidak ada tabel baru, tidak ada migrasi.
+- Pegawai di luar pengelolaan HCIS (EMP-005 S2B) tetap dapat membaca kedudukannya; layar ini tidak menulis apa pun.
+
+## 8. Bukti uji
+
+| Berkas | Yang dijaga |
+| --- | --- |
+| `apps/api/test/org017-my-position.test.ts` | Pembentukan rantai, pemanjatan ke pemimpin unit induk, kursi kosong, Plt, bawahan dan rekan, batas 50, dan bahwa bentuk publik tidak memuat satu pun id. |
+| `apps/api/test/org017-my-position-route.postgres.test.ts` | Route di atas skema sungguhan: 401/403, rantai dari bagan terbit, pegawai tanpa jabatan, tanpa bagan terbit, rubrik bawaan, dan badan jawaban tanpa data pribadi. |
+| `apps/web/src/pages/EmployeeMyPositionPage.test.tsx` | Aturan tampil/sembunyi §4 (tidak ada teks contoh), penanda "Anda" dan atasan, kursi kosong, Plt, dan kartu layanan. |
+
+## 9. Yang belum diputuskan
+
+- **P-09** (alur mana yang mewakili pratinjau penyetuju) dan **P-12** (nama rekan boleh dilihat pegawai) adalah asumsi `DRAFT`. Keduanya diambil karena ada jawaban yang masuk akal dan menunggu tidak membuat layar ini lebih baik.
+- Nama fiturnya sendiri — "Jabatan Saya" — adalah usulan; owner belum mengoreksinya.

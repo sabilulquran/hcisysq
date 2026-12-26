@@ -215,6 +215,55 @@ export function attendanceFixture() {
 
         if (url.pathname === "/api/uji/unggahan-terakhir") return send(200, { ...(lastUpload ?? { none: true }), postedKeys });
 
+        // ORG-017 "Jabatan Saya": bukti rancangan pada lebar ponsel dan laptop. Semua nama
+        // karangan. `?uji=tanpa-jabatan` menunjukkan pegawai yang belum memegang jabatan.
+        if (url.pathname === "/api/employees/me/position") {
+          const seat = (unitName, positionTitle, name, over = {}) => ({
+            unitName, positionTitle, name, acting: false, filled: name !== null, isMe: false, isDirectManager: false, ...over,
+          });
+          const tanpaJabatan = mode === "tanpa-jabatan";
+          return send(200, {
+            asOf: today,
+            employeeName: "Pegawai Uji",
+            published: true,
+            position: {
+              placed: true,
+              unit: { name: "SDIT Sabilul Qur'an", path: ["Yayasan Sabilul Qur'an", "SDIT Sabilul Qur'an"] },
+              position: tanpaJabatan ? null : { title: "Wakil Kepala Kurikulum" },
+              chain: [
+                seat("Yayasan Sabilul Qur'an", "Ketua Yayasan", "Hasan Basri"),
+                seat("Yayasan Sabilul Qur'an", "Direktur Pendidikan", null),
+                seat("SDIT Sabilul Qur'an", "Kepala Sekolah", "Nurul Hidayah", { isDirectManager: true }),
+                tanpaJabatan
+                  ? seat("SDIT Sabilul Qur'an", null, "Pegawai Uji", { isMe: true })
+                  : seat("SDIT Sabilul Qur'an", "Wakil Kepala Kurikulum", "Pegawai Uji", { isMe: true }),
+              ],
+              directManager: seat("SDIT Sabilul Qur'an", "Kepala Sekolah", "Nurul Hidayah", { isDirectManager: true }),
+              reports: tanpaJabatan ? [] : [
+                seat("SDIT Sabilul Qur'an", "Koordinator Tahfizh", "Ahmad Fauzi"),
+                seat("SDIT Sabilul Qur'an", "Koordinator Ekstrakurikuler", "Dewi Lestari", { acting: true }),
+                seat("SDIT Sabilul Qur'an", null, "Rahmat Hakim"),
+              ],
+              reportsTotal: tanpaJabatan ? 0 : 53,
+              peers: tanpaJabatan
+                ? [seat("SDIT Sabilul Qur'an", null, "Siti Aminah"), seat("SDIT Sabilul Qur'an", null, "Zahra Maulida")]
+                : [seat("SDIT Sabilul Qur'an", "Wakil Kepala Kesiswaan", "Siti Aminah")],
+              peersTotal: tanpaJabatan ? 2 : 1,
+            },
+            rubric: { indicators: [
+              { label: "Hasil kerja", description: "Mutu dan ketuntasan tugas pokok pada periode ini.", weight: 30 },
+              { label: "Disiplin dan kehadiran", description: "Ketepatan waktu, kehadiran, dan kepatuhan pada aturan kerja.", weight: 20 },
+              { label: "Akhlak dan adab", description: "Adab kepada santri, rekan, dan atasan; amanah dan kejujuran.", weight: 20 },
+              { label: "Kerja sama dan komunikasi", description: "Kesediaan membantu, koordinasi, dan cara menyampaikan informasi.", weight: 15 },
+              { label: "Inisiatif dan pengembangan diri", description: "Usulan perbaikan, belajar hal baru, dan tanggung jawab di luar tugas pokok.", weight: 15 },
+            ] },
+            approvalChain: [
+              { name: "Nurul Hidayah", sources: ["DIRECT_MANAGER"] },
+              { name: "Hasan Basri", sources: ["UNIT_APPROVER"] },
+            ],
+          });
+        }
+
         if (url.pathname === "/api/leave/me/summary") {
           return send(200, {
             referenceDate: today,
@@ -226,6 +275,7 @@ export function attendanceFixture() {
         }
         if (url.pathname === "/api/leave/special/me/summary") return send(200, { requests: [], hasHumanCapitalRole: false, policies: [] });
         if (url.pathname === "/api/attendance/resolutions/me") return send(200, { items: [] });
+        if (url.pathname === "/api/notifications/me") return send(200, { items: [], unreadCount: 0 });
 
         if (url.pathname === "/api/attendance/mobile/clock" && req.method === "POST") {
           const chunks = [];

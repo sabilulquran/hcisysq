@@ -63,6 +63,7 @@ import { AdminDataChangeRequestsPage } from "@/pages/AdminDataChangeRequestsPage
 import { AdminExpiringCertificatesPage } from "@/pages/AdminExpiringCertificatesPage";
 import { AdminEmployeeDocumentsPage } from "@/pages/AdminEmployeeDocumentsPage";
 import { EmployeeDocumentTypePage } from "@/pages/EmployeeDocumentTypePage";
+import { EmployeeMyPositionPage } from "@/pages/EmployeeMyPositionPage";
 import { EmployeeProfilePage } from "@/pages/EmployeeProfilePage";
 import { AdminEmployeeImportPage } from "@/pages/AdminEmployeeImportPage";
 import { AdminEmployeesPage } from "@/pages/AdminEmployeesPage";
@@ -397,6 +398,14 @@ const employeeProfileRoute = createRoute({
   path: "/app/profile",
   beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
   component: EmployeeProfilePage,
+});
+
+// ORG-017: "Jabatan Saya", kedudukan pegawai sendiri pada bagan yang berlaku.
+const employeeMyPositionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/app/my-position",
+  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
+  component: EmployeeMyPositionPage,
 });
 
 // EMP-011 D-18: one document type's own archive and upload flow.
@@ -1090,6 +1099,7 @@ const routeTree = rootRoute.addChildren([
   employeeAnnouncementsRoute,
   employeeLeaveRoute,
   employeeProfileRoute,
+  employeeMyPositionRoute,
   employeeDocumentTypeRoute,
   employeeDataChangesRoute,
   adminDataChangeRequestsRoute,

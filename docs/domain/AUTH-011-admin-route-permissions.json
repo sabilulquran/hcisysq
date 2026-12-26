@@ -3732,6 +3732,16 @@
     ]
   },
   {
+    "file": "apps/api/src/modules/organization/my-position-routes.ts",
+    "method": "GET",
+    "url": "/employees/me/position",
+    "permissions": [],
+    "access": "self-service",
+    "principals": [
+      "EMPLOYEE"
+    ]
+  },
+  {
     "file": "apps/api/src/modules/employees/employee-data-change-routes.ts",
     "method": "GET",
     "url": "/admin/employees/data-changes",

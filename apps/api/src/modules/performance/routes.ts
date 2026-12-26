@@ -21,9 +21,6 @@ import { AUTH_COOKIE_NAME, AuthService, readCookie, type AuthPrincipal } from ".
 import { jakartaDate } from "../documents/service.js";
 import { assertSelfServiceManagedByHcis, OutsideHcisError } from "../employees/management-scope.js";
 import { notifyEmployee } from "../notifications/service.js";
-// ORG-011: the classification codes bound to an employment, SUPPORT ones included. The two-slot
-// resolver beside it drops SUPPORT, and an office boy's rubric is exactly what must not be lost.
-import { bindingsOn } from "../organization/job-classification-resolver.js";
 import { resolveLineManager } from "../organization/line-manager.js";
 import type { OrganizationWorkflowKey } from "../organization/workflow-keys.js";
 import {
@@ -52,6 +49,7 @@ import {
   type Rubric,
   type RubricVersion,
 } from "./domain.js";
+import { jobCodesOf, rubricVersionsInForce } from "./rubric-lookup.js";
 
 type Queryable = Pool | PoolClient;
 
@@ -220,50 +218,6 @@ const CYCLE_COLUMNS = `
   to_char(cycle.period_start, 'YYYY-MM-DD') AS "periodStart", to_char(cycle.period_end, 'YYYY-MM-DD') AS "periodEnd",
   to_char(cycle.self_due_on, 'YYYY-MM-DD') AS "selfDueOn", to_char(cycle.review_due_on, 'YYYY-MM-DD') AS "reviewDueOn",
   cycle.rubric_version AS "rubricVersion"`;
-
-/**
- * D-19/D-20: every rubric version that has already started on `date`, with the job classification
- * codes it covers. The table is append-only and small (one row per rubric decision), so reading
- * the whole in-force set and choosing in the domain rules keeps the choice testable without a
- * database.
- */
-async function rubricVersionsInForce(db: Queryable, date: string): Promise<RubricVersion[]> {
-  const result = await db.query<RubricVersion>(
-    `SELECT version.id, version.version, version.scope, version.name,
-            to_char(version.effective_from, 'YYYY-MM-DD') AS "effectiveFrom",
-            version.payload AS rubric,
-            COALESCE(
-              (SELECT array_agg(job.job_classification_code ORDER BY job.job_classification_code)
-                 FROM performance_rubric_version_jobs job WHERE job.rubric_version_id = version.id),
-              ARRAY[]::text[]
-            ) AS "jobCodes"
-       FROM performance_rubric_versions version
-      WHERE version.effective_from <= $1::date
-      ORDER BY version.version ASC`,
-    [date],
-  );
-  return result.rows;
-}
-
-/**
- * D-20: the job classification codes bound to an employee on `date`, across every employment they
- * hold then. Codes only — the catalog carries no authority (ADR-0004) and this never reads one.
- */
-async function jobCodesOf(db: Queryable, employeeId: string, date: string): Promise<string[]> {
-  const employments = await db.query<{ id: string }>(
-    `SELECT id FROM employments
-      WHERE employee_id = $1 AND voided_by_action_id IS NULL
-        AND (started_on IS NULL OR started_on <= $2::date)
-        AND (ended_on IS NULL OR ended_on >= $2::date)
-      ORDER BY started_on NULLS FIRST, id`,
-    [employeeId, date],
-  );
-  const codes = new Set<string>();
-  for (const employment of employments.rows) {
-    for (const binding of await bindingsOn(db, employment.id, date)) codes.add(binding.code);
-  }
-  return [...codes].sort();
-}
 
 interface ResolvedRubric {
   rubric: Rubric;

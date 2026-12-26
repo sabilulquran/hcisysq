@@ -204,7 +204,7 @@ describe.skipIf(!databaseUrl)("AUTH-011 isolated PostgreSQL authorization", () =
     // LEAVE-009 D-12 (2026-11-18): the two /leave/hc/critical-reviews routes were removed with the stage.
     expect(manifest.filter((route) => route.access === "hc-operational")).toHaveLength(12);
     // 155 on main + the two own-1721-A1 routes.
-    expect(manifest.filter((route) => route.access === "self-service")).toHaveLength(187); // + 2 ATT-008 supervisor shift-swap routes (queue, decision), + 1 LEAVE-011 own annual ledger route, + 2 EMP-014 own checklist task routes (list, done), + 3 EMP-013/EMP-010 §4.5.5 employee routes (profile, own PK/SK list and file), + 1 SVC-001 service availability route, + 7 TRAIN-001 R4 employee routes, + 9 TRIP-002 employee routes, + 3 REWARD-001 self-service routes, + 2 PERF-001 D-17 objection routes
+    expect(manifest.filter((route) => route.access === "self-service")).toHaveLength(188); // + 1 ORG-017 own position route, + 2 ATT-008 supervisor shift-swap routes (queue, decision), + 1 LEAVE-011 own annual ledger route, + 2 EMP-014 own checklist task routes (list, done), + 3 EMP-013/EMP-010 §4.5.5 employee routes (profile, own PK/SK list and file), + 1 SVC-001 service availability route, + 7 TRAIN-001 R4 employee routes, + 9 TRIP-002 employee routes, + 3 REWARD-001 self-service routes, + 2 PERF-001 D-17 objection routes
     expect(manifest.filter((route) => route.access === "board")).toHaveLength(1);
     // ORG-010 summary, ORG-014 employee list, the two ORG-015 decision routes, and the two
     // ADR-0008 payroll reads. Like the others they are bearer-only and disabled here, so the loop

@@ -15,6 +15,7 @@ import {
   Home,
   IdCard,
   LifeBuoy,
+  Network,
   ShieldCheck,
   TimerReset,
   UserRoundCog,
@@ -57,6 +58,8 @@ const employeeNavigation: { label: string; href: string; icon: typeof Home; cate
   { label: "Slip Gaji", href: "/app/payslips", icon: WalletCards, category: "pay" },
   // EMP-013: the full employment profile (was "Data Saya").
   { label: "Profil Saya", href: "/app/profile", icon: UserRoundCog, category: "service" },
+  // ORG-017: kedudukan pegawai pada bagan, tepat di bawah Profil Saya.
+  { label: "Jabatan Saya", href: "/app/my-position", icon: Network, category: "service" },
   // EMP-012: every employee session sees its own card.
   { label: "Kartu Pegawai", href: "/app/employee-card", icon: IdCard, category: "service" },
   { label: "Semua Layanan", href: "/app/services", icon: Grid2X2, category: "service" },

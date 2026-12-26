@@ -6,7 +6,7 @@
 // "belum diisi". Visi, misi, nilai, dan uraian jabatan masuk pada Paket 3, lewat layar pengisian
 // Human Capital; sampai itu ada, layar ini diam tentangnya.
 
-import { ArrowUp, Loader2, Network, Scale, Stamp, UsersRound } from "lucide-react";
+import { ArrowUp, ClipboardList, Compass, Loader2, Network, Scale, Stamp, UsersRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { AppShell } from "@/layouts/AppShell";
@@ -132,7 +132,93 @@ export function WorkRelations({ placement }: { placement: MyPositionPlacement })
   );
 }
 
-export function AssessmentMeasures({ indicators }: { indicators: MyPosition["rubric"] }) {
+/** Daftar bernomor atau bertitik dengan judul kecil; dipakai tiga bagian ORG-017 Paket 3. */
+function DirectionList({ label, items, ordered }: { label: string; items: string[]; ordered?: boolean }) {
+  if (items.length === 0) return null;
+  const Tag = ordered ? "ol" : "ul";
+  return (
+    <div className="mt-3">
+      <h3 className="text-sm font-bold text-brand-heading">{label}</h3>
+      <Tag className={cn("mt-1 space-y-1 pl-5 text-sm leading-6 text-muted-foreground", ordered ? "list-decimal" : "list-disc")}>
+        {items.map((item, index) => <li key={`${label}-${index}`}>{item}</li>)}
+      </Tag>
+    </div>
+  );
+}
+
+/**
+ * Bagian 2: arah yayasan. Seluruhnya tidak ditampilkan selama Human Capital belum menerbitkannya —
+ * tanpa contoh dan tanpa kalimat "belum diisi" (keputusan Paket 1, dilanjutkan di Paket 3).
+ */
+export function FoundationDirectionSection({ direction }: { direction: MyPosition["foundation"] }) {
+  if (!direction) return null;
+  return (
+    <section className={cn(CARD, "mt-4 p-5")} aria-labelledby="arah-yayasan">
+      <div className="flex items-center gap-2">
+        <Compass className="h-4 w-4 text-brand-primary-deep" aria-hidden="true" />
+        <h2 id="arah-yayasan" className="text-lg font-bold text-brand-heading">Arah yayasan</h2>
+      </div>
+      {direction.vision ? <p className="mt-2 text-sm leading-6 text-foreground">{direction.vision}</p> : null}
+      <DirectionList label="Misi" items={direction.mission} ordered />
+      {direction.values.length > 0 ? (
+        <div className="mt-3">
+          <h3 className="text-sm font-bold text-brand-heading">Nilai</h3>
+          <ul className="mt-1 space-y-2">
+            {direction.values.map((value, index) => (
+              <li key={`nilai-${index}`} className="rounded-2xl border border-border/60 bg-surface p-3">
+                <p className="text-sm font-bold text-brand-heading">{value.title}</p>
+                {value.description ? (
+                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{value.description}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Bagian 3: arah unit kerja saya. */
+export function UnitDirectionSection({ direction, unitName }: {
+  direction: MyPosition["unitDirection"]; unitName: string | null;
+}) {
+  if (!direction) return null;
+  return (
+    <section className={cn(CARD, "mt-4 p-5")} aria-labelledby="arah-unit">
+      <div className="flex items-center gap-2">
+        <Compass className="h-4 w-4 text-brand-primary-deep" aria-hidden="true" />
+        <h2 id="arah-unit" className="text-lg font-bold text-brand-heading">
+          {unitName ? `Arah ${unitName}` : "Arah unit kerja saya"}
+        </h2>
+      </div>
+      {direction.vision ? <p className="mt-2 text-sm leading-6 text-foreground">{direction.vision}</p> : null}
+      <DirectionList label="Misi" items={direction.mission} ordered />
+    </section>
+  );
+}
+
+/** Bagian 4: uraian jabatan. "Hubungan kerja" tetap diturunkan dari bagan, bukan diketik. */
+export function JobDescriptionSection({ description }: { description: MyPosition["jobDescription"] }) {
+  if (!description) return null;
+  return (
+    <section className={cn(CARD, "mt-4 p-5")} aria-labelledby="uraian-jabatan">
+      <div className="flex items-center gap-2">
+        <ClipboardList className="h-4 w-4 text-brand-primary-deep" aria-hidden="true" />
+        <h2 id="uraian-jabatan" className="text-lg font-bold text-brand-heading">Uraian jabatan</h2>
+      </div>
+      {description.purpose ? <p className="mt-2 text-sm leading-6 text-foreground">{description.purpose}</p> : null}
+      <DirectionList label="Tanggung jawab utama" items={description.responsibilities} />
+      <DirectionList label="Wewenang" items={description.authorities} />
+    </section>
+  );
+}
+
+export function AssessmentMeasures({ indicators, targets }: {
+  indicators: MyPosition["rubric"];
+  /** Ukuran khusus jabatan (ORG-017 Paket 3): catatan di bawah rubrik; PERF-001 tidak berubah. */
+  targets?: string[];
+}) {
   if (!indicators?.indicators.length) return null;
   return (
     <section className={cn(CARD, "mt-4 p-5")} aria-labelledby="ukuran-penilaian">
@@ -156,6 +242,17 @@ export function AssessmentMeasures({ indicators }: { indicators: MyPosition["rub
           </li>
         ))}
       </ul>
+      {targets && targets.length > 0 ? (
+        <div className="mt-4 rounded-2xl border border-border/60 bg-muted/40 p-3">
+          <h3 className="text-sm font-bold text-brand-heading">Ukuran khusus jabatan Anda</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Catatan dari Human Capital. Tidak mengubah perhitungan nilai di atas.
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-muted-foreground">
+            {targets.map((target, index) => <li key={`target-${index}`}>{target}</li>)}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -293,7 +390,15 @@ export function EmployeeMyPositionPage() {
         ) : null}
 
         {data?.published && data.position ? <PlacementSection placement={data.position} /> : null}
-        {data?.published ? <AssessmentMeasures indicators={data.rubric} /> : null}
+        {/* Arah yayasan tidak bergantung pada bagan, jadi ia tampil juga saat bagan belum terbit. */}
+        {data ? <FoundationDirectionSection direction={data.foundation} /> : null}
+        {data?.published ? (
+          <UnitDirectionSection direction={data.unitDirection} unitName={data.position?.unit?.name ?? null} />
+        ) : null}
+        {data?.published ? <JobDescriptionSection description={data.jobDescription} /> : null}
+        {data?.published ? (
+          <AssessmentMeasures indicators={data.rubric} targets={data.jobDescription?.targets ?? []} />
+        ) : null}
         {data?.published ? <ApproverPreview chain={data.approvalChain} /> : null}
       </section>
     </AppShell>

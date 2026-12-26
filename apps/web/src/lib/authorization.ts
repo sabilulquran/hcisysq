@@ -76,6 +76,9 @@ export function canAccessAdminPath(session: AuthSession | null, path: string): b
     "committees.read",
     // REWARD-001: the Kepala HCM holds reward.read without any other screen's permission.
     "reward.read",
+    // ORG-017 Paket 3: organization_information.manage membuka layarnya sendiri, juga bagi akun
+    // yang tidak memegang kunci lain.
+    "organization_information.manage",
   ].some((permission) => hasPermission(session, permission));
   // EMP-007 §5.1: a read-only worklist over employee master data, so
   // employees.read.all is enough. It has to come before the rule below, which
@@ -95,6 +98,9 @@ export function canAccessAdminPath(session: AuthSession | null, path: string): b
   // ORG-011: the catalog is HC-only and read is its own permission, so an account that may
   // publish structure does not automatically see it.
   if (path === "/admin/job-classifications") return hasPermission(session, "job_classifications.read");
+  // ORG-017 Paket 3: kunci sempit tersendiri. Yang boleh menerbitkan bagan tidak otomatis boleh
+  // menulis visi, misi, dan uraian jabatan.
+  if (path === "/admin/organization-information") return hasPermission(session, "organization_information.manage");
   // PAY-003: exactly the permissions the API lets read a period
   // (PERIOD_READ_PERMISSIONS in the payroll lifecycle). Opening the screen to
   // anyone else would show them a menu entry leading to a 403.

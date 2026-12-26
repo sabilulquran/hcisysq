@@ -455,6 +455,10 @@
       "reason": "Satu dokumen; tautan tindakan dan koreksinya terbatas pada dokumen itu."
     },
     {
+      "url": "/admin/decision-documents/:documentId/file",
+      "list": "single"
+    },
+    {
       "url": "/admin/documents/disciplinary",
       "list": "paged"
     },
@@ -475,6 +479,55 @@
       "url": "/admin/documents/types",
       "list": "bounded",
       "reason": "Katalog jenis surat; beberapa baris tetap."
+    },
+    {
+      "url": "/admin/employee-cards",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/employee-cards/audit-events",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/employee-cards/cards/:cardId/photo",
+      "list": "single"
+    },
+    {
+      "url": "/admin/employee-cards/employees/:employeeId",
+      "list": "single"
+    },
+    {
+      "url": "/admin/employee-cards/employees/:employeeId/photo",
+      "list": "single"
+    },
+    {
+      "url": "/admin/employee-cards/print",
+      "list": "bounded",
+      "reason": "Batch cetak kartu pegawai; cardIds 1–50, di atas itu ditolak 400, tidak dipotong (EMP-012 §9.1)."
+    },
+    {
+      "url": "/admin/employee-cards/settings",
+      "list": "single"
+    },
+    {
+      "url": "/admin/employee-cards/settings/signature",
+      "list": "single"
+    },
+    {
+      "url": "/admin/employee-documents/:documentId/file",
+      "list": "single"
+    },
+    {
+      "url": "/admin/employee-documents/employees/:employeeId",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/employee-documents/expiring",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/employee-documents/pending",
+      "list": "paged"
     },
     {
       "url": "/admin/employee-imports",
@@ -523,6 +576,11 @@
       "url": "/admin/employees/:employeeId/family",
       "list": "bounded",
       "reason": "Anggota keluarga satu pegawai; beberapa baris per orang."
+    },
+    {
+      "url": "/admin/employees/:employeeId/job-classifications",
+      "list": "bounded",
+      "reason": "ORG-011: klasifikasi satu pegawai pada satu tanggal, satu entri per hubungan kerja yang berlaku (praktis satu)."
     },
     {
       "url": "/admin/employees/:employeeId/skills",
@@ -575,6 +633,10 @@
       "reason": "Kontak HC Pusat Bantuan; rute pembuatnya menolak kontak ke-21 (HELP-001 D-09)."
     },
     {
+      "url": "/admin/job-classification-audit-events",
+      "list": "paged"
+    },
+    {
       "url": "/admin/job-classifications",
       "list": "paged"
     },
@@ -584,8 +646,18 @@
       "reason": "Satu klasifikasi sebagaimana berlaku pada satu tanggal."
     },
     {
+      "url": "/admin/job-classifications/export",
+      "list": "export",
+      "reason": "ORG-011: CSV katalog lengkap; di atas 10.000 baris ditolak EXPORT_TOO_LARGE, tidak dipotong."
+    },
+    {
       "url": "/admin/job-grades",
       "list": "paged"
+    },
+    {
+      "url": "/admin/job-grades/export",
+      "list": "export",
+      "reason": "ORG-011: CSV golongan lengkap; di atas 10.000 baris ditolak EXPORT_TOO_LARGE, tidak dipotong."
     },
     {
       "url": "/admin/leave/calendar",
@@ -612,6 +684,43 @@
       "list": "single"
     },
     {
+      "url": "/admin/letters/counters",
+      "list": "single",
+      "reason": "Satu penghitung untuk penerbit, jenis, dan periode."
+    },
+    {
+      "url": "/admin/letters/employee-options",
+      "list": "typeahead",
+      "reason": "DOC-003 §5.5: pencarian pegawai aktif untuk hak ambil nomor, minimal 2 huruf, maksimal 20 hasil."
+    },
+    {
+      "url": "/admin/letters/grants",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/letters/issuer-targets",
+      "list": "typeahead",
+      "reason": "DOC-003 §5.5: pencarian unit atau panitia untuk penerbit baru, minimal 2 huruf, maksimal 20 hasil."
+    },
+    {
+      "url": "/admin/letters/issuers",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/letters/register",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/letters/register/export",
+      "list": "export",
+      "reason": "DOC-003 §5.4: CSV lengkap sesuai filter; di atas 20.000 baris ditolak 422 dengan pesan persempit filter (ENG-LIST-001-H)."
+    },
+    {
+      "url": "/admin/letters/types",
+      "list": "bounded",
+      "reason": "DOC-003 D-16: katalog jenis surat yang dikelola HC, puluhan baris paling banyak."
+    },
+    {
       "url": "/admin/loans",
       "list": "paged"
     },
@@ -628,6 +737,39 @@
       "url": "/admin/organization",
       "list": "bounded",
       "reason": "Unit dan jabatan legacy dengan hitungan (17 unit, 47 jabatan)."
+    },
+    {
+      "url": "/admin/organization-information",
+      "list": "single",
+      "reason": "ORG-017 Paket 3: satu naskah untuk satu subjek, bukan daftar."
+    },
+    {
+      "url": "/admin/organization-information/revisions",
+      "list": "bounded",
+      "reason": "ORG-017 Paket 3: lima puluh versi terakhir satu subjek, dibaca saat HC ingin tahu siapa mengubah kalimat apa. Riwayat satu subjek, bukan daftar yang bertumbuh tanpa batas; di atas itu pertanyaannya sudah audit, bukan layar."
+    },
+    {
+      "url": "/admin/organization-information/subjects",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/organization-information/template",
+      "list": "bounded",
+      "reason": "ORG-017 Paket 3: templat berisi satu baris per bagian untuk tiap unit dan jabatan pada bagan terbit. Bagan itu sendiri berbatas; di atas 5.000 baris templat ditolak, bukan dipotong."
+    },
+    {
+      "url": "/admin/organization/approval-readiness",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/organization/approval-seats",
+      "list": "bounded",
+      "reason": "LOAN-002: tepat lima kursi persetujuan, himpunan tertutup di migrasi 0177. Tidak dapat bertambah tanpa migrasi."
+    },
+    {
+      "url": "/admin/organization/approval-seats/targets",
+      "list": "typeahead",
+      "reason": "LOAN-002: pemilih jabatan untuk pemetaan kursi; dibatasi 50 teratas dari struktur yang berlaku, seperti pemilih target aturan lembur."
     },
     {
       "url": "/admin/organization/capabilities",
@@ -681,20 +823,6 @@
       "list": "aggregate"
     },
     {
-      "url": "/admin/organization/approval-readiness",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/organization/approval-seats/targets",
-      "list": "typeahead",
-      "reason": "LOAN-002: pemilih jabatan untuk pemetaan kursi; dibatasi 50 teratas dari struktur yang berlaku, seperti pemilih target aturan lembur."
-    },
-    {
-      "url": "/admin/organization/approval-seats",
-      "list": "bounded",
-      "reason": "LOAN-002: tepat lima kursi persetujuan, himpunan tertutup di migrasi 0177. Tidak dapat bertambah tanpa migrasi."
-    },
-    {
       "url": "/admin/organization/rollout",
       "list": "single"
     },
@@ -709,10 +837,6 @@
     },
     {
       "url": "/admin/payslip-imports/:batchId",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/performance/rubric-versions",
       "list": "paged"
     },
     {
@@ -736,6 +860,10 @@
       "url": "/admin/performance/reviews/:id",
       "list": "single",
       "reason": "Satu penilaian kinerja beserta rubrik dan riwayatnya."
+    },
+    {
+      "url": "/admin/performance/rubric-versions",
+      "list": "paged"
     },
     {
       "url": "/admin/reimbursements",
@@ -779,13 +907,67 @@
       "reason": "RPT-001 D-14: scope akun, katalog lima laporan, unit dalam scope (data referensi puluhan, seperti dropdown unit Daftar Pegawai) dan nilai jenis kepegawaian yang berbeda."
     },
     {
+      "url": "/admin/rewards/rounds",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/rewards/rounds/:id",
+      "list": "single",
+      "reason": "Satu putaran; kandidat dibatasi kursi putaran (3 kursi yayasan, satu per unit papan skor, seri dan pengganti), REWARD-001 §9."
+    },
+    {
+      "url": "/admin/rewards/rounds/:id/events",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/rewards/source",
+      "list": "single",
+      "reason": "REWARD-001: status sumber Al-Qur'an untuk satu bulan."
+    },
+    {
       "url": "/admin/training/employee-options",
       "list": "typeahead",
       "reason": "Pencarian pegawai aktif untuk peserta dan narasumber pelatihan; q minimal 2 huruf, maksimal 20."
     },
     {
+      "url": "/admin/training/employees/:employeeId/evaluation",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/training/evaluation/components/:id/assessors",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/training/evaluation/components/:id/comments",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/training/evaluation/components/:id/form",
+      "list": "single",
+      "reason": "Satu formulir evaluasi; butir dibatasi 50 (E-02)."
+    },
+    {
       "url": "/admin/training/hours",
       "list": "paged"
+    },
+    {
+      "url": "/admin/training/instruments",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/training/instruments/:id",
+      "list": "single",
+      "reason": "Satu instrumen; butir dibatasi 50 (E-02)."
+    },
+    {
+      "url": "/admin/training/materials/:id/stream",
+      "list": "single",
+      "reason": "Pratinjau satu rentang byte video (maks 4 MB per respons)."
+    },
+    {
+      "url": "/admin/training/online/storage",
+      "list": "aggregate",
+      "reason": "Pemakaian dan batas penyimpanan media pelatihan."
     },
     {
       "url": "/admin/training/programs",
@@ -795,6 +977,29 @@
       "url": "/admin/training/programs/:id",
       "list": "single",
       "reason": "Satu program pelatihan dengan sesinya; D-17 membatasi paling banyak 50 sesi."
+    },
+    {
+      "url": "/admin/training/programs/:id/evaluation/components",
+      "list": "bounded",
+      "reason": "Komponen evaluasi satu program; aktif dibatasi 20 (E-18), seluruhnya termasuk arsip dibatasi 100."
+    },
+    {
+      "url": "/admin/training/programs/:id/evaluation/results",
+      "list": "paged"
+    },
+    {
+      "url": "/admin/training/programs/:id/evaluation/summary",
+      "list": "aggregate",
+      "reason": "Agregat per komponen evaluasi satu program (≤ 20 komponen aktif)."
+    },
+    {
+      "url": "/admin/training/programs/:id/modules",
+      "list": "bounded",
+      "reason": "Modul satu program daring; M-02 membatasi 20 modul aktif × 20 materi, seluruhnya termasuk arsip dibatasi 100."
+    },
+    {
+      "url": "/admin/training/programs/:id/online-progress",
+      "list": "paged"
     },
     {
       "url": "/admin/training/programs/:id/participants",
@@ -986,11 +1191,11 @@
       "list": "single"
     },
     {
-      "url": "/auth/sesi",
+      "url": "/auth/oidc/start",
       "list": "single"
     },
     {
-      "url": "/auth/oidc/start",
+      "url": "/auth/sesi",
       "list": "single"
     },
     {
@@ -1028,9 +1233,32 @@
       "reason": "Usulan perubahan data milik pegawai sendiri; sedikit baris per orang."
     },
     {
+      "url": "/employees/me/decision-documents",
+      "list": "paged"
+    },
+    {
+      "url": "/employees/me/decision-documents/:documentId/file",
+      "list": "single"
+    },
+    {
       "url": "/employees/me/employment",
       "list": "bounded",
       "reason": "Ringkasan kepegawaian pegawai yang masuk sendiri beserta linimasa tindakannya; dibatasi riwayat satu pegawai."
+    },
+    {
+      "url": "/employees/me/organization-chart",
+      "list": "bounded",
+      "reason": "ORG-017 Paket 2: bagan terbit hanya berguna bila terbaca utuh, jadi satu jawaban memuat seluruh pohon; dibatasi keras 600 unit dan 2000 jabatan, dan jawaban memberi tahu bila terpotong. Pengecualian tercatat di docs/domain/my-position.md §6."
+    },
+    {
+      "url": "/employees/me/position",
+      "list": "bounded",
+      "reason": "ORG-017: kedudukan pegawai sendiri; rantai ke atas dibatasi 24 langkah, dan daftar bawahan serta rekan dibatasi 50 baris dengan jumlah sebenarnya tetap dilaporkan. Pengecualian tercatat di docs/domain/my-position.md §6."
+    },
+    {
+      "url": "/employees/me/profile",
+      "list": "bounded",
+      "reason": "EMP-013: profil pegawai sendiri; setiap daftar di dalamnya (keluarga, pendidikan, keahlian) dibatasi 50 baris dengan penanda truncated, pengecualian tercatat di docs/domain/employee-profile.md."
     },
     {
       "url": "/governance/decisions",
@@ -1073,87 +1301,6 @@
       "url": "/help/overview",
       "list": "bounded",
       "reason": "Tiga belas topik tetap HELP-001 (D-01) dan kontak HC aktif yang dibatasi 20 oleh rute pembuatnya (D-09)."
-    },
-    {
-      "url": "/admin/employee-cards",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/employee-cards/employees/:employeeId",
-      "list": "single"
-    },
-    {
-      "url": "/admin/employee-cards/employees/:employeeId/photo",
-      "list": "single"
-    },
-    {
-      "url": "/admin/employee-cards/cards/:cardId/photo",
-      "list": "single"
-    },
-    {
-      "url": "/admin/employee-cards/print",
-      "list": "bounded",
-      "reason": "Batch cetak kartu pegawai; cardIds 1–50, di atas itu ditolak 400, tidak dipotong (EMP-012 §9.1)."
-    },
-    {
-      "url": "/admin/employee-cards/settings",
-      "list": "single"
-    },
-    {
-      "url": "/admin/employee-cards/settings/signature",
-      "list": "single"
-    },
-    {
-      "url": "/admin/employee-cards/audit-events",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/employee-documents/employees/:employeeId",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/employee-documents/expiring",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/employee-documents/pending",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/employee-documents/:documentId/file",
-      "list": "single"
-    },
-    {
-      "url": "/admin/decision-documents/:documentId/file",
-      "list": "single"
-    },
-    {
-      "url": "/me/employee-documents",
-      "list": "paged"
-    },
-    {
-      "url": "/me/employee-documents/:documentId/file",
-      "list": "single"
-    },
-    {
-      "url": "/me/employee-card",
-      "list": "single"
-    },
-    {
-      "url": "/me/employee-card/photo",
-      "list": "single"
-    },
-    {
-      "url": "/me/employee-card/signature",
-      "list": "single"
-    },
-    {
-      "url": "/public/employee-cards/:code",
-      "list": "single"
-    },
-    {
-      "url": "/public/employee-cards/:code/photo",
-      "list": "single"
     },
     {
       "url": "/iclock/*",
@@ -1254,6 +1401,15 @@
       "package": "PAG-5"
     },
     {
+      "url": "/letters/me/numbers",
+      "list": "paged"
+    },
+    {
+      "url": "/letters/me/options",
+      "list": "bounded",
+      "reason": "DOC-003: penerbit yang hak ambil nomornya dipegang pegawai itu (biasanya satu atau dua) dan katalog jenis surat yang dikelola HC."
+    },
+    {
       "url": "/loans/approvals",
       "list": "paged"
     },
@@ -1272,6 +1428,11 @@
       "reason": "CAL-001 §11: rentang tanggal maksimal 42 hari; lebih dari 500 item ditolak 400 RANGE_TOO_DENSE, tidak dipotong diam-diam."
     },
     {
+      "url": "/me/checklist-tasks",
+      "list": "bounded",
+      "reason": "EMP-014: tugas milik pemanggil sendiri, terbuka lebih dulu lalu yang ditutup dalam 30 hari, paling banyak 100 baris."
+    },
+    {
       "url": "/me/committees",
       "list": "paged"
     },
@@ -1283,6 +1444,26 @@
       "url": "/me/committees/meeting-groups",
       "list": "bounded",
       "reason": "Paling banyak 20 kepanitiaan aktif milik pemanggil, masing-masing dengan anggota aktif yang dibatasi 300 oleh rute penambah anggota (ORG-012 D-06, D-16)."
+    },
+    {
+      "url": "/me/employee-card",
+      "list": "single"
+    },
+    {
+      "url": "/me/employee-card/photo",
+      "list": "single"
+    },
+    {
+      "url": "/me/employee-card/signature",
+      "list": "single"
+    },
+    {
+      "url": "/me/employee-documents",
+      "list": "paged"
+    },
+    {
+      "url": "/me/employee-documents/:documentId/file",
+      "list": "single"
     },
     {
       "url": "/me/meetings",
@@ -1299,6 +1480,20 @@
       "reason": "Typeahead pegawai aktif berdasarkan nama: minimal 2 huruf, maksimal 20 hasil, tanpa kontak atau NIP."
     },
     {
+      "url": "/me/reminders/preferences",
+      "list": "bounded",
+      "reason": "NOTIF-003 §6: katalog aturan pengingat di kode (tiga belas aturan) dengan preferensi WhatsApp akun itu."
+    },
+    {
+      "url": "/me/rewards",
+      "list": "paged"
+    },
+    {
+      "url": "/me/rewards/:id/certificate",
+      "list": "single",
+      "reason": "Satu sertifikat PDF milik sendiri."
+    },
+    {
       "url": "/me/services",
       "list": "bounded",
       "reason": "Satu baris per layanan pegawai yang punya gerbang server; jumlahnya tetap dan hari ini di bawah sepuluh."
@@ -1308,6 +1503,10 @@
       "list": "debt",
       "reason": "limit maks 100 tanpa offset/kursor; notifikasi lama tidak terjangkau.",
       "package": "PAG-5"
+    },
+    {
+      "url": "/payroll/employees/:employeeId/tax-identity",
+      "list": "single"
     },
     {
       "url": "/payroll/employments",
@@ -1325,6 +1524,15 @@
       "reason": "Register kasbon bertambah setiap kasbon diberikan; page/pageSize default 25 maks 100 dengan total."
     },
     {
+      "url": "/payroll/me/a1",
+      "list": "bounded",
+      "reason": "Bukti potong milik pegawai sendiri: paling banyak beberapa per tahun pajak, tanpa angka."
+    },
+    {
+      "url": "/payroll/me/a1/:year/:index",
+      "list": "single"
+    },
+    {
       "url": "/payroll/periods",
       "list": "paged",
       "reason": "Daftar periode payroll dengan page dan pageSize, urutan stabil."
@@ -1339,41 +1547,14 @@
       "reason": "Input satu periode payroll, dibatasi jumlah pegawai aktif."
     },
     {
-      "url": "/payroll/periods/:periodId/report",
-      "list": "aggregate",
-      "reason": "Rekap per unit dan per komponen satu periode."
-    },
-    {
       "url": "/payroll/periods/:periodId/pph21",
       "list": "export",
       "reason": "Laporan PPh21 TER satu masa pajak, dibatasi jumlah pegawai aktif; ekspor CSV."
     },
     {
-      "url": "/payroll/pph21/annual",
-      "list": "export",
-      "reason": "Rekap PPh21 tahunan satu tahun pajak (satu baris per masa kerja pegawai), dibatasi jumlah pegawai yayasan; ekspor CSV e-Bupot 1721-A1."
-    },
-    {
-      "url": "/payroll/pph21/annual/:year/employees/:employeeId/a1/:index",
-      "list": "single"
-    },
-    {
-      "url": "/payroll/employees/:employeeId/tax-identity",
-      "list": "single"
-    },
-    {
-      "url": "/payroll/me/a1",
-      "list": "bounded",
-      "reason": "Bukti potong milik pegawai sendiri: paling banyak beberapa per tahun pajak, tanpa angka."
-    },
-    {
-      "url": "/payroll/me/a1/:year/:index",
-      "list": "single"
-    },
-    {
-      "url": "/payroll/readiness",
-      "list": "export",
-      "reason": "PAY-005: kesiapan data satu bulan gaji (satu baris per pegawai), dibatasi jumlah pegawai legal entity; ringkasan dan status buka periode dihitung atas seluruh populasi; ekspor CSV."
+      "url": "/payroll/periods/:periodId/report",
+      "list": "aggregate",
+      "reason": "Rekap per unit dan per komponen satu periode."
     },
     {
       "url": "/payroll/periods/:periodId/results",
@@ -1394,6 +1575,20 @@
       "url": "/payroll/policies",
       "list": "bounded",
       "reason": "Daftar versi kebijakan payroll; jumlahnya kecil dan tumbuh per perubahan aturan."
+    },
+    {
+      "url": "/payroll/pph21/annual",
+      "list": "export",
+      "reason": "Rekap PPh21 tahunan satu tahun pajak (satu baris per masa kerja pegawai), dibatasi jumlah pegawai yayasan; ekspor CSV e-Bupot 1721-A1."
+    },
+    {
+      "url": "/payroll/pph21/annual/:year/employees/:employeeId/a1/:index",
+      "list": "single"
+    },
+    {
+      "url": "/payroll/readiness",
+      "list": "export",
+      "reason": "PAY-005: kesiapan data satu bulan gaji (satu baris per pegawai), dibatasi jumlah pegawai legal entity; ringkasan dan status buka periode dihitung atas seluruh populasi; ekspor CSV."
     },
     {
       "url": "/payslips",
@@ -1421,6 +1616,19 @@
       "url": "/performance/team/:id",
       "list": "single",
       "reason": "Satu penilaian yang ditugaskan kepada penilai beserta penilaian diri dan riwayatnya."
+    },
+    {
+      "url": "/public/employee-cards/:code",
+      "list": "single"
+    },
+    {
+      "url": "/public/employee-cards/:code/photo",
+      "list": "single"
+    },
+    {
+      "url": "/public/rewards/verify/:code",
+      "list": "single",
+      "reason": "Satu pemeriksaan sertifikat publik."
     },
     {
       "url": "/ready",
@@ -1464,6 +1672,33 @@
       "list": "paged"
     },
     {
+      "url": "/rewards/recipients",
+      "list": "paged"
+    },
+    {
+      "url": "/training/me/evaluation/components/:id/form",
+      "list": "single",
+      "reason": "Satu formulir evaluasi; butir dibatasi 50 (E-02)."
+    },
+    {
+      "url": "/training/me/evaluation/results",
+      "list": "paged"
+    },
+    {
+      "url": "/training/me/evaluation/tasks",
+      "list": "paged"
+    },
+    {
+      "url": "/training/me/materials/:id/stream",
+      "list": "single",
+      "reason": "Satu rentang byte video (maks 4 MB per respons, M-09)."
+    },
+    {
+      "url": "/training/me/modules/:id/quiz",
+      "list": "single",
+      "reason": "Satu kuis modul; butir dibatasi 50 (R3 E-02)."
+    },
+    {
       "url": "/training/me/programs",
       "list": "paged"
     },
@@ -1471,6 +1706,11 @@
       "url": "/training/me/programs/:id",
       "list": "single",
       "reason": "Satu program pelatihan dengan sesinya; D-17 membatasi paling banyak 50 sesi."
+    },
+    {
+      "url": "/training/me/programs/:id/modules",
+      "list": "bounded",
+      "reason": "Modul terbit satu program daring; M-02 membatasi 20 modul × 20 materi."
     },
     {
       "url": "/training/me/records",
@@ -1519,227 +1759,6 @@
       "url": "/trips/me/:id",
       "list": "single",
       "reason": "Satu perjalanan dinas milik pegawai beserta tahap approval dan riwayatnya."
-    },
-    {
-      "url": "/letters/me/options",
-      "list": "bounded",
-      "reason": "DOC-003: penerbit yang hak ambil nomornya dipegang pegawai itu (biasanya satu atau dua) dan katalog jenis surat yang dikelola HC."
-    },
-    {
-      "url": "/letters/me/numbers",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/letters/register",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/letters/register/export",
-      "list": "export",
-      "reason": "DOC-003 §5.4: CSV lengkap sesuai filter; di atas 20.000 baris ditolak 422 dengan pesan persempit filter (ENG-LIST-001-H)."
-    },
-    {
-      "url": "/admin/letters/types",
-      "list": "bounded",
-      "reason": "DOC-003 D-16: katalog jenis surat yang dikelola HC, puluhan baris paling banyak."
-    },
-    {
-      "url": "/admin/letters/issuers",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/letters/issuer-targets",
-      "list": "typeahead",
-      "reason": "DOC-003 §5.5: pencarian unit atau panitia untuk penerbit baru, minimal 2 huruf, maksimal 20 hasil."
-    },
-    {
-      "url": "/admin/letters/grants",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/letters/employee-options",
-      "list": "typeahead",
-      "reason": "DOC-003 §5.5: pencarian pegawai aktif untuk hak ambil nomor, minimal 2 huruf, maksimal 20 hasil."
-    },
-    {
-      "url": "/admin/letters/counters",
-      "list": "single",
-      "reason": "Satu penghitung untuk penerbit, jenis, dan periode."
-    },
-    {
-      "url": "/me/reminders/preferences",
-      "list": "bounded",
-      "reason": "NOTIF-003 §6: katalog aturan pengingat di kode (tiga belas aturan) dengan preferensi WhatsApp akun itu."
-    },
-    {
-      "url": "/admin/employees/:employeeId/job-classifications",
-      "list": "bounded",
-      "reason": "ORG-011: klasifikasi satu pegawai pada satu tanggal, satu entri per hubungan kerja yang berlaku (praktis satu)."
-    },
-    {
-      "url": "/admin/job-classification-audit-events",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/job-classifications/export",
-      "list": "export",
-      "reason": "ORG-011: CSV katalog lengkap; di atas 10.000 baris ditolak EXPORT_TOO_LARGE, tidak dipotong."
-    },
-    {
-      "url": "/admin/job-grades/export",
-      "list": "export",
-      "reason": "ORG-011: CSV golongan lengkap; di atas 10.000 baris ditolak EXPORT_TOO_LARGE, tidak dipotong."
-    },
-    {
-      "url": "/training/me/evaluation/tasks",
-      "list": "paged"
-    },
-    {
-      "url": "/training/me/evaluation/components/:id/form",
-      "list": "single",
-      "reason": "Satu formulir evaluasi; butir dibatasi 50 (E-02)."
-    },
-    {
-      "url": "/training/me/evaluation/results",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/training/instruments",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/training/instruments/:id",
-      "list": "single",
-      "reason": "Satu instrumen; butir dibatasi 50 (E-02)."
-    },
-    {
-      "url": "/admin/training/programs/:id/evaluation/components",
-      "list": "bounded",
-      "reason": "Komponen evaluasi satu program; aktif dibatasi 20 (E-18), seluruhnya termasuk arsip dibatasi 100."
-    },
-    {
-      "url": "/admin/training/evaluation/components/:id/assessors",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/training/evaluation/components/:id/form",
-      "list": "single",
-      "reason": "Satu formulir evaluasi; butir dibatasi 50 (E-02)."
-    },
-    {
-      "url": "/admin/training/evaluation/components/:id/comments",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/training/programs/:id/evaluation/summary",
-      "list": "aggregate",
-      "reason": "Agregat per komponen evaluasi satu program (≤ 20 komponen aktif)."
-    },
-    {
-      "url": "/admin/training/programs/:id/evaluation/results",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/training/employees/:employeeId/evaluation",
-      "list": "paged"
-    },
-    {
-      "url": "/training/me/programs/:id/modules",
-      "list": "bounded",
-      "reason": "Modul terbit satu program daring; M-02 membatasi 20 modul × 20 materi."
-    },
-    {
-      "url": "/training/me/materials/:id/stream",
-      "list": "single",
-      "reason": "Satu rentang byte video (maks 4 MB per respons, M-09)."
-    },
-    {
-      "url": "/training/me/modules/:id/quiz",
-      "list": "single",
-      "reason": "Satu kuis modul; butir dibatasi 50 (R3 E-02)."
-    },
-    {
-      "url": "/admin/training/online/storage",
-      "list": "aggregate",
-      "reason": "Pemakaian dan batas penyimpanan media pelatihan."
-    },
-    {
-      "url": "/admin/training/programs/:id/modules",
-      "list": "bounded",
-      "reason": "Modul satu program daring; M-02 membatasi 20 modul aktif × 20 materi, seluruhnya termasuk arsip dibatasi 100."
-    },
-    {
-      "url": "/admin/training/materials/:id/stream",
-      "list": "single",
-      "reason": "Pratinjau satu rentang byte video (maks 4 MB per respons)."
-    },
-    {
-      "url": "/admin/training/programs/:id/online-progress",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/rewards/source",
-      "list": "single",
-      "reason": "REWARD-001: status sumber Al-Qur'an untuk satu bulan."
-    },
-    {
-      "url": "/admin/rewards/rounds",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/rewards/rounds/:id",
-      "list": "single",
-      "reason": "Satu putaran; kandidat dibatasi kursi putaran (3 kursi yayasan, satu per unit papan skor, seri dan pengganti), REWARD-001 §9."
-    },
-    {
-      "url": "/admin/rewards/rounds/:id/events",
-      "list": "paged"
-    },
-    {
-      "url": "/rewards/recipients",
-      "list": "paged"
-    },
-    {
-      "url": "/me/rewards",
-      "list": "paged"
-    },
-    {
-      "url": "/me/rewards/:id/certificate",
-      "list": "single",
-      "reason": "Satu sertifikat PDF milik sendiri."
-    },
-    {
-      "url": "/public/rewards/verify/:code",
-      "list": "single",
-      "reason": "Satu pemeriksaan sertifikat publik."
-    },
-    {
-      "url": "/employees/me/decision-documents",
-      "list": "paged"
-    },
-    {
-      "url": "/employees/me/decision-documents/:documentId/file",
-      "list": "single"
-    },
-    {
-      "url": "/employees/me/profile",
-      "list": "bounded",
-      "reason": "EMP-013: profil pegawai sendiri; setiap daftar di dalamnya (keluarga, pendidikan, keahlian) dibatasi 50 baris dengan penanda truncated, pengecualian tercatat di docs/domain/employee-profile.md."
-    },
-    {
-      "url": "/employees/me/position",
-      "list": "bounded",
-      "reason": "ORG-017: kedudukan pegawai sendiri; rantai ke atas dibatasi 24 langkah, dan daftar bawahan serta rekan dibatasi 50 baris dengan jumlah sebenarnya tetap dilaporkan. Pengecualian tercatat di docs/domain/my-position.md §6."
-    },
-    {
-      "url": "/employees/me/organization-chart",
-      "list": "bounded",
-      "reason": "ORG-017 Paket 2: bagan terbit hanya berguna bila terbaca utuh, jadi satu jawaban memuat seluruh pohon; dibatasi keras 600 unit dan 2000 jabatan, dan jawaban memberi tahu bila terpotong. Pengecualian tercatat di docs/domain/my-position.md §6."
-    },
-    {
-      "url": "/me/checklist-tasks",
-      "list": "bounded",
-      "reason": "EMP-014: tugas milik pemanggil sendiri, terbuka lebih dulu lalu yang ditutup dalam 30 hari, paling banyak 100 baris."
     }
   ]
 }

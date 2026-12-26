@@ -73,6 +73,7 @@ import { AdminLeaveConfigurationPage } from "@/pages/AdminLeaveConfigurationPage
 import { AdminLeaveCriticalPeriodsPage } from "@/pages/AdminLeaveCriticalPeriodsPage";
 import { AdminOrganizationPage } from "@/pages/AdminOrganizationPage";
 import { AdminJobClassificationsPage } from "@/pages/AdminJobClassificationsPage";
+import { AdminOrganizationInformationPage } from "@/pages/AdminOrganizationInformationPage";
 import { AdminPage } from "@/pages/AdminPage";
 import { AdminAnnouncementsPage } from "@/pages/AdminAnnouncementsPage";
 import { AdminDocumentsPage } from "@/pages/AdminDocumentsPage";
@@ -620,6 +621,14 @@ const adminJobClassificationsRoute = createRoute({
   component: AdminJobClassificationsPage,
 });
 
+// ORG-017 Paket 3: layar pengisian informasi organisasi.
+const adminOrganizationInformationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/organization-information",
+  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/organization-information"),
+  component: AdminOrganizationInformationPage,
+});
+
 // ATT-011-1: "Waktu & Kehadiran" sections (docs/domain/attendance-operational-simplification-spec.md §3).
 const adminAttendanceRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -1137,6 +1146,7 @@ const routeTree = rootRoute.addChildren([
   adminChecklistsRoute,
   adminChecklistDetailRoute,
   adminOrganizationRoute,
+  adminOrganizationInformationRoute,
   adminJobClassificationsRoute,
   adminAttendanceRoute,
   adminAttendanceShiftsRoute,

@@ -91,6 +91,7 @@ import { registerReminderEngine } from "./modules/reminders/engine.js";
 import { registerReminderRoutes } from "./modules/reminders/routes.js";
 import { registerOrganizationAdminRoutes } from "./modules/organization/admin-routes.js";
 import { registerMyPositionRoutes } from "./modules/organization/my-position-routes.js";
+import { registerOrganizationInformationRoutes } from "./modules/organization/organization-information-routes.js";
 import { registerOrganizationDirectoryRoutes } from "./modules/organization-directory/routes.js";
 import { registerSystemRoutes } from "./modules/system/routes.js";
 
@@ -256,6 +257,7 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   await registerOrganizationAdminRoutes(app, pool, config);
   // ORG-017: "Jabatan Saya" — kedudukan pegawai sendiri pada bagan terbit.
   await registerMyPositionRoutes(app, pool, config);
+  await registerOrganizationInformationRoutes(app, pool, config);
   await registerOrganizationDirectoryRoutes(app, pool, config);
   registerStaffIdentityRoutes(app, pool, config);
   // AUTH-014 F4: registered always, inert unless HCIS_ROLE_ADMIN_ENABLED=1.

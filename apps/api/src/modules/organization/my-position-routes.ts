@@ -25,6 +25,8 @@ import { currentRubricFor } from "../performance/rubric-lookup.js";
 
 import { jakartaBusinessDate } from "./jakarta-date.js";
 import { buildMyChartView, chartEmployeeIds } from "./my-chart.js";
+import { readPublishedByScope } from "./organization-information-service.js";
+import { toPublishedView } from "./organization-information.js";
 import {
   buildMyPositionStructure,
   employeeIdsOf,
@@ -106,6 +108,9 @@ export async function registerMyPositionRoutes(
     const asOf = today();
     const snapshot = await new PostgresOrganizationRepository(pool).loadEffectiveSnapshot(asOf);
     if (!snapshot) {
+      // Arah yayasan tidak bergantung pada bagan, jadi ia tetap tampil ketika bagan belum terbit.
+      const foundationOnly = await readPublishedByScope(pool, "FOUNDATION");
+      const foundationRecord = foundationOnly.get(null) ?? null;
       return send(reply, 200, {
         asOf,
         employeeName: me.fullName,
@@ -113,6 +118,11 @@ export async function registerMyPositionRoutes(
         position: null,
         rubric: null,
         approvalChain: null,
+        foundation: foundationRecord
+          ? toPublishedView("FOUNDATION", foundationRecord.status, foundationRecord.publishedContent)
+          : null,
+        unitDirection: null,
+        jobDescription: null,
       });
     }
 
@@ -165,6 +175,17 @@ export async function registerMyPositionRoutes(
 
     const { rubric } = await currentRubricFor(pool, me.employeeId, asOf);
 
+    // ORG-017 Paket 3: hanya naskah berstatus terbit yang sampai ke sini, dan bagian yang kosong
+    // dikembalikan null sehingga halaman tidak menampilkannya sama sekali.
+    const [foundationRecords, unitRecords, positionRecords] = await Promise.all([
+      readPublishedByScope(pool, "FOUNDATION"),
+      structure.unit ? readPublishedByScope(pool, "UNIT") : Promise.resolve(new Map()),
+      structure.position ? readPublishedByScope(pool, "POSITION") : Promise.resolve(new Map()),
+    ]);
+    const published = <T>(record: { status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; publishedContent: unknown } | undefined,
+      scope: "FOUNDATION" | "UNIT" | "POSITION") =>
+      record ? (toPublishedView(scope, record.status, record.publishedContent as never) as T | null) : null;
+
     return send(reply, 200, {
       asOf,
       employeeName: me.fullName,
@@ -172,6 +193,9 @@ export async function registerMyPositionRoutes(
       position: toMyPositionView(structure, names),
       rubric: { indicators: rubric.indicators.map(({ label, description, weight }) => ({ label, description, weight })) },
       approvalChain,
+      foundation: published(foundationRecords.get(null), "FOUNDATION"),
+      unitDirection: structure.unit ? published(unitRecords.get(structure.unit.nodeKey), "UNIT") : null,
+      jobDescription: structure.position ? published(positionRecords.get(structure.position.key), "POSITION") : null,
     });
   });
 

@@ -219,7 +219,7 @@ export function attendanceFixture() {
         // karangan. `?uji=tanpa-jabatan` menunjukkan pegawai yang belum memegang jabatan.
         if (url.pathname === "/api/employees/me/position") {
           const seat = (unitName, positionTitle, name, over = {}) => ({
-            unitName, positionTitle, name, acting: false, filled: name !== null, isMe: false, isDirectManager: false, ...over,
+            unitName, positionTitle, name, acting: false, filled: name !== null, heldByAccount: false, isMe: false, isDirectManager: false, ...over,
           });
           const tanpaJabatan = mode === "tanpa-jabatan";
           return send(200, {

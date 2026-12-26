@@ -88,7 +88,11 @@ Dari saya ke atas, lalu dibalik:
 - Berhenti saat tidak ada langkah berikutnya, saat sebuah kursi berulang (penjaga terhadap bagan melingkar), atau setelah 24 langkah.
 - Kursi kosong tetap menjadi satu langkah dengan `filled: false`; ia tidak dilewati, karena justru kekosongan itulah yang perlu terlihat.
 
-Penanda atasan langsung mengikuti **jawaban resolver** (`DIRECT_MANAGER`), bukan tebakan bagan, sehingga penugasan sementara, kursi kosong yang dipanjat, dan reporting override terbaca sama seperti pada persetujuan. Bila resolver gagal, satu langkah di atas saya yang ditandai.
+Langkah "Anda" selalu memuat **saya**, bukan pemegang `PRIMARY` kursi yang sama: satu kursi boleh punya pejabat tetap dan Plt sekaligus (pejabatnya cuti panjang), dan tanpa aturan ini seorang Plt akan melihat nama pejabat tetap ditandai "Anda". Pemeriksaan independen 26 Des 2026.
+
+Penanda atasan langsung mengikuti **jawaban resolver** (`DIRECT_MANAGER`), bukan tebakan bagan, sehingga penugasan sementara, kursi kosong yang dipanjat, dan reporting override terbaca sama seperti pada persetujuan. Bila resolver gagal, satu langkah di atas saya yang ditandai. Bila resolver **berhasil** tetapi atasan yang disebutnya tidak memegang kursi mana pun pada bagan — hal yang wajar pada mode `LEGACY` yang berjalan di production, karena atasannya berasal dari `employees.direct_manager_employee_id` — tidak ada langkah yang ditandai. Itu disengaja: menandai kursi lain berarti menyebut orang yang bukan penyetujunya. Nama atasan yang sebenarnya tetap terlihat pada pratinjau penyetuju.
+
+Kursi terisi yang namanya tidak ikut terkirim dibedakan: `heldByAccount` benar berarti kursi dipegang **akun pengurus yayasan** (ORG-013), dan layar menulis "Dijabat pengurus yayasan"; bila salah, pejabatnya seorang pegawai yang namanya tidak terbaca, dan layar menulis "Nama pejabat tidak tersedia".
 
 ### 5.2 Bawahan langsung dan rekan setingkat
 

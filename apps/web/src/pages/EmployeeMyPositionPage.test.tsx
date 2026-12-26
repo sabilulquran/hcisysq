@@ -18,6 +18,7 @@ const seat = (positionTitle: string | null, name: string | null, extra: Partial<
   name,
   acting: false,
   filled: name !== null,
+  heldByAccount: false,
   isMe: false,
   isDirectManager: false,
   ...extra,
@@ -32,7 +33,7 @@ const placement = (overrides: Partial<MyPositionPlacement> = {}): MyPositionPlac
     seat("Kepala Sekolah", "Nurul Hidayah", { isDirectManager: true }),
     seat("Wakil Kepala Kurikulum", "Ahmad Fauzi", { isMe: true }),
   ],
-  directManager: { unitName: "SDIT Sabilul Qur'an", positionTitle: "Kepala Sekolah", name: "Nurul Hidayah", acting: false, filled: true },
+  directManager: { unitName: "SDIT Sabilul Qur'an", positionTitle: "Kepala Sekolah", name: "Nurul Hidayah", acting: false, filled: true, heldByAccount: false },
   reports: [],
   reportsTotal: 0,
   peers: [],
@@ -53,6 +54,19 @@ describe("ORG-017 rantai jabatan", () => {
     const html = renderToStaticMarkup(<PositionChain chain={[seat("Kepala Sekolah", null)]} />);
     expect(html).toContain("Kepala Sekolah");
     expect(html).toContain("Belum ada pejabat");
+  });
+
+  it("membedakan kursi pengurus yayasan dari kursi yang namanya tidak terbaca", () => {
+    const organ = renderToStaticMarkup(
+      <PositionChain chain={[seat("Ketua Yayasan", null, { filled: true, heldByAccount: true })]} />,
+    );
+    expect(organ).toContain("Dijabat pengurus yayasan");
+
+    const unnamed = renderToStaticMarkup(
+      <PositionChain chain={[seat("Ketua Yayasan", null, { filled: true })]} />,
+    );
+    expect(unnamed).toContain("Nama pejabat tidak tersedia");
+    expect(unnamed).not.toContain("Dijabat pengurus yayasan");
   });
 
   it("pelaksana tugas disebut Plt", () => {
@@ -112,7 +126,7 @@ describe("ORG-017 pegawai yang belum ada di bagan", () => {
 
   it("bawahan dan rekan yang dipotong menyebut sisanya", () => {
     const html = renderToStaticMarkup(<PlacementSection placement={placement({
-      reports: [{ unitName: "SDIT Sabilul Qur'an", positionTitle: null, name: "Dewi Lestari", acting: false, filled: true }],
+      reports: [{ unitName: "SDIT Sabilul Qur'an", positionTitle: null, name: "Dewi Lestari", acting: false, filled: true, heldByAccount: false }],
       reportsTotal: 51,
     })} />);
     expect(html).toContain("50 orang lainnya tidak ditampilkan");

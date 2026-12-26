@@ -218,6 +218,36 @@ describe("ORG-017-C kursi kosong dan pelaksana tugas", () => {
     const step = view(people.waka, snapshot).chain.find((item) => item.positionTitle === "Kepala Sekolah");
     expect(step).toMatchObject({ name: "Dewi Lestari", acting: true, filled: true });
   });
+
+  // Satu kursi boleh punya pejabat tetap dan Plt sekaligus (pejabatnya cuti panjang). Yang membuka
+  // layar harus melihat dirinya sendiri di langkah "Anda", bukan pejabat tetapnya.
+  it("pelaksana tugas melihat dirinya sendiri, bukan pejabat tetap kursi yang sama", () => {
+    const snapshot = foundation();
+    snapshot.incumbencies = [...snapshot.incumbencies, incumbency("pos-kepala", people.guruLain, "ACTING")];
+    const result = view(people.guruLain, snapshot);
+    const mine = result.chain.find((item) => item.isMe);
+
+    expect(result.position).toEqual({ title: "Kepala Sekolah" });
+    expect(mine).toMatchObject({ positionTitle: "Kepala Sekolah", name: "Dewi Lestari", acting: true });
+    expect(result.chain.filter((item) => item.isMe)).toHaveLength(1);
+  });
+
+  it("membedakan kursi yang dipegang akun pengurus dari kursi yang namanya tidak terbaca", () => {
+    const snapshot = foundation();
+    snapshot.incumbencies = [
+      ...snapshot.incumbencies.filter((item) => item.positionKey !== "pos-ketua"),
+      incumbency("pos-ketua", null),
+    ];
+    const organ = view(people.kepalaSekolah, snapshot).chain.find((item) => item.positionTitle === "Ketua Yayasan");
+    expect(organ).toMatchObject({ name: null, filled: true, heldByAccount: true });
+
+    // Pejabatnya pegawai, tetapi namanya tidak ikut terambil (misalnya sudah dihapus).
+    const unnamed = toMyPositionView(
+      buildMyPositionStructure({ snapshot: foundation(), employeeId: people.kepalaSekolah, asOf: DATE }),
+      new Map(),
+    ).chain.find((item) => item.positionTitle === "Ketua Yayasan");
+    expect(unnamed).toMatchObject({ name: null, filled: true, heldByAccount: false });
+  });
 });
 
 describe("ORG-017-D batas data (P-02)", () => {

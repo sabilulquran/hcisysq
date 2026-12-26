@@ -9,6 +9,8 @@ export interface MyPositionPerson {
   name: string | null;
   acting: boolean;
   filled: boolean;
+  /** Kursi dipegang akun pengurus yayasan, bukan seorang pegawai. */
+  heldByAccount: boolean;
 }
 
 export interface MyPositionChainStep extends MyPositionPerson {
@@ -71,7 +73,8 @@ export async function getMyPosition(): Promise<MyPosition> {
 /** Nama kursi untuk dibaca: nama orang, "Plt" bila pelaksana tugas, atau keterangan kosong. */
 export function seatHolderLabel(person: MyPositionPerson): string {
   if (person.name) return person.acting ? `${person.name} · Plt` : person.name;
-  return person.filled ? "Dijabat pengurus yayasan" : "Belum ada pejabat";
+  if (person.heldByAccount) return "Dijabat pengurus yayasan";
+  return person.filled ? "Nama pejabat tidak tersedia" : "Belum ada pejabat";
 }
 
 /** Inisial untuk penanda bulat pada kartu rantai. */

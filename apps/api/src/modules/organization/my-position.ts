@@ -136,8 +136,17 @@ export function buildMyPositionStructure(input: BuildMyPositionInput): MyPositio
   // Rantai: dari saya ke atas, lalu dibalik. Dari sebuah jabatan naik lewat jabatan induknya;
   // bila tidak ada, lewat pemimpin unit induk. Tanpa jabatan, naik ke pemimpin unit sendiri.
   const upward: MyPositionChainStep[] = [];
+  // Kursi saya selalu memuat saya, bukan pemegang PRIMARY-nya: satu kursi boleh punya pejabat
+  // tetap dan Plt sekaligus (pejabatnya cuti panjang). Tanpa ini, seorang Plt akan melihat nama
+  // pejabat tetap ditandai "Anda".
   const mine: MyPositionChainStep = myPosition
-    ? { ...seatOf(myPosition.stableKey)!, isMe: true, isDirectManager: false }
+    ? {
+        ...seatOf(myPosition.stableKey)!,
+        holderEmployeeId: employeeId,
+        holderKind: ownIncumbency?.kind ?? "PRIMARY",
+        isMe: true,
+        isDirectManager: false,
+      }
     : {
         unitNodeKey: myNodeKey,
         unitName: nodeByKey.get(myNodeKey)?.name ?? "",
@@ -274,8 +283,11 @@ export interface MyPositionPerson {
   positionTitle: string | null;
   name: string | null;
   acting: boolean;
-  /** Kursi ini ada isinya; `name` null dengan `filled` benar berarti kursi dipegang akun organ. */
+  /** Kursi ini ada isinya. */
   filled: boolean;
+  /** Kursi dipegang akun pengurus yayasan (ORG-013), bukan seorang pegawai. Berbeda dengan kursi
+   *  yang pegawainya ada tetapi namanya tidak terbaca; keduanya pernah tertulis sama. */
+  heldByAccount: boolean;
 }
 
 export interface MyPositionChainView extends MyPositionPerson {
@@ -312,6 +324,7 @@ export function toMyPositionView(
     name: seat.holderEmployeeId ? names.get(seat.holderEmployeeId) ?? null : null,
     acting: seat.holderKind === "ACTING",
     filled: seat.holderKind !== null,
+    heldByAccount: seat.holderKind !== null && seat.holderEmployeeId === null,
   });
   const chain = structure.chain.map((step) => ({
     ...person(step), isMe: step.isMe, isDirectManager: step.isDirectManager,

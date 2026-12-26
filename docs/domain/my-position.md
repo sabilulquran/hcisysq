@@ -116,9 +116,42 @@ Daftar orang di layar ini dibatasi 50 baris per daftar, dengan jumlah sebenarnya
 | --- | --- |
 | `apps/api/test/org017-my-position.test.ts` | Pembentukan rantai, pemanjatan ke pemimpin unit induk, kursi kosong, Plt, bawahan dan rekan, batas 50, dan bahwa bentuk publik tidak memuat satu pun id. |
 | `apps/api/test/org017-my-position-route.postgres.test.ts` | Route di atas skema sungguhan: 401/403, rantai dari bagan terbit, pegawai tanpa jabatan, tanpa bagan terbit, rubrik bawaan, dan badan jawaban tanpa data pribadi. |
-| `apps/web/src/pages/EmployeeMyPositionPage.test.tsx` | Aturan tampil/sembunyi §4 (tidak ada teks contoh), penanda "Anda" dan atasan, kursi kosong, Plt, dan kartu layanan. |
+| `apps/web/src/pages/EmployeeMyPositionPage.test.tsx` | Aturan tampil/sembunyi §4 (tidak ada teks contoh), penanda "Anda" dan atasan, kursi kosong, Plt, kursi pengurus, dan kartu layanan. |
+| `apps/api/test/org017-my-chart.test.ts` | Paket 2: bentuk bagan pegawai, penanda diri, batas keras, dan bahwa jawabannya tidak memuat id maupun kunci bagan. |
+| `apps/web/src/lib/organizationChartImage.test.ts` | Paket 2: gambar bagan yang diunduh — teks yang dilarikan, nama yang dipendekkan, satu siku per anak, kursi kosong yang ditandai. |
+| `apps/web/src/components/organization/OrganizationChart.test.tsx` | Paket 2: lebar kartu, siku yang tidak menjulur, pola tree WAI-ARIA, penanda diri, alat yang hanya tampil bila berlaku, dan daftar ponsel yang memakai lipatan yang sama. |
+| `apps/web/src/pages/EmployeeOrganizationPage.test.tsx` | Paket 2: jawaban API dibawa ke bentuk bagan (Plt, kursi kosong, kursi pengurus), keterangan, dan kartu layanan. |
 
 ## 9. Yang belum diputuskan
 
 - **P-09** (alur mana yang mewakili pratinjau penyetuju) dan **P-12** (nama rekan boleh dilihat pegawai) adalah asumsi `DRAFT`. Keduanya diambil karena ada jawaban yang masuk akal dan menunggu tidak membuat layar ini lebih baik.
 - Nama fiturnya sendiri — "Jabatan Saya" — adalah usulan; owner belum mengoreksinya.
+
+## 10. Paket 2: bagan organisasi untuk pegawai
+
+Layar `/app/organization` ("Bagan Organisasi") menampilkan seluruh bagan terbit dengan **komponen bagan yang sama** seperti layar admin, dalam mode `readOnly`. Perilakunya, alatnya, dan aturan aksesibilitasnya dicatat sekali saja, di ORG-008 §4.3a; yang khusus di sini adalah bentuk datanya.
+
+`GET /employees/me/organization-chart` — sesi pegawai, tanpa permission, `Cache-Control: no-store`.
+
+| Kolom | Isi |
+| --- | --- |
+| `asOf` | Tanggal berlaku yang dipakai (hari ini, waktu Jakarta). |
+| `published` | Salah bila belum ada change set `PUBLISHED` yang berlaku; `units` dan `positions` lalu kosong. |
+| `units[]` | `key`, `name`, `parentKey`, `nodeType`, `memberCount`, `leaderPositionKey`, `visualRankOffset`. |
+| `positions[]` | `key`, `unitKey`, `title`, `parentPositionKey`, `holderName`, `filled`, `acting`, `visualRankOffset`. |
+| `me` | `{ unitKey, positionKey }`; keduanya `null` bila saya belum tercatat pada bagan. |
+| `truncated` | Benar bila batas keras memotong bagan; layar mengatakannya. |
+
+Keputusan tambahan:
+
+| ID | Keputusan | Status |
+| --- | --- | --- |
+| P-13 | **Kunci pada jawaban ini adalah nomor urut sekali pakai** (`u1`, `p3`), bukan `stable_key`. Jawaban pegawai karena itu tidak dapat dipakai memanggil route designer admin, dan tidak ada pengenal tetap yang bocor. Urutannya tetap (menurut nama), supaya pemotongan pada batas keras selalu memilih baris yang sama. | ACCEPTED |
+| P-14 | **Kursi pemimpin tidak memanjat ke unit induk** pada bagan ini, berbeda dengan rantai Paket 1. Bagan menggambar apa yang tercatat; pemanjatan adalah aturan persetujuan, bukan gambar. | ACCEPTED |
+| P-15 | **Nama pejabat seluruh yayasan boleh dilihat pegawai**, sama seperti papan struktur yang ditempel di kantor. Perluasan dari P-12, yang hanya menyebut rekan satu unit. | `DRAFT` (asumsi) |
+| P-16 | Halaman ini mendapat **kartu sendiri** pada katalog layanan pegawai dan tautan dari "Jabatan Saya", tetapi **tidak** menambah butir menu samping: menu "Saya" tetap pendek. | `DRAFT` (asumsi) |
+| P-17 | "Unduh gambar" menghasilkan **PNG** lewat kanvas browser, dengan **SVG** sebagai jalan mundur bila browser gagal menggambarnya. Tidak ada pustaka bagan baru; tata letak gambar dihitung sendiri. | ACCEPTED |
+
+### 10.1 ENG-LIST-001 untuk bagan
+
+Bagan hanya berguna bila terbaca utuh, jadi satu jawaban memuat seluruh pohon. Batas kerasnya 600 unit dan 2.000 jabatan — jauh di atas YSQ hari ini — dan jawaban memberi tahu bila terpotong, sehingga tidak ada pemotongan diam-diam. Pengecualian tercatat di `docs/development/list-endpoint-classification.json`.

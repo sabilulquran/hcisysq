@@ -139,6 +139,7 @@ describe.skipIf(!allowed)("ORG-017 Jabatan Saya", () => {
         : { id: people[who].accountId, email: "pegawai@example.invalid", principalType: "EMPLOYEE" };
   };
   const get = () => app.inject({ method: "GET", url: "/employees/me/position" });
+  const getChart = () => app.inject({ method: "GET", url: "/employees/me/organization-chart" });
 
   it("ORG-017-P1: hanya pegawai dari sesinya sendiri; tanpa sesi 401, akun bukan pegawai 403", async () => {
     as(null);
@@ -209,5 +210,49 @@ describe.skipIf(!allowed)("ORG-017 Jabatan Saya", () => {
     if (body.approvalChain) {
       for (const step of body.approvalChain) expect(typeof step.name).toBe("string");
     }
+  });
+
+  // Paket 2: bagan penuh untuk pegawai.
+  it("ORG-017-P8: bagan hanya untuk pegawai dari sesinya sendiri", async () => {
+    as(null);
+    expect((await getChart()).statusCode).toBe(401);
+    as("admin");
+    expect((await getChart()).statusCode).toBe(403);
+  });
+
+  it("ORG-017-P9: bagan memuat seluruh unit dan jabatan dengan penanda diri", async () => {
+    as("waka");
+    const body = (await getChart()).json();
+    expect(body.published).toBe(true);
+    expect(body.units.map((unit: { name: string }) => unit.name).sort()).toEqual(["SDIT ORG-017", "Yayasan ORG-017"]);
+    expect(body.positions).toHaveLength(3);
+
+    const sdit = body.units.find((unit: { name: string }) => unit.name === "SDIT ORG-017");
+    const waka = body.positions.find((item: { title: string }) => item.title === "Wakil Kepala Kurikulum");
+    expect(body.me).toEqual({ unitKey: sdit.key, positionKey: waka.key });
+    expect(sdit.memberCount).toBe(3);
+    expect(body.truncated).toBe(false);
+  });
+
+  it("ORG-017-P10: bagan tidak memuat nomor pegawai, surel, id, atau kunci bagan", async () => {
+    as("guru");
+    const raw = (await getChart()).body;
+    for (const person of Object.values(people)) {
+      expect(raw).not.toContain(person.employeeId);
+      expect(raw).not.toContain(person.employeeNumber);
+      expect(raw).not.toContain(person.accountId);
+    }
+    expect(raw).not.toContain("@example.invalid");
+    for (const key of [...Object.values(nodes), ...Object.values(positions)]) expect(raw).not.toContain(key);
+    expect(raw).toContain("Kepala Sekolah");
+  });
+
+  it("ORG-017-P11: tanpa bagan terbit, jawabannya kosong tetapi tetap 200", async () => {
+    await client.query(
+      "UPDATE organization_change_sets SET status = 'DISCARDED', published_at = NULL, validated_at = NULL WHERE status = 'PUBLISHED'",
+    );
+    as("waka");
+    const body = (await getChart()).json();
+    expect(body).toMatchObject({ published: false, units: [], positions: [], truncated: false });
   });
 });

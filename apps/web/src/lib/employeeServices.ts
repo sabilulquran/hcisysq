@@ -141,6 +141,11 @@ export const employeeServices: EmployeeServiceDefinition[] = [
     featureIds: ["ORG-017"], stage: "available", category: "employee-services", href: "/app/my-position",
   },
   {
+    key: "organization-chart", label: "Bagan Organisasi",
+    description: "Seluruh unit dan jabatan yayasan, dengan jalur Anda sendiri dan unduhan gambarnya.",
+    featureIds: ["ORG-017"], stage: "available", category: "employee-services", href: "/app/organization",
+  },
+  {
     key: "documents", label: "Dokumen",
     description: "Surat keterangan dan dokumen kepegawaian.",
     featureIds: ["DOC-001", "DOC-002"], stage: "available", category: "employee-services", href: "/app/documents",

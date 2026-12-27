@@ -3888,6 +3888,62 @@
     ]
   },
   {
+    "file": "apps/api/src/modules/organization/organization-information-routes.ts",
+    "method": "GET",
+    "url": "/admin/organization-information/subjects",
+    "permissions": [
+      "organization_information.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/organization/organization-information-routes.ts",
+    "method": "GET",
+    "url": "/admin/organization-information",
+    "permissions": [
+      "organization_information.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/organization/organization-information-routes.ts",
+    "method": "GET",
+    "url": "/admin/organization-information/revisions",
+    "permissions": [
+      "organization_information.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/organization/organization-information-routes.ts",
+    "method": "PUT",
+    "url": "/admin/organization-information",
+    "permissions": [
+      "organization_information.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/organization/organization-information-routes.ts",
+    "method": "POST",
+    "url": "/admin/organization-information/archive",
+    "permissions": [
+      "organization_information.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/organization/organization-information-routes.ts",
+    "method": "GET",
+    "url": "/admin/organization-information/template",
+    "permissions": [
+      "organization_information.manage"
+    ]
+  },
+  {
+    "file": "apps/api/src/modules/organization/organization-information-routes.ts",
+    "method": "POST",
+    "url": "/admin/organization-information/imports",
+    "permissions": [
+      "organization_information.manage"
+    ]
+  },
+  {
     "file": "apps/api/src/modules/auth/role-administration-routes.ts",
     "method": "POST",
     "url": "/internal/v1/role-administration/accounts/:accountId/role-assignments",

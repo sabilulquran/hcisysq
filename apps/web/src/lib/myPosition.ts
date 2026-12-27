@@ -45,6 +45,30 @@ export interface MyPosition {
   position: MyPositionPlacement | null;
   rubric: { indicators: MyPositionRubricIndicator[] } | null;
   approvalChain: Array<{ name: string; sources: string[] }> | null;
+  /** ORG-017 Paket 3. Null bila belum diterbitkan; bagian yang null tidak ditampilkan sama sekali. */
+  foundation: FoundationDirection | null;
+  unitDirection: UnitDirection | null;
+  jobDescription: JobDescription | null;
+}
+
+/** Arah yayasan yang sudah diterbitkan Human Capital (ORG-017 Paket 3). */
+export interface FoundationDirection {
+  vision: string;
+  mission: string[];
+  values: Array<{ title: string; description: string }>;
+}
+
+export interface UnitDirection {
+  vision: string;
+  mission: string[];
+}
+
+export interface JobDescription {
+  purpose: string;
+  responsibilities: string[];
+  authorities: string[];
+  /** Ukuran khusus jabatan; catatan di bawah rubrik, bukan bobot penilaian (PERF-001 tetap). */
+  targets: string[];
 }
 
 export class MyPositionRequestError extends Error {

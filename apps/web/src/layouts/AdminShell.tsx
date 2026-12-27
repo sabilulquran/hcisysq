@@ -2,29 +2,30 @@ import { attendanceSectionHref, type AttendanceSectionKey } from "@/lib/attendan
 import { canAccessAdminPath } from "@/lib/authorization";
 import type { ReactNode } from "react";
 import {
+  BadgeCheck,
+  BookOpenText,
   Building2,
   Calculator,
   CalendarDays,
   CalendarRange,
-  BadgeCheck,
   ClipboardCheck,
   Clock3,
   FileBarChart,
   FileSignature,
   FileText,
+  Fingerprint,
   Flag,
   Grid2X2,
   Hash,
   History,
-  Fingerprint,
   IdCard,
   KeyRound,
-  UserRoundCheck,
   LayoutDashboard,
   ListChecks,
   Settings2,
   TimerReset,
   Upload,
+  UserRoundCheck,
   UsersRound,
   WalletCards,
 } from "lucide-react";
@@ -60,6 +61,7 @@ export type AdminNavKey =
   | "employee-documents"
   | "organization"
   | "job-classifications"
+  | "organization-information"
   | "committees"
   | "attendance"
   | "attendance-shifts"
@@ -130,6 +132,8 @@ const navGroups: AdminNavGroup[] = [
     items: [
       { key: "organization", label: "Struktur Organisasi", href: "/admin/organization", icon: Building2 },
       { key: "job-classifications", label: "Klasifikasi Jabatan", href: "/admin/job-classifications", icon: BadgeCheck },
+      // ORG-017 Paket 3: hanya untuk pemegang organization_information.manage (canAccessAdminPath).
+      { key: "organization-information", label: "Informasi Organisasi", href: "/admin/organization-information", icon: BookOpenText },
       // ORG-012: temporary cross-unit assignments; not part of the structure or its authority.
       { key: "committees", label: "Kepanitiaan", href: "/admin/committees", icon: Flag },
     ],
@@ -287,6 +291,7 @@ const mobileFallbackShortLabels: Partial<Record<AdminNavKey, string>> = {
   activation: "Aktivasi",
   services: "Modul",
   organization: "Organisasi",
+  "organization-information": "Informasi",
   documents: "Dokumen",
   "employee-documents": "Dokumen",
   checklists: "Checklist",

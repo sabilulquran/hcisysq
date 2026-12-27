@@ -169,9 +169,94 @@ export function attendanceFixture() {
 
         if (url.pathname === "/api/auth/me") {
           return send(200, {
-            principal: { id: "uji-1", email: "pegawai@uji.invalid", principalType: "EMPLOYEE" },
+            principal: {
+              id: "uji-1",
+              email: mode === "hc" ? "hc@uji.invalid" : "pegawai@uji.invalid",
+              principalType: mode === "hc" ? "ADMIN" : "EMPLOYEE",
+            },
             expiresAt: "2099-01-01T00:00:00Z",
-            authorization: { organizationPermissions: [] },
+            // ORG-017 Paket 3: ?uji=hc memakai satu kunci sempit saja, supaya layar pengisian
+            // dapat dilihat tanpa masuk sebagai siapa pun.
+            authorization: { organizationPermissions: mode === "hc" ? ["organization_information.manage"] : [] },
+          });
+        }
+
+        // ORG-017 Paket 3: layar pengisian informasi organisasi, dengan isi karangan.
+        if (url.pathname === "/api/admin/organization-information/subjects") {
+          const scope = url.searchParams.get("scope") ?? "UNIT";
+          const semua = scope === "UNIT"
+            ? [
+              { key: "u1", name: "Yayasan Sabilul Qur'an", context: null, status: "PUBLISHED", updatedAt: `${today}T03:00:00Z` },
+              { key: "u4", name: "SDIT Sabilul Qur'an", context: "Yayasan Sabilul Qur'an", status: "DRAFT", updatedAt: `${today}T03:00:00Z` },
+              { key: "u5", name: "SMPIT Sabilul Qur'an", context: "Yayasan Sabilul Qur'an", status: "EMPTY", updatedAt: null },
+              { key: "u6", name: "Pondok Tahfizh", context: "Yayasan Sabilul Qur'an", status: "EMPTY", updatedAt: null },
+            ]
+            : [
+              { key: "p5", name: "Kepala Sekolah", context: "SDIT Sabilul Qur'an", status: "PUBLISHED", updatedAt: `${today}T03:00:00Z` },
+              { key: "p8", name: "Wakil Kepala Kurikulum", context: "SDIT Sabilul Qur'an", status: "DRAFT", updatedAt: `${today}T03:00:00Z` },
+              { key: "p9", name: "Wakil Kepala Kesiswaan", context: "SDIT Sabilul Qur'an", status: "EMPTY", updatedAt: null },
+            ];
+          const q = (url.searchParams.get("q") ?? "").toLowerCase();
+          const items = q ? semua.filter((item) => item.name.toLowerCase().includes(q)) : semua;
+          return send(200, {
+            scope,
+            items,
+            pagination: { page: 1, pageSize: 25, total: items.length, pageCount: 1 },
+            chartPublished: true,
+          });
+        }
+
+        if (url.pathname === "/api/admin/organization-information/revisions") {
+          return send(200, {
+            items: [
+              { version: 3, status: "PUBLISHED", changeNote: "Perbaikan kalimat misi", origin: "SCREEN", actorAccountId: "uji-1", createdAt: `${today}T03:00:00Z` },
+              { version: 2, status: "DRAFT", changeNote: "Impor berkas 1a2b3c4d", origin: "IMPORT", actorAccountId: "uji-1", createdAt: `${today}T02:00:00Z` },
+              { version: 1, status: "DRAFT", changeNote: null, origin: "SCREEN", actorAccountId: "uji-1", createdAt: `${today}T01:00:00Z` },
+            ],
+            limit: 50,
+          });
+        }
+
+        if (url.pathname === "/api/admin/organization-information") {
+          const scope = url.searchParams.get("scope") ?? "FOUNDATION";
+          const isi = scope === "FOUNDATION"
+            ? {
+              vision: "Menjadi rumah pendidikan Qur'an yang melahirkan generasi berakhlak dan mandiri.",
+              mission: ["Menyelenggarakan pendidikan yang memadukan hafalan, pemahaman, dan adab.", "Melayani wali santri dengan terbuka."],
+              values: [{ title: "Amanah", description: "Menjaga titipan, baik santri maupun kepercayaan." }],
+            }
+            : scope === "UNIT"
+              ? { vision: "Sekolah dasar yang lulusannya hafal dan paham.", mission: ["Menuntaskan target hafalan tiap jenjang."] }
+              : {
+                purpose: "Memastikan pembelajaran berjalan runtut dan terukur.",
+                responsibilities: ["Menyusun jadwal pembelajaran tiap semester."],
+                authorities: ["Menetapkan pembagian jam mengajar."],
+                targets: ["Ketuntasan materi minimal 95%."],
+              };
+          return send(200, {
+            scope,
+            subjectKey: url.searchParams.get("subjectKey"),
+            record: {
+              id: "info-uji", scope, subjectKey: url.searchParams.get("subjectKey"),
+              status: "PUBLISHED", content: isi, publishedContent: isi, hasUnpublishedChanges: false,
+              version: 3, publishedAt: `${today}T03:00:00Z`, updatedAt: `${today}T03:00:00Z`,
+            },
+          });
+        }
+
+        if (url.pathname === "/api/admin/organization-information/imports") {
+          return send(200, {
+            importId: "1a2b3c4d-0000-4000-8000-000000000000",
+            dryRun: url.searchParams.get("dryRun") !== "false",
+            applied: url.searchParams.get("dryRun") === "false",
+            summary: { rows: 9, filled: 7, skipped: 1, error: 1, subjects: 2, overPublished: 1 },
+            rows: [
+              { sheet: "UNIT", line: 6, subject: null, outcome: "error", errorCode: "SUBJECT_UNKNOWN", message: 'Unit "Unit Karangan" tidak ada pada bagan organisasi, jadi barisnya tidak dipakai.' },
+            ],
+            subjects: [
+              { sheet: "UNIT", scope: "UNIT", subjectKey: "u4", subject: "SDIT Sabilul Qur'an", action: "DRAFT_OVER_PUBLISHED", note: "Sudah terbit. Impor hanya mengubah draf; yang dibaca pegawai tetap kalimat lama sampai Anda menekan Terbitkan. Draf akan berisi bagian yang ada di berkas saja: visi. Bagian lain yang kini terbit akan hilang begitu draf ini diterbitkan." },
+              { sheet: "UNIT", scope: "UNIT", subjectKey: "u5", subject: "SMPIT Sabilul Qur'an", action: "CREATE_DRAFT", note: "Baru \u2014 masuk sebagai draf. Draf akan berisi bagian yang ada di berkas saja: visi." },
+            ],
           });
         }
 
@@ -295,6 +380,43 @@ export function attendanceFixture() {
               { name: "Nurul Hidayah", sources: ["DIRECT_MANAGER"] },
               { name: "Hasan Basri", sources: ["UNIT_APPROVER"] },
             ],
+            // ORG-017 Paket 3: naskah karangan, seolah-olah sudah diterbitkan Human Capital.
+            foundation: mode === "tanpa-informasi" ? null : {
+              vision: "Menjadi rumah pendidikan Qur'an yang melahirkan generasi berakhlak dan mandiri.",
+              mission: [
+                "Menyelenggarakan pendidikan yang memadukan hafalan, pemahaman, dan adab.",
+                "Membina pendidik yang terus belajar dan diteladani.",
+                "Melayani wali santri dengan terbuka dan tepat waktu.",
+              ],
+              values: [
+                { title: "Amanah", description: "Menjaga titipan, baik berupa santri, harta, maupun kepercayaan." },
+                { title: "Istiqamah", description: "Konsisten pada kebaikan meski tidak sedang dilihat." },
+                { title: "Khidmah", description: "Melayani dengan sepenuh hati, bukan sekadar memenuhi tugas." },
+              ],
+            },
+            unitDirection: mode === "tanpa-informasi" ? null : {
+              vision: "Sekolah dasar yang lulusannya hafal dan paham, serta santun kepada siapa pun.",
+              mission: [
+                "Menuntaskan target hafalan tiap jenjang tanpa mengorbankan pemahaman.",
+                "Menjaga kelas tetap hidup dengan pembelajaran yang runtut.",
+              ],
+            },
+            jobDescription: mode === "tanpa-informasi" || tanpaJabatan ? null : {
+              purpose: "Memastikan pembelajaran di SDIT berjalan runtut, terukur, dan sesuai kurikulum yayasan.",
+              responsibilities: [
+                "Menyusun dan menjaga jadwal pembelajaran tiap semester.",
+                "Mendampingi guru menyiapkan perangkat ajar.",
+                "Memeriksa ketuntasan materi setiap bulan.",
+              ],
+              authorities: [
+                "Menetapkan pembagian jam mengajar di lingkup kurikulum.",
+                "Mengusulkan pelatihan untuk guru yang membutuhkan.",
+              ],
+              targets: [
+                "Ketuntasan materi tiap kelas minimal 95% pada akhir semester.",
+                "Perangkat ajar lengkap sebelum pekan pertama.",
+              ],
+            },
           });
         }
 

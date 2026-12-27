@@ -78,6 +78,9 @@ export const HC_ADMIN_PERMISSIONS = [
   "committees.read", "committees.manage",
   // ORG-011: migration 0110 grants both to human_capital_admin.
   "job_classifications.read", "job_classifications.manage",
+  // ORG-017 Paket 3: migrasi 0206 memberi organization_information.manage kepada
+  // human_capital_admin. Isi yang sudah terbit dibaca pegawai tanpa izin apa pun.
+  "organization_information.manage",
   // EMP-005 D-15: migration 0101 grants this to human_capital_admin, so the
   // bundle here says the same. Legacy Super Admin compatibility reads
   // ADMIN_PERMISSIONS, which deliberately leaves it out.
@@ -159,6 +162,13 @@ export type EmployeeDocumentPermission = (typeof EMPLOYEE_DOCUMENT_PERMISSIONS)[
  * needs no permission (D-15). */
 export const COMMITTEE_PERMISSIONS = ["committees.read", "committees.manage"] as const;
 export type CommitteePermission = (typeof COMMITTEE_PERMISSIONS)[number];
+
+/**
+ * ORG-017 Paket 3: mengisi dan menerbitkan arah yayasan, arah unit, dan uraian jabatan.
+ * HC-only dan tidak pernah lewat kompatibilitas Super Admin lama. Asumsi DRAFT (spec §9): kepala
+ * unit belum diberi kunci ini; membukanya untuk mereka adalah keputusan tersendiri.
+ */
+export const ORGANIZATION_INFORMATION_PERMISSION = "organization_information.manage";
 
 /** ORG-011: HC-only; never granted through legacy Super Admin compatibility. The catalog is
  * compensation reference data, so reading it is not part of the ordinary structure read. */

@@ -5,6 +5,8 @@
 **Tanggal:** 2026-12-26
 **Terkait:** ORG-004 (resolver kewenangan), ORG-008 (`organization-designer-ux-spec.md`), ORG-011, ORG-013, ORG-016, PERF-001 (`performance-review.md`), AUTH-011, EMP-013, HELP-001 (pola isi berstatus), UX-FLOW-001, ENG-LIST-001
 
+> **Paket 3** — dari mana kalimat visi, misi, nilai, arah unit, dan uraian jabatan datang: `docs/domain/organization-information.md` (layar pengisian Human Capital, impor Excel/CSV). Bagian 2, 3, dan 4 di halaman ini membaca naskah yang **terbit** di sana, dan tetap tersembunyi selama belum ada.
+
 ## 1. Tujuan
 
 Keputusan owner 26 Desember 2026 menjadikan **bagan organisasi sumber utama**: akses, peran, dan persetujuan akan mengikuti bagan. Langkah pertamanya adalah membuat bagan itu berguna bagi pegawai, bukan hanya bagi Human Capital.

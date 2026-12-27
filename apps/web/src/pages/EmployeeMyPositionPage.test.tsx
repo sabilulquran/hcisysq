@@ -6,8 +6,11 @@ import type { MyPositionPlacement } from "@/lib/myPosition";
 import {
   ApproverPreview,
   AssessmentMeasures,
+  FoundationDirectionSection,
+  JobDescriptionSection,
   PlacementSection,
   PositionChain,
+  UnitDirectionSection,
 } from "@/pages/EmployeeMyPositionPage";
 
 // ORG-017 Paket 1. Nama orang di berkas ini karangan; tidak ada data pegawai sungguhan.
@@ -138,5 +141,66 @@ describe("ORG-017 penemuan layanan", () => {
     const service = employeeServices.find((item) => item.key === "my-position");
     expect(service?.href).toBe("/app/my-position");
     expect(service?.stage).toBe("available");
+  });
+});
+
+// ORG-017 Paket 3: bagian yang isinya belum diterbitkan tidak ditampilkan sama sekali — tanpa
+// contoh dan tanpa kalimat "belum diisi". Teks di bawah ini karangan.
+describe("ORG-017 Paket 3 bagian isi yang diterbitkan", () => {
+  it("arah yayasan, arah unit, dan uraian jabatan hilang seluruhnya selama belum terbit", () => {
+    expect(renderToStaticMarkup(<FoundationDirectionSection direction={null} />)).toBe("");
+    expect(renderToStaticMarkup(<UnitDirectionSection direction={null} unitName="SDIT Sabilul Qur'an" />)).toBe("");
+    expect(renderToStaticMarkup(<JobDescriptionSection description={null} />)).toBe("");
+  });
+
+  it("arah yayasan menampilkan visi, misi bernomor, dan nilai dengan penjelasannya", () => {
+    const html = renderToStaticMarkup(
+      <FoundationDirectionSection
+        direction={{
+          vision: "Menjadi rumah tahfiz",
+          mission: ["Mendidik", "Melayani"],
+          values: [{ title: "Amanah", description: "Dapat dipercaya" }],
+        }}
+      />,
+    );
+    expect(html).toContain("Arah yayasan");
+    expect(html).toContain("Menjadi rumah tahfiz");
+    expect(html).toContain("list-decimal");
+    expect(html).toContain("Amanah");
+    expect(html).toContain("Dapat dipercaya");
+  });
+
+  it("arah unit memakai nama unitnya sendiri pada judul", () => {
+    const html = renderToStaticMarkup(
+      <UnitDirectionSection direction={{ vision: "Sekolah penghafal", mission: [] }} unitName="SDIT Contoh" />,
+    );
+    expect(html).toContain("Arah SDIT Contoh");
+    expect(html).toContain("Sekolah penghafal");
+  });
+
+  it("uraian jabatan hanya menampilkan daftar yang ada isinya", () => {
+    const html = renderToStaticMarkup(
+      <JobDescriptionSection
+        description={{ purpose: "Mengajar dengan sabar", responsibilities: ["Menyiapkan bahan ajar"], authorities: [], targets: [] }}
+      />,
+    );
+    expect(html).toContain("Mengajar dengan sabar");
+    expect(html).toContain("Tanggung jawab utama");
+    expect(html).not.toContain("Wewenang");
+  });
+
+  it("ukuran khusus jabatan tampil di bawah rubrik sebagai catatan, bukan sebagai bobot", () => {
+    const rubric = { indicators: [{ label: "Hasil kerja", description: "", weight: 30 }] };
+    const html = renderToStaticMarkup(
+      <AssessmentMeasures indicators={rubric} targets={["Kehadiran murid di atas 90%"]} />,
+    );
+    expect(html).toContain("Ukuran khusus jabatan Anda");
+    expect(html).toContain("Kehadiran murid di atas 90%");
+    expect(html).toContain("Tidak mengubah perhitungan nilai di atas");
+    // Satu-satunya persentase tetap milik rubrik.
+    expect(html.match(/%/g)).toHaveLength(2);
+
+    const without = renderToStaticMarkup(<AssessmentMeasures indicators={rubric} targets={[]} />);
+    expect(without).not.toContain("Ukuran khusus jabatan Anda");
   });
 });

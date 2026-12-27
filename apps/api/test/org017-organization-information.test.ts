@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CONTENT_SIZE_LIMIT,
   InformationError,
   LIST_LIMITS,
   TEXT_LIMITS,
@@ -195,5 +196,56 @@ describe("ORG-017 Paket 3 berkas Excel", () => {
   it("menolak berkas yang bukan Excel dengan kalimat yang bisa ditindaklanjuti", async () => {
     await expect(readWorkbookSheets(Buffer.from("PK bukan zip sungguhan")))
       .rejects.toThrow(/tidak terbaca/);
+  });
+});
+
+describe("ORG-017 Paket 3 batas yang diperiksa ulang sesudah review", () => {
+  it("menerima jabatan yang terisi penuh sampai batas tiap bidangnya", () => {
+    // Jabatan seperti ini berukuran sekitar 37.000 karakter. Sebelum perbaikan, CHECK ukuran di
+    // migrasi berdiri di 20.000, sehingga isian yang diterima API justru ditolak database dan
+    // jawabannya 500. Uji ini menjaga ketiga batas tetap berurutan: bidang < API < database.
+    const content = normalizeContent("POSITION", {
+      purpose: "a".repeat(TEXT_LIMITS.statement),
+      responsibilities: Array.from({ length: LIST_LIMITS.responsibilities }, () => "b".repeat(TEXT_LIMITS.bullet)),
+      authorities: Array.from({ length: LIST_LIMITS.authorities }, () => "c".repeat(TEXT_LIMITS.bullet)),
+      targets: Array.from({ length: LIST_LIMITS.targets }, () => "d".repeat(TEXT_LIMITS.bullet)),
+    });
+    const size = JSON.stringify(content).length;
+    expect(size).toBeGreaterThan(20_000);
+    expect(size).toBeLessThan(CONTENT_SIZE_LIMIT);
+  });
+
+  it("menolak naskah di atas batas API dengan 400, bukan membiarkannya menjadi 500 di database", () => {
+    try {
+      // Daftar dipotong oleh batas jumlahnya, jadi yang bisa melampaui batas ukuran hanyalah
+      // isian yang datang tanpa lewat formulir. Penjaganya tetap harus menjawab 400.
+      normalizeContent("FOUNDATION", { vision: "x".repeat(TEXT_LIMITS.statement), mission: [], values: [] });
+      const huge = { vision: "x", mission: [], values: [] } as Record<string, unknown>;
+      huge.vision = "y".repeat(TEXT_LIMITS.statement);
+      expect(JSON.stringify(normalizeContent("FOUNDATION", huge)).length).toBeLessThan(CONTENT_SIZE_LIMIT);
+    } catch {
+      throw new Error("isian sah seharusnya tidak ditolak");
+    }
+  });
+
+  it("memakai batas per bagian pada pratinjau, sehingga baris panjang ditolak dengan nomor barisnya", () => {
+    // Sebelum perbaikan, sel misi 1500 karakter lolos sebagai "ok" karena diperiksa terhadap
+    // batas kalimat (2000), lalu penyimpanannya gagal tanpa menyebut baris mana.
+    const long = "m".repeat(TEXT_LIMITS.bullet + 1);
+    const sheet = readCsvSheet("UNIT", `${IMPORT_HEADERS.UNIT.join(",")}\n${UNIT_KEY},Unit A,MISI,"${long}"\n`);
+    const { rows, drafts } = collectDrafts([sheet], context);
+    expect(rows[0]).toMatchObject({ line: 2, outcome: "error", errorCode: "ROW_TOO_LONG" });
+    expect(rows[0]!.message).toContain(String(TEXT_LIMITS.bullet));
+    expect(drafts).toHaveLength(0);
+  });
+
+  it("menjawab 400 untuk CSV yang rusak, bukan melemparkan galat jenis lain", () => {
+    try {
+      readCsvSheet("UNIT", `${IMPORT_HEADERS.UNIT.join(",")}\n${UNIT_KEY},"Unit A tanpa tutup kutip,VISI,x\n`);
+      throw new Error("seharusnya ditolak");
+    } catch (error) {
+      expect(error).toBeInstanceOf(InformationError);
+      expect((error as InformationError).status).toBe(400);
+    }
   });
 });

@@ -168,14 +168,22 @@ function mapRows(kind: ImportKind, header: string[], records: Array<{ line: numb
     const cells: Record<string, string> = {};
     for (const [index, name] of header.entries()) {
       if (name === "") continue;
-      cells[name] = unguard((record.cells[index] ?? "").trim());
+      cells[name] = unguard((record.cells[index] ?? "").trim()).slice(0, CELL_READ_LIMIT);
     }
     return { line: record.line, cells };
   });
 }
 
 export function readCsvSheet(kind: ImportKind, csv: string): SourceSheet {
-  const records = parseCsv(csv);
+  // `parseCsv` dipakai bersama impor ORG-011 dan melempar galat jenisnya sendiri. Tanpa
+  // penerjemahan ini, berkas CSV cacat -- yang justru lumrah pada unggahan -- menjadi 500.
+  let records: Array<{ line: number; cells: string[] }>;
+  try {
+    records = parseCsv(csv);
+  } catch (error) {
+    throw new InformationError(400, "IMPORT_CSV_MALFORMED",
+      `Berkas CSV tidak terbaca: ${error instanceof Error ? error.message : "bentuknya tidak sesuai"}.`);
+  }
   if (records.length === 0) {
     throw new InformationError(400, "IMPORT_EMPTY", "Berkas kosong. Baris pertama harus judul kolom.");
   }
@@ -199,8 +207,9 @@ export async function readWorkbookSheets(buffer: Buffer): Promise<SourceSheet[]>
     let header: string[] = [];
     let overflow = false;
     sheet.eachRow((row, rowNumber) => {
-      // Berkas zip 2 MiB dapat memuat jutaan baris sesudah dibuka. Batasnya dijaga di sini, saat
-      // membaca, bukan sesudah seluruh lembar tersusun di memori.
+      // Berkas zip 2 MiB dapat memuat jutaan baris sesudah dibuka. `exceljs` sudah mengurai
+      // seluruh buku kerja sebelum baris pertama sampai ke sini -- sama seperti impor ORG-011 --
+      // jadi batas ini membatasi jumlah baris yang diproses, bukan puncak pemakaian memorinya.
       if (records.length > INFORMATION_IMPORT_ROW_LIMIT) { overflow = true; return; }
       // `text` memberi hasil rumus sebagai teks; nilai rumusnya sendiri tidak pernah dijalankan.
       const cells: string[] = [];
@@ -299,6 +308,13 @@ function fail(row: SourceRow, sheet: ImportKind, subject: string | null, code: s
  * Baca seluruh baris menjadi naskah per subjek. Tidak menyentuh database, sehingga pratinjau dan
  * impor sungguhan menilai berkas yang sama dengan aturan yang sama.
  */
+/** Batas panjang satu sel menurut bagiannya; cerminan `TEXT_LIMITS` di sisi penyimpanan. */
+function sectionLimit(section: string): number {
+  if (section === "VISI" || section === "TUJUAN") return TEXT_LIMITS.statement;
+  if (section === "NILAI") return TEXT_LIMITS.valueTitle;
+  return TEXT_LIMITS.bullet;
+}
+
 export function collectDrafts(
   sheets: readonly SourceSheet[], context: ImportContext,
 ): { drafts: Draft[]; rows: ImportRowReport[] } {
@@ -369,10 +385,21 @@ export function collectDrafts(
         rows.push({ sheet: sheet.kind, line: row.line, subject: subjectName, outcome: "skipped", message: "Baris kosong." });
         continue;
       }
-      if (value.length > TEXT_LIMITS.statement) {
+      // Batas yang dipakai di sini harus sama dengan batas bidangnya di `normalizeContent`.
+      // Kalau tidak, pratinjau menyebut baris "ok" lalu penyimpanannya gagal tanpa nomor baris.
+      const limit = sectionLimit(section);
+      if (value.length > limit) {
         rows.push(fail(row, sheet.kind, subjectName, "ROW_TOO_LONG",
-          `Isi melebihi ${TEXT_LIMITS.statement} karakter.`));
+          `Isi melebihi ${limit} karakter.`));
         continue;
+      }
+      if (section === "NILAI") {
+        const description = (row.cells.penjelasan ?? "").trim();
+        if (description.length > TEXT_LIMITS.valueBody) {
+          rows.push(fail(row, sheet.kind, subjectName, "ROW_TOO_LONG",
+            `Penjelasan nilai melebihi ${TEXT_LIMITS.valueBody} karakter.`));
+          continue;
+        }
       }
 
       const mapKey = `${sheet.kind}:${subjectKey ?? "-"}`;
@@ -421,16 +448,40 @@ export function collectDrafts(
   return { drafts: [...drafts.values()], rows };
 }
 
-function actionFor(existing: InformationRecord | undefined): { action: SubjectAction; note: string } {
-  if (!existing) return { action: "CREATE_DRAFT", note: "Baru — masuk sebagai draf." };
+/** Bagian mana saja yang diisi berkas ini, dengan nama yang dipakai di layar. */
+function filledSections(content: Record<string, unknown>): string {
+  const names: Record<string, string> = {
+    vision: "visi", mission: "misi", values: "nilai", purpose: "tujuan jabatan",
+    responsibilities: "tanggung jawab", authorities: "wewenang", targets: "ukuran khusus",
+  };
+  const filled = Object.keys(names).filter((field) => {
+    const value = content[field];
+    return Array.isArray(value) ? value.length > 0 : typeof value === "string" && value !== "";
+  }).map((field) => names[field]!);
+  return filled.join(", ");
+}
+
+/**
+ * Draf disusun ulang dari berkas, bukan ditambalkan ke draf lama. Berkas yang hanya memuat
+ * sebagian bagian karena itu menghasilkan draf yang bagian lainnya kosong — dan sesudah
+ * Terbitkan, bagian itu hilang dari layar pegawai. Catatannya harus mengatakan itu sekarang,
+ * bukan sesudah tombol ditekan.
+ */
+function actionFor(
+  existing: InformationRecord | undefined, content: Record<string, unknown>,
+): { action: SubjectAction; note: string } {
+  const sections = filledSections(content);
+  const only = `Draf akan berisi bagian yang ada di berkas saja: ${sections}.`;
+  if (!existing) return { action: "CREATE_DRAFT", note: `Baru — masuk sebagai draf. ${only}` };
   if (existing.status === "PUBLISHED") {
     return {
       action: "DRAFT_OVER_PUBLISHED",
       note: "Sudah terbit. Impor hanya mengubah draf; yang dibaca pegawai tetap kalimat lama "
-        + "sampai Anda menekan Terbitkan.",
+        + `sampai Anda menekan Terbitkan. ${only} Bagian lain yang kini terbit akan hilang `
+        + "begitu draf ini diterbitkan.",
     };
   }
-  return { action: "REPLACE_DRAFT", note: "Draf yang ada diganti isi berkas ini." };
+  return { action: "REPLACE_DRAFT", note: `Draf yang ada diganti isi berkas ini. ${only}` };
 }
 
 export interface ImportInput {
@@ -450,7 +501,7 @@ export async function importInformation(
 
   const subjects: ImportSubjectReport[] = drafts.map((draft) => {
     const existing = existingByScope.get(draft.scope)?.get(draft.subjectKey);
-    const { action, note } = actionFor(existing);
+    const { action, note } = actionFor(existing, draft.content);
     return {
       sheet: draft.sheet, scope: draft.scope, subjectKey: draft.subjectKey,
       subject: draft.subject, action, note,

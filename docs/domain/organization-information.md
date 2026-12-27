@@ -45,8 +45,15 @@ jabatannya ketika bagan diterbitkan ulang (ORG-004 memberi baris baru pada tiap 
 
 ## 4. Bentuk isi
 
-Disimpan sebagai `jsonb`; bentuknya dijaga `organization-information.ts` (zod-setara, murni) dan
-CHECK kasar di migrasi.
+Disimpan sebagai `jsonb`; bentuknya dijaga pemeriksa bidang buatan sendiri di
+`organization-information.ts` (`normalizeContent`, murni, tanpa zod — zod hanya dipakai di rute
+untuk bentuk query dan body) serta CHECK kasar di migrasi.
+
+Tiga batas berdiri berurutan dan harus tetap begitu: batas per bidang (kalimat 2.000, butir 500),
+lalu batas satu naskah utuh di API (60.000 karakter, jawabannya 400), lalu CHECK di database
+(120.000). Satu jabatan yang terisi penuh sampai batas tiap bidangnya berukuran sekitar 37.000
+karakter — bila CHECK database turun di bawah angka itu, isian yang diterima API akan ditolak
+database dan pengisi mendapat 500.
 
 | Jenis | Bidang |
 | --- | --- |
@@ -115,9 +122,17 @@ Di kanan atas: **Unduh templat** dan **Impor Excel atau CSV**.
 - Pencocokan memakai `kunci` lebih dulu; tanpa kunci, nama dipakai. Nama ganda ditolak dengan
   alasan yang menyebutkan jalan keluarnya (unduh templat baru).
 - Baris yang unit atau jabatannya tidak ada pada bagan **ditolak**, tidak dibuatkan.
-- **Pratinjau dulu:** tombol "Lihat dulu" menjalankan impor kering; tidak ada yang tersimpan
+- **Pratinjau dulu:** tombol "Periksa berkas" menjalankan impor kering; tidak ada yang tersimpan
   sebelum pengisi menyetujuinya. Laporannya menyebut tiap baris bermasalah beserta alasannya dalam
-  kalimat biasa, dan tiap subjek beserta akibatnya.
+  kalimat biasa, dan tiap subjek beserta akibatnya. Pratinjau memakai **batas panjang yang sama**
+  dengan penyimpanan, per bagian — bila berbeda, sebuah baris bisa disebut "ok" lalu penyimpanannya
+  gagal tanpa menyebut baris mana.
+- Panelnya mengikuti UX-FLOW-001: langkah "periksa" menggantikan langkah "pilih berkas", tombol
+  simpan baru muncul sesudah hasil pemeriksaan tampil, dan daftar serta formulir di bawahnya
+  disembunyikan selama impor berjalan.
+- Draf disusun **ulang** dari berkas, bukan ditambalkan ke draf lama. Berkas yang hanya memuat
+  sebagian bagian karena itu membuat bagian lainnya kosong, dan catatan pratinjau menyebutkan
+  bagian mana saja yang akan terisi sebelum pengisi menyetujuinya.
 - Satu baris salah membatalkan **seluruh berkas** (422); tidak ada impor separuh jalan.
 - Hasil impor selalu mendarat sebagai **draf** (`origin = IMPORT`). Subjek yang sudah terbit
   ditandai jelas: kalimat yang dibaca pegawai tidak berubah sampai seseorang menekan Terbitkan.

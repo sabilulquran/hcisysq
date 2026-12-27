@@ -8,8 +8,8 @@
 --
 -- Polanya mengikuti HELP-001 (migrasi 0130): DRAFT/PUBLISHED/ARCHIVED, satu baris riwayat per
 -- versi, dan jejak audit yang berdiri sendiri. Yang berbeda: isinya `jsonb` karena tiga jenis
--- subjek punya bidang yang berbeda, dan bentuknya dijaga zod di API (`organization-information.ts`)
--- serta CHECK bentuk kasar di sini.
+-- subjek punya bidang yang berbeda, dan bentuknya dijaga pemeriksa bidang di API
+-- (`organization-information.ts`, `normalizeContent`) serta CHECK bentuk kasar di sini.
 --
 -- Pengikatan ke bagan memakai `stable_key` ORG-004, bukan id baris: kunci itu bertahan ketika
 -- bagan diterbitkan ulang, sehingga uraian jabatan tidak lepas dari jabatannya.
@@ -20,6 +20,10 @@
 --   DROP TABLE IF EXISTS organization_information;
 --   DELETE FROM role_permissions WHERE permission_key = 'organization_information.manage';
 --   DELETE FROM permissions WHERE permission_key = 'organization_information.manage';
+-- Membatalkan SQL saja tidak cukup: `HC_ADMIN_PERMISSIONS` di
+-- `apps/api/src/modules/auth/permissions.ts` dan `HCIS_PERMISSIONS` di
+-- `apps/api/src/modules/auth/role-assignment.ts` harus ikut dikembalikan pada langkah yang sama,
+-- karena `auth011-postgres.integration.test.ts` membandingkan keduanya dengan database.
 
 CREATE TABLE IF NOT EXISTS organization_information (
   id uuid PRIMARY KEY,
@@ -47,9 +51,12 @@ CREATE TABLE IF NOT EXISTS organization_information (
     CHECK ((scope = 'FOUNDATION') = (subject_key IS NULL)),
   CONSTRAINT organization_information_content_object_check
     CHECK (jsonb_typeof(content) = 'object'),
-  -- Penjaga kasar terhadap isi yang kelewat besar; batas per bidang ada di API.
+  -- Penjaga kasar terhadap isi yang kelewat besar; batas per bidang ada di API, dan API menolak
+  -- lebih dulu pada 60.000 karakter supaya jawabannya 400, bukan pelanggaran CHECK yang jadi 500.
+  -- Satu jabatan terisi penuh sampai batas per bidangnya berukuran sekitar 37.000 karakter, jadi
+  -- angka di bawah ini harus tetap di atasnya.
   CONSTRAINT organization_information_content_size_check
-    CHECK (char_length(content::text) <= 20000),
+    CHECK (char_length(content::text) <= 120000),
   CONSTRAINT organization_information_published_content_check
     CHECK (published_content IS NULL OR jsonb_typeof(published_content) = 'object'),
   -- Berstatus terbit berarti ada naskah terbit, dan sebaliknya naskah terbit tidak hilang saat

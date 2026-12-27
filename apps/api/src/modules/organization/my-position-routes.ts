@@ -179,8 +179,10 @@ export async function registerMyPositionRoutes(
     // dikembalikan null sehingga halaman tidak menampilkannya sama sekali.
     const [foundationRecords, unitRecords, positionRecords] = await Promise.all([
       readPublishedByScope(pool, "FOUNDATION"),
-      structure.unit ? readPublishedByScope(pool, "UNIT") : Promise.resolve(new Map()),
-      structure.position ? readPublishedByScope(pool, "POSITION") : Promise.resolve(new Map()),
+      structure.unit
+        ? readPublishedByScope(pool, "UNIT", structure.unit.nodeKey) : Promise.resolve(new Map()),
+      structure.position
+        ? readPublishedByScope(pool, "POSITION", structure.position.key) : Promise.resolve(new Map()),
     ]);
     const published = <T>(record: { status: "DRAFT" | "PUBLISHED" | "ARCHIVED"; publishedContent: unknown } | undefined,
       scope: "FOUNDATION" | "UNIT" | "POSITION") =>

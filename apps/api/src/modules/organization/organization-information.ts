@@ -108,8 +108,18 @@ function cleanValues(value: unknown): FoundationValue[] {
 }
 
 /** Terima apa pun yang datang dari layar atau impor dan kembalikan bentuk yang disimpan. */
+/**
+ * Batas ukuran satu naskah utuh. CHECK di migrasi 0206 berdiri di 120.000; API menolak lebih
+ * dulu di sini supaya pengisi mendapat 400 beserta sebabnya, bukan 500 dari pelanggaran CHECK.
+ */
+export const CONTENT_SIZE_LIMIT = 60_000;
+
 export function normalizeContent(scope: InformationScope, raw: unknown): InformationContent {
   const input = (raw ?? {}) as Record<string, unknown>;
+  return guardSize(buildContent(scope, input));
+}
+
+function buildContent(scope: InformationScope, input: Record<string, unknown>): InformationContent {
   if (scope === "FOUNDATION") {
     return {
       vision: cleanText(input.vision, TEXT_LIMITS.statement, "visi"),
@@ -129,6 +139,19 @@ export function normalizeContent(scope: InformationScope, raw: unknown): Informa
     authorities: cleanList(input.authorities, LIST_LIMITS.authorities, "wewenang"),
     targets: cleanList(input.targets, LIST_LIMITS.targets, "target"),
   };
+}
+
+/**
+ * Tiap bidang boleh lolos batasnya sendiri dan jumlahnya tetap melanggar CHECK ukuran di migrasi
+ * 0206. Ditolak di sini supaya jawabannya 400 beserta sebabnya, bukan 500 dari database.
+ */
+function guardSize(content: InformationContent): InformationContent {
+  const size = JSON.stringify(content).length;
+  if (size > CONTENT_SIZE_LIMIT) {
+    throw new InformationError(400, "INFORMATION_TOO_LARGE",
+      `Isian ini berukuran ${size} karakter, melebihi batas ${CONTENT_SIZE_LIMIT}. Persingkat isinya.`);
+  }
+  return content;
 }
 
 /** Isi yang seluruhnya kosong. Boleh disimpan sebagai draf, tidak boleh diterbitkan. */

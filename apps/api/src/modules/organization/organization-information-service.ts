@@ -99,15 +99,22 @@ export async function readInformation(
   return rows[0] ? toRecord(rows[0]) : null;
 }
 
-/** Semua naskah TERBIT satu jenis sekaligus, untuk layar pegawai yang membaca banyak subjek. */
+/**
+ * Naskah TERBIT satu jenis. `subjectKey` menyaring di database: layar pegawai hanya butuh satu
+ * unit dan satu jabatan, dan server ini sebuah ponsel — tidak ada alasan menarik seluruh uraian
+ * jabatan yayasan, apalagi naskah kerjanya yang belum terbit, pada tiap permintaan.
+ */
 export async function readPublishedByScope(
-  db: QueryTarget, scope: InformationScope,
+  db: QueryTarget, scope: InformationScope, subjectKey?: string | null,
 ): Promise<Map<string | null, InformationRecord>> {
+  const filtered = subjectKey !== undefined;
   const { rows } = await db.query<InformationRow>(
-    `SELECT id, scope, subject_key, status, content, published_content, version, published_at, updated_at
+    `SELECT id, scope, subject_key, status, published_content AS content, published_content,
+            version, published_at, updated_at
        FROM organization_information
-      WHERE scope = $1 AND status = 'PUBLISHED'`,
-    [scope],
+      WHERE scope = $1 AND status = 'PUBLISHED'
+        ${filtered ? "AND subject_key IS NOT DISTINCT FROM $2" : ""}`,
+    filtered ? [scope, subjectKey] : [scope],
   );
   return new Map(rows.map((row) => [row.subject_key, toRecord(row)]));
 }
@@ -251,15 +258,28 @@ export async function writeInformationIn(
       [id, payload, status, version, input.actorAccountId, input.publish],
     );
   } else {
-    await client.query(
-      `INSERT INTO organization_information
-         (id, scope, subject_key, status, content, published_content, version,
-          created_by_account_id, updated_by_account_id, published_at)
-       VALUES ($1, $2, $3, $4, $5::jsonb,
-               CASE WHEN $8 THEN $5::jsonb ELSE NULL END, $6, $7, $7,
-               CASE WHEN $8 THEN now() ELSE NULL END)`,
-      [id, input.scope, input.subjectKey, status, payload, version, input.actorAccountId, input.publish],
-    );
+    try {
+      await client.query(
+        `INSERT INTO organization_information
+           (id, scope, subject_key, status, content, published_content, version,
+            created_by_account_id, updated_by_account_id, published_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb,
+                 CASE WHEN $8 THEN $5::jsonb ELSE NULL END, $6, $7, $7,
+                 CASE WHEN $8 THEN now() ELSE NULL END)`,
+        [id, input.scope, input.subjectKey, status, payload, version, input.actorAccountId, input.publish],
+      );
+    } catch (error) {
+      // `FOR UPDATE` tidak bisa mengunci baris yang belum ada, jadi dua pengisi yang menyimpan
+      // subjek yang sama untuk pertama kalinya sama-sama melihat "belum ada". Yang kalah
+      // mendapat jawaban yang sama dengan bentrok versi biasa, bukan 500.
+      if ((error as { code?: string }).code === "23505") {
+        throw new InformationError(
+          409, "INFORMATION_VERSION_CONFLICT",
+          "Isi ini baru saja dibuat orang lain. Muat ulang halaman lalu ulangi perubahan Anda.",
+        );
+      }
+      throw error;
+    }
   }
 
   await client.query(
@@ -305,6 +325,7 @@ export async function writeInformation(pool: Pool, input: WriteInput): Promise<I
 /** Tarik kembali isi yang terbit. Isinya tetap tersimpan sebagai arsip, tidak dihapus. */
 export async function archiveInformation(
   pool: Pool, scope: InformationScope, subjectKey: string | null, actorAccountId: string,
+  expectedVersion?: number | null,
 ): Promise<InformationRecord> {
   const client = await pool.connect();
   try {
@@ -319,6 +340,14 @@ export async function archiveInformation(
     const existing = rows[0] ? toRecord(rows[0]) : null;
     if (!existing) {
       throw new InformationError(404, "INFORMATION_NOT_FOUND", "Isi ini belum pernah disimpan.");
+    }
+    // Menarik isi dari pegawai sama menentukannya dengan menulisnya, jadi penjaganya sama: layar
+    // yang kedaluwarsa tidak boleh membatalkan terbitan yang baru saja dilakukan orang lain.
+    if (expectedVersion != null && existing.version !== expectedVersion) {
+      throw new InformationError(
+        409, "INFORMATION_VERSION_CONFLICT",
+        "Isi ini sudah diubah orang lain. Muat ulang halaman lalu ulangi perubahan Anda.",
+      );
     }
     const version = existing.version + 1;
     await client.query(

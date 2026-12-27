@@ -310,6 +310,23 @@ describe.skipIf(!allowed)("ORG-017 Informasi organisasi", () => {
     expect(history.items.map((item: { version: number }) => item.version)).toEqual([2, 1]);
   });
 
+  it("ORG-017-I14: menarik naskah dari layar yang kedaluwarsa ditolak, bukan dijalankan diam-diam", async () => {
+    as("hc");
+    await put({ scope: "FOUNDATION", content: { vision: "Versi satu" }, expectedVersion: null, publish: true });
+    // Orang lain menerbitkan perubahan; layar yang pertama masih memegang versi 1.
+    await put({ scope: "FOUNDATION", content: { vision: "Versi dua" }, expectedVersion: 1, publish: true });
+
+    const stale = await app.inject({
+      method: "POST", url: `${BASE}/archive`, payload: { scope: "FOUNDATION", expectedVersion: 1 },
+    });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json().code).toBe("INFORMATION_VERSION_CONFLICT");
+
+    as("guru");
+    expect((await app.inject({ method: "GET", url: "/employees/me/position" })).json().foundation.vision)
+      .toBe("Versi dua");
+  });
+
   it("ORG-017-I13: templat memuat unit dan jabatan dari bagan terbit", async () => {
     as("hc");
     const csv = await app.inject({ method: "GET", url: `${BASE}/template?format=csv&kind=JABATAN` });

@@ -460,10 +460,16 @@ export function AdminOrganizationInformationPage() {
     }
   };
 
+  const cancelImport = () => {
+    setImportFile(null);
+    setImportReport(null);
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
   const archive = async () => {
     setBusy(true);
     try {
-      const data = await archiveRecord(scope, subjectKey);
+      const data = await archiveRecord(scope, subjectKey, record?.version ?? null);
       setRecord(data.record);
       setMessage({ tone: "ok", text: "Ditarik. Pegawai tidak lagi melihat isi ini." });
       if (scope !== "FOUNDATION") void loadList();
@@ -566,37 +572,56 @@ export function AdminOrganizationInformationPage() {
           </div>
         </header>
 
+        {/*
+          UX-FLOW-001: dua langkah, satu layar masing-masing. Langkah "periksa" menggantikan
+          langkah "pilih berkas"; tombol simpan baru ada sesudah hasil pemeriksaan tampil, dan
+          sisa layar ini disembunyikan selama impor berjalan supaya tidak ada yang bertumpuk.
+        */}
         {importFile ? (
           <section className="space-y-3 rounded-2xl border border-border bg-surface p-4" aria-label="Impor berkas">
             <p className="text-sm font-bold text-foreground">Berkas: {importFile.name}</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className={toolButtonClass()} disabled={busy} onClick={() => void runImport(true)}>
-                <Eye className="h-4 w-4" aria-hidden="true" /> Lihat dulu
-              </button>
-              <button
-                type="button"
-                className={toolButtonClass("primary")}
-                disabled={busy || !importReport || importReport.summary.error > 0}
-                onClick={() => void runImport(false)}
-              >
-                <Check className="h-4 w-4" aria-hidden="true" /> Simpan sebagai draf
-              </button>
-              <button
-                type="button"
-                className={toolButtonClass()}
-                onClick={() => { setImportFile(null); setImportReport(null); if (fileRef.current) fileRef.current.value = ""; }}
-              >
-                <X className="h-4 w-4" aria-hidden="true" /> Batal
-              </button>
-            </div>
-            {importReport ? <ImportReportView report={importReport} /> : (
-              <p className="text-xs text-muted-foreground">
-                Tekan "Lihat dulu" untuk memeriksa isi berkas. Tidak ada yang tersimpan sebelum Anda menyetujuinya.
-              </p>
+            {importReport ? (
+              <>
+                <ImportReportView report={importReport} />
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className={toolButtonClass("primary")}
+                    disabled={busy || importReport.summary.error > 0}
+                    onClick={() => void runImport(false)}
+                  >
+                    <Check className="h-4 w-4" aria-hidden="true" /> Simpan sebagai draf
+                  </button>
+                  <button type="button" className={toolButtonClass()} disabled={busy} onClick={cancelImport}>
+                    <X className="h-4 w-4" aria-hidden="true" /> Batal
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  Berkas diperiksa dulu. Tidak ada yang tersimpan sebelum Anda menyetujuinya.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className={toolButtonClass("primary")}
+                    disabled={busy}
+                    onClick={() => void runImport(true)}
+                  >
+                    <Eye className="h-4 w-4" aria-hidden="true" /> Periksa berkas
+                  </button>
+                  <button type="button" className={toolButtonClass()} disabled={busy} onClick={cancelImport}>
+                    <X className="h-4 w-4" aria-hidden="true" /> Batal
+                  </button>
+                </div>
+              </>
             )}
           </section>
         ) : null}
 
+        {importFile ? null : (
+        <>
         <nav className="flex flex-wrap gap-2" aria-label="Jenis informasi">
           {TABS.map((tab) => (
             <button
@@ -822,6 +847,8 @@ export function AdminOrganizationInformationPage() {
             </section>
           )}
         </div>
+        </>
+        )}
       </div>
     </AdminShell>
   );

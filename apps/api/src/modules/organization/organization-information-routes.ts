@@ -58,7 +58,11 @@ const writeBodySchema = z.object({
   changeNote: z.string().trim().max(300).nullable().optional(),
   publish: z.boolean().default(false),
 });
-const archiveBodySchema = z.object({ scope: scopeSchema, subjectKey: z.string().uuid().nullable().optional() });
+const archiveBodySchema = z.object({
+  scope: scopeSchema,
+  subjectKey: z.string().uuid().nullable().optional(),
+  expectedVersion: z.number().int().nonnegative().nullable().optional(),
+});
 const templateQuerySchema = z.object({
   format: z.enum(["xlsx", "csv"]).default("xlsx"),
   kind: z.enum(["YAYASAN", "UNIT", "JABATAN"]).optional(),
@@ -221,7 +225,9 @@ export async function registerOrganizationInformationRoutes(
     const subjectKey = scope === "FOUNDATION" ? null : body.data.subjectKey ?? null;
     if (scope !== "FOUNDATION" && !subjectKey) return invalid(reply, "subjectKey wajib untuk unit dan jabatan.");
     try {
-      const record = await archiveInformation(pool, scope, subjectKey, accountIdOf(principal));
+      const record = await archiveInformation(
+        pool, scope, subjectKey, accountIdOf(principal), body.data.expectedVersion ?? null,
+      );
       return send(reply, 200, { record });
     } catch (error) {
       return handleError(reply, error);

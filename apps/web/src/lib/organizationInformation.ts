@@ -146,8 +146,12 @@ export function saveRecord(input: {
   return request(BASE, { method: "PUT", body: JSON.stringify(input) });
 }
 
-export function archiveRecord(scope: InformationScope, subjectKey: string | null): Promise<{ record: InformationRecord }> {
-  return request(`${BASE}/archive`, { method: "POST", body: JSON.stringify({ scope, subjectKey }) });
+export function archiveRecord(
+  scope: InformationScope, subjectKey: string | null, expectedVersion: number | null,
+): Promise<{ record: InformationRecord }> {
+  return request(`${BASE}/archive`, {
+    method: "POST", body: JSON.stringify({ scope, subjectKey, expectedVersion }),
+  });
 }
 
 export function templateUrl(format: "xlsx" | "csv", kind?: "YAYASAN" | "UNIT" | "JABATAN"): string {

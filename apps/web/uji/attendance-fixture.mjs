@@ -254,8 +254,8 @@ export function attendanceFixture() {
               { sheet: "UNIT", line: 6, subject: null, outcome: "error", errorCode: "SUBJECT_UNKNOWN", message: 'Unit "Unit Karangan" tidak ada pada bagan organisasi, jadi barisnya tidak dipakai.' },
             ],
             subjects: [
-              { sheet: "UNIT", scope: "UNIT", subjectKey: "u4", subject: "SDIT Sabilul Qur'an", action: "DRAFT_OVER_PUBLISHED", note: "Sudah terbit. Impor hanya mengubah draf; yang dibaca pegawai tetap kalimat lama sampai Anda menekan Terbitkan." },
-              { sheet: "UNIT", scope: "UNIT", subjectKey: "u5", subject: "SMPIT Sabilul Qur'an", action: "CREATE_DRAFT", note: "Baru \u2014 masuk sebagai draf." },
+              { sheet: "UNIT", scope: "UNIT", subjectKey: "u4", subject: "SDIT Sabilul Qur'an", action: "DRAFT_OVER_PUBLISHED", note: "Sudah terbit. Impor hanya mengubah draf; yang dibaca pegawai tetap kalimat lama sampai Anda menekan Terbitkan. Draf akan berisi bagian yang ada di berkas saja: visi. Bagian lain yang kini terbit akan hilang begitu draf ini diterbitkan." },
+              { sheet: "UNIT", scope: "UNIT", subjectKey: "u5", subject: "SMPIT Sabilul Qur'an", action: "CREATE_DRAFT", note: "Baru \u2014 masuk sebagai draf. Draf akan berisi bagian yang ada di berkas saja: visi." },
             ],
           });
         }

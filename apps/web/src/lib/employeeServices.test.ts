@@ -44,9 +44,11 @@ describe("employee service catalog", () => {
     // EMP-012 Package 1: every employee sees their own card.
     expect(getEmployeeService("employee-card")?.stage).toBe("available");
     expect(getEmployeeService("employee-card")?.href).toBe("/app/employee-card");
-    // ORG-012 Package 1: every employee sees the committees they are on.
-    expect(getEmployeeService("committees")?.stage).toBe("available");
-    expect(getEmployeeService("committees")?.href).toBe("/app/committees");
+    // ORG-012 D-21 (2027-01-02): committees have no card of their own; they are the last section
+    // of Jabatan Saya, whose card names them.
+    expect(getEmployeeService("committees")).toBeNull();
+    expect(getEmployeeService("my-position")?.featureIds).toContain("ORG-012");
+    expect(getEmployeeService("my-position")?.description).toContain("kepanitiaan");
     // HELP-001 Package 1: every employee reads the help center.
     expect(getEmployeeService("help")?.stage).toBe("available");
     expect(getEmployeeService("help")?.href).toBe("/app/help");

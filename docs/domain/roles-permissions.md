@@ -237,7 +237,7 @@ Migration `0135_committee_permissions.sql`, berscope organisasi (`docs/domain/co
 | `committees.read` | HC Admin (`human_capital_admin`) | daftar, detail, riwayat, rekap keikutsertaan |
 | `committees.manage` | HC Admin (`human_capital_admin`) | mencatat, mengelola anggota, menetapkan (SK), menyelesaikan, membatalkan; pencarian pegawai |
 
-Kepanitiaan Saya tidak membutuhkan permission: aksesnya keanggotaan. Kepanitiaan tidak memberi kewenangan approval apa pun. Super Admin tidak memperoleh `committees.*` lewat kompatibilitas legacy.
+Bagian Kepanitiaan di Jabatan Saya (ORG-012 D-21) tidak membutuhkan permission: aksesnya keanggotaan. Kepanitiaan tidak memberi kewenangan approval apa pun. Super Admin tidak memperoleh `committees.*` lewat kompatibilitas legacy.
 
 Pengurus Yayasan (`foundation_board_viewer`) **tidak** memegang permission payroll apa pun; ORG-003-F dan ORG-010-F melarangnya, dan membukanya membutuhkan ADR tersendiri. Super Admin tidak memperoleh permission payroll lewat kompatibilitas legacy.
 

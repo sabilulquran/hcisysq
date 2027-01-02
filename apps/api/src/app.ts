@@ -75,6 +75,7 @@ import { registerTrainingRoutes } from "./modules/training/routes.js";
 import { registerHelpRoutes } from "./modules/help/routes.js";
 import { registerEmployeeCardRoutes } from "./modules/employee-cards/routes.js";
 import { registerEmployeeDocumentRoutes } from "./modules/employee-documents/routes.js";
+import { registerCommitteeCloser } from "./modules/committees/closer.js";
 import { registerCommitteeRoutes } from "./modules/committees/routes.js";
 import { registerTripRoutes } from "./modules/trips/routes.js";
 import { registerPerformanceRoutes } from "./modules/performance/routes.js";
@@ -315,6 +316,9 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   await registerEmployeeCardRoutes(app, pool, config);
   await registerEmployeeDocumentRoutes(app, pool, config);
   await registerCommitteeRoutes(app, pool, config);
+  // ORG-012 D-20: a committee completes by itself the day after its end date (not in tests),
+  // behind the same switch as the reminder engine below.
+  registerCommitteeCloser(app, pool, config);
   // NOTIF-003 D-01: the reminder engine runs inside this process (not in tests), behind
   // MEETING_RUNNER_ENABLED. The name is kept from CAL-001, which left HCIS on 2027-01-02.
   registerReminderEngine(app, pool, config);

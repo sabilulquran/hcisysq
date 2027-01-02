@@ -110,7 +110,7 @@ Payroll calculation is an HC/admin workspace capability, not an employee launche
 
 - Kinerja / KPI — PERF-001 — discovery.
 - Pelatihan — TRAIN-001 — available (Package 1: jadwal, riwayat, sertifikat, jam pelatihan; LMS daring masih discovery).
-- Kepanitiaan Saya — ORG-012 — available (Package 1: kepanitiaan berjalan dan riwayat, susunan panitia, cetak SK).
+- Kepanitiaan — ORG-012 — available as the last section of Jabatan Saya since 2027-01-02 (D-21; no card and no page of its own): kepanitiaan berjalan dan riwayat, susunan panitia, cetak SK.
 
 ### Layanan Pegawai
 
@@ -183,7 +183,7 @@ the same pop-up and Back closes it. Parameter names that notification links alre
 | Pelatihan `/app/training` | Program sessions and my attendance | `?program=<id>` |
 | Tugas Luar & WFH `/app/attendance/arrangements` | Request detail | `?arrangement=<id>` |
 | Penilaian Kinerja `/app/performance` | Review detail and score form (wide) | `?review=<id>`, `?tab=team` for raters |
-| Kepanitiaan Saya `/app/committees` | Committee line-up and SK (wide) | `?committee=<id>` |
+| Jabatan Saya `/app/my-position`, bagian Kepanitiaan (ORG-012 D-21; `/app/committees` redirects here) | Committee line-up and SK (wide) | `?committee=<id>` |
 | Dokumen Kepegawaian `/app/documents` | Issued letter with Cetak / Simpan PDF (wide) | `?surat=<id>` |
 | Pengumuman `/app/announcements` | Announcement text and confirmation | `?pengumuman=<id>` |
 | Persetujuan `/app/approvals` | Reimbursement claim with receipts, Tolak / Setujui | `?klaim=<stepId>` |

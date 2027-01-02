@@ -116,7 +116,6 @@ import { EmployeeHelpPage } from "@/pages/EmployeeHelpPage";
 import { EmployeeCardPage } from "@/pages/EmployeeCardPage";
 import { PublicCardCheckPage } from "@/pages/PublicCardCheckPage";
 import { PublicRewardVerifyPage } from "@/pages/PublicRewardVerifyPage";
-import { EmployeeCommitteesPage } from "@/pages/EmployeeCommitteesPage";
 import { EmployeeNotificationsPage } from "@/pages/EmployeeNotificationsPage";
 import { EmployeeShiftSwapPage } from "@/pages/EmployeeShiftSwapPage";
 import { EmployeeAttendanceResolutionPage } from "@/pages/EmployeeAttendanceResolutionPage";
@@ -346,12 +345,14 @@ const employeeCardRoute = createRoute({
   component: EmployeeCardPage,
 });
 
-// ORG-012: membership is the access rule; the API answers 404 for anything else (D-15).
+// ORG-012 D-21 (2027-01-02): "Kepanitiaan Saya" became the last section of Jabatan Saya. Old links
+// and notifications (?committee=<id>) keep working and land on that section.
 const employeeCommitteesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/committees",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeCommitteesPage,
+  beforeLoad: ({ location }) => {
+    throw redirect({ href: `/app/my-position${location.searchStr ?? ""}#kepanitiaan`, replace: true });
+  },
 });
 
 const employeeTrainingRoute = createRoute({

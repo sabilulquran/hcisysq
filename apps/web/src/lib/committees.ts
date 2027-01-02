@@ -42,7 +42,8 @@ export interface CommitteeSummary extends CommitteeBase {
 
 export interface CommitteeMember {
   id: string;
-  employeeId: string;
+  /** HC only: the member detail a pegawai reads carries no employee id (D-15, ORG-017 P-02). */
+  employeeId?: string;
   fullName: string;
   employeeNumber?: string;
   employeeStatus?: string;
@@ -105,7 +106,11 @@ export interface CommitteeEvent {
   eventType: string;
   employeeId: string | null;
   reason: string | null;
-  metadata: { name?: string; role?: CommitteeRole; decreeNumber?: string; before?: { role?: CommitteeRole }; after?: { role?: CommitteeRole } };
+  metadata: {
+    name?: string; role?: CommitteeRole; decreeNumber?: string; before?: { role?: CommitteeRole }; after?: { role?: CommitteeRole };
+    /** D-20: completed by the daily closer the day after the end date; no person did it. */
+    automatic?: boolean;
+  };
   occurredAt: string;
   actorName: string | null;
 }
@@ -258,6 +263,26 @@ export const listMyCommittees = (scope: "current" | "history", page = 1) =>
   get<Paged<MyCommittee>>(`/me/committees?scope=${scope}&page=${page}&pageSize=25`);
 export const getMyCommittee = (id: string) => get<CommitteeDetail>(`/me/committees/${id}`);
 
+/** D-21: decides whether "Jabatan Saya" shows its Kepanitiaan section, and feeds its recap line. */
+export interface MyCommitteesOverview {
+  year: number;
+  currentTotal: number;
+  historyTotal: number;
+  /** D-13, for the year above: the same numbers HC reads in Rekap keikutsertaan. */
+  participation: { total: number; asChair: number; asCore: number; ongoing: number };
+}
+export const getMyCommitteesOverview = () => get<MyCommitteesOverview>("/me/committees/overview");
+
+/** "Tahun 2027: 2 kepanitiaan, 1 sebagai Ketua." Null when nothing counts for the year. */
+export function participationLine(overview: MyCommitteesOverview): string | null {
+  const { total, asChair, asCore } = overview.participation;
+  if (total === 0) return null;
+  const parts = [`${total} kepanitiaan`];
+  if (asChair > 0) parts.push(`${asChair} sebagai Ketua`);
+  if (asCore > asChair) parts.push(`${asCore - asChair} sebagai pengurus inti lainnya`);
+  return `Tahun ${overview.year}: ${parts.join(", ")}.`;
+}
+
 // ------------------------------------------------------------------ labels
 
 export const CATEGORY_LABELS: Record<CommitteeCategory, string> = {
@@ -333,6 +358,7 @@ export function describeEvent(event: CommitteeEvent) {
   }
   if (event.eventType.startsWith("committee.member.") && event.metadata.name) return `${label}: ${event.metadata.name}`;
   if (event.eventType === "committee.activated" && event.metadata.decreeNumber) return `${label} (SK ${event.metadata.decreeNumber})`;
+  if (event.eventType === "committee.completed" && event.metadata.automatic) return `${label} otomatis (periode berakhir)`;
   return label;
 }
 

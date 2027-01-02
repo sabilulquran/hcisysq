@@ -176,7 +176,7 @@ describe("ORG-012 route guards", () => {
 
   it("answers 401 without a session", async () => {
     const anonymous = await appFor(null);
-    for (const url of ["/me/committees", "/admin/committees"]) {
+    for (const url of ["/me/committees", "/me/committees/overview", "/admin/committees"]) {
       expect((await anonymous.inject({ method: "GET", url })).statusCode, url).toBe(401);
     }
   });
@@ -209,6 +209,7 @@ describe("ORG-012 route guards", () => {
     for (const principalType of ["SUPER_ADMIN", "FOUNDATION_BOARD"] as const) {
       const other = await appFor({ id: "x", email: "x@example.invalid", principalType });
       expect((await other.inject({ method: "GET", url: "/me/committees" })).statusCode).toBe(403);
+      expect((await other.inject({ method: "GET", url: "/me/committees/overview" })).statusCode).toBe(403);
       expect((await other.inject({ method: "GET", url: "/admin/committees" })).statusCode).toBe(403);
     }
   });

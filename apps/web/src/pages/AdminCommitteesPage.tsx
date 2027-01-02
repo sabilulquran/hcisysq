@@ -278,6 +278,16 @@ function MemberControls({ member, busy, onChange, onEnd }: {
 
 // ------------------------------------------------------------ decree form
 
+/** D-20: HC is told when the committee ends by itself, and what to do if the activity runs on. */
+export function AutoCompleteNote({ endOn }: { endOn: string }) {
+  return (
+    <p className="rounded-xl border border-info-line bg-info-soft p-3 text-sm text-info-ink">
+      Kepanitiaan ini selesai otomatis sehari setelah {formatDate(endOn, true)}. Bila kegiatannya belum usai,
+      perpanjang tanggal selesai lewat Ubah data sebelum tanggal itu lewat.
+    </p>
+  );
+}
+
 export function ActivateForm({ busy, signerOptions, onCancel, onSubmit }: {
   busy: boolean;
   signerOptions: DecreeSignerOption[];
@@ -621,6 +631,7 @@ export function CommitteesTab({ canManage }: { canManage: boolean }) {
                     }} />
                 ) : undefined}
               >
+                {detail.status === "ACTIVE" ? <AutoCompleteNote endOn={detail.endOn} /> : null}
                 {panel.kind === "activate" ? (
                   <ActivateForm busy={busy} signerOptions={detail.decreeSignerOptions ?? []} onCancel={() => setPanel({ kind: "none" })}
                     onSubmit={(decree) => void run(() => activateCommittee(detail.id, { decree, version }),

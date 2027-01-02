@@ -38,6 +38,7 @@ Pekerjaannya dibagi tiga paket:
 | P-09 | **Pratinjau penyetuju** memakai rantai **cuti tahunan** (`leave.annual`, `LINE_AND_UNIT`) sebagai wakil "pengajuan saya disetujui siapa". Alasannya: hampir setiap pegawai pernah mengajukan cuti, dan bentuk rantainya yang paling umum di HCIS. Pengajuan lain tetap menampilkan penyetujunya sendiri sebelum dikirim. | `DRAFT` (asumsi, menunggu koreksi owner) |
 | P-10 | Rantai yang **tidak dapat diselesaikan resolver tidak menjadi pesan galat di layar pegawai**: bagiannya tidak ditampilkan, dan kedudukannya tetap terlihat. Masalah konfigurasi adalah urusan Human Capital (ORG-008 Kesiapan), bukan beban pegawai. | ACCEPTED |
 | P-11 | Membaca kedudukan sendiri **tidak diaudit** (bukan pengungkapan ke orang lain; pola EMP-013 P-08). | ACCEPTED |
+| P-18 | **Kepanitiaan adalah bagian terakhir halaman ini** (keputusan owner 2027-01-02: "Kepanitian saya rasa bisa digabung saja di jabatan saya ... di paling bawah ada section khusus bagi yg terdaftar sebagai panitia"). Aturan dan datanya milik ORG-012 (`committees.md` D-21): halaman ini hanya menempatkannya. Bagian itu memanggil rutenya sendiri (`GET /me/committees/overview`, lalu `/me/committees`), **bukan** `GET /employees/me/position`, sehingga jawaban P-02 tetap sempit dan kepanitiaan tampil juga saat bagan belum terbit. Mengikuti P-04: bagi yang bukan panitia tidak ada judul, tidak ada "belum ada kepanitiaan". Detail satu kepanitiaan terbuka sebagai pop-up dari `?committee=<id>`, parameter yang dipakai tautan notifikasi. | ACCEPTED (owner) |
 | P-12 | Nama rekan satu unit dan bawahan langsung boleh dilihat pegawai. Yang dibagikan hanya **nama dan nama jabatan**, setara dengan papan struktur yang ditempel di kantor. | `DRAFT` (asumsi) |
 
 ## 3. Actor, prasyarat, input, state
@@ -57,6 +58,7 @@ Satu halaman, urut dari atas:
 4. **Uraian jabatan** — tujuan, tanggung jawab, wewenang, dan Hubungan kerja. *Paket 3.*
 5. **Ukuran penilaian** — indikator rubrik yang berlaku beserta bobotnya.
 6. **Pengajuan saya disetujui siapa** — rantai penyetuju, berurutan.
+7. **Kepanitiaan** — kepanitiaan yang menetapkan saya sebagai panitia: rekap tahun berjalan, yang sedang berjalan, dan riwayat. *Hanya dirender bagi yang pernah menjadi panitia (P-18).*
 
 Sakelar **Jalur saya / Seluruh bagan** menyusul pada Paket 2, ketika halaman bagan pegawai ada. Sebelum itu sakelarnya tidak ditampilkan, karena tidak ada tujuan untuk dibuka.
 
@@ -119,6 +121,7 @@ Daftar orang di layar ini dibatasi 50 baris per daftar, dengan jumlah sebenarnya
 | `apps/api/test/org017-my-position.test.ts` | Pembentukan rantai, pemanjatan ke pemimpin unit induk, kursi kosong, Plt, bawahan dan rekan, batas 50, dan bahwa bentuk publik tidak memuat satu pun id. |
 | `apps/api/test/org017-my-position-route.postgres.test.ts` | Route di atas skema sungguhan: 401/403, rantai dari bagan terbit, pegawai tanpa jabatan, tanpa bagan terbit, rubrik bawaan, dan badan jawaban tanpa data pribadi. |
 | `apps/web/src/pages/EmployeeMyPositionPage.test.tsx` | Aturan tampil/sembunyi §4 (tidak ada teks contoh), penanda "Anda" dan atasan, kursi kosong, Plt, kursi pengurus, dan kartu layanan. |
+| `apps/web/src/pages/EmployeeMyPositionPage.test.tsx` (bagian ORG-012) dan `apps/api/test/committees.postgres.test.ts` | P-18: bagian Kepanitiaan tidak dirender bagi yang bukan panitia, riwayat tertutup sampai dibuka, daftar yang gagal mengatakannya; detail anggota tanpa id pegawai. |
 | `apps/api/test/org017-my-chart.test.ts` | Paket 2: bentuk bagan pegawai, penanda diri, batas keras, dan bahwa jawabannya tidak memuat id maupun kunci bagan. |
 | `apps/web/src/lib/organizationChartImage.test.ts` | Paket 2: gambar bagan yang diunduh — teks yang dilarikan, nama yang dipendekkan, satu siku per anak, kursi kosong yang ditandai. |
 | `apps/web/src/components/organization/OrganizationChart.test.tsx` | Paket 2: lebar kartu, siku yang tidak menjulur, pola tree WAI-ARIA, penanda diri, alat yang hanya tampil bila berlaku, dan daftar ponsel yang memakai lipatan yang sama. |

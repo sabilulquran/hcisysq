@@ -470,6 +470,36 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /me/committees/overview:
+    get:
+      tags: [Committees]
+      operationId: getMyCommitteesOverview
+      summary: Counts behind the Kepanitiaan section of Jabatan Saya (D-21); the lists stay on /me/committees
+      responses:
+        '200':
+          description: >-
+            How many committees the caller is on now and was on before (never drafts; the same
+            totals as the two scopes of /me/committees), and the caller's own D-13 recap for the
+            current year, equal to what HC reads in the participation recap.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [year, currentTotal, historyTotal, participation]
+                properties:
+                  year: { type: integer }
+                  currentTotal: { type: integer, minimum: 0 }
+                  historyTotal: { type: integer, minimum: 0 }
+                  participation:
+                    type: object
+                    required: [total, asChair, asCore, ongoing]
+                    properties:
+                      total: { type: integer, minimum: 0 }
+                      asChair: { type: integer, minimum: 0 }
+                      asCore: { type: integer, minimum: 0 }
+                      ongoing: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /me/committees/{id}:
     get:
       tags: [Committees]
@@ -479,7 +509,7 @@ paths:
         - $ref: '#/components/parameters/Id'
       responses:
         '200':
-          description: Committee with line-up (no employee numbers or contacts, D-15) and decree
+          description: Committee with line-up (no employee ids, employee numbers or contacts, D-15) and decree
           content:
             application/json:
               schema:
@@ -488,7 +518,7 @@ paths:
                   - type: object
                     required: [members, myMemberIds]
                     properties:
-                      members: { type: array, items: { $ref: '#/components/schemas/Member' } }
+                      members: { type: array, items: { $ref: '#/components/schemas/MemberForMembers' } }
                       myMemberIds: { type: array, items: { type: string, format: uuid } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -645,6 +675,18 @@ components:
       properties:
         id: { type: string, format: uuid }
         employeeId: { type: string, format: uuid }
+        fullName: { type: string }
+        unitName: { type: [string, 'null'] }
+        role: { $ref: '#/components/schemas/Role' }
+        section: { type: [string, 'null'] }
+        joinedOn: { type: string, format: date }
+        leftOn: { type: [string, 'null'], format: date }
+    MemberForMembers:
+      description: A line-up row as another member reads it (D-15); the employee id stays with HC.
+      type: object
+      required: [id, fullName, unitName, role, section, joinedOn, leftOn]
+      properties:
+        id: { type: string, format: uuid }
         fullName: { type: string }
         unitName: { type: [string, 'null'] }
         role: { $ref: '#/components/schemas/Role' }

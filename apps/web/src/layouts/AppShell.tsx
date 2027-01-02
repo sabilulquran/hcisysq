@@ -7,7 +7,6 @@ import type { AuthSession } from "@/types/hcis";
 import {
   BookOpen,
   CalendarDays,
-  CalendarRange,
   Camera,
   ClipboardCheck,
   Clock3,
@@ -54,7 +53,6 @@ const employeeNavigation: { label: string; href: string; icon: typeof Home; cate
   { label: "Kehadiran", href: "/app/attendance", icon: Clock3, category: "attendance" },
   { label: "Clock In/Out", href: "/app/attendance/clock", icon: Camera, category: "attendance" },
   { label: "Cuti & Izin", href: "/app/leave", icon: CalendarDays, category: "leave" },
-  { label: "Kalender", href: "/app/calendar", icon: CalendarRange, category: "service" },
   { label: "Slip Gaji", href: "/app/payslips", icon: WalletCards, category: "pay" },
   // EMP-013: the full employment profile (was "Data Saya").
   { label: "Profil Saya", href: "/app/profile", icon: UserRoundCog, category: "service" },

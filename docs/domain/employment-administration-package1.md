@@ -737,7 +737,8 @@ Implementation notes (S2B-c, 2026-11-23) — the requester side:
   list, so the next reader can tell a decision from an oversight:
   - *Meetings* (`meetings/routes.ts:478`, `:518`, `:597`): a marked person may still propose,
     create and edit a meeting. Sitting in a meeting with BUMY colleagues is not HCIS managing them,
-    and a calendar entry records no employment fact.
+    and a calendar entry records no employment fact. (CAL-001 and these routes left
+    HCIS on 2027-01-02.)
   - *Mobile clock-in* (`workforce-routes.ts:882`): the same shape as the overtime order above, but
     the stake is one attendance scan rather than a payable record, and the route is already behind
     the `MOBILE_ATTENDANCE_ENABLED` switch. Attendance calculation ignores a marked person's days

@@ -15,7 +15,7 @@ Paket 1 menyediakan **satu mesin pengingat** (tiga belas aturan sejak 2026-11-17
 
 | Janji | Sumber | Paket 1 |
 | --- | --- | --- |
-| Rapat mulai 30 menit lagi | CAL-001 K-15 | **Sudah berjalan** di penjalan CAL-001 (`meetings/runner.ts`); tidak dipindah (D-02). |
+| Rapat mulai 30 menit lagi | CAL-001 K-15 | **Dihapus 2027-01-02** bersama CAL-001 (kalender pindah ke Kerja SQ). |
 | Kontrak / masa percobaan / magang akan berakhir | EMP-005 D-11 (jendela 60 hari) | Aturan `employment.term_ending` |
 | Sertifikat pegawai akan berakhir | EMP-007 §7.5 | Aturan `employee.certificate_expiring` |
 | Persetujuan menunggu (cuti, dinas, pinjaman, reimbursement, tugas luar/WFH/ubah jadwal) | APR-001, NOTIF-003 legacy "leave pending" | Aturan `approval.pending_digest` |
@@ -34,8 +34,8 @@ Paket 1 menyediakan **satu mesin pengingat** (tiga belas aturan sejak 2026-11-17
 
 | # | Keputusan | Status |
 | --- | --- | --- |
-| D-01 | **Penjalan di dalam proses API**, interval 60 detik, sama dengan CAL-001 §9.3, diaktifkan oleh saklar yang sama `MEETING_RUNNER_ENABLED` (mati di kandidat rilis dan di test). Tidak ada cron/systemd di Mi8VPS. | ACCEPTED (mengikuti CAL-001) |
-| D-02 | Pengingat rapat tetap di penjalan CAL-001, karena ia memeriksa ulang keadaan rapat saat menembak dan antrean WhatsApp-nya sudah berjalan. Mesin ini menangani aturan lain. | ACCEPTED |
+| D-01 | **Penjalan di dalam proses API**, interval 60 detik, sama dengan CAL-001 §9.3, diaktifkan oleh saklar `MEETING_RUNNER_ENABLED` (mati di kandidat rilis dan di test; namanya dipertahankan setelah CAL-001 dikeluarkan pada 2027-01-02). Tidak ada cron/systemd di Mi8VPS. | ACCEPTED (mengikuti CAL-001) |
+| D-02 | Pengingat rapat tetap di penjalan CAL-001, karena ia memeriksa ulang keadaan rapat saat menembak dan antrean WhatsApp-nya sudah berjalan. Mesin ini menangani aturan lain. **Tidak berlaku lagi sejak 2027-01-02:** penjalan CAL-001 dan pengingat rapat dihapus. | DIHAPUS |
 | D-03 | **Idempotensi**: satu baris `reminder_occurrences` per `(rule_key, occurrence_key, recipient_account_id)`, unik di basis data. Notifikasi in-app memakai `event_key = reminder.<rule>.<occurrence>` sehingga keunikan NOTIF-004 menjadi penjaga kedua. Dua penjalan bersamaan atau penjalan yang diulang tidak menggandakan apa pun. | ACCEPTED |
 | D-04 | **Jam kirim 06.00–21.00 WIB** untuk pembuatan pengingat dan penyerahan WhatsApp, sama dengan jam kirim `notifikasi` Kirim SQ. Di luar jam itu penjalan tidak membuat pengingat dan tidak menyerahkan pesan. | ACCEPTED (ditetapkan dalam tugas) — **digantikan D-15 (2026-11-18)**: jendelanya kini 04.00–23.00 WIB. Prinsipnya tetap: di luar jendela penjalan diam. |
 | D-05 | Setiap aturan punya **jam tembak WIB** (bawaan 07.00, payroll 08.00). Aturan dijalankan sekali per hari kalender Jakarta pada atau setelah jam tembaknya, dicatat di `reminder_rule_runs`. Bila server mati pada jam tembak, aturan berjalan begitu server hidup di hari yang sama (sebelum akhir jendela kirim, 23.00 sejak D-15). | DRAFT |
@@ -107,7 +107,7 @@ Isi in-app ada di `in_app_notifications` (NOTIF-004). Migrasi 0145 melonggarkan 
 | Kanal | Adapter | Status |
 | --- | --- | --- |
 | In-app | `notifications/service.ts` (`notifyAccount`, `notifyEmployee`), NOTIF-004 | Berjalan di production |
-| WhatsApp | `meetings/whatsapp.ts`: port `WhatsAppSender`, adapter `log` (bawaan, tidak mengirim) dan `kirim` (Kirim SQ di SQ Hub, ADR-0011, token mesin SQ Hub), pembatas penerima K-17 | Dipakai CAL-001 dan NOTIF-003 |
+| WhatsApp | `notifications/whatsapp.ts` (semula `meetings/whatsapp.ts`): port `WhatsAppSender`, adapter `log` (bawaan, tidak mengirim) dan `kirim` (Kirim SQ di SQ Hub, ADR-0011, token mesin SQ Hub), pembatas penerima K-17 | Dipakai NOTIF-003 dan AUTH-003 |
 | Email | Tidak ada | Tidak dibangun (D-10) |
 
 Notifikasi transaksi lain (cuti diputuskan, slip terbit, dll.) tetap in-app saja; menambahkan WhatsApp ke peristiwa tertentu adalah keputusan per fitur, bukan bagian adapter.

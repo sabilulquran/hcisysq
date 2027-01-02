@@ -470,42 +470,6 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
-  /me/committees/meeting-groups:
-    get:
-      tags: [Committees]
-      operationId: listMyCommitteeMeetingGroups
-      summary: Up to 20 ACTIVE committees of the caller, each with its other active members as CAL-001 participant options (D-16)
-      responses:
-        '200':
-          description: Bounded list
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    maxItems: 20
-                    items:
-                      type: object
-                      required: [id, name, members]
-                      properties:
-                        id: { type: string, format: uuid }
-                        name: { type: string }
-                        members:
-                          type: array
-                          items:
-                            type: object
-                            required: [id, name, unitName, hasAccount, hasWhatsApp]
-                            properties:
-                              id: { type: string, format: uuid, description: Employee id }
-                              name: { type: string }
-                              unitName: { type: [string, 'null'] }
-                              hasAccount: { type: boolean }
-                              hasWhatsApp: { type: boolean }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
   /me/committees/{id}:
     get:
       tags: [Committees]

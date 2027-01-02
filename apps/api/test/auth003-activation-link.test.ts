@@ -15,7 +15,7 @@ import {
   WhatsAppRetryableError,
   type WhatsAppMessage,
   type WhatsAppSender,
-} from "../src/modules/meetings/whatsapp.js";
+} from "../src/modules/notifications/whatsapp.js";
 import type { AuthPrincipal } from "../src/modules/auth/service.js";
 
 // AUTH-003-WA. Synthetic accounts and numbers only.

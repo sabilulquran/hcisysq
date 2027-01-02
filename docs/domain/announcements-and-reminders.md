@@ -121,6 +121,6 @@ Yang harus diputuskan sebelum implementasi:
 4. **Penerima**: pegawai ybs, atasan, atau Human Capital.
 5. **Kanal**: in-app saja, atau menunggu NOTIF-001.
 
-Untuk pengingat rapat, kelima pertanyaan dijawab oleh CAL-001 (`meeting-calendar.md` §9.3): penjalan di dalam proses API, satu baris per rapat/pegawai/aturan, H-30 menit, peserta yang tidak berhalangan, in-app dan WhatsApp lewat Kirim SQ. Aturan pengingat lain tetap perlu jawaban sendiri.
+(Pengingat rapat dihapus bersama CAL-001 pada 2027-01-02; kalimat berikut adalah catatan lama.) Untuk pengingat rapat, kelima pertanyaan dijawab oleh CAL-001 (`meeting-calendar.md` §9.3): penjalan di dalam proses API, satu baris per rapat/pegawai/aturan, H-30 menit, peserta yang tidak berhalangan, in-app dan WhatsApp lewat Kirim SQ. Aturan pengingat lain tetap perlu jawaban sendiri.
 
 Kelima pertanyaan dijawab untuk semua aturan di `reminders.md` (NOTIF-003 Paket 1, 2026-11-11): penjalan di proses API di balik saklar CAL-001, idempotensi per aturan/kejadian/penerima, katalog aturan dan ambangnya, penerima per aturan, kanal in-app dan WhatsApp.

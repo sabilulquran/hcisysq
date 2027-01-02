@@ -11,8 +11,8 @@ info:
     Errors use { code, message }.
 
     Related changes in other contracts: the annual-leave preview (leave.openapi.yaml) and the
-    planned-leave preview add `criticalPeriods`; GET /me/calendar
-    (meeting-calendar.openapi.yaml) adds `CalendarCriticalPeriod` items.
+    planned-leave preview add `criticalPeriods`. GET /me/calendar, which also listed the
+    periods, left HCIS with CAL-001 on 2027-01-02.
 paths:
   /admin/leave/critical-periods:
     get:

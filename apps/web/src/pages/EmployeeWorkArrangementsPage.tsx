@@ -385,16 +385,6 @@ export function EmployeeWorkArrangementsPage() {
               <ol className="mt-1 list-decimal pl-5 text-muted-foreground">
                 {preview.approvalChain.map((approver) => <li key={approver.employeeId}>{approver.name} ({approverRoleLabel(approver.sources)})</li>)}
               </ol>
-              {preview.meetings.length > 0 ? (
-                <div className="mt-3 rounded-xl border border-warning-line bg-warning-soft p-2 text-xs text-warning-ink">
-                  <p className="font-semibold">Anda terdaftar di rapat pada tanggal ini:</p>
-                  <ul className="mt-1 list-disc pl-4">
-                    {preview.meetings.map((meeting) => (
-                      <li key={`${meeting.title}-${meeting.startAt}`}>{meeting.title} ({formatClock(meeting.startAt)}–{formatClock(meeting.endAt)})</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
             </div>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
               <button type="button" disabled={busy} onClick={() => goTo("isi")}

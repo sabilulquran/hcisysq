@@ -99,7 +99,8 @@ export const helpTopics: Array<{ topic: HelpTopic; label: string; href: string |
   { topic: "LEAVE", label: "Cuti & izin", href: "/app/leave" },
   { topic: "PAYSLIP", label: "Slip gaji", href: "/app/payslips" },
   { topic: "TRIPS", label: "Perjalanan dinas", href: "/app/trips" },
-  { topic: "CALENDAR", label: "Kalender & rapat", href: "/app/calendar" },
+  // CAL-001 left HCIS on 2027-01-02; the topic stays in the type until its articles are retired.
+  { topic: "CALENDAR", label: "Kalender & rapat", href: null },
   { topic: "TRAINING", label: "Pelatihan", href: "/app/training" },
   { topic: "LOANS", label: "Pinjaman", href: "/app/loans" },
   { topic: "REIMBURSEMENT", label: "Reimbursement", href: "/app/reimbursements" },

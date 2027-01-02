@@ -11,7 +11,7 @@ import type { AuthPrincipal } from "../src/modules/auth/service.js";
 import { registerChecklistRoutes } from "../src/modules/checklists/routes.js";
 import { ChecklistRunner } from "../src/modules/checklists/runner.js";
 import { ChecklistService } from "../src/modules/checklists/service.js";
-import type { WhatsAppSender } from "../src/modules/meetings/whatsapp.js";
+import type { WhatsAppSender } from "../src/modules/notifications/whatsapp.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const allowed = (() => {

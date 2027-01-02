@@ -229,45 +229,6 @@ describe.skipIf(!allowed)("TRAIN-001 training records", () => {
     expect(speakerClash.statusCode).toBe(409);
   });
 
-  it("TRAIN-001-C §7.1: a blocking CAL-001 meeting refuses the session; a confidential one hides its title", async () => {
-    // Before CAL-001 migration 0117 lands, stand in for its two tables with only the columns
-    // TRAIN-001 reads; afterwards the real tables take the same rows.
-    const present = (await client.query<{ present: boolean }>(
-      `SELECT to_regclass('public.meeting_participants') IS NOT NULL AS present`,
-    )).rows[0]!.present;
-    if (!present) {
-      await client.query(`CREATE TABLE meetings (
-        id uuid PRIMARY KEY, organizer_employee_id uuid, title text, start_at timestamptz, end_at timestamptz,
-        status text, confidential boolean, idempotency_key uuid, created_by_account_id uuid)`);
-      await client.query(`CREATE TABLE meeting_participants (
-        meeting_id uuid, employee_id uuid, role text, response text, busy tstzrange, blocks_time boolean)`);
-    }
-    const meeting = async (title: string, confidential: boolean, from: string, to: string) => {
-      const id = randomUUID();
-      await client.query(
-        `INSERT INTO meetings(id, organizer_employee_id, title, start_at, end_at, status, confidential, idempotency_key, created_by_account_id)
-         VALUES ($1,$2,$3,$4,$5,'ACTIVE',$6,$7,$8)`,
-        [id, people.aisyah.employeeId, title, wib(future, from), wib(future, to), confidential, randomUUID(), people.aisyah.accountId],
-      );
-      await client.query(
-        `INSERT INTO meeting_participants(meeting_id, employee_id, role, response, busy, blocks_time)
-         VALUES ($1,$2,'ORGANIZER','ACCEPTED',tstzrange($3::timestamptz,$4::timestamptz,'[)'),true)`,
-        [id, people.aisyah.employeeId, wib(future, from), wib(future, to)],
-      );
-    };
-    await meeting("Rapat Kurikulum", false, "08:00", "09:00");
-    await meeting("Rapat Rahasia", true, "13:00", "14:00");
-
-    const id = await program("Kajian Pegawai");
-    expect((await enroll(id, "aisyah")).statusCode).toBe(200);
-    const open = await session(id, future, "08:30", "10:00");
-    expect(open.statusCode).toBe(409);
-    expect(open.json().conflicts[0]).toMatchObject({ reason: "MEETING_OVERLAP", title: "Rapat Kurikulum" });
-    const secret = await session(id, future, "13:30", "15:00");
-    expect(secret.json().conflicts[0]).toMatchObject({ reason: "MEETING_OVERLAP", title: null });
-    expect((await session(id, future, "09:00", "10:00")).statusCode).toBe(201);
-  });
-
   it("review fixes: program-internal overlap, partial session edit, departed participants, hours of leavers", async () => {
     const id = await program("Orientasi Pegawai Baru");
     const first = await session(id, future, "08:00", "10:00", { location: "Aula" });

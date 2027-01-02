@@ -15,15 +15,15 @@ import type { ApiConfig } from "../../config/env.js";
 import { publicOrigin } from "../auth/csrf.js";
 import type { PersonCustodyReader } from "../employee-assets/aset-sq-client.js";
 import { createPersonCustodyReader } from "../employee-assets/routes.js";
-import { retryDelayMs } from "../meetings/domain.js";
 import {
   createWhatsAppSender,
   normalizeWhatsAppNumber,
+  retryDelayMs,
   whatsappAllowlist,
   WhatsAppRejectedError,
   WhatsAppRetryableError,
   type WhatsAppSender,
-} from "../meetings/whatsapp.js";
+} from "../notifications/whatsapp.js";
 import { jakartaClock } from "../reminders/domain.js";
 import { whatsappText, type ReminderEvent } from "./domain.js";
 import { ChecklistService, runHref, SELF_HREF } from "./service.js";

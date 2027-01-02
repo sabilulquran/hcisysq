@@ -13,7 +13,6 @@ import { AuthService } from "../src/modules/auth/service.js";
 import { registerLeaveCriticalPeriodRoutes } from "../src/modules/leave/critical-period-routes.js";
 import { encodeWorkingWeekdays } from "../src/modules/leave/domain/working-calendar.js";
 import { registerEmployeeLeaveRoutes } from "../src/modules/leave/employee-routes.js";
-import { registerMeetingRoutes } from "../src/modules/meetings/routes.js";
 import { QUARTER_RULE_ONLY, useAnnualLeaveQuotaRules } from "./support/leave-quota-rules.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -203,7 +202,6 @@ describe.skipIf(!allowed)("LEAVE-009 critical periods", () => {
     app = Fastify({ logger: false });
     await registerLeaveCriticalPeriodRoutes(app, transactionPool, config);
     await registerEmployeeLeaveRoutes(app, transactionPool, config);
-    await registerMeetingRoutes(app, transactionPool, config);
   });
 
   afterEach(async () => {
@@ -390,15 +388,5 @@ describe.skipIf(!allowed)("LEAVE-009 critical periods", () => {
       `SELECT count(*)::int AS count FROM leave_request_critical_reviews WHERE status IN ('waiting', 'pending')`,
     );
     expect(open.rows[0]!.count).toBe(0);
-  });
-
-  it("LEAVE-009-J: the calendar shows foundation-wide and own-unit periods only", async () => {
-    await createPeriod({ label: "Ujian Yayasan" });
-    await createPeriod({ label: "PPDB unit sendiri", unitId, startOn: "2099-02-09", endOn: "2099-02-13" });
-    await createPeriod({ label: "PPDB unit lain", unitId: otherUnitId });
-    const calendar = await call("requester", "GET", "/me/calendar?from=2099-02-01&to=2099-02-28");
-    expect(calendar.statusCode, calendar.body).toBe(200);
-    const periods = calendar.json().items.filter((item: { kind: string }) => item.kind === "critical_period");
-    expect(periods.map((item: { label: string }) => item.label)).toEqual(["Ujian Yayasan", "PPDB unit sendiri"]);
   });
 });

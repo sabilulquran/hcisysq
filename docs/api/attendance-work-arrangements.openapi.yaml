@@ -83,7 +83,7 @@ paths:
     post:
       tags: [Work Arrangements]
       operationId: previewWorkArrangement
-      summary: Validate dates and conflicts, resolve the approval chain and list meetings, without storing anything
+      summary: Validate dates and conflicts, resolve the approval chain, without storing anything
       requestBody:
         required: true
         content:
@@ -106,15 +106,6 @@ paths:
                         employeeId: { type: string, format: uuid }
                         name: { type: string }
                         sources: { type: array, items: { type: string } }
-                  meetings:
-                    description: D-08 warning only; meetings never block an arrangement.
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        title: { type: string }
-                        startAt: { type: string, format: date-time }
-                        endAt: { type: string, format: date-time }
                   scheduleChange:
                     oneOf:
                       - type: 'null'

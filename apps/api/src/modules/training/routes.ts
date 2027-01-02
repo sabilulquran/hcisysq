@@ -233,8 +233,8 @@ async function assertNoProgramOverlap(db: Queryable, programId: string, sessionI
 }
 
 /**
- * §7.2: lock every person involved, in id order, before computing availability. CAL-001 locks
- * the same rows, so a meeting and a session for one person cannot both pass the check.
+ * §7.2: lock every person involved, in id order, before computing availability, so two
+ * sessions for one person cannot both pass the check.
  */
 async function lockPeople(db: Queryable, ids: readonly string[], mustBeActive: readonly string[] = ids) {
   const unique = [...new Set(ids)].sort();
@@ -272,27 +272,6 @@ async function loadBusy(db: Queryable, employeeIds: readonly string[], window: I
       employeeId: row.employeeId, reason: "IN_TRAINING", sessionId: row.sessionId, title: row.title,
       startMs: row.startAt.getTime(), endMs: row.endAt.getTime(),
     });
-  }
-  // CAL-001 migration 0117 may not be applied yet; the source turns on by itself once it is.
-  const calendar = await db.query<{ present: boolean }>(
-    `SELECT to_regclass('public.meeting_participants') IS NOT NULL AS present`,
-  );
-  if (calendar.rows[0]?.present) {
-    const meetings = await db.query<{ employeeId: string; title: string; confidential: boolean; startAt: Date; endAt: Date }>(
-      `SELECT participant.employee_id AS "employeeId", meeting.title, meeting.confidential,
-              lower(participant.busy) AS "startAt", upper(participant.busy) AS "endAt"
-         FROM meeting_participants participant
-         JOIN meetings meeting ON meeting.id = participant.meeting_id
-        WHERE participant.blocks_time AND participant.employee_id = ANY($1::uuid[])
-          AND participant.busy && tstzrange($2::timestamptz, $3::timestamptz, '[)')`,
-      [employeeIds, from, to],
-    );
-    for (const row of meetings.rows) {
-      spans.push({
-        employeeId: row.employeeId, reason: "MEETING_OVERLAP", title: row.confidential ? null : row.title,
-        startMs: row.startAt.getTime(), endMs: row.endAt.getTime(),
-      });
-    }
   }
   const firstDate = jakartaDateOf(window.startMs);
   const lastDate = jakartaDateOf(window.endMs - 1);

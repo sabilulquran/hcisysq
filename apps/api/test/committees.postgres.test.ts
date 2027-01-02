@@ -295,12 +295,11 @@ describe.skipIf(!allowed)("ORG-012 committees", () => {
     expect(inactive.json().code).toBe("COMMITTEE_EMPLOYEE_NOT_ACTIVE");
   });
 
-  it("ORG-012-F/J: members see activated committees only; others get 404; meeting groups exclude the caller", async () => {
+  it("ORG-012-F/J: members see activated committees only; others get 404", async () => {
     const committee = await staffed();
     actAs("member");
     expect((await call("GET", `/me/committees/${committee.id}`)).statusCode).toBe(404);
     expect((await call("GET", "/me/committees")).json().items).toEqual([]);
-    expect((await call("GET", "/me/committees/meeting-groups")).json().items).toEqual([]);
 
     await activate(committee.id, { mode: "EXTERNAL", number: "045/SK-KS/SMP/X/2026", date: today });
     actAs("member");
@@ -314,16 +313,10 @@ describe.skipIf(!allowed)("ORG-012 committees", () => {
     expect(detail.members[0].endReason).toBeUndefined();
     expect(detail.myMemberIds).toEqual([committee.member]);
 
-    const groups = (await call("GET", "/me/committees/meeting-groups")).json();
-    expect(groups.items).toHaveLength(1);
-    expect(groups.items[0].members.map((member: { id: string }) => member.id).sort())
-      .toEqual([people.chair.employeeId, people.secretary.employeeId].sort());
-    expect(groups.items[0].members[0]).toMatchObject({ hasAccount: true, hasWhatsApp: true });
-
     actAs("outsider");
     expect((await call("GET", `/me/committees/${committee.id}`)).statusCode).toBe(404);
 
-    // An ended member keeps the committee in history and leaves the meeting group.
+    // An ended member keeps the committee in history.
     actAs("hc", HC);
     const end = await call("POST", `/admin/committees/${committee.id}/members/${committee.member}/end`, {
       version: await version(committee.id), reason: "Pindah tugas ke unit lain",
@@ -332,7 +325,6 @@ describe.skipIf(!allowed)("ORG-012 committees", () => {
     actAs("member");
     expect((await call("GET", "/me/committees?scope=current")).json().items).toEqual([]);
     expect((await call("GET", "/me/committees?scope=history")).json().items).toHaveLength(1);
-    expect((await call("GET", "/me/committees/meeting-groups")).json().items).toEqual([]);
     // D-15: another member never reads why someone's duty ended; HC does.
     actAs("chair");
     const seen = (await call("GET", `/me/committees/${committee.id}`)).json();

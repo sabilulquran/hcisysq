@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { getOidcRuntimeConfig, type ApiConfig } from "../../config/env.js";
 import { pageOffset, pageQuerySchema, pagination } from "../../lib/pagination.js";
-import { createWhatsAppSender, whatsappAllowlist } from "../meetings/whatsapp.js";
+import { createWhatsAppSender, whatsappAllowlist } from "../notifications/whatsapp.js";
 import {
   ActivationInvitationError,
   ActivationInvitationService,

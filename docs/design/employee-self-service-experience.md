@@ -184,7 +184,6 @@ the same pop-up and Back closes it. Parameter names that notification links alre
 | Tugas Luar & WFH `/app/attendance/arrangements` | Request detail | `?arrangement=<id>` |
 | Penilaian Kinerja `/app/performance` | Review detail and score form (wide) | `?review=<id>`, `?tab=team` for raters |
 | Kepanitiaan Saya `/app/committees` | Committee line-up and SK (wide) | `?committee=<id>` |
-| Kalender & Rapat `/app/calendar` | Meeting detail; invitation and edit form in the same pop-up | `?meeting=<id>`, `?meeting=baru` |
 | Dokumen Kepegawaian `/app/documents` | Issued letter with Cetak / Simpan PDF (wide) | `?surat=<id>` |
 | Pengumuman `/app/announcements` | Announcement text and confirmation | `?pengumuman=<id>` |
 | Persetujuan `/app/approvals` | Reimbursement claim with receipts, Tolak / Setujui | `?klaim=<stepId>` |

@@ -17,7 +17,6 @@ import type { CommitteePermission } from "../auth/permissions.js";
 import { AUTH_COOKIE_NAME, AuthService, readCookie, type AuthPrincipal } from "../auth/service.js";
 import { DocumentError, issueDocument, jakartaDate, loadEmployeeFacts, writeDocumentAudit } from "../documents/service.js";
 import { findDirector, findFoundationChair } from "../documents/signer-authority.js";
-import { normalizeWhatsAppNumber } from "../meetings/whatsapp.js";
 import { notifyEmployee } from "../notifications/service.js";
 import {
   activateInput,
@@ -1117,50 +1116,6 @@ export async function registerCommitteeRoutes(
       pool.query<{ total: number }>(`SELECT count(*)::int AS total ${from}`, [me.employeeId]),
     ]);
     return send(reply, 200, { items: items.rows, pagination: pagination(query.data, count.rows[0]?.total ?? 0) });
-  });
-
-  app.get("/me/committees/meeting-groups", async (request, reply) => {
-    const me = await requireEmployee(request, reply);
-    if (!me) return;
-    // D-16: at most 20 active committees, each with its other active members as CAL-001
-    // participant options (name and unit only; no e-mail, phone or employee number).
-    const committees = await pool.query<{ id: string; name: string }>(
-      `SELECT committee.id, committee.name
-         FROM committees committee
-         JOIN committee_members member ON member.committee_id = committee.id
-        WHERE committee.status = 'ACTIVE' AND member.employee_id = $1 AND member.left_on IS NULL
-        ORDER BY committee.start_on DESC, committee.name, committee.id
-        LIMIT 20`,
-      [me.employeeId],
-    );
-    if (!committees.rows.length) return send(reply, 200, { items: [] });
-    const members = await pool.query<{ committeeId: string; id: string; name: string; unitName: string | null;
-      hasAccount: boolean; phone: string | null }>(
-      `SELECT member.committee_id AS "committeeId", employee.id, employee.full_name AS name, unit.name AS "unitName",
-              employee.phone,
-              EXISTS (SELECT 1 FROM accounts account
-                       WHERE account.employee_id = employee.id AND account.principal_type = 'EMPLOYEE'
-                         AND account.status = 'active') AS "hasAccount"
-         FROM committee_members member
-         JOIN employees employee ON employee.id = member.employee_id
-         LEFT JOIN organizational_units unit ON unit.id = employee.organizational_unit_id
-        WHERE member.committee_id = ANY($1::uuid[]) AND member.left_on IS NULL AND employee.id <> $2
-          AND employee.status = 'active' AND employee.removed_at IS NULL
-        ORDER BY employee.full_name, employee.id`,
-      [committees.rows.map((committee) => committee.id), me.employeeId],
-    );
-    return send(reply, 200, {
-      items: committees.rows.map((committee) => ({
-        id: committee.id,
-        name: committee.name,
-        members: members.rows
-          .filter((member) => member.committeeId === committee.id)
-          .map((member) => ({
-            id: member.id, name: member.name, unitName: member.unitName, hasAccount: member.hasAccount,
-            hasWhatsApp: normalizeWhatsAppNumber(member.phone) !== null,
-          })),
-      })),
-    });
   });
 
   app.get("/me/committees/:id", async (request, reply) => {

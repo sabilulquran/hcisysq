@@ -17,7 +17,7 @@ LEAVE-009 membawa perilaku itu ke HCIS baru:
 - pegawai yang mengajukan cuti di masa itu melihat peringatan sebelum mengirim;
 - ~~rantai persetujuan cuti itu disnapshot dengan **satu tahap tinjauan HC tambahan** setelah persetujuan lini~~ (dihapus D-12, 2026-11-18): masa kritis yang cocok **dicatat** pada pengajuan, tanpa tahap tambahan;
 - ~~HC menyetujui atau menolak dari antrean tinjauan masa kritis~~ (dihapus D-12): kepala unit yang menyetujui yang bertanggung jawab;
-- masa kritis tampil di Kalender (CAL-001) supaya pegawai tahu sejak awal.
+- ~~masa kritis tampil di Kalender (CAL-001) supaya pegawai tahu sejak awal~~ — dihapus 2027-01-02 bersama CAL-001 (D-10); pegawai tetap melihat masa kritis di pratinjau pengajuan cuti.
 
 ## 2. Batas
 
@@ -53,7 +53,7 @@ Termasuk:
 | D-07 | ~~Yang memutus tinjauan: akun HC dengan `leave.validate` **dan** `leave.hc.approve`~~ (tidak berlaku sejak D-12; `leave.hc.approve` tetap dipakai Cuti Tanpa Gaji LEAVE-007). Yang mengelola masa kritis: `leave.configuration.manage` (HC Admin), izin yang sama dengan kalender kerja cuti. Tidak ada izin baru dan tidak ada izin yang dicabut. | DRAFT (diperbarui D-12, 2026-11-18) |
 | D-08 | Masa kritis tidak dihapus permanen; dinonaktifkan (dan dapat diaktifkan kembali). Hanya masa kritis aktif yang dipakai saat pengajuan. | DRAFT |
 | D-09 | Panjang satu masa kritis maksimal 120 hari kalender; label wajib (maks. 120 karakter), keterangan opsional (maks. 500 karakter). Tumpang tindih antar masa kritis diperbolehkan. | DRAFT |
-| D-10 | Masa kritis tampil di Kalender (CAL-001) bagi pegawai yang terkena: masa kritis seluruh yayasan dan masa kritis unitnya sendiri. | DRAFT |
+| D-10 | Masa kritis tampil di Kalender (CAL-001) bagi pegawai yang terkena: masa kritis seluruh yayasan dan masa kritis unitnya sendiri. **Dihapus 2027-01-02:** CAL-001 dikeluarkan dari HCIS, jadi kalender itu tidak ada lagi. Pemberitahuan di pratinjau cuti (D-03..D-05) tetap. | DIHAPUS |
 | D-11 | ~~Tidak ada yang meninjau cutinya sendiri. Antrean menyembunyikan pengajuan milik peninjau, dan keputusannya ditolak `403 SELF_REVIEW_FORBIDDEN`~~ (tidak berlaku sejak D-12: tidak ada antrean maupun keputusan tinjauan). Larangan self-approval di rantai lini tetap berlaku lewat APR-001. | Mengikuti APR-001 (tanpa self-approval) |
 | D-12 | **Tahap tinjauan HC masa kritis dihapus** (keputusan owner 2026-11-18, C1 daftar sign-off HC): "tahap approval kan kepala unit yg approve. kalau disetujui dia yg tgg jawab". Yang tetap: HC menetapkan masa kritis untuk yayasan atau unit; peringatan di pratinjau cuti dan di Kalender (CAL-001); masa kritis yang cocok disalin ke `validation_summary.criticalPeriods` pengajuan sehingga tetap terbaca di riwayat dan audit. Yang hilang: tahap tambahan di rantai, antrean `/leave/hc/critical-reviews`, keputusan HC-nya, layar **Cuti Masa Kritis**, dan status "menunggu tinjauan HC". Persetujuan berakhir di rantai lini, persis seperti di luar masa kritis. Tabel `leave_request_critical_reviews` dipertahankan untuk riwayat tinjauan yang sudah terjadi; tidak ada baris baru. | DRAFT (keputusan owner 2026-11-18) |
 
@@ -137,7 +137,7 @@ Kontrak: `docs/api/leave-critical-periods.openapi.yaml`, dirujuk dari `docs/api/
 - ~~`GET /leave/hc/critical-reviews`~~ dan ~~`POST /leave/hc/critical-reviews/{reviewId}/decision`~~ — dihapus D-12 (2026-11-18).
 - Pratinjau Cuti Tahunan dan cuti terencana menambah `criticalPeriods` (tanpa `criticalReviewRequired` sejak D-12).
 - ~~Ringkasan cuti pegawai menambah `criticalReviewStatus` per pengajuan~~ — dihapus D-12.
-- `GET /me/calendar` menambah item `{ kind: "critical_period", id, label, startOn, endOn, unitName }`.
+- ~~`GET /me/calendar` menambah item `{ kind: "critical_period", id, label, startOn, endOn, unitName }`~~ — dihapus 2027-01-02 (D-10).
 
 ## 9. Layar
 

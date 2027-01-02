@@ -749,6 +749,7 @@ Implementation notes (S2B-c, 2026-11-23) — the requester side:
   - *Secretariat letter numbers* (`documents/letter-routes.ts:430`): the number is taken by the
     office holder acting for a unit, not by an employee asking something for themselves, and the
     right to take one comes from an explicit grant (`admin/letters/grants`), not from employment.
+    (DOC-003 and this route left HCIS on 2027-01-02.)
   - *Editing a reimbursement draft that already exists* (`PUT /reimbursements/me/:id`, receipts):
     the draft can no longer be submitted, and taking editing away would leave the person unable to
     tidy or empty it.

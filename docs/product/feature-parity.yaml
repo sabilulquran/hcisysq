@@ -1049,10 +1049,15 @@ features:
       Number format TYPE.SEQ/ISSUER/ROMAN-MONTH/YEAR (LetterNumber.php line 112), sequence
       per type and year, issuer unit or committee, subunit letter codes; only employees
       with an access grant may take numbers.
-    target_status: implemented
-    priority: later
+    target_status: removed
+    priority: none
     risk: medium
     planning_note: >-
+      Removed from HCIS on 2027-01-02 by the product owner ("Kalau mau pindah hapus saja nomor
+      surat"); the foundation letter book belongs to Sekretariat SQ (SEK-001, owner decision
+      2026-11-12). Screens, routes and the DOC-003 export script were deleted; the book was
+      empty in production (0 numbers), the letter_* tables are left in place, and DOC-001
+      numbering of the letters HCIS issues itself is unchanged. Earlier record:
       Found by the 2026-11-02 legacy parity audit. Package 1 ACCEPTED and implemented
       2026-11-11 (docs/domain/outgoing-letter-register.md): the book lives in HCIS (D-01
       DRAFT); letter types with yearly or monthly reset, issuers (yayasan, unit, committee
@@ -1064,7 +1069,7 @@ features:
       Not included: letter files, approval before numbering, legacy CSV import.
     docs:
       - docs/domain/outgoing-letter-register.md
-      - docs/api/letters.openapi.yaml
+      - docs/domain/sekretariat-letter-number-consumer.md
       - docs/product/legacy-parity-audit-2026-11-02.md
       - docs/domain/hr-documents.md
 

@@ -16,7 +16,6 @@ import {
   Fingerprint,
   Flag,
   Grid2X2,
-  Hash,
   History,
   IdCard,
   KeyRound,
@@ -56,7 +55,6 @@ export type AdminNavKey =
   | "data-changes"
   | "decision-documents"
   | "documents"
-  | "letters"
   | "employee-cards"
   | "employee-documents"
   | "organization"
@@ -119,8 +117,6 @@ const navGroups: AdminNavGroup[] = [
       // EMP-014: onboarding, exit clearance and handover checklists; employment.read opens it.
       { key: "checklists", label: "Checklist Kepegawaian", href: "/admin/checklists", icon: ListChecks },
       { key: "documents", label: "Dokumen Kepegawaian", href: "/admin/documents", icon: FileText },
-      // DOC-003: the yayasan outgoing letter book; documents.read opens it.
-      { key: "letters", label: "Buku Nomor Surat", href: "/admin/letters", icon: Hash },
       // EMP-012: shown only to employee_cards.manage holders (canAccessAdminPath).
       { key: "employee-cards", label: "Kartu Pegawai", href: "/admin/employee-cards", icon: IdCard },
       // EMP-011: shown only to employee_documents.read holders (canAccessAdminPath).
@@ -295,7 +291,6 @@ const mobileFallbackShortLabels: Partial<Record<AdminNavKey, string>> = {
   documents: "Dokumen",
   "employee-documents": "Dokumen",
   checklists: "Checklist",
-  letters: "Surat",
   committees: "Panitia",
 };
 

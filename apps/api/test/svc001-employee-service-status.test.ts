@@ -84,6 +84,18 @@ describe("SVC-001 keadaan layanan pegawai", () => {
     expect(rewards?.message).not.toMatch(/CSV|impor/i);
   });
 
+  it("REWARD-001 R-20: pembacaan penghargaan yang gagal tetap menyembunyikannya, tanpa menjatuhkan layanan lain", async () => {
+    const db = {
+      query: async (sql: string) => {
+        if (sql.includes("reward_awards")) throw new Error("basis data tidak menjawab");
+        return { rows: [] };
+      },
+    } as never;
+    const statuses = await employeeServiceStatuses(db, BARE);
+    expect(byKey(statuses, "rewards")?.state).toBe("HIDDEN");
+    expect(byKey(statuses, "trip-advances")?.state).toBe("LOCKED");
+  });
+
   it("REWARD-001 R-20: memunculkannya kembali begitu satu penghargaan terbit, tanpa sumber pun", async () => {
     const statuses = await employeeServiceStatuses(dbWithPerDiem("ACTIVE", { publishedReward: true }), BARE);
     const rewards = byKey(statuses, "rewards");

@@ -37,7 +37,7 @@ export interface EmployeeServiceStatus {
   /** Kunci katalog di `apps/web/src/lib/employeeServices.ts`. */
   key: string;
   state: EmployeeServiceState;
-  /** Kode yang sama dengan yang dijawab rutenya bila tetap dicoba. */
+  /** Kode yang sama dengan yang dijawab rutenya bila tetap dicoba, bila rutenya punya gerbang. */
   code: string;
   /** Untuk pegawai: apa yang belum dapat dilakukan, tanpa menyalahkan dirinya. */
   message: string;
@@ -45,12 +45,21 @@ export interface EmployeeServiceStatus {
   requirement: string;
 }
 
-/** REWARD-001 R-20: penghargaan hanya lahir saat sebuah putaran diterbitkan (§4.3). */
+/**
+ * REWARD-001 R-20: penghargaan hanya lahir saat sebuah putaran diterbitkan (§4.3).
+ *
+ * Bila pembacaannya gagal, jawabannya "belum ada": Penghargaan tetap tersembunyi (gagal tertutup
+ * untuk kartu ini saja) dan keadaan layanan lain tetap terjawab.
+ */
 async function hasPublishedReward(db: Pool): Promise<boolean> {
-  const result = await db.query<{ found: boolean }>(
-    "SELECT EXISTS (SELECT 1 FROM reward_awards) AS found",
-  );
-  return result.rows[0]?.found === true;
+  try {
+    const result = await db.query<{ found: boolean }>(
+      "SELECT EXISTS (SELECT 1 FROM reward_awards) AS found",
+    );
+    return result.rows[0]?.found === true;
+  } catch {
+    return false;
+  }
 }
 
 export async function employeeServiceStatuses(

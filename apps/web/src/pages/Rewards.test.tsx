@@ -208,7 +208,9 @@ describe("REWARD-001 R-20 Penghargaan hidden from employees until the scoreboard
     expect(html).toContain(`href="${QURAN_APP_URL}"`);
     expect(html).not.toMatch(/Riwayat saya|Belum ada penerima/);
     // Tanpa jawaban server, halaman tidak menebak terbuka dan tidak mengarang alasannya.
-    expect(renderToStaticMarkup(<RewardsNotOpen answer={unansweredEmployeeServices} />)).toContain("belum dapat dibuka saat ini");
+    const unknown = renderToStaticMarkup(<RewardsNotOpen answer={unansweredEmployeeServices} />);
+    expect(unknown).toContain("Penghargaan belum dapat dimuat");
+    expect(unknown).not.toContain("Penghargaan belum dibuka");
   });
 
   it("the public certificate check shows validity, name, category and month only", () => {

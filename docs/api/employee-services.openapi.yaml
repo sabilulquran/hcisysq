@@ -54,7 +54,10 @@ paths:
                             every request.
                         code:
                           type: string
-                          description: The same code the service's own route answers when tried.
+                          description: >
+                            The same code the service's own route answers when tried, where that
+                            route has a gate. REWARD_NOT_OPEN_YET is answered here only: the
+                            employee reward routes keep answering with empty lists.
                           examples: [TRIP_PER_DIEM_NOT_ACTIVE, REWARD_NOT_OPEN_YET]
                         message:
                           type: string

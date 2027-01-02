@@ -308,7 +308,8 @@ Aturan yang diperiksa HCIS:
 | Sumber dikonfigurasi | tidak disebut (terbuka) | Kartu dan halaman tampil penuh |
 
 - **Web mengikuti server.** Kartu `rewards` di katalog bertanda `awaitsServer`: ia baru digambar setelah server menjawab, dan tidak digambar bila jawabannya `HIDDEN` atau permintaannya gagal. Layanan lain tetap terbaca terbuka bila permintaan gagal (SVC-001 tidak berubah untuk mereka).
-- **Failure behavior:** bila pembacaan `reward_awards` gagal, `GET /api/me/services` gagal seluruhnya dan kartu Penghargaan tetap tersembunyi (gagal tertutup untuk kartu ini saja).
+- **Failure behavior:** bila pembacaan `reward_awards` gagal, server menganggap belum ada penghargaan terbit dan menjawab `HIDDEN`; keadaan layanan lain tetap terjawab. Bila `GET /api/me/services` sendiri gagal, kartu Penghargaan tetap tersembunyi dan `/app/rewards` menampilkan "Penghargaan belum dapat dimuat" (gagal tertutup untuk kartu ini saja).
+- **Penghargaan yang dicabut tetap dihitung** sebagai "sudah terbit": penerimanya masih melihat riwayatnya dengan keterangan dicabut.
 - **Yang tidak berubah:** layar HC `/admin/rewards` dan seluruh API admin, API pegawai `/api/me/rewards*` (tetap menjawab, isinya kosong), halaman publik verifikasi sertifikat, tabel dan migration, permission, audit, dan menu Al-Qur'an. Tidak ada permission atau audit event baru: ini keadaan tampilan, bukan hak akses.
 - **Notifikasi penerima** (§4.3) menaut ke `/app/rewards`. Notifikasi itu hanya terkirim saat penghargaan terbit, dan pada saat itu syarat muncul kembali sudah terpenuhi.
 - **Akibat yang diterima (DRAFT):** bila HC tetap memakai impor CSV dan menerbitkan satu putaran, menu Penghargaan muncul untuk semua pegawai. Bila sumber dikonfigurasi tetapi belum ada putaran terbit, menu muncul dengan daftar kosong ("Belum ada penerima penghargaan yang diumumkan").

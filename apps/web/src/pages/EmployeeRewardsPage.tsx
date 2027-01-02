@@ -11,6 +11,7 @@ import { employeeShellUser } from "@/lib/employeeIdentity";
 import {
   isEmployeeServiceShown,
   readEmployeeServices,
+  unansweredEmployeeServices,
   type EmployeeServiceAnswer,
 } from "@/lib/employeeServiceStatus";
 import { getEmployeeLeaveSummary, type EmployeeLeaveSummary } from "@/lib/employeeLeave";
@@ -99,8 +100,10 @@ const REWARDS_SERVICE = { key: "rewards", awaitsServer: true } as const;
  * Kalimatnya dari server; tanpa jawaban server, halaman ini tidak menebak bahwa layanannya terbuka.
  */
 export function RewardsNotOpen({ answer }: { answer: EmployeeServiceAnswer }) {
+  // Tanpa jawaban server, halaman ini tidak mengatakan "belum dibuka": ia tidak tahu.
+  const title = answer.answered ? "Penghargaan belum dibuka" : "Penghargaan belum dapat dimuat";
   const message = answer.statuses.rewards?.message
-    ?? "Penghargaan belum dapat dibuka saat ini. Coba lagi beberapa saat lagi.";
+    ?? "Keadaan layanan ini belum dapat dibaca. Muat ulang halaman ini beberapa saat lagi.";
   return (
     <section className="mx-auto max-w-2xl">
       <a href="/app/services" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground">
@@ -108,7 +111,7 @@ export function RewardsNotOpen({ answer }: { answer: EmployeeServiceAnswer }) {
       </a>
       <div className="mt-3 rounded-3xl border border-border/75 bg-surface-raised p-6 shadow-[var(--shadow-soft)] sm:p-8">
         <AwardIcon className="h-8 w-8 text-brand-primary-deep" aria-hidden="true" />
-        <h1 className="mt-4 text-2xl font-bold text-brand-heading">Penghargaan belum dibuka</h1>
+        <h1 className="mt-4 text-2xl font-bold text-brand-heading">{title}</h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">{message}</p>
       </div>
       <QuranLinkCard />
@@ -126,7 +129,9 @@ export function EmployeeRewardsPage() {
   }, []);
   useEffect(() => {
     let mounted = true;
-    void readEmployeeServices().then((result) => { if (mounted) setAnswer(result); });
+    void readEmployeeServices()
+      .then((result) => { if (mounted) setAnswer(result); })
+      .catch(() => { if (mounted) setAnswer(unansweredEmployeeServices); });
     return () => { mounted = false; };
   }, []);
 

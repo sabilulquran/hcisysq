@@ -2,7 +2,7 @@
 
 **Status:** ACCEPTED PRODUCT DIRECTION
 **Decision date:** 2026-09-18
-**Updated:** 2027-01-02 (EMP-014 checklists removed from HCIS on the owner's instruction; the "pegawai baru" task package belongs to Kerja SQ, SQ-Hub ADR-0016) · 2027-01-02 (DOC-003 letter book removed from HCIS; it belongs to Sekretariat SQ, SEK-001) · 2027-01-02 (CAL-001 removed from HCIS on the owner's instruction; the calendar belongs to Kerja SQ, SQ-Hub ADR-0015) · 2026-12-17 (RPT-001 recorded as implemented; it shipped on 2026-11-03 and the entry still read DISCOVERY) · 2026-12-04 (CAL-001 ownership scheduled to move to Kerja SQ, SQ-Hub ADR-0015) · 2026-11-16 (terms aligned to SQ-Hub ADR-0014; recruitment, DOC-003 and CAL-001 notes)
+**Updated:** 2027-01-02 (HELP-001 content aligned with the remaining menus and published) · 2027-01-02 (EMP-014 checklists removed from HCIS on the owner's instruction; the "pegawai baru" task package belongs to Kerja SQ, SQ-Hub ADR-0016) · 2027-01-02 (DOC-003 letter book removed from HCIS; it belongs to Sekretariat SQ, SEK-001) · 2027-01-02 (CAL-001 removed from HCIS on the owner's instruction; the calendar belongs to Kerja SQ, SQ-Hub ADR-0015) · 2026-12-17 (RPT-001 recorded as implemented; it shipped on 2026-11-03 and the entry still read DISCOVERY) · 2026-12-04 (CAL-001 ownership scheduled to move to Kerja SQ, SQ-Hub ADR-0015) · 2026-11-16 (terms aligned to SQ-Hub ADR-0014; recruitment, DOC-003 and CAL-001 notes)
 **Related:** UX-001 and `docs/product/feature-parity.yaml`
 **Reference benchmark:** `docs/product/semarthris-benchmark-2026-09-22.md`
 **Legacy parity audit:** `docs/product/legacy-parity-audit-2026-11-02.md` (legacy features not recorded before are listed below as DISCOVERY)
@@ -184,7 +184,7 @@ Candidate remains distinct from Employee until the accepted hire/activation boun
 ### 9. Reporting and user support
 
 - HR reports and exports — RPT-001. Package 1 is implemented and in production since the release of 2026-11-03 (`docs/domain/hr-reports.md`): five reports — employee list, leave, overtime, business travel and training — paged on screen and exported as CSV or XLSX, under `reports.read.*` / `reports.export.*` scoped to the organization or to a unit. An export never reaches wider than the account may read, takes structured filters only, and is audited; identity and bank numbers are left out. The payroll summary of the legacy report screen is not part of it: PAY-003 owns payroll exports.
-- In-app help center — HELP-001. Package 1 is implemented (`docs/domain/help-center.md`): FAQ and a short guide per service on a fixed topic list, search, HC contacts, and an HC admin screen with revisions and audit history. The initial content ships as drafts for HC to review before publishing. There is no contact form; a form must not grow into general chat, which stays outside HCIS.
+- In-app help center — HELP-001. Package 1 is implemented (`docs/domain/help-center.md`): FAQ and a short guide per service on a fixed topic list, search, HC contacts, and an HC admin screen with revisions and audit history. The initial content ships as drafts for HC to review before publishing; on 2027-01-02 it was aligned with the menus that remain (CALENDAR topic and its articles removed with CAL-001, PROFILE topic added with guides for Profil Saya, Jabatan Saya and Bagan Organisasi, migration `0207`) and published in production on the owner's instruction (`docs/domain/help-center.md` §8.5). There is no contact form; a form must not grow into general chat, which stays outside HCIS.
 
 ## UX presentation
 

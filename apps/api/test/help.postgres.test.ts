@@ -144,9 +144,10 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     expect(row.drafts).toBe(row.total);
     expect(row.revisions).toBe(row.total);
     expect(row.audits).toBe(row.total);
-    // One guide per topic, every topic covered.
+    // Every topic covered, with one guide each; PROFILE holds three (Profil Saya, Jabatan Saya,
+    // Bagan Organisasi, migration 0207).
     expect(row.topics).toBe(HELP_TOPICS.length);
-    expect(row.guides).toBe(HELP_TOPICS.length);
+    expect(row.guides).toBe(HELP_TOPICS.length + 2);
 
     actAs("hc", HC);
     const admin = await app.inject({ method: "GET", url: "/admin/help/articles?status=DRAFT&pageSize=5" });
@@ -176,12 +177,13 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
         WHERE a.id = ANY($1::uuid[])
         ORDER BY a.id`,
       [[
-        "99431555-85a0-56fd-9546-d9d6bbc390e7", "ed9cc0bb-554b-5ea9-8368-7706e32b7984", "35baba2c-65ce-5758-8849-8f6989a58638",
+        // The meeting FAQ (99431555-…) went with CAL-001 in migration 0207.
+        "ed9cc0bb-554b-5ea9-8368-7706e32b7984", "35baba2c-65ce-5758-8849-8f6989a58638",
         "928a0c74-0b29-5415-baf3-a60f52b3b086", "54750e5f-aacd-5103-acc2-5986ba954135", "fad4a383-21b6-58e4-9059-35126b44d2dc",
         "039578d1-10b3-5d5e-8414-2ab0ffd0ed1f",
       ]],
     );
-    expect(corrected.rows).toHaveLength(7);
+    expect(corrected.rows).toHaveLength(6);
     for (const row of corrected.rows) {
       expect(row, row.id).toMatchObject({ version: 1, status: "DRAFT", audits: 1 });
       expect(row.revisionBody, row.id).toBe(row.body);
@@ -191,7 +193,6 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     const bodies = corrected.rows.map((row) => row.body).join(" ");
     expect(bodies).toContain("Lihat & cetak");
     expect(bodies).toContain("Batalkan pengajuan");
-    expect(bodies).toContain("formulir rapat tidak menampilkan pilihan WhatsApp");
   });
 
   it("HELP-001 §8.1: migration 0137 edits a published untouched seed and never overrides HC", async () => {
@@ -200,7 +201,10 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     const changes = [...sql.matchAll(/\('([0-9a-f-]{36})',\n {3}\$help\$([\s\S]*?)\$help\$,\n {3}\$help\$([\s\S]*?)\$help\$,/g)]
       .map((match) => ({ id: match[1]!, old: match[2]!, next: match[3]! }));
     expect(changes).toHaveLength(7);
-    const [published, savedThenPublished, edited, archived] = changes;
+    // The first change is the meeting FAQ, which migration 0207 removed with CAL-001: 0137 now
+    // simply finds no such article.
+    expect(changes[0]!.id).toBe(CALENDAR_0137);
+    const [published, savedThenPublished, edited, archived] = changes.slice(1);
     const hcAccount = accounts.hc!;
     // Back to the 0130 text, then four states HC can leave an article in.
     for (const change of changes) {
@@ -237,7 +241,7 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
       "SELECT article_id, event_type FROM help_audit_events WHERE metadata->>'migration' = '0137' ORDER BY event_type",
     );
     expect(audits.rows.filter((row) => row.event_type === "help.article.edited").map((row) => row.article_id)).toEqual([published!.id]);
-    expect(audits.rows.filter((row) => row.event_type === "help.article.seed_corrected")).toHaveLength(3);
+    expect(audits.rows.filter((row) => row.event_type === "help.article.seed_corrected")).toHaveLength(2);
     expect(byId.get(savedThenPublished!.id)).toMatchObject({ version: 2, body: savedThenPublished!.old });
     expect(byId.get(edited!.id)!.body).toBe(`${edited!.old} Disunting HC.`);
     expect(byId.get(archived!.id)!.body).toBe(archived!.old);
@@ -245,7 +249,7 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     // Re-running finds nothing left to change.
     await client.query(sql);
     const again = await client.query("SELECT 1 FROM help_audit_events WHERE metadata->>'migration' = '0137'");
-    expect(again.rowCount).toBe(4);
+    expect(again.rowCount).toBe(3);
   });
 
   it("LEAVE-012: migration 0195 names 1 January 2027 in the Cuti Tahunan FAQ and never overrides HC", async () => {
@@ -286,6 +290,7 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     "a8dbc441-2de2-50f5-b214-251ebdf67dfb", "4c7fa90b-0f67-56c3-ae00-a03fef434ecf",
     "88620efe-5c47-54d8-8043-3d4c57d82f08", "5d0abedd-9ace-5d61-84ee-755ce119fa25",
   ];
+  const CALENDAR_0137 = "99431555-85a0-56fd-9546-d9d6bbc390e7";
   const NEW_0188 = ["7c3e1a90-5b2d-4f6e-8a11-0188a7e5c045", "7c3e1a90-5b2d-4f6e-8a11-0188a7e5c055"];
 
   async function read0188() {
@@ -305,9 +310,25 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     return { sql, phrases, plain: (text: string) => phrases.reduce((result, [old, next]) => result.replaceAll(old, next), text) };
   }
 
+  /** HELP-001 §8.5: 0207 replaces one sentence in six articles, so it too is applied on top. */
+  async function read0207() {
+    const sql = (await readFile(new URL("../migrations/0207_help_center_remaining_menus.sql", import.meta.url), "utf8"))
+      .replace(/\r\n/g, "\n");
+    const fixes = [...sql.matchAll(
+      /\('([0-9a-f-]{36})',\n {3}\$help\$([^$]*?)\$help\$,\n {3}\$help\$([^$]*?)\$help\$,\n {3}\$help\$([^$]*?)\$help\$\)/g,
+    )].map((match) => ({ id: match[1]!, old: match[2]!, next: match[3]!, note: match[4]! }));
+    const correction = sql.slice(sql.indexOf("WITH changes(id, old_text, new_text, change_note)"));
+    return {
+      sql, fixes, correction,
+      fix: (id: string, text: string) => fixes.filter((entry) => entry.id === id).reduce((result, entry) => result.replace(entry.old, entry.next), text),
+    };
+  }
+
   it("HELP-001 §8.3: migration 0188 follows the running HP attendance flow and stays unreviewed", async () => {
     const { changes } = await read0188();
-    const { plain } = await read0201();
+    const { plain: plain0201 } = await read0201();
+    const { fix } = await read0207();
+    const plain = (text: string, id = "") => fix(id, plain0201(text));
     expect(changes.map((change) => change.id)).toEqual(ATTENDANCE_0188);
     const rows = await client.query<{ id: string; version: number; status: string; origin: string; title: string; body: string; revisionBody: string; revisionTitle: string; audits: number }>(
       `SELECT a.id, a.version, a.status, a.origin, a.title, a.body, r.body AS "revisionBody", r.title AS "revisionTitle",
@@ -331,7 +352,7 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
       expect(row.body, row.id).not.toMatch(/Baca GPS|Persiapan presensi|Klarifikasi saya|Belum lengkap, Terlambat, atau Tidak hadir, paling/);
     }
     for (const change of changes) {
-      expect(byId.get(change.id)!.body).toBe(plain(change.next));
+      expect(byId.get(change.id)!.body).toBe(plain(change.next, change.id));
       expect(byId.get(change.id)!.title).toBe(plain(change.nextTitle));
     }
     const guide = byId.get(ATTENDANCE_0188[0]!)!.body;
@@ -390,6 +411,145 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     expect((await client.query("SELECT 1 FROM help_audit_events WHERE metadata->>'migration' = '0188'")).rowCount).toBe(3);
     expect((await client.query("SELECT 1 FROM help_articles WHERE id = ANY($1::uuid[])", [NEW_0188])).rowCount).toBe(2);
     expect((await client.query("SELECT 1 FROM help_article_revisions WHERE article_id = ANY($1::uuid[])", [NEW_0188])).rowCount).toBe(2);
+  });
+
+  const PROFILE_0207 = [
+    "5ead2c98-b0ca-49f6-82a8-643a8b7c5b7c", "bb255577-8ba6-4309-bb49-86da7a346970", "3f8436b9-6fd1-4a6d-a7bb-6ea05e4eb339",
+  ];
+
+  it("HELP-001 §8.5: migration 0207 removes the CAL-001 articles, adds the PROFILE guides and corrects six sentences", async () => {
+    const { fixes } = await read0207();
+    expect(fixes).toHaveLength(6);
+
+    // CAL-001 left HCIS: no article or revision of the topic is left, the removal is on the audit
+    // trail, and the topic is no longer accepted.
+    const strays = await client.query("SELECT 1 FROM help_articles WHERE NOT (topic = ANY($1::text[]))", [[...HELP_TOPICS]]);
+    expect(strays.rowCount).toBe(0);
+    expect(HELP_TOPICS as readonly string[]).not.toContain("CALENDAR");
+    const removed = await client.query<{ article_id: string; topic: string; reason: string | null }>(
+      `SELECT article_id, metadata->>'topic' AS topic, reason FROM help_audit_events
+        WHERE event_type = 'help.article.removed' AND metadata->>'migration' = '0207'`,
+    );
+    expect(removed.rows).toHaveLength(7);
+    expect(removed.rows.every((row) => row.topic === "CALENDAR" && Boolean(row.reason))).toBe(true);
+    expect(removed.rows.map((row) => row.article_id)).toContain(CALENDAR_0137);
+    expect((await client.query("SELECT 1 FROM help_article_revisions WHERE article_id = ANY($1::uuid[])", [removed.rows.map((row) => row.article_id)])).rowCount).toBe(0);
+    // The history of a removed article stays readable (no FK on purpose).
+    expect((await client.query("SELECT 1 FROM help_audit_events WHERE article_id = $1 AND event_type = 'help.article.created'", [CALENDAR_0137])).rowCount).toBe(1);
+    await client.query("SAVEPOINT calendar_topic");
+    await expect(client.query(
+      `INSERT INTO help_articles (id, kind, topic, title, body, created_by_account_id)
+       VALUES ($1, 'FAQ', 'CALENDAR', 'Artikel topik yang sudah dihapus', 'Topik ini tidak lagi diterima oleh basis data.', $2)`,
+      [randomUUID(), accounts.hc],
+    )).rejects.toMatchObject({ code: "23514" });
+    await client.query("ROLLBACK TO SAVEPOINT calendar_topic");
+
+    // Three guides for the menus that had none, still unreviewed drafts (D-03).
+    const guides = await client.query<{ id: string; kind: string; topic: string; status: string; version: number; origin: string; title: string; body: string; revisionBody: string; audits: number }>(
+      `SELECT a.id, a.kind, a.topic, a.status, a.version, a.origin, a.title, a.body, r.body AS "revisionBody",
+              (SELECT count(*)::int FROM help_audit_events e
+                WHERE e.article_id = a.id AND e.event_type = 'help.article.created' AND e.metadata->>'migration' = '0207') AS audits
+         FROM help_articles a JOIN help_article_revisions r ON r.article_id = a.id AND r.version = 1
+        WHERE a.id = ANY($1::uuid[]) ORDER BY a.sort_order`,
+      [PROFILE_0207],
+    );
+    expect(guides.rows.map((row) => row.title)).toEqual([
+      "Panduan singkat: Profil Saya", "Panduan singkat: Jabatan Saya", "Panduan singkat: Bagan Organisasi",
+    ]);
+    for (const row of guides.rows) {
+      expect(row, row.id).toMatchObject({ kind: "GUIDE", topic: "PROFILE", status: "DRAFT", version: 1, origin: "SEED", audits: 1 });
+      expect(row.revisionBody, row.id).toBe(row.body);
+      expect(row.body, row.id).not.toContain("\r");
+    }
+
+    // Six sentences corrected in place; the drafts stay version 1.
+    const corrected = await client.query<{ id: string; version: number; status: string; body: string; revisionBody: string; audits: number }>(
+      `SELECT a.id, a.version, a.status, a.body, r.body AS "revisionBody",
+              (SELECT count(*)::int FROM help_audit_events e
+                WHERE e.article_id = a.id AND e.event_type = 'help.article.seed_corrected'
+                  AND e.metadata->>'migration' = '0207' AND e.reason IS NOT NULL) AS audits
+         FROM help_articles a JOIN help_article_revisions r ON r.article_id = a.id AND r.version = 1
+        WHERE a.id = ANY($1::uuid[])`,
+      [fixes.map((entry) => entry.id)],
+    );
+    expect(corrected.rows).toHaveLength(6);
+    const byId = new Map(corrected.rows.map((row) => [row.id, row]));
+    for (const entry of fixes) {
+      const row = byId.get(entry.id)!;
+      expect(row, entry.id).toMatchObject({ version: 1, status: "DRAFT", audits: 1 });
+      expect(row.body, entry.id).toContain(entry.next);
+      expect(row.body, entry.id).not.toContain(entry.old);
+      expect(row.revisionBody, entry.id).toBe(row.body);
+    }
+    const all = await client.query<{ title: string; body: string }>("SELECT title, body FROM help_articles WHERE origin = 'SEED'");
+    for (const row of all.rows) {
+      // Nothing still points at a menu that is gone or renamed.
+      expect(`${row.title} ${row.body}`, row.title).not.toMatch(/undangan rapat|menu Data Saya|Kalender & Rapat|Nomor Surat|Tugas Checklist/);
+    }
+    // ATT-011 §10.2a in both places that explain clarification.
+    expect(byId.get("4c7fa90b-0f67-56c3-ae00-a03fef434ecf")!.body).toContain("Hari libur dan tanggal yang tidak ada jadwal kerjanya tidak dapat diklarifikasi");
+    expect(byId.get("a8dbc441-2de2-50f5-b214-251ebdf67dfb")!.body).toContain("Hari libur dan tanggal yang tidak ada jadwal kerjanya tidak dapat diklarifikasi");
+  });
+
+  it("HELP-001 §8.5: migration 0207 edits a published untouched seed, never overrides HC, and re-runs cleanly", async () => {
+    const { sql, fixes, correction } = await read0207();
+    const [published, savedThenPublished, edited, archived] = fixes;
+    // Back to the sentence 0207 replaces, then four states HC can leave an article in.
+    for (const entry of fixes) {
+      await client.query("UPDATE help_articles SET body = replace(body, $3, $2) WHERE id = $1", [entry.id, entry.old, entry.next]);
+    }
+    // A CRLF-stored row still matches.
+    await client.query("UPDATE help_articles SET body = replace(body, E'\\n', E'\\r\\n'), status = 'PUBLISHED', published_at = now() WHERE id = $1", [published!.id]);
+    await client.query("UPDATE help_articles SET status = 'PUBLISHED', published_at = now(), version = 2 WHERE id = $1", [savedThenPublished!.id]);
+    await client.query(
+      `INSERT INTO help_article_revisions(id, article_id, version, kind, topic, title, body, status, actor_account_id)
+       SELECT $2, id, 2, kind, topic, title, body, 'DRAFT', $3 FROM help_articles WHERE id = $1`,
+      [savedThenPublished!.id, randomUUID(), accounts.hc],
+    );
+    await client.query("UPDATE help_articles SET body = body || ' Disunting HC.', version = 2 WHERE id = $1", [edited!.id]);
+    await client.query("UPDATE help_articles SET status = 'ARCHIVED', archived_at = now() WHERE id = $1", [archived!.id]);
+    await client.query("DELETE FROM help_audit_events WHERE metadata->>'migration' = '0207' AND event_type IN ('help.article.seed_corrected', 'help.article.edited')");
+
+    await client.query(correction);
+    const rows = await client.query<{ id: string; version: number; status: string; body: string }>(
+      "SELECT id, version, status, body FROM help_articles WHERE id = ANY($1::uuid[])", [fixes.map((entry) => entry.id)],
+    );
+    const byId = new Map(rows.rows.map((row) => [row.id, row]));
+    // Published and never saved by a person: edited like a save, version + 1, CR stripped.
+    expect(byId.get(published!.id)).toMatchObject({ version: 2, status: "PUBLISHED" });
+    expect(byId.get(published!.id)!.body).toContain(published!.next);
+    expect(byId.get(published!.id)!.body).not.toContain("\r");
+    const revision = await client.query<{ body: string; change_note: string | null; status: string }>(
+      "SELECT body, change_note, status FROM help_article_revisions WHERE article_id = $1 AND version = 2 AND actor_account_id IS NULL",
+      [published!.id],
+    );
+    expect(revision.rows[0]).toMatchObject({ body: byId.get(published!.id)!.body, change_note: published!.note, status: "PUBLISHED" });
+    // Saved by HC, edited by HC, archived by HC: all left alone.
+    expect(byId.get(savedThenPublished!.id)!.body).toContain(savedThenPublished!.old);
+    expect(byId.get(savedThenPublished!.id)!.version).toBe(2);
+    expect(byId.get(edited!.id)!.body).toContain(edited!.old);
+    expect(byId.get(archived!.id)).toMatchObject({ status: "ARCHIVED" });
+    expect(byId.get(archived!.id)!.body).toContain(archived!.old);
+    // The two untouched drafts are corrected in place.
+    for (const entry of fixes.slice(4)) {
+      expect(byId.get(entry.id), entry.id).toMatchObject({ version: 1, status: "DRAFT" });
+      expect(byId.get(entry.id)!.body, entry.id).toContain(entry.next);
+    }
+    const audits = await client.query<{ article_id: string; event_type: string }>(
+      `SELECT article_id, event_type FROM help_audit_events
+        WHERE metadata->>'migration' = '0207' AND event_type IN ('help.article.seed_corrected', 'help.article.edited')`,
+    );
+    expect(audits.rows.filter((row) => row.event_type === "help.article.edited").map((row) => row.article_id)).toEqual([published!.id]);
+    expect(audits.rows.filter((row) => row.event_type === "help.article.seed_corrected").map((row) => row.article_id).sort())
+      .toEqual(fixes.slice(4).map((entry) => entry.id).sort());
+
+    // Re-running the whole migration changes nothing and adds no second copy of anything.
+    const before = await client.query<{ n: number }>("SELECT count(*)::int AS n FROM help_audit_events WHERE metadata->>'migration' = '0207'");
+    await client.query(sql);
+    const after = await client.query<{ n: number }>("SELECT count(*)::int AS n FROM help_audit_events WHERE metadata->>'migration' = '0207'");
+    expect(after.rows[0]!.n).toBe(before.rows[0]!.n);
+    expect((await client.query("SELECT 1 FROM help_articles WHERE id = ANY($1::uuid[])", [PROFILE_0207])).rowCount).toBe(3);
+    expect((await client.query("SELECT 1 FROM help_article_revisions WHERE article_id = ANY($1::uuid[])", [PROFILE_0207])).rowCount).toBe(3);
   });
 
   it("UI-LANG-001: migration 0201 leaves no old screen word in the initial content and stays unreviewed", async () => {

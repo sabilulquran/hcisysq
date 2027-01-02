@@ -3,9 +3,12 @@
 
 import { z } from "zod";
 
-/** D-01: fixed topic list, in reading order. Kept in step with the CHECK in 0130_help_center.sql (0150 added REIMBURSEMENT). */
+/**
+ * D-01: fixed topic list, in reading order. Kept in step with the topic CHECK on help_articles
+ * (0130; 0150 added REIMBURSEMENT; 0207 removed CALENDAR with CAL-001 and added PROFILE).
+ */
 export const HELP_TOPICS = [
-  "GENERAL", "ATTENDANCE", "OVERTIME", "LEAVE", "PAYSLIP", "TRIPS", "CALENDAR",
+  "GENERAL", "PROFILE", "ATTENDANCE", "OVERTIME", "LEAVE", "PAYSLIP", "TRIPS",
   "TRAINING", "LOANS", "REIMBURSEMENT", "ASSETS", "DOCUMENTS", "PERFORMANCE", "APPROVALS",
 ] as const;
 export type HelpTopic = (typeof HELP_TOPICS)[number];

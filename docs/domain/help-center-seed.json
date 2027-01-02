@@ -3,7 +3,7 @@
     "kind": "GUIDE",
     "topic": "GENERAL",
     "title": "Panduan singkat: Memulai HCIS",
-    "body": "HCIS adalah layanan kepegawaian Yayasan Sabilul Qur'an. Di sini Anda dapat melihat kehadiran, mengajukan cuti dan lembur, membaca slip gaji, serta memakai layanan pegawai lainnya. HCIS dibuka lewat browser di HP atau komputer.\n\n1. Buka alamat HCIS (hcis.sabilulquran.or.id) di browser HP atau komputer.\n2. Tekan tombol Masuk dengan Akun SQ, lalu masuk memakai Akun SQ Anda. Akun yang sama juga dipakai untuk SQ Hub dan Aset SQ. Bila Anda masih dalam keadaan masuk di Akun SQ, HCIS biasanya langsung terbuka.\n3. Anda akan tiba di Beranda. Di sini tampil kehadiran hari ini, Akses cepat, kotak Perlu tindakan, dan ringkasan cuti tahunan.\n4. Pakai menu di sisi kiri (komputer) atau di bagian bawah layar (HP: Beranda, Hadir, Cuti, Approval, dan Lainnya). Layanan lain ada di Semua Layanan.\n5. Tekan ikon lonceng di bagian atas untuk membuka Notifikasi.\n6. Untuk keluar, tekan nama atau inisial Anda di kanan atas, lalu pilih Keluar.\n\nSetiap layanan hanya menampilkan data milik Anda sendiri. Keputusan seperti persetujuan cuti tetap dibuat oleh atasan atau HC sesuai alurnya, bukan oleh layar.\n\nBila muncul pesan bahwa akun Anda belum memiliki akses ke HCIS atau sedang tidak aktif, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
+    "body": "HCIS adalah layanan kepegawaian Yayasan Sabilul Qur'an. Di sini Anda dapat melihat kehadiran, mengajukan cuti dan lembur, membaca slip gaji, serta memakai layanan pegawai lainnya. HCIS dibuka lewat browser di HP atau komputer.\n\n1. Buka alamat HCIS (hcis.sabilulquran.or.id) di browser HP atau komputer.\n2. Tekan tombol Masuk dengan Akun SQ, lalu masuk memakai Akun SQ Anda. Akun yang sama juga dipakai untuk SQ Hub dan Aset SQ. Bila Anda masih dalam keadaan masuk di Akun SQ, HCIS biasanya langsung terbuka.\n3. Anda akan tiba di Beranda. Di sini tampil kehadiran hari ini, Akses cepat, kotak Perlu tindakan, dan ringkasan cuti tahunan.\n4. Pakai menu di sisi kiri (komputer) atau di bagian bawah layar (HP: Beranda, Hadir, Cuti, Persetujuan, dan Lainnya). Layanan lain ada di Semua Layanan.\n5. Tekan ikon lonceng di bagian atas untuk membuka Notifikasi.\n6. Untuk keluar, tekan nama atau inisial Anda di kanan atas, lalu pilih Keluar.\n\nSetiap layanan hanya menampilkan data milik Anda sendiri. Keputusan seperti persetujuan cuti tetap dibuat oleh atasan atau HC sesuai alurnya, bukan oleh layar.\n\nBila muncul pesan bahwa akun Anda belum memiliki akses ke HCIS atau sedang tidak aktif, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
     "sortOrder": 10
   },
   {
@@ -38,7 +38,7 @@
     "kind": "FAQ",
     "topic": "GENERAL",
     "title": "Apa isi halaman Notifikasi?",
-    "body": "Notifikasi berisi pemberitahuan yang ditujukan khusus untuk akun Anda, misalnya pengajuan lembur yang sudah diputuskan, tukar shift, perjalanan dinas, pinjaman, surat yang terbit, penilaian kinerja, undangan rapat, dan slip gaji yang baru terbit. Buka dengan menekan ikon lonceng di bagian atas.\n\nTekan Tandai semua dibaca untuk membersihkan tanda belum dibaca. Membaca notifikasi tidak menyetujui apa pun. Saat ini notifikasi hanya tampil di dalam HCIS, belum dikirim lewat email atau WhatsApp.",
+    "body": "Notifikasi berisi pemberitahuan yang ditujukan khusus untuk akun Anda, misalnya pengajuan cuti yang menunggu persetujuan Anda, pengajuan lembur yang sudah diputuskan, tukar shift, perjalanan dinas, pinjaman, surat yang terbit, penilaian kinerja, dan slip gaji yang baru terbit. Buka dengan menekan ikon lonceng di bagian atas.\n\nTekan Tandai semua dibaca untuk membersihkan tanda belum dibaca. Membaca notifikasi tidak menyetujui apa pun. Saat ini notifikasi hanya tampil di dalam HCIS, belum dikirim lewat email atau WhatsApp.",
     "sortOrder": 60
   },
   {
@@ -52,28 +52,49 @@
     "kind": "FAQ",
     "topic": "GENERAL",
     "title": "Bagaimana cara mengubah alamat atau nomor telepon saya di HCIS?",
-    "body": "Buka menu Data Saya, lalu tekan Ajukan perubahan alamat atau Ajukan perubahan kontak. Isi data baru, lalu tekan Kirim usulan. Pada usulan kontak, kotak yang dibiarkan kosong tidak diubah; untuk menghapus email atau telepon, centang pilihan di bawahnya.\n\nUsulan Anda diputuskan oleh HC. Statusnya tampil di daftar Usulan perubahan data saya: Menunggu keputusan, Diterima, Ditolak (beserta alasannya), atau Dibatalkan. Selama masih menunggu, Anda dapat menekan Batalkan usulan.",
+    "body": "Buka menu Profil Saya, lalu tekan Ajukan perubahan alamat atau Ajukan perubahan kontak. Isi data baru, lalu tekan Kirim usulan. Pada usulan kontak, kotak yang dibiarkan kosong tidak diubah; untuk menghapus email atau telepon, centang pilihan di bawahnya.\n\nUsulan Anda diputuskan oleh HC. Statusnya tampil di daftar Usulan perubahan data saya: Menunggu keputusan, Diterima, Ditolak (beserta alasannya), atau Dibatalkan. Selama masih menunggu, Anda dapat menekan Batalkan usulan.",
     "sortOrder": 80
   },
   {
     "kind": "FAQ",
     "topic": "GENERAL",
     "title": "Data lain saya di HCIS salah, misalnya nama, jabatan, atau unit. Bagaimana memperbaikinya?",
-    "body": "Saat ini yang dapat Anda usulkan sendiri lewat Data Saya hanya alamat dan kontak. Data keluarga, pendidikan, keahlian, serta data kepegawaian seperti nama, jabatan, dan unit dicatat oleh HC.\n\nBila ada yang keliru, hubungi Human Capital (HC) melalui kontak di halaman Bantuan dan sebutkan data mana yang perlu diperbaiki beserta bukti pendukungnya.",
+    "body": "Saat ini yang dapat Anda usulkan sendiri lewat Profil Saya hanya alamat dan kontak. Data keluarga, pendidikan, keahlian, serta data kepegawaian seperti nama, jabatan, dan unit dicatat oleh HC.\n\nBila ada yang keliru, hubungi Human Capital (HC) melalui kontak di halaman Bantuan dan sebutkan data mana yang perlu diperbaiki beserta bukti pendukungnya.",
     "sortOrder": 90
+  },
+  {
+    "kind": "GUIDE",
+    "topic": "PROFILE",
+    "title": "Panduan singkat: Profil Saya",
+    "body": "Menu Profil Saya menampilkan data kepegawaian Anda yang tersimpan di HCIS. Halaman ini untuk membaca dan memeriksa; yang dapat Anda usulkan sendiri hanya alamat dan kontak.\n\n1. Buka menu Profil Saya.\n2. Baca bagiannya satu per satu: Informasi utama, Informasi sensitif, Kontak, Kepegawaian, Pendidikan, serta Keahlian & sertifikat.\n3. Pada Informasi sensitif, nomor identitas ditampilkan sebagian saja. Bagian ini hanya dapat dilihat oleh Anda dan petugas HC yang berwenang.\n4. Bila alamat atau kontak berubah, tekan Ajukan perubahan alamat atau Ajukan perubahan kontak, isi data baru, lalu tekan Kirim usulan.\n5. Pantau usulan Anda di daftar Usulan perubahan data saya: Menunggu keputusan, Diterima, Ditolak (beserta alasannya), atau Dibatalkan. Selama masih menunggu, Anda dapat menekan Batalkan usulan.\n\nUsulan Anda diputuskan oleh HC. Data baru berlaku setelah usulan diterima, bukan saat dikirim.\n\nData lain, seperti nama, jabatan, unit, keluarga, pendidikan, dan keahlian, dicatat oleh HC. Bila ada yang keliru, hubungi Human Capital (HC) melalui kontak di halaman Bantuan dan sebutkan data mana yang perlu diperbaiki beserta bukti pendukungnya.",
+    "sortOrder": 10
+  },
+  {
+    "kind": "GUIDE",
+    "topic": "PROFILE",
+    "title": "Panduan singkat: Jabatan Saya",
+    "body": "Menu Jabatan Saya menunjukkan kedudukan Anda di struktur organisasi yayasan: unit Anda, jabatan Anda, siapa atasan Anda, dan siapa yang menyetujui pengajuan Anda. Isinya dibaca dari bagan organisasi yang berlaku hari ini. Halaman ini hanya untuk melihat.\n\n1. Buka menu Jabatan Saya.\n2. Pada Posisi saya di struktur, lihat jalur dari pimpinan tertinggi sampai Anda. Posisi Anda bertanda Anda, dan atasan langsung Anda diberi tanda tersendiri.\n3. Pada Hubungan kerja, lihat Atasan langsung, Langsung di bawah saya, dan Rekan setingkat. Yang tampil hanya nama dan nama jabatan.\n4. Pada Ukuran penilaian, lihat hal-hal yang dinilai pada penilaian kinerja untuk jabatan Anda beserta bobotnya.\n5. Pada Pengajuan saya disetujui siapa, lihat urutan penyetuju untuk pengajuan cuti tahunan Anda. Pengajuan lain menampilkan penyetujunya sendiri sebelum dikirim.\n6. Tekan Seluruh bagan untuk membuka Bagan Organisasi.\n\nBagian Arah yayasan, arah unit, dan Uraian jabatan baru tampil setelah HC mengisi dan menerbitkannya. Bagian yang datanya belum ada memang tidak ditampilkan.\n\nBila Anda belum punya jabatan di bagan, halaman tetap menampilkan unit dan atasan Anda. Bila unit, jabatan, atau atasan yang tampil keliru, hubungi Human Capital (HC) melalui kontak di halaman Bantuan. Struktur organisasi hanya diubah oleh HC.",
+    "sortOrder": 20
+  },
+  {
+    "kind": "GUIDE",
+    "topic": "PROFILE",
+    "title": "Panduan singkat: Bagan Organisasi",
+    "body": "Bagan Organisasi menampilkan seluruh unit dan jabatan yayasan yang berlaku hari ini. Semua pegawai dapat melihatnya. Halaman ini hanya untuk melihat.\n\n1. Buka Semua Layanan, bagian Layanan Pegawai, lalu pilih Bagan Organisasi. Anda juga dapat membukanya dari Jabatan Saya dengan menekan Seluruh bagan.\n2. Tekan Temukan saya untuk langsung menuju unit Anda.\n3. Tekan Jalur saya saja untuk hanya melihat unit Anda dan unit-unit di atasnya. Tekan Seluruh bagan untuk kembali.\n4. Ketik di kotak Cari unit, jabatan, atau nama pejabat untuk mencari.\n5. Tekan Unduh gambar bila Anda perlu menyimpan bagan.\n\nArti tanda di bagan: kotak bergaris utuh adalah jabatan yang terisi, kotak bergaris putus-putus adalah jabatan yang kosong, dan Plt berarti pelaksana tugas. Anggota adalah pegawai yang ditempatkan di unit itu.\n\nBagan hanya memuat nama dan nama jabatan, tidak memuat nomor pegawai atau kontak. Bila tertulis Bagan organisasi belum diterbitkan, HC belum menerbitkan strukturnya. Bila ada yang keliru, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
+    "sortOrder": 30
   },
   {
     "kind": "GUIDE",
     "topic": "ATTENDANCE",
     "title": "Panduan singkat: Kehadiran dan Clock In/Out",
-    "body": "Menu Kehadiran menampilkan status hari ini, jadwal, jam masuk dan keluar yang tercatat, Jadwal saya untuk minggu ini dan minggu depan, Klarifikasi saya, serta Riwayat 30 hari. Catatan dari mesin fingerprint dan dari presensi HP digabung di sini.\n\nCara presensi lewat HP:\n\n1. Buka menu Clock In/Out, atau tekan Buka Clock In / Out di halaman Kehadiran.\n2. Periksa kotak Persiapan presensi. Server harus berstatus siap.\n3. Tekan 1. Baca GPS dan izinkan akses lokasi.\n4. Tekan 2. Buka kamera, izinkan akses kamera, lalu tekan 3. Ambil foto. Periksa pratinjau fotonya.\n5. Tekan Clock in saat datang, atau Clock out saat pulang.\n6. Tunggu pesan bahwa presensi tersimpan, beserta keterangan lokasinya, misalnya di dalam area atau di luar area dan perlu ditinjau.\n\nLokasi hanya dibaca saat Anda menekan Baca GPS; tidak ada pelacakan di latar belakang. Foto adalah bukti presensi, bukan pengenalan wajah, dan disimpan terenkripsi.\n\nPresensi di luar area tetap tersimpan, tetapi ditandai perlu ditinjau HC. Bila pengiriman belum terkonfirmasi karena sinyal putus, tekan Coba ulang pengiriman yang sama; presensi tidak akan tercatat dua kali. Bila jam masuk atau pulang tidak tercatat, ajukan klarifikasi dari Riwayat 30 hari.",
+    "body": "Panduan ini menjelaskan presensi lewat HP: dari mana membukanya, cara mengambil foto, cara memeriksa hasilnya, dan apa yang dilakukan bila ada kendala. Bila unit Anda memakai mesin fingerprint, scan dari mesin dan dari HP tampil bersama di menu Kehadiran.\n\nTempat membuka presensi:\n- Beranda: kartu presensi hari ini menampilkan tombol Clock in, atau Clock out bila Anda sudah clock in. Tombol itu membuka jendela presensi.\n- Menu Clock In/Out (di HP: Lainnya, lalu Clock In/Out), atau tombol Clock In/Out di halaman Kehadiran.\n- Menu Kehadiran (di HP: Hadir) untuk melihat Riwayat, Jadwal, dan Pengajuan.\n\nSebelum mulai:\n1. Buka HCIS di browser HP melalui alamat resminya yang diawali https. Kamera dan lokasi tidak dapat dibuka dari alamat lain.\n2. Aktifkan layanan lokasi (GPS) di HP.\n3. Saat browser meminta izin Kamera dan Lokasi untuk HCIS, pilih Izinkan. Bila pernah menolak, buka pengaturan situs di sebelah alamat HCIS, lalu izinkan Kamera dan Lokasi.\n\nLangkah Clock in:\n1. Tekan Clock in. Lokasi dibaca satu kali saat itu juga; tidak ada pelacakan di latar belakang.\n2. Ambil foto. Kamera depan terbuka dalam bingkai persegi. Posisikan wajah di dalam bingkai, lalu tekan Ambil foto. Bila kamera belum terbuka, tekan Buka kamera.\n3. Atur foto. Geser foto di dalam bingkai, atau perbesar dengan penggeser Perbesar. Yang terlihat di bingkai persegi itulah yang dikirim. Tekan Gunakan foto ini, atau Ambil ulang bila belum sesuai.\n4. Periksa lalu kirim. Layar menampilkan pratinjau akhir, yaitu foto persis yang akan dikirim. Pastikan tertulis Lokasi terbaca beserta perkiraan akurasinya. Bila lokasi belum terbaca, tekan Coba baca lokasi lagi; tombol kirim baru aktif setelah lokasi terbaca. Bila foto belum sesuai, tekan Atur ulang foto.\n5. Bila semuanya sudah sesuai, tekan Kirim clock in satu kali, lalu tunggu layar Presensi terkirim. Keterangannya menyebut hasil pemeriksaan lokasi, misalnya di dalam area kerja, atau di luar area kerja sehingga HC akan meninjau.\n\nFoto adalah bukti presensi, bukan pengenalan wajah, dan disimpan terenkripsi. Foto hanya dapat diambil langsung dari kamera; galeri tidak dapat dipakai.\n\nClock out dan memeriksa Riwayat:\nSetelah clock in tersimpan, tombol utama di Beranda dan di Clock In/Out berubah menjadi Clock out. Langkahnya sama: ambil foto, atur, periksa, lalu tekan Kirim clock out. Setelah itu tekan Lihat riwayat kehadiran, atau buka menu Kehadiran pada tab Riwayat. Scan Anda muncul di Riwayat 30 hari begitu diterima HCIS. Tekan Lihat rincian pada tanggalnya untuk melihat setiap scan beserta sumbernya; scan HP yang perlu dicek bertanda Perlu ditinjau HC.\n\nScan diterima belum sama dengan status resmi:\nJam masuk dan keluar di Riwayat diambil dari scan yang sudah diterima. Status (Hadir, Terlambat, Belum lengkap, Tidak hadir), menit kerja, telat, dan lembur berasal dari perhitungan kehadiran. Presensi HP langsung dihitung saat terkirim, jadi statusnya biasanya langsung tampil. Scan dari mesin fingerprint baru dihitung setelah Human Capital menjalankan perhitungan untuk tanggal itu; sebelum itu barisnya bertanda Belum dihitung. Tanda Ada scan baru berarti angka pada baris itu dihitung sebelum scan terbaru masuk dan dapat berubah setelah HC menghitung ulang. HC juga dapat menghitung ulang tanggal yang statusnya sudah tampil. Tanda-tanda itu bukan berarti presensi gagal, jadi tidak perlu mengirim presensi lagi.\n\nBila jam tidak tercatat atau salah:\nAjukan klarifikasi dari menu Kehadiran. Untuk hari ini: tab Pengajuan, tombol Ajukan untuk hari ini. Untuk hari sebelumnya: tab Riwayat, Lihat rincian pada tanggalnya, lalu Ajukan klarifikasi. Klarifikasi dapat diajukan untuk hari kerja Anda yang berjadwal, dari hari ini sampai 7 hari ke belakang. Hari libur dan tanggal yang tidak ada jadwal kerjanya tidak dapat diklarifikasi. Pilih Justifikasi bila jam yang tercatat sudah benar tetapi ada alasan yang perlu diterima; jam aktual tidak diubah. Pilih Koreksi waktu bila jam salah atau kosong; Anda mengusulkan jam yang benar, dan catatan aslinya tetap disimpan. HC yang memutuskan.\n\nJangan mengirim presensi kedua hanya karena ragu. Periksa Riwayat lebih dulu. Bila layar menampilkan Pengiriman belum terkonfirmasi, tekan Coba ulang pengiriman yang sama; HCIS tidak akan mencatatnya dua kali.",
     "sortOrder": 10
   },
   {
     "kind": "FAQ",
     "topic": "ATTENDANCE",
     "title": "Saya lupa absen masuk atau pulang. Bagaimana memperbaikinya?",
-    "body": "Buka menu Kehadiran, lalu cari tanggalnya di Riwayat 30 hari. Tombol Ajukan klarifikasi muncul untuk tanggal berstatus Belum lengkap, Terlambat, atau Tidak hadir, paling lama 7 hari ke belakang.\n\nPilih Koreksi waktu, pilih alasan (misalnya Jam keluar belum tercatat), isi usulan jam, tulis penjelasan, lalu tekan Kirim klarifikasi. HC yang memutuskan. Statusnya tampil di Klarifikasi saya: Menunggu, Disetujui, atau Ditolak. Selama masih Menunggu, Anda dapat membatalkannya. HC juga dapat mengirim notifikasi yang meminta Anda mengajukan klarifikasi.",
+    "body": "Buka menu Kehadiran. Untuk hari ini, buka tab Pengajuan lalu tekan Ajukan untuk hari ini. Untuk hari sebelumnya, buka tab Riwayat, tekan Lihat rincian pada tanggalnya, lalu tekan Ajukan klarifikasi. Klarifikasi dapat diajukan untuk hari kerja Anda yang berjadwal, dari hari ini sampai 7 hari ke belakang, apa pun status tanggal itu, termasuk hari yang tertulis Hadir. Hari libur dan tanggal yang tidak ada jadwal kerjanya tidak dapat diklarifikasi, jadi tombolnya tidak muncul di sana.\n\nPilih Koreksi waktu, pilih alasan (misalnya Jam keluar belum tercatat), isi usulan jam masuk dan atau jam keluar, tulis penjelasan, lalu tekan Kirim klarifikasi. Bila jam keluar jatuh keesokan harinya, centang Keluar keesokan hari. HC yang memutuskan; bila disetujui, hasil tanggal itu dihitung ulang. Statusnya tampil di tab Pengajuan, bagian Klarifikasi: Menunggu, Disetujui, atau Ditolak. Selama masih Menunggu, Anda dapat menekan Batalkan.\n\nJangan mengirim Clock in atau Clock out baru untuk jam yang sudah lewat. Presensi selalu tercatat pada jam saat dikirim, bukan jam yang Anda maksud.",
     "sortOrder": 20
   },
   {
@@ -87,15 +108,29 @@
     "kind": "FAQ",
     "topic": "ATTENDANCE",
     "title": "Kenapa presensi HP saya ditandai di luar area atau perlu ditinjau?",
-    "body": "Ada tiga kemungkinan: posisi Anda di luar radius lokasi kerja, akurasi GPS kurang baik, atau lokasi kerja belum terhubung ke jadwal Anda. Presensi tetap tersimpan, hanya ditandai agar ditinjau HC.\n\nBila Anda memang bertugas di luar lokasi, ajukan klarifikasi untuk tanggal itu dengan alasan Di luar geofence dan jelaskan tugasnya. Untuk akurasi yang lebih baik, aktifkan layanan lokasi HP dan tekan Baca GPS lagi di tempat terbuka.",
+    "body": "Presensi HP diperiksa terhadap lokasi kerja: lokasi yang dipilih HC pada shift Anda, atau, bila shift tidak memilihnya, lokasi unit Anda dalam struktur organisasi. Presensi ditandai perlu ditinjau bila posisi Anda di luar radius lokasi itu, bila akurasi GPS kurang baik, atau bila lokasi kerja Anda belum terhubung sama sekali. Presensi tetap tersimpan dan tampil di Riwayat dengan tanda Perlu ditinjau HC, jadi tidak perlu dikirim ulang.\n\nLokasi yang dipakai tampil di halaman Clock In/Out, pada Rincian jadwal dan lokasi. Bila tertulis lokasi kerja belum terhubung, itu pengaturan HC, bukan kesalahan Anda. Sampaikan kepada HC agar lokasi kerja Anda dipasang.\n\nBila Anda memang bertugas di luar lokasi, ajukan klarifikasi untuk tanggal itu dengan alasan Di luar geofence dan jelaskan tugasnya. Untuk tugas luar atau WFH, pakai juga menu Tugas Luar & WFH. Untuk akurasi yang lebih baik, aktifkan layanan lokasi HP, pindah ke tempat terbuka, lalu tekan Baca ulang lokasi sebelum mengirim.",
     "sortOrder": 40
   },
   {
     "kind": "FAQ",
     "topic": "ATTENDANCE",
-    "title": "Tombol Clock in atau Clock out tidak bisa ditekan. Kenapa?",
-    "body": "Tombol baru aktif setelah server siap, GPS terbaca, dan foto sudah diambil. Periksa kotak Persiapan presensi untuk melihat mana yang belum siap.\n\nBila izin lokasi atau kamera ditolak, buka pengaturan situs di sebelah alamat HCIS lalu izinkan Lokasi dan Kamera. Bila kamera sedang dipakai aplikasi lain, tutup aplikasi tersebut. Bila server tertulis belum siap, berarti presensi HP sedang tidak dapat dipakai; hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
+    "title": "Apa arti Belum dihitung dan Ada scan baru di Riwayat kehadiran?",
+    "body": "Riwayat 30 hari di menu Kehadiran menampilkan scan yang sudah diterima HCIS, dari mesin maupun dari HP, begitu scan itu masuk. Status (Hadir, Terlambat, Belum lengkap, Tidak hadir), menit kerja, telat, dan lembur berasal dari perhitungan kehadiran. Presensi HP langsung dihitung saat terkirim. Scan dari mesin fingerprint tidak dihitung otomatis: statusnya baru keluar setelah Human Capital menjalankan perhitungan untuk tanggal itu, dan HC dapat menghitung ulang tanggal mana pun.\n\nBelum dihitung berarti scan Anda sudah diterima, tetapi tanggalnya belum dihitung HC. Ada scan baru berarti angka pada baris itu dihitung sebelum scan terbaru masuk, sehingga dapat berubah setelah HC menghitung ulang. Keduanya bukan tanda presensi gagal, jadi jangan mengirim presensi lagi karena tanda ini. Tekan Lihat rincian pada tanggalnya untuk melihat setiap scan yang diterima. Bila setelah dihitung statusnya tetap tidak sesuai, ajukan klarifikasi paling lama 7 hari ke belakang.",
+    "sortOrder": 45
+  },
+  {
+    "kind": "FAQ",
+    "topic": "ATTENDANCE",
+    "title": "Kamera atau lokasi gagal dibuka saat presensi. Apa yang harus saya lakukan?",
+    "body": "Kamera: bila tertulis izin kamera ditolak, buka pengaturan situs di sebelah alamat HCIS lalu izinkan Kamera, periksa juga izin kamera untuk browser di pengaturan HP, lalu tekan Buka kamera. Bila kamera sedang dipakai aplikasi lain, tutup aplikasi itu. Bila layar tertahan di Membuka kamera, tutup jendela presensi, muat ulang halaman, lalu mulai lagi dari Clock in. Foto hanya dapat diambil langsung dari kamera; galeri tidak dapat dipakai.\n\nLokasi: bila tertulis izin lokasi ditolak, izinkan Lokasi pada pengaturan situs HCIS dan aktifkan layanan lokasi HP. Bila lokasi belum ditemukan atau melewati batas waktu, pindah ke tempat dengan sinyal lebih baik lalu tekan Coba baca lokasi lagi. Tombol kirim baru aktif setelah lokasi terbaca.\n\nKamera dan lokasi hanya bekerja di alamat HCIS yang diawali https. Bila halaman menyebut presensi HP belum siap atau penyimpanan foto belum siap, presensi HP sedang tidak dapat dipakai: gunakan mesin absensi bila tersedia, dan hubungi Human Capital (HC) melalui kontak di halaman Bantuan. Bila hari itu Anda tidak dapat presensi sama sekali, ajukan klarifikasi dari menu Kehadiran, paling lama 7 hari ke belakang.",
     "sortOrder": 50
+  },
+  {
+    "kind": "FAQ",
+    "topic": "ATTENDANCE",
+    "title": "Sinyal putus saat mengirim presensi. Apakah saya perlu clock in lagi?",
+    "body": "Bila sinyal putus atau HCIS belum menjawab, layar menampilkan Pengiriman belum terkonfirmasi beserta foto yang tadi dikirim. Tekan Coba ulang pengiriman yang sama. Data yang sama dikirim ulang dengan penanda yang sama, sehingga HCIS tidak akan mencatat presensi dua kali; bila ternyata sudah tercatat, layar menyebut bahwa pengiriman itu sudah tercatat sebelumnya.\n\nPenanda itu hilang bila halaman dimuat ulang atau Anda berganti HP atau browser. Sebelum mengirim lagi, buka menu Kehadiran dan periksa Riwayat, atau Lihat rincian pada tanggal hari ini. Bila scan sudah ada, jangan mengirim lagi. Bila belum ada, barulah kirim presensi baru. Tombol Mulai pengambilan baru juga meminta Anda memeriksa riwayat lebih dulu.",
+    "sortOrder": 55
   },
   {
     "kind": "FAQ",
@@ -157,14 +192,14 @@
     "kind": "GUIDE",
     "topic": "LEAVE",
     "title": "Panduan singkat: Cuti & Izin",
-    "body": "Menu Cuti & Izin dipakai untuk mengajukan cuti, melaporkan kondisi khusus seperti sakit, dan melihat hak cuti tahunan Anda.\n\n1. Buka menu Cuti & Izin.\n2. Pada pertanyaan Apa yang Anda butuhkan, pilih salah satu: Cuti Tahunan, Sakit atau kondisi khusus, atau Keperluan terencana (pernikahan, menikahkan atau khitan anak, Haji wajib, dan Cuti Tanpa Gaji).\n3. Isi tanggal mulai dan selesai, serta keterangan bila perlu.\n4. Lampirkan dokumen pendukung bila diminta (PDF, JPG, atau PNG, maksimal 2 MB).\n5. Tekan Lanjutkan atau Periksa pengajuan, lalu baca ringkasannya, misalnya jumlah hari kerja, sisa hak, dan alur persetujuan.\n6. Tekan Kirim pengajuan atau Kirim laporan.\n7. Pantau statusnya di riwayat pada halaman yang sama.\n\nSiapa yang memproses: Cuti Tahunan disetujui atasan langsung lalu approver unit, kemudian HC diberi tahu. Laporan kondisi khusus diberitahukan kepada atasan, lalu HC memeriksa administrasinya. Keperluan terencana disetujui atasan dan dokumennya diperiksa HC; Cuti Tanpa Gaji juga memerlukan persetujuan HC.\n\nBila HC meminta dokumen tambahan, status berubah menjadi Perlu dilengkapi dan tombol Kirim dokumen muncul. Bila ada yang tidak sesuai, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
+    "body": "Menu Cuti & Izin dipakai untuk mengajukan cuti, melaporkan kondisi khusus seperti sakit, dan melihat hak cuti tahunan Anda.\n\n1. Buka menu Cuti & Izin.\n2. Pada pertanyaan Apa yang Anda butuhkan, pilih salah satu: Cuti Tahunan, Sakit atau kondisi khusus, atau Keperluan terencana (pernikahan, menikahkan atau khitan anak, Haji wajib, dan Cuti Tanpa Gaji).\n3. Isi tanggal mulai dan selesai, serta keterangan bila perlu.\n4. Lampirkan dokumen pendukung bila diminta (PDF, JPG, atau PNG, maksimal 2 MB).\n5. Tekan Lanjutkan, lalu baca ringkasan pada langkah Periksa, misalnya jumlah hari kerja, sisa hak, dan alur persetujuan.\n6. Tekan Kirim pengajuan atau Kirim laporan.\n7. Pantau statusnya di riwayat pada halaman yang sama. Selama Cuti Tahunan atau keperluan terencana masih Dalam persetujuan, Anda dapat menekan Batalkan pengajuan.\n\nSiapa yang memproses: Cuti Tahunan disetujui atasan langsung lalu penyetuju unit, kemudian HC diberi tahu. Laporan kondisi khusus diberitahukan kepada atasan, lalu HC memeriksa administrasinya. Keperluan terencana disetujui atasan dan dokumennya diperiksa HC; Cuti Tanpa Gaji juga memerlukan persetujuan HC.\n\nBila HC meminta dokumen tambahan, status berubah menjadi Perlu dilengkapi dan tombol Kirim dokumen muncul. Bila ada yang tidak sesuai, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
     "sortOrder": 10
   },
   {
     "kind": "FAQ",
     "topic": "LEAVE",
     "title": "Berapa hak cuti tahunan saya?",
-    "body": "Untuk tenaga non-pendidikan, hak cuti tahunan adalah 12 hari kerja per tahun. Pemakaiannya dibatasi per periode kuota. Batas dan periode yang berlaku untuk tanggal cuti Anda selalu tampil di kotak Hak Cuti Tahunan pada menu Cuti & Izin; angka di kotak itulah yang dipakai sistem.\n\nAda dua aturan periode. Aturan lama: paling banyak 3 hari kerja per periode tiga bulan (Januari–Maret, April–Juni, Juli–September, Oktober–Desember). Penggantinya, yang berlaku mulai tanggal yang ditetapkan yayasan: paling banyak 6 hari kerja per semester (Januari–Juni dan Juli–Desember). Yang dipakai adalah aturan yang berlaku pada tanggal cuti, bukan pada tanggal Anda mengajukan, sehingga pengajuan yang sudah dikirim tidak berubah aturannya.\n\nSatu pengajuan harus berada dalam satu periode. Selama aturan semester berlaku, tanggal yang melewati 30 Juni–1 Juli atau pergantian tahun diajukan terpisah. Hak mulai dapat dipakai setelah 12 bulan bekerja; periode sebelum itu tidak berlaku mundur, dan sisa periode tidak otomatis dibawa ke periode berikutnya.\n\nUntuk tenaga pendidikan, hak tahunan dipenuhi lewat Cuti Akhir Semester dan Akhir Tahun Pelajaran sesuai kalender akademik yayasan, bukan lewat pengajuan Cuti Tahunan perorangan. Kelompok Anda tampil di kotak Hak Cuti Tahunan.",
+    "body": "Untuk tenaga non-pendidikan, hak cuti tahunan adalah 12 hari kerja per tahun. Pemakaiannya dibatasi per periode kuota. Batas dan periode yang berlaku untuk tanggal cuti Anda selalu tampil di kotak Hak Cuti Tahunan pada menu Cuti & Izin; angka di kotak itulah yang dipakai sistem.\n\nUntuk cuti yang mulai sejak 1 Juli 2026, pemakaian paling banyak 6 hari kerja per semester (Januari–Juni dan Juli–Desember). Cuti yang mulai sebelum tanggal itu memakai aturan lama: paling banyak 3 hari kerja per periode tiga bulan (Januari–Maret, April–Juni, Juli–September, Oktober–Desember). Yang dipakai adalah aturan yang berlaku pada tanggal cuti, bukan pada tanggal Anda mengajukan, sehingga pengajuan yang sudah dikirim tidak berubah aturannya.\n\nSatu pengajuan harus berada dalam satu periode: tanggal yang melewati 30 Juni–1 Juli atau pergantian tahun diajukan terpisah. Hak mulai dapat dipakai setelah 12 bulan bekerja; periode sebelum itu tidak berlaku mundur, dan sisa periode tidak otomatis dibawa ke periode berikutnya.\n\nUntuk tenaga pendidikan, hak tahunan dipenuhi lewat Cuti Akhir Semester dan Akhir Tahun Pelajaran sesuai kalender akademik yayasan, bukan lewat pengajuan Cuti Tahunan perorangan. Kelompok Anda tampil di kotak Hak Cuti Tahunan.",
     "sortOrder": 20
   },
   {
@@ -192,7 +227,7 @@
     "kind": "FAQ",
     "topic": "LEAVE",
     "title": "Bisakah saya membatalkan cuti yang sudah diajukan?",
-    "body": "Saat ini halaman Cuti & Izin belum menyediakan tombol pembatalan untuk pengajuan yang sudah dikirim.\n\nBila rencana Anda berubah, segera beri tahu atasan Anda dan hubungi Human Capital (HC) melalui kontak di halaman Bantuan agar pengajuan tersebut ditindaklanjuti. Periksa kembali tanggal sebelum menekan Kirim pengajuan untuk menghindari salah tanggal.",
+    "body": "Bisa, selama pengajuan Cuti Tahunan atau keperluan terencana masih Dalam persetujuan, termasuk saat menunggu pemeriksaan HC. Buka menu Cuti & Izin, cari pengajuan di riwayat, tekan Batalkan pengajuan, isi alasan bila perlu, lalu tekan Ya, batalkan. Penyetuju yang sedang menunggu akan diberi tahu, dan jatah cutinya kembali tersedia.\n\nCuti yang sudah disetujui tidak dapat Anda batalkan sendiri. Begitu pula laporan sakit atau kondisi khusus. Untuk keduanya, beri tahu atasan Anda dan hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
     "sortOrder": 60
   },
   {
@@ -213,7 +248,7 @@
     "kind": "FAQ",
     "topic": "PAYSLIP",
     "title": "Kenapa slip gaji bulan ini belum muncul?",
-    "body": "Slip gaji baru tampil setelah HC menerbitkannya. Slip yang masih disiapkan atau diperiksa tidak ditampilkan kepada pegawai. Bila belum ada slip sama sekali, halaman menampilkan tulisan Belum ada slip gaji yang dipublikasikan.\n\nAnda akan menerima notifikasi saat slip baru terbit. Bila sudah lewat dari jadwal biasanya dan slip belum muncul, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
+    "body": "Slip gaji baru tampil setelah HC menerbitkannya. Slip yang masih disiapkan atau diperiksa tidak ditampilkan kepada pegawai. Bila belum ada slip sama sekali, halaman menampilkan tulisan Belum ada slip gaji yang diterbitkan.\n\nAnda akan menerima notifikasi saat slip baru terbit. Bila sudah lewat dari jadwal biasanya dan slip belum muncul, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
     "sortOrder": 20
   },
   {
@@ -248,21 +283,21 @@
     "kind": "GUIDE",
     "topic": "TRIPS",
     "title": "Panduan singkat: Perjalanan Dinas",
-    "body": "Layanan Perjalanan Dinas dipakai untuk mengajukan penugasan ke luar tempat kerja, misalnya rapat di yayasan mitra atau kunjungan sekolah, sampai surat tugas bernomor terbit.\n\n1. Buka Semua Layanan, bagian Layanan Pegawai, lalu pilih Perjalanan Dinas.\n2. Isi Tujuan, tanggal Berangkat dan Kembali, serta Keperluan.\n3. Tekan Periksa penyetuju untuk melihat siapa yang akan menyetujui.\n4. Tekan Kirim pengajuan.\n5. Pantau di daftar Perjalanan saya. Pilih satu perjalanan untuk melihat tahap persetujuan, surat tugas, dan riwayatnya.\n6. Setelah status menjadi Surat tugas terbit, buka detailnya lalu tekan Cetak bila perlu.\n7. Setelah kembali, tekan Tandai selesai dan tulis laporan singkat hasil perjalanan.\n\nAlur status: Menunggu persetujuan, lalu Disetujui, menunggu surat tugas, lalu Surat tugas terbit, dan akhirnya Selesai. Pengajuan juga dapat berstatus Ditolak atau Dibatalkan. Persetujuan diberikan oleh atasan langsung lalu approver unit, kemudian HC menerbitkan surat tugas bernomor.\n\nBiaya perjalanan dan uang muka belum diurus di HCIS. Bila ada yang tidak sesuai, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
+    "body": "Layanan Perjalanan Dinas dipakai untuk mengajukan penugasan ke luar tempat kerja, misalnya rapat di yayasan mitra atau kunjungan sekolah, sampai surat tugas bernomor terbit.\n\n1. Buka Semua Layanan, bagian Layanan Pegawai, lalu pilih Perjalanan Dinas.\n2. Isi Tujuan, tanggal Berangkat dan Kembali, serta Keperluan.\n3. Tekan Periksa penyetuju untuk melihat siapa yang akan menyetujui.\n4. Tekan Kirim pengajuan.\n5. Pantau di daftar Perjalanan saya. Pilih satu perjalanan untuk melihat tahap persetujuan, surat tugas, dan riwayatnya.\n6. Setelah status menjadi Surat tugas terbit, buka detailnya lalu tekan Cetak bila perlu.\n7. Setelah kembali, tekan Tandai selesai dan tulis laporan singkat hasil perjalanan.\n\nAlur status: Menunggu persetujuan, lalu Disetujui, menunggu surat tugas, lalu Surat tugas terbit, dan akhirnya Selesai. Pengajuan juga dapat berstatus Ditolak atau Dibatalkan. Persetujuan diberikan oleh atasan langsung lalu penyetuju unit, kemudian HC menerbitkan surat tugas bernomor.\n\nBiaya perjalanan yang sudah Anda keluarkan diklaim lewat layanan Reimbursement, dan klaimnya dapat ditautkan ke perjalanan ini. Uang muka dan uang harian belum diurus di HCIS. Bila ada yang tidak sesuai, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
     "sortOrder": 10
   },
   {
     "kind": "FAQ",
     "topic": "TRIPS",
     "title": "Siapa yang menyetujui perjalanan dinas saya?",
-    "body": "Saat ini perjalanan dinas disetujui oleh atasan langsung Anda, lalu oleh approver unit. Setelah semua menyetujui, HC menerbitkan surat tugas bernomor. HC tidak menjadi tahap persetujuan.\n\nSebelum mengirim, tekan Periksa penyetuju untuk melihat nama penyetujunya. Bila nama yang muncul tidak tepat, hubungi Human Capital (HC) melalui kontak di halaman Bantuan sebelum mengirim pengajuan.",
+    "body": "Saat ini perjalanan dinas disetujui oleh atasan langsung Anda, lalu oleh penyetuju unit. Setelah semua menyetujui, HC menerbitkan surat tugas bernomor. HC tidak menjadi tahap persetujuan.\n\nSebelum mengirim, tekan Periksa penyetuju untuk melihat nama penyetujunya. Bila nama yang muncul tidak tepat, hubungi Human Capital (HC) melalui kontak di halaman Bantuan sebelum mengirim pengajuan.",
     "sortOrder": 20
   },
   {
     "kind": "FAQ",
     "topic": "TRIPS",
     "title": "Apakah biaya perjalanan, uang harian, atau uang muka bisa diajukan di HCIS?",
-    "body": "Belum. Layanan Perjalanan Dinas di HCIS saat ini hanya mengurus pengajuan, persetujuan, surat tugas, dan laporan selesai. HCIS tidak mencatat atau menghitung biaya, uang harian, akomodasi, tiket, maupun uang muka.\n\nUntuk urusan biaya perjalanan, ikuti ketentuan yang berlaku di yayasan atau hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
+    "body": "Sebagian. Biaya yang sudah Anda keluarkan, misalnya tiket, transport, penginapan, atau konsumsi selama perjalanan, sekarang diklaim lewat layanan Reimbursement. Saat menyusun klaim, pilih perjalanan dinasnya di kolom Perjalanan dinas, lalu unggah bukti pembayarannya. Perjalanan yang dapat dipilih adalah perjalanan Anda yang sudah disetujui, surat tugasnya sudah terbit, atau sudah selesai.\n\nUang muka sebelum berangkat dan uang harian belum diurus di HCIS. Untuk keduanya, ikuti ketentuan yang berlaku di yayasan atau hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
     "sortOrder": 30
   },
   {
@@ -285,55 +320,6 @@
     "title": "Saya berangkat bersama rombongan. Apakah cukup satu pengajuan?",
     "body": "Tidak. Satu pengajuan hanya untuk satu pegawai, dan diajukan oleh pegawai itu sendiri. Setiap anggota rombongan mengajukan perjalanan dinasnya masing-masing.\n\nDengan begitu, setiap anggota mendapat persetujuan dan surat tugas sendiri.",
     "sortOrder": 60
-  },
-  {
-    "kind": "GUIDE",
-    "topic": "CALENDAR",
-    "title": "Panduan singkat: Kalender & Rapat",
-    "body": "Menu Kalender menampilkan rapat yayasan, cuti dan perjalanan dinas Anda, serta hari libur dalam satu kalender bulanan. Anda juga dapat mengundang rekan ke rapat, dan HCIS menolak undangan yang membuat jadwal peserta bentrok.\n\n1. Buka menu Kalender. Tab Kalender menampilkan satu bulan; tab Rapat saya menampilkan rapat Akan datang dan Lewat.\n2. Untuk membuat rapat, tekan Buat rapat atau tekan tanggal pada kalender.\n3. Isi judul, waktu mulai dan selesai, lokasi, peserta (cari namanya), dan keterangan. Centang Rahasia bila rapat tidak boleh terlihat rinciannya oleh pegawai lain.\n4. Tekan Kirim undangan. Peserta menerima notifikasi di HCIS.\n5. Bila Anda diundang, buka rapatnya lalu jawab Hadir atau Berhalangan.\n\nUndangan ditolak bila jadwal salah satu peserta bentrok dengan rapat lain, cuti yang sudah disetujui, atau perjalanan dinas yang sudah disetujui. Cuti atau perjalanan yang masih diproses hanya memunculkan peringatan. Pengingat dikirim di HCIS 30 menit sebelum rapat dimulai.\n\nRapat hanya dapat diubah atau dibatalkan oleh penyelenggaranya. Bila ada kendala, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
-    "sortOrder": 10
-  },
-  {
-    "kind": "FAQ",
-    "topic": "CALENDAR",
-    "title": "Kenapa undangan rapat saya ditolak karena bentrok?",
-    "body": "HCIS menolak undangan bila pada jam itu ada peserta yang sudah terjadwal di rapat lain, sedang cuti yang sudah disetujui, atau sedang perjalanan dinas yang sudah disetujui. Pesan di layar menyebutkan siapa yang bentrok.\n\nPilih waktu lain atau keluarkan peserta tersebut. Tidak ada tombol untuk memaksa. Cuti atau perjalanan yang masih diproses tidak menolak undangan, tetapi memunculkan peringatan.",
-    "sortOrder": 20
-  },
-  {
-    "kind": "FAQ",
-    "topic": "CALENDAR",
-    "title": "Bagaimana cara menjawab undangan rapat?",
-    "body": "Buka menu Kalender, pilih rapatnya (atau buka dari notifikasi), lalu tekan Hadir atau Berhalangan. Saat memilih Berhalangan, Anda boleh menulis alasan.\n\nJawaban Berhalangan membebaskan waktu Anda sehingga dapat dipakai untuk rapat lain, dan penyelenggara diberi tahu. Anda dapat mengubah jawaban kembali menjadi Hadir selama waktunya belum terpakai rapat lain.",
-    "sortOrder": 30
-  },
-  {
-    "kind": "FAQ",
-    "topic": "CALENDAR",
-    "title": "Apakah semua pegawai bisa melihat rapat saya?",
-    "body": "Rapat tampil di kalender semua pegawai, tetapi pegawai yang bukan peserta hanya melihat judul, jam, lokasi, dan nama penyelenggara. Daftar peserta dan keterangan hanya terlihat oleh peserta.\n\nBila penyelenggara mencentang Rahasia, pegawai yang bukan peserta hanya melihat tulisan Sibuk tanpa judul, lokasi, dan penyelenggara.",
-    "sortOrder": 40
-  },
-  {
-    "kind": "FAQ",
-    "topic": "CALENDAR",
-    "title": "Bagaimana cara mengubah atau membatalkan rapat?",
-    "body": "Hanya penyelenggara yang dapat mengubah atau membatalkan rapat. Perubahan hanya bisa dilakukan sebelum rapat dimulai. Bila waktunya diubah, jawaban semua peserta kembali menjadi Belum menjawab dan mereka diberi tahu.\n\nUntuk membatalkan, buka rapatnya lalu tekan Batalkan rapat dan tulis alasan (5 sampai 500 karakter). Semua peserta akan diberi tahu.",
-    "sortOrder": 50
-  },
-  {
-    "kind": "FAQ",
-    "topic": "CALENDAR",
-    "title": "Apakah undangan dan pengingat rapat dikirim lewat WhatsApp?",
-    "body": "Saat ini undangan, perubahan, pembatalan, dan pengingat rapat sampai lewat Notifikasi di HCIS. Pengingat dikirim 30 menit sebelum rapat dimulai kepada penyelenggara dan peserta yang tidak berhalangan.\n\nPengiriman lewat WhatsApp dari HCIS belum aktif, walaupun pilihannya sudah tampil di formulir rapat. Jadi, pastikan Anda rutin membuka Notifikasi.",
-    "sortOrder": 60
-  },
-  {
-    "kind": "FAQ",
-    "topic": "CALENDAR",
-    "title": "Apakah saya bisa memesan ruang rapat lewat HCIS?",
-    "body": "Belum. HCIS tidak menyediakan pemesanan ruang rapat. Lokasi rapat diisi sebagai teks biasa, misalnya nama ruangan atau tautan rapat daring.\n\nPastikan ketersediaan ruangan dengan pengelola ruangan di unit Anda sebelum mengirim undangan.",
-    "sortOrder": 70
   },
   {
     "kind": "GUIDE",
@@ -381,7 +367,7 @@
     "kind": "GUIDE",
     "topic": "LOANS",
     "title": "Panduan singkat: Pinjaman",
-    "body": "Layanan Pinjaman dipakai untuk mengajukan pinjaman tanpa bunga, lalu memantau persetujuan, jadwal cicilan, pembayaran, dan sisa pinjaman.\n\n1. Buka Semua Layanan, bagian Keuangan Saya, lalu pilih Pinjaman.\n2. Isi Pokok pinjaman (hanya angka dan titik ribuan, tanpa koma), pilih Lama cicilan (3, 6, atau 12 bulan), dan tulis Keperluan.\n3. Tekan Lihat cicilan dan penyetuju untuk melihat perkiraan cicilan dan siapa yang akan menyetujui.\n4. Tekan Kirim pengajuan.\n5. Pantau di daftar Pinjaman saya. Pilih pinjaman untuk melihat persetujuan, jadwal cicilan, pembayaran, dan riwayatnya.\n\nAlur status: Menunggu persetujuan, lalu Disetujui, menunggu pencairan, lalu Berjalan setelah dicairkan, dan Lunas setelah semua terbayar. Pengajuan juga dapat Ditolak atau Dibatalkan.\n\nPinjaman disetujui oleh atasan langsung lalu approver unit. Setelah itu Keuangan mencairkan dana dan menetapkan jadwal cicilan. Cicilan tidak dipotong otomatis dari gaji; Keuangan mencatat setiap pembayaran di HCIS.\n\nBila ada yang tidak sesuai, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
+    "body": "Layanan Pinjaman dipakai untuk mengajukan pinjaman tanpa bunga, lalu memantau persetujuan, jadwal cicilan, pembayaran, dan sisa pinjaman.\n\n1. Buka Semua Layanan, bagian Keuangan Saya, lalu pilih Pinjaman.\n2. Isi Pokok pinjaman (hanya angka dan titik ribuan, tanpa koma), pilih Lama cicilan (3, 6, atau 12 bulan), dan tulis Keperluan.\n3. Tekan Lihat cicilan dan penyetuju untuk melihat perkiraan cicilan dan siapa yang akan menyetujui.\n4. Tekan Kirim pengajuan.\n5. Pantau di daftar Pinjaman saya. Pilih pinjaman untuk melihat persetujuan, jadwal cicilan, pembayaran, dan riwayatnya.\n\nAlur status: Menunggu persetujuan, lalu Disetujui, menunggu pencairan, lalu Berjalan setelah dicairkan, dan Lunas setelah semua terbayar. Pengajuan juga dapat Ditolak atau Dibatalkan.\n\nPinjaman disetujui oleh atasan langsung lalu penyetuju unit. Setelah itu Keuangan mencairkan dana dan menetapkan jadwal cicilan. Cicilan tidak dipotong otomatis dari gaji; Keuangan mencatat setiap pembayaran di HCIS.\n\nBila ada yang tidak sesuai, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
     "sortOrder": 10
   },
   {
@@ -418,6 +404,34 @@
     "title": "Kapan cicilan pertama dimulai, dan bolehkah saya melunasi lebih cepat?",
     "body": "Bulan cicilan yang pasti ditetapkan Keuangan saat pencairan. Saat ini cicilan pertama paling cepat bulan setelah pencairan dan paling lambat tiga bulan sesudahnya. Jadwal yang sudah ditetapkan tidak dapat diubah.\n\nPembayaran sebagian dan pelunasan lebih cepat diperbolehkan. Hubungi Keuangan untuk melakukan pembayaran; setelah dicatat, sisa pinjaman berkurang dan status menjadi Lunas bila sudah terbayar seluruhnya.",
     "sortOrder": 60
+  },
+  {
+    "kind": "GUIDE",
+    "topic": "REIMBURSEMENT",
+    "title": "Panduan singkat: Reimbursement",
+    "body": "Layanan Reimbursement dipakai untuk meminta penggantian biaya kerja yang sudah Anda bayar sendiri, misalnya transport, penginapan, konsumsi rapat, atau perlengkapan kerja.\n\n1. Buka Semua Layanan, bagian Keuangan Saya, lalu pilih Reimbursement.\n2. Tekan Buat klaim. Isi judul klaim, lalu tambahkan baris biaya: kategori, tanggal, uraian, dan nominal. Bila biaya ini dari perjalanan dinas, pilih perjalanannya.\n3. Tekan Simpan draf. Klaim tersimpan sebagai draf dan belum dikirim.\n4. Unggah bukti pembayaran (foto struk, nota, atau tiket) dalam bentuk PDF, JPG, atau PNG, paling besar 4 MB per berkas. Anda dapat memotret langsung dari HP.\n5. Tekan Periksa penyetuju untuk melihat siapa yang akan menyetujui, lalu tekan Kirim klaim.\n6. Pantau di daftar Klaim saya. Pilih satu klaim untuk melihat tahap persetujuan, hasil verifikasi Keuangan, pembayaran, dan riwayatnya.\n\nAlur status: Draf, lalu Menunggu persetujuan, Disetujui, menunggu verifikasi Keuangan, Diverifikasi, menunggu pembayaran, dan akhirnya Dibayar. Klaim juga dapat berstatus Ditolak atau Dibatalkan. Persetujuan diberikan oleh atasan langsung lalu penyetuju unit; setelah itu Keuangan memeriksa bukti dan membayar.\n\nBila ada yang tidak sesuai, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
+    "sortOrder": 10
+  },
+  {
+    "kind": "FAQ",
+    "topic": "REIMBURSEMENT",
+    "title": "Biaya apa saja yang bisa diklaim, dan berapa batasnya?",
+    "body": "Saat ini ada lima kategori, masing-masing dengan batas per baris biaya: Transportasi sampai Rp3.000.000, Akomodasi sampai Rp2.000.000, Konsumsi sampai Rp1.000.000, Operasional atau perlengkapan kerja sampai Rp2.000.000, dan Lainnya sampai Rp1.000.000. Batas ini tampil juga di formulir.\n\nSatu klaim boleh berisi 1 sampai 10 baris biaya dengan total paling banyak Rp10.000.000. Setiap baris paling sedikit Rp1.000. Tanggal biaya tidak boleh setelah hari ini dan paling lama 90 hari sebelum klaim dikirim. Setiap klaim wajib disertai bukti pembayaran.",
+    "sortOrder": 20
+  },
+  {
+    "kind": "FAQ",
+    "topic": "REIMBURSEMENT",
+    "title": "Kapan dan bagaimana reimbursement dibayar?",
+    "body": "Setelah atasan langsung dan penyetuju unit menyetujui, Keuangan memeriksa bukti Anda. Keuangan dapat menyetujui seluruh nominal, atau menyetujui sebagian bila ada baris yang tidak sesuai bukti atau ketentuan; alasannya tertulis di detail klaim.\n\nSetelah diverifikasi, Keuangan membayar secara tunai atau transfer, di luar slip gaji, lalu mencatatnya di HCIS. Anda menerima notifikasi saat klaim disetujui, diverifikasi, ditolak, dan dibayar. Nominal yang dibayarkan tampil di detail klaim Anda.",
+    "sortOrder": 30
+  },
+  {
+    "kind": "FAQ",
+    "topic": "REIMBURSEMENT",
+    "title": "Bisakah saya mengubah atau membatalkan klaim?",
+    "body": "Selama masih Draf, Anda bebas mengubah judul, baris biaya, perjalanan dinas, dan bukti, atau membuang draf itu. Bukti di draf yang dibuang ikut dihapus.\n\nSetelah dikirim, isi klaim tidak dapat diubah. Anda dapat membatalkannya dengan menulis alasan selama statusnya Menunggu persetujuan atau Disetujui, menunggu verifikasi Keuangan. Setelah Keuangan memverifikasi, pembatalan hanya dapat dilakukan Keuangan. Bila ada yang keliru, batalkan lalu buat klaim baru.",
+    "sortOrder": 40
   },
   {
     "kind": "GUIDE",
@@ -458,7 +472,7 @@
     "kind": "GUIDE",
     "topic": "DOCUMENTS",
     "title": "Panduan singkat: Dokumen Kepegawaian",
-    "body": "Layanan Dokumen dipakai untuk meminta surat keterangan dan melihat dokumen kepegawaian yang sudah terbit untuk Anda, termasuk surat peringatan bila ada.\n\n1. Buka Semua Layanan, bagian Layanan Pegawai, lalu pilih Dokumen.\n2. Pada Minta surat keterangan, pilih Jenis surat dan tulis keperluannya, misalnya pengajuan beasiswa anak.\n3. Tekan Kirim permintaan.\n4. Pantau di Permintaan saya. Statusnya: Menunggu keputusan, Disetujui, menunggu terbit, Sudah terbit, Ditolak, atau Dibatalkan.\n5. Selama masih Menunggu keputusan, Anda dapat menekan Batalkan.\n6. Surat yang sudah terbit tampil di Surat yang sudah terbit, lengkap dengan nomor surat, tanggal, dan penandatangan.\n\nPermintaan diputuskan oleh HC. Nomor surat baru diberikan saat surat terbit, dan Anda menerima notifikasi saat permintaan diputuskan dan saat surat terbit. Bila permintaan ditolak, catatan HC tampil di bawahnya.\n\nSurat keterangan penghasilan belum tersedia. Bila ada yang tidak sesuai, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
+    "body": "Layanan Dokumen dipakai untuk meminta surat keterangan dan melihat dokumen kepegawaian yang sudah terbit untuk Anda, termasuk surat peringatan bila ada.\n\n1. Buka Semua Layanan, bagian Layanan Pegawai, lalu pilih Dokumen.\n2. Pada Minta surat keterangan, pilih Jenis surat dan tulis keperluannya, misalnya pengajuan beasiswa anak.\n3. Tekan Kirim permintaan.\n4. Pantau di Permintaan saya. Statusnya: Menunggu keputusan, Disetujui, menunggu terbit, Sudah terbit, Ditolak, atau Dibatalkan.\n5. Selama masih Menunggu keputusan, Anda dapat menekan Batalkan.\n6. Surat yang sudah terbit tampil di Surat yang sudah terbit, lengkap dengan nomor surat, tanggal, dan penandatangan. Tekan Lihat & cetak, lalu Cetak / Simpan PDF untuk mencetak atau menyimpannya.\n\nPermintaan diputuskan oleh HC. Nomor surat baru diberikan saat surat terbit, dan Anda menerima notifikasi saat permintaan diputuskan dan saat surat terbit. Bila permintaan ditolak, catatan HC tampil di bawahnya.\n\nSurat keterangan penghasilan belum tersedia. Bila ada yang tidak sesuai, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
     "sortOrder": 10
   },
   {
@@ -472,7 +486,7 @@
     "kind": "FAQ",
     "topic": "DOCUMENTS",
     "title": "Bagaimana cara mendapatkan salinan surat yang sudah terbit?",
-    "body": "Surat yang sudah terbit tercatat di bagian Surat yang sudah terbit beserta nomor, tanggal terbit, dan penandatangannya. Saat ini halaman Dokumen belum menyediakan tombol cetak atau unduh untuk surat tersebut.\n\nUntuk mendapatkan salinan cetaknya, hubungi Human Capital (HC) melalui kontak di halaman Bantuan dan sebutkan nomor suratnya.",
+    "body": "Buka Semua Layanan, bagian Layanan Pegawai, lalu pilih Dokumen. Pada bagian Surat yang sudah terbit, tekan Lihat & cetak pada surat yang Anda perlukan. Surat tampil lengkap dengan nomor, tanggal terbit, dan penandatangannya.\n\nTekan Cetak / Simpan PDF. Pilih printer untuk mencetak, atau pilih Simpan sebagai PDF untuk menyimpan berkas di perangkat Anda. Surat yang sudah dibatalkan tidak dapat dicetak. Bila ada isi surat yang tidak sesuai, hubungi Human Capital (HC) melalui kontak di halaman Bantuan dan sebutkan nomor suratnya.",
     "sortOrder": 30
   },
   {
@@ -534,15 +548,15 @@
   {
     "kind": "GUIDE",
     "topic": "APPROVALS",
-    "title": "Panduan singkat: Persetujuan untuk atasan dan approver",
-    "body": "Bagian ini untuk atasan langsung dan approver unit yang memutuskan pengajuan anggota timnya. Pengajuan cuti, perjalanan dinas, dan pinjaman yang menunggu keputusan Anda dikumpulkan di menu Persetujuan.\n\n1. Buka menu Persetujuan di kelompok Tugas (di HP: Approval). Jumlah yang menunggu juga tampil di kotak Perlu tindakan pada Beranda.\n2. Periksa bagian Cuti, Perjalanan Dinas, dan Pinjaman. Hanya tahap yang sedang menjadi giliran Anda yang muncul.\n3. Baca rinciannya, misalnya tanggal, jumlah hari kerja, dan peran Anda (Atasan langsung atau Approver unit).\n4. Tekan Setujui atau Tolak. Alasan penolakan cuti boleh dikosongkan; untuk perjalanan dinas dan pinjaman, alasan wajib minimal 5 karakter.\n5. Setelah Anda menyetujui, pengajuan berlanjut ke penyetuju berikutnya atau selesai.\n\nPersetujuan lain ada di tempat masing-masing: lembur bawahan di menu Lembur Tim, penilaian kinerja anggota tim di tab Tim yang saya nilai pada halaman Kinerja, dan permintaan tukar shift dari rekan di menu Tukar Shift pada bagian Menunggu keputusan Anda.\n\nDaftar penyetuju ditetapkan saat pegawai mengajukan. Bila Anda merasa tidak seharusnya menjadi penyetuju, atau tidak dapat memutuskan karena berhalangan, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
+    "title": "Panduan singkat: Persetujuan untuk atasan dan penyetuju",
+    "body": "Bagian ini untuk atasan langsung dan penyetuju unit yang memutuskan pengajuan anggota timnya. Pengajuan cuti, perjalanan dinas, dan pinjaman yang menunggu keputusan Anda dikumpulkan di menu Persetujuan.\n\n1. Buka menu Persetujuan di kelompok Tugas (di HP: di bilah bawah). Jumlah yang menunggu juga tampil di kotak Perlu tindakan pada Beranda.\n2. Periksa bagian Cuti, Perjalanan Dinas, dan Pinjaman. Hanya tahap yang sedang menjadi giliran Anda yang muncul.\n3. Baca rinciannya, misalnya tanggal, jumlah hari kerja, dan peran Anda (Atasan langsung atau Penyetuju unit).\n4. Tekan Setujui atau Tolak. Alasan penolakan cuti boleh dikosongkan; untuk perjalanan dinas dan pinjaman, alasan wajib minimal 5 karakter.\n5. Setelah Anda menyetujui, pengajuan berlanjut ke penyetuju berikutnya atau selesai.\n\nPersetujuan lain ada di tempat masing-masing: lembur bawahan di menu Lembur Tim, penilaian kinerja anggota tim di tab Tim yang saya nilai pada halaman Kinerja, dan permintaan tukar shift dari rekan di menu Tukar Shift pada bagian Menunggu keputusan Anda.\n\nDaftar penyetuju ditetapkan saat pegawai mengajukan. Bila Anda merasa tidak seharusnya menjadi penyetuju, atau tidak dapat memutuskan karena berhalangan, hubungi Human Capital (HC) melalui kontak di halaman Bantuan.",
     "sortOrder": 10
   },
   {
     "kind": "FAQ",
     "topic": "APPROVALS",
     "title": "Kenapa saya melihat menu Persetujuan padahal saya bukan atasan?",
-    "body": "Menu Persetujuan dan Lembur Tim tampil untuk semua pegawai, tetapi isinya hanya muncul bila Anda tercatat sebagai penyetuju sebuah pengajuan.\n\nBila Anda bukan penyetuju, halaman itu akan tertulis Tidak ada approval yang menunggu. Anda tidak perlu melakukan apa pun.",
+    "body": "Menu Persetujuan dan Lembur Tim tampil untuk semua pegawai, tetapi isinya hanya muncul bila Anda tercatat sebagai penyetuju sebuah pengajuan.\n\nBila Anda bukan penyetuju, halaman itu akan tertulis Tidak ada pengajuan cuti yang menunggu persetujuan. Anda tidak perlu melakukan apa pun.",
     "sortOrder": 20
   },
   {
@@ -570,7 +584,7 @@
     "kind": "FAQ",
     "topic": "APPROVALS",
     "title": "Apakah saya mendapat pemberitahuan saat ada pengajuan yang perlu saya setujui?",
-    "body": "Untuk perjalanan dinas, pinjaman, lembur, dan penilaian kinerja, Anda menerima notifikasi di HCIS saat tiba giliran Anda.\n\nUntuk pengajuan cuti, saat ini belum ada notifikasi khusus. Periksa menu Persetujuan secara rutin, atau lihat kotak Perlu tindakan di Beranda yang menampilkan jumlah persetujuan yang menunggu.",
+    "body": "Ya. Untuk perjalanan dinas, pinjaman, lembur, dan penilaian kinerja, Anda menerima notifikasi di HCIS saat tiba giliran Anda. Untuk Cuti Tahunan dan keperluan terencana, atasan langsung dan penyetuju unit menerima notifikasi saat tiba gilirannya, dan diberi tahu bila pemohon membatalkan pengajuan yang sedang menunggu keputusannya. Pemeriksaan cuti oleh HC tetap dipantau dari antrean HC.\n\nNotifikasi hanya penunjuk. Keputusan tetap diambil di menu Persetujuan, dan kotak Perlu tindakan di Beranda menampilkan jumlah persetujuan yang menunggu.",
     "sortOrder": 60
   },
   {

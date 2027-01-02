@@ -317,4 +317,6 @@ Aturan yang diperiksa HCIS:
 
 **Implementasi:** `apps/api/src/modules/services/employee-service-routes.ts`, `apps/web/src/lib/employeeServiceStatus.ts`, `apps/web/src/lib/employeeServices.ts`, `apps/web/src/pages/EmployeeServicesPage.tsx`, `apps/web/src/pages/EmployeeRewardsPage.tsx`. Uji: `apps/api/test/svc001-employee-service-status.test.ts`, `apps/web/src/pages/Rewards.test.tsx`.
 
+**Rilis:** `hcis-10f4083d-20270102`, cutover 2027-01-03 01:07 WIB. Di production gerbang server menjawab `rewards` = `HIDDEN` (`docs/development/production-release-verification-2027-01-03-10f4083d.md`).
+
 **Rollback:** kembalikan commit perubahan ini; tidak ada migration dan tidak ada data yang berubah.

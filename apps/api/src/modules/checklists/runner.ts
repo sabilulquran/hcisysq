@@ -1,5 +1,5 @@
 // EMP-014 §3, §5, §7: the checklist runner. A 60-second loop inside the API process, behind the
-// same switch as the CAL-001 meeting runner and the NOTIF-003 reminder engine
+// same switch as the NOTIF-003 reminder engine
 // (MEETING_RUNNER_ENABLED=1, never in tests). One pass:
 //   1. starts checklists for newly recorded employment actions, and cancels those whose action
 //      was reversed;

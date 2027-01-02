@@ -37,7 +37,7 @@ Yang **diambil** dari legacy sebagai bukti kebutuhan (bukan format): sesi terjad
 Termasuk (Paket 1 = R1 + inti R2 discovery):
 
 - program, sesi terjadwal, peserta, kehadiran per sesi, penutupan program;
-- blokir bentrok jadwal terhadap rapat, cuti, perjalanan dinas, dan pelatihan lain;
+- blokir bentrok jadwal terhadap cuti, perjalanan dinas, dan pelatihan lain (rapat tidak lagi diperiksa sejak CAL-001 dikeluarkan pada 2027-01-02);
 - catatan pelatihan internal (otomatis) dan eksternal (diajukan pegawai, diverifikasi HC);
 - unggah sertifikat dengan mekanisme dokumen pendukung terenkripsi yang sudah ada;
 - riwayat dan jam pelatihan pegawai; rekap jam per pegawai per tahun untuk HC;
@@ -256,7 +256,7 @@ State loading, kosong, galat, terlarang (403), dan mobile wajib ada.
 
 - TRAIN-001-A: pegawai hanya melihat program yang diikutinya dan catatan miliknya; catatan atau sertifikat pegawai lain menjawab 404.
 - TRAIN-001-B: tanpa `training.read` layar HC menjawab 403; penulisan tanpa `training.manage` menjawab 403; Super Admin legacy tidak menerima `training.*`.
-- TRAIN-001-C: sesi atau peserta yang bentrok dengan sesi pelatihan lain, rapat aktif, cuti disetujui, atau perjalanan disetujui ditolak 409 `TRAINING_CONFLICT` dengan nama dan jam; cuti/perjalanan yang masih diproses hanya peringatan; batas bersentuhan bukan bentrok.
+- TRAIN-001-C: sesi atau peserta yang bentrok dengan sesi pelatihan lain, cuti disetujui, atau perjalanan disetujui ditolak 409 `TRAINING_CONFLICT` dengan nama dan jam; cuti/perjalanan yang masih diproses hanya peringatan; batas bersentuhan bukan bentrok. Rapat aktif tidak lagi menjadi sumber bentrok sejak 2027-01-02 (§7.1).
 - TRAIN-001-D: kuota tidak dapat dilampaui.
 - TRAIN-001-E: kehadiran hanya untuk peserta terdaftar dan setelah sesi dimulai.
 - TRAIN-001-F: program tidak dapat ditutup sebelum semua sesi selesai dan semua kehadiran tercatat; penutupan menghasilkan catatan dengan jam hadir yang benar dan status menyelesaikan sesuai ambang.

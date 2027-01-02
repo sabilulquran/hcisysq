@@ -6,6 +6,7 @@
 - **Tabel dibiarkan (`DRAFT`).** Lima tabel migrasi `0117` (`meetings`, `meeting_participants`, `meeting_events`, `meeting_reminders`, `meeting_notification_deliveries`) tidak dihapus. Diukur di production 2027-01-02 (baca-saja): 3 rapat, semuanya dibuat 2026-11-03 oleh satu penyelenggara (dua uji coba, satu rapat yang sudah lewat). Tidak ada kode yang membaca atau menulis tabel itu lagi. Menghapus tabelnya butuh keputusan owner tersendiri.
 - **Yang tetap berlaku dari dokumen ini:** §9.2 (port WhatsApp lewat Kirim SQ, kini di `apps/api/src/modules/notifications/whatsapp.ts`) dan K-17 (pembatas penerima WhatsApp), karena dipakai aktivasi akun (AUTH-003) dan pengingat (NOTIF-003). Sakelar `MEETING_RUNNER_ENABLED` tetap bernama sama; kini ia mengatur penjalan NOTIF-003 dan penjadwal REWARD-001.
 - Notifikasi in-app lama yang menaut ke `/app/calendar` kini membuka halaman "tidak ditemukan".
+- **Pusat Bantuan:** topik `CALENDAR` tidak lagi tampil bagi pegawai. Tujuh artikel bawaannya (semuanya masih `DRAFT` di production pada 2027-01-02) diarsipkan dan topiknya dicabut di perubahan Pusat Bantuan (HELP-001) yang menyusul.
 - Isi di bawah ini adalah catatan lama dan tidak ditulis ulang.
 
 **Status semula:** ACCEPTED (Paket 1) — pemilik produk menyetujui K-01..K-08 pada 2026-11-02, dengan K-05 dan K-06 diubah (§3). Spesifikasi ini mengizinkan implementasi Paket 1. Aturan bisnis yang belum tertulis ditandai `DRAFT` dan memakai default paling masuk akal.

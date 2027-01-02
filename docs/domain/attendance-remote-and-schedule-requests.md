@@ -16,7 +16,7 @@ Yang dituju Paket 1:
 - persetujuan berjalan lewat approval engine APR-001: rantai disnapshot saat pengajuan;
 - tugas luar dan WFH/WFA yang disetujui menjadi **pengecualian kehadiran yang terlihat**: hari tanpa scan tampil "Tugas luar" atau "WFH/WFA", bukan "Tidak hadir";
 - ubah jadwal yang disetujui diterapkan HC sebagai roster terbit, lalu kehadiran dihitung dengan jadwal baru;
-- bentrok dengan cuti, perjalanan dinas, dan pengajuan lain ditolak; bentrok dengan rapat diberi peringatan;
+- bentrok dengan cuti, perjalanan dinas, dan pengajuan lain ditolak (peringatan bentrok rapat dihapus 2027-01-02 bersama CAL-001, D-08);
 - semua langkah tercatat sebagai riwayat dan audit event.
 
 ### 1.1 Anti-copy guardrail (ACCEPTED)
@@ -110,7 +110,7 @@ Langkah, dalam satu transaksi:
 6. simpan pengajuan `IN_REVIEW`, tahap pertama `pending`, sisanya `waiting`;
 7. audit `arrangement.request.submitted`, notifikasi approver tahap pertama.
 
-`POST /attendance/arrangements/me/preview` menjalankan langkah 3–5 tanpa menyimpan, dan menambahkan daftar rapat aktif pegawai pada rentang itu sebagai peringatan (D-08).
+`POST /attendance/arrangements/me/preview` menjalankan langkah 3–5 tanpa menyimpan. Daftar rapat aktif pegawai sebagai peringatan (D-08) dihapus 2027-01-02 bersama CAL-001.
 
 Kegagalan (409 kecuali disebut lain): `ARRANGEMENT_DATE_RANGE`, `ARRANGEMENT_TOO_LONG`, `ARRANGEMENT_SINGLE_DAY`, `ARRANGEMENT_DATE_TOO_EARLY`, `ARRANGEMENT_DATE_TOO_LATE`, `ARRANGEMENT_OVERLAP`, `ARRANGEMENT_LEAVE_OVERLAP`, `ARRANGEMENT_TRIP_OVERLAP`, `SCHEDULE_CHANGE_NOT_WORKING_DAY`, `SCHEDULE_CHANGE_SAME_SHIFT`, `SCHEDULE_CHANGE_SHIFT_NOT_VALID`, `SCHEDULE_CHANGE_SHIFT_SWAP_ACTIVE`, `DIRECT_MANAGER_MISSING`, `UNIT_APPROVER_MISSING`, `APPROVAL_CHAIN_EMPTY`, `APPROVER_NOT_ACTIVE`, `APPROVER_ACCOUNT_NOT_READY`; input tidak valid 400 `INVALID_ARRANGEMENT_REQUEST`; akun bukan pegawai aktif 403 `EMPLOYEE_NOT_ACTIVE`.
 

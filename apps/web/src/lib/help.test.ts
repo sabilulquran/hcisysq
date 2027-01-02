@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { articleQuery, contactHref, helpTopicHref, helpTopics, isUnreviewedSeed, paragraphs, topicFromParam, topicHref, topicLabel } from "@/lib/help";
+import { articleQuery, contactHref, employeeHelpTopics, helpTopicHref, helpTopics, isUnreviewedSeed, paragraphs, topicFromParam, topicHref, topicLabel } from "@/lib/help";
 
 describe("HELP-001 client helpers", () => {
   it("opens a topic from ?topik= and builds that link (Kehadiran -> Pusat Bantuan)", () => {
@@ -23,6 +23,10 @@ describe("HELP-001 client helpers", () => {
     expect(topicHref("LOANS")).toBe("/app/loans");
     expect(topicHref("REIMBURSEMENT")).toBe("/app/reimbursements");
     expect(topicHref("GENERAL")).toBeNull();
+    // CAL-001 left HCIS on 2027-01-02: employees no longer get the topic, and it opens no service.
+    expect(employeeHelpTopics.map((entry) => entry.topic)).not.toContain("CALENDAR");
+    expect(employeeHelpTopics).toHaveLength(13);
+    expect(topicHref("CALENDAR")).toBeNull();
   });
 
   it("sends a search only from two characters and always pages (D-06, ENG-LIST-001)", () => {

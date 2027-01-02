@@ -110,6 +110,12 @@ export const helpTopics: Array<{ topic: HelpTopic; label: string; href: string |
   { topic: "APPROVALS", label: "Persetujuan", href: "/app/approvals" },
 ];
 
+/**
+ * Topics an employee may pick. CALENDAR is left out: CAL-001 left HCIS on 2027-01-02, so the topic
+ * only remains for HC to see its old drafts until they are archived.
+ */
+export const employeeHelpTopics = helpTopics.filter((entry) => entry.topic !== "CALENDAR");
+
 export function topicLabel(topic: HelpTopic) {
   return helpTopics.find((entry) => entry.topic === topic)?.label ?? topic;
 }

@@ -164,7 +164,7 @@ Kontrak lengkap: `docs/api/committees.openapi.yaml`.
 | GET | `/me/committees?scope=current|history&page=&pageSize=` | sesi pegawai |
 | GET | `/me/committees/{id}` | anggota |
 
-Daftar mengikuti ENG-LIST-001 §3.1 (bawaan 25, maks 100, filter sebelum `LIMIT`, `total` dengan filter yang sama). Susunan panitia di detail adalah daftar terbatas (D-06, maks 300 aktif ditambah riwayatnya) dan dikembalikan utuh; riwayat audit punya rute berhalaman sendiri, terbaru dulu. Pencarian pegawai: typeahead minimal 2 huruf, maks 20 hasil, nama + nomor pegawai + unit. `meeting-groups` paling banyak 20 kepanitiaan aktif milik pegawai itu, masing-masing dengan anggota aktif selain dirinya dalam bentuk opsi peserta CAL-001.
+Daftar mengikuti ENG-LIST-001 §3.1 (bawaan 25, maks 100, filter sebelum `LIMIT`, `total` dengan filter yang sama). Susunan panitia di detail adalah daftar terbatas (D-06, maks 300 aktif ditambah riwayatnya) dan dikembalikan utuh; riwayat audit punya rute berhalaman sendiri, terbaru dulu. Pencarian pegawai: typeahead minimal 2 huruf, maks 20 hasil, nama + nomor pegawai + unit. (Rute `meeting-groups` dihapus 2027-01-02, D-16.)
 
 ## 10. Layar
 

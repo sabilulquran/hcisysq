@@ -2,6 +2,7 @@
 
 **Status:** ACCEPTED (Paket 1) — spesifikasi ini mengizinkan implementasi Paket 1. Aturan bisnis yang belum tertulis ditandai `DRAFT` dan memakai default paling masuk akal.
 **Spesifikasi:** HELP-001
+**Catatan 2027-01-02.** CAL-001 dikeluarkan dari HCIS, jadi topik `CALENDAR` (D-01) tidak lagi tampil di layar pegawai dan tidak punya tombol "Buka layanan". Artikelnya masih ada sebagai draf sampai perubahan HELP-001 berikutnya mengarsipkannya.
 **Tanggal:** 2026-11-03
 **Terkait:** NOTIF-002 (pola konten teks biasa), AUTH-011, ENG-LIST-001, SEC-001
 **Rujukan:** `docs/product/feature-parity.yaml` (HELP-001), `docs/product/legacy-parity-audit-2026-11-02.md`

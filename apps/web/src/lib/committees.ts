@@ -2,7 +2,6 @@
 // decree numbering, state); this module only shapes requests and labels values.
 // Spec: docs/domain/committees.md.
 
-
 export type CommitteeCategory = "ADMISSION" | "EXAM" | "GRADUATION" | "RAMADAN" | "EVENT" | "OTHER";
 export type CommitteeRole = "CHAIR" | "VICE_CHAIR" | "SECRETARY" | "TREASURER" | "SECTION_COORDINATOR" | "MEMBER";
 export type CommitteeStatus = "DRAFT" | "ACTIVE" | "COMPLETED" | "CANCELLED";

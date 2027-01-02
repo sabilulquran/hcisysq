@@ -135,3 +135,20 @@ export function useDialogParam(name: string): [string | null, (value: string) =>
   };
   return [value, open, close];
 }
+
+/**
+ * Moves from one URL pop-up to another on the same page within one history entry: the entry that
+ * showed `from` now shows `to`, so Back and the close button still return to the page itself.
+ *
+ * Closing `from` and then opening `to` does not work when `from` was opened on this page: its
+ * close is a `history.back()`, which the browser runs after the new entry is pushed, so the
+ * pop-up that was just opened is thrown away and nothing is shown.
+ */
+export function swapDialogParam(from: string, to: string, value: string): void {
+  const url = new URL(window.location.href);
+  url.searchParams.delete(from);
+  url.searchParams.set(to, value);
+  const state = window.history.state as ({ dialog?: string } & Record<string, unknown>) | null;
+  window.history.replaceState(state?.dialog === from ? { ...state, dialog: to } : state, "", url);
+  window.dispatchEvent(new Event(DIALOG_EVENT));
+}

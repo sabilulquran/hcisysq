@@ -2,7 +2,7 @@
 
 **Status:** ACCEPTED (Paket 1) — spesifikasi ini mengizinkan implementasi Paket 1. Aturan bisnis yang belum tertulis ditandai `DRAFT` dan memakai default paling masuk akal.
 **Spesifikasi:** HELP-001
-**Catatan 2027-01-02.** CAL-001 dikeluarkan dari HCIS; topik `CALENDAR` dan artikelnya dihapus, topik `PROFILE` ditambahkan, dan isi awal diterbitkan di production atas keputusan owner (§8.5).
+**Catatan 2027-01-02.** CAL-001 dikeluarkan dari HCIS; topik `CALENDAR` dan artikelnya dihapus, topik `PROFILE` ditambahkan, dan owner memutuskan isi awal diterbitkan di production, enam topik lebih dulu (§8.5; bukti penerbitan dicatat di OPS-CLOSE-001 W10).
 **Tanggal:** 2026-11-03
 **Terkait:** NOTIF-002 (pola konten teks biasa), AUTH-011, ENG-LIST-001, SEC-001
 **Rujukan:** `docs/product/feature-parity.yaml` (HELP-001), `docs/product/legacy-parity-audit-2026-11-02.md`
@@ -36,7 +36,7 @@ Termasuk (Paket 1): artikel FAQ dan panduan pada daftar topik tetap, status draf
 | --- | --- | --- |
 | D-01 | Artikel punya **jenis** `FAQ` atau `GUIDE` (panduan) dan **satu topik** dari daftar tetap: `GENERAL` (Umum & akun), `PROFILE` (Profil & jabatan, sejak 0207), `ATTENDANCE` (Kehadiran), `OVERTIME` (Lembur), `LEAVE` (Cuti & izin), `PAYSLIP` (Slip gaji), `TRIPS` (Perjalanan dinas), `TRAINING` (Pelatihan), `LOANS` (Pinjaman), `REIMBURSEMENT` (Reimbursement, sejak 0150), `ASSETS` (Asset Saya), `DOCUMENTS` (Dokumen), `PERFORMANCE` (Kinerja), `APPROVALS` (Persetujuan). Dijaga CHECK database dan validasi API. | DRAFT |
 | D-02 | Status artikel `DRAFT` → `PUBLISHED` → `ARCHIVED`, dan `ARCHIVED` → `DRAFT` (pulihkan). Pegawai hanya melihat `PUBLISHED`. **"Hapus" di layar admin berarti arsip**: artikel tidak pernah dihapus permanen supaya revisi dan audit tetap utuh. Menerbitkan ulang artikel arsip harus lewat pulihkan dulu. | DRAFT |
-| D-03 | **Isi awal dimuat sebagai `DRAFT`** dengan asal `SEED`, sehingga tidak ada teks yang belum ditinjau HC sampai ke pegawai. HC meninjau, mengubah bila perlu, lalu menerbitkan per artikel. Layar admin menandainya "Draf awal — perlu ditinjau" selama artikel itu belum pernah diedit maupun diterbitkan. Di production isi awal diterbitkan sekaligus pada 2027-01-02 atas keputusan owner (§8.5); aturan ini tetap berlaku untuk basis data baru dan isi awal berikutnya. | DRAFT |
+| D-03 | **Isi awal dimuat sebagai `DRAFT`** dengan asal `SEED`, sehingga tidak ada teks yang belum ditinjau HC sampai ke pegawai. HC meninjau, mengubah bila perlu, lalu menerbitkan per artikel. Layar admin menandainya "Draf awal — perlu ditinjau" selama artikel itu belum pernah diedit maupun diterbitkan. Untuk production owner memutuskan pada 2027-01-02 bahwa isi awal diterbitkan tanpa tinjauan per artikel, enam topik lebih dulu (§8.5); aturan ini tetap berlaku untuk basis data baru dan isi awal berikutnya. | DRAFT |
 | D-04 | Mengedit artikel `PUBLISHED` **langsung berlaku** (tidak ada salinan draf terpisah); artikel `ARCHIVED` tidak dapat diedit sebelum dipulihkan. Setiap simpan menaikkan `version` dan menulis **revisi** berisi isi lengkap. Edit dan terbit membawa `version` yang dibaca; bila berbeda, API menjawab 409 `HELP_ARTICLE_STALE` supaya dua admin tidak saling menimpa. | DRAFT |
 | D-05 | Judul 5–200 karakter, isi 20–8.000 karakter, **teks biasa** dengan paragraf dipisah baris kosong; tidak pernah HTML atau skrip, dan layar menampilkannya sebagai teks. Catatan perubahan opsional ≤ 300 karakter. HC dilarang menulis data pribadi, gaji, atau nomor identitas di dalam artikel (diingatkan di layar admin). | ACCEPTED |
 | D-06 | **Pencarian:** `q` 2–100 karakter dipecah menjadi paling banyak 8 kata; setiap kata harus muncul di judul atau isi (tidak peka huruf besar/kecil, `%`/`_` diperlakukan harfiah). Urutan hasil: kecocokan judul lebih banyak dulu, lalu urutan topik (D-01), lalu `sortOrder`, lalu judul. Filter `topic` dan `kind` boleh digabung dengan `q`. | ACCEPTED |
@@ -90,7 +90,7 @@ Ditambahkan oleh migration `0131_help_center_permissions.sql`. Karena izin ditem
 
 ## 7. Audit dan privasi
 
-Tabel `help_audit_events` mencatat `help.article.created`, `help.article.edited`, `help.article.published`, `help.article.archived`, `help.article.restored`, `help.contact.created`, `help.contact.updated`, `help.contact.deleted`, dengan actor, waktu, alasan bila ada, dan metadata. Metadata artikel memuat topik, jenis, versi, dan judul — **tidak** memuat isi (isi lengkap ada di `help_article_revisions`). Metadata kontak memuat label, kanal, dan nilai sebelum/sesudah, karena kontak adalah data kelembagaan. Isi awal migration tercatat sebagai revisi versi 1 tanpa actor dan audit event `help.article.created` dengan `origin = SEED`.
+Tabel `help_audit_events` mencatat `help.article.created`, `help.article.edited`, `help.article.published`, `help.article.archived`, `help.article.restored`, `help.article.seed_corrected` (isi awal dikoreksi migration, §8.1), `help.article.removed` (artikel dihapus bersama layanannya, §8.5), `help.article.publication_reverted` (penerbitan isi awal dibatalkan, §8.5), `help.contact.created`, `help.contact.updated`, `help.contact.deleted`, dengan actor, waktu, alasan bila ada, dan metadata. Metadata artikel memuat topik, jenis, versi, dan judul — **tidak** memuat isi (isi lengkap ada di `help_article_revisions`). Metadata kontak memuat label, kanal, dan nilai sebelum/sesudah, karena kontak adalah data kelembagaan. Isi awal migration tercatat sebagai revisi versi 1 tanpa actor dan audit event `help.article.created` dengan `origin = SEED`.
 
 ## 8. Penyimpanan
 
@@ -168,9 +168,9 @@ Migration `0207_help_center_remaining_menus.sql`:
 Migration **tidak menerbitkan apa pun**; D-03 tetap berlaku untuk setiap basis data baru. Penerbitan adalah tindakan atas data di satu lingkungan dan dijalankan dengan `scripts/server/help-publish-initial-content.sql` (`psql`, uji coba bawaan, `-v apply=1` untuk menjalankan):
 
 - **topik:** bawaan `GENERAL,PROFILE,ATTENDANCE,LEAVE,PAYSLIP,APPROVALS`, yaitu layanan yang dibuka lebih dulu (OPS-CLOSE-001 W10/W11); topik lain tetap draf sampai owner memutuskan menu mana yang dibuka, lalu dijalankan lagi dengan `-v topics=...` atau `-v topics=ALL`;
-- **terbit:** setiap isi awal topik terpilih yang masih draf dan belum disentuh (`origin = SEED`, `DRAFT`, versi 1, belum pernah terbit, tanpa revisi ber-actor) menjadi `PUBLISHED`, dengan satu audit `help.article.published` tanpa actor bertanda operasi `HELP-PUBLISH-20270102`. Artikel yang ditulis, disimpan, diterbitkan, atau diarsipkan HC tidak disentuh, dan tidak ada teks yang diubah;
-- **jalur kembali:** `-v mode=rollback` mengembalikan artikel yang diterbitkan operasi itu, dan belum disunting atau diarsipkan siapa pun sesudahnya, menjadi draf awal lagi, dengan audit `help.article.publication_reverted`;
-- skrip menolak berjalan sebelum migration 0207 diterapkan.
+- **terbit:** setiap isi awal topik terpilih yang masih draf dan belum disentuh (`origin = SEED`, `DRAFT`, versi 1, belum pernah terbit atau diarsipkan, `updated_by_account_id` kosong, tanpa revisi ber-actor) menjadi `PUBLISHED`, dengan satu audit `help.article.published` tanpa actor bertanda operasi `HELP-PUBLISH-20270102`. Artikel yang ditulis, disimpan, diterbitkan, atau diarsipkan HC tidak disentuh, dan tidak ada teks yang diubah;
+- **jalur kembali:** `-v mode=rollback` mengembalikan artikel yang diterbitkan operasi itu, dan belum disentuh siapa pun sesudahnya (`updated_by_account_id` kosong), menjadi draf awal lagi, dengan audit `help.article.publication_reverted`. Tanda operasinya satu untuk seluruh penerbitan isi awal, jadi tanpa `-v topics=...` semua gelombang ikut dikembalikan;
+- skrip menolak berjalan sebelum migration 0207 diterapkan, dan berhenti dengan kode gagal bila `mode` atau kode topik salah.
 
 Menerbitkan isi awal tanpa tinjauan per artikel adalah keputusan owner (yang juga Kepala HCM) untuk production pada 2027-01-02; HC tetap dapat menyunting atau mengarsipkan setiap artikel di `/admin/help`. `DRAFT`: yang diterbitkan lebih dulu enam topik bawaan di atas; delapan topik lain (Lembur, Perjalanan dinas, Pelatihan, Pinjaman, Reimbursement, Asset Saya, Dokumen, Kinerja) menunggu keputusan W11. Artikel Asset Saya masih menyebut tombol "Buka Aset SQ" yang disembunyikan selama Aset SQ terkunci (ASSET-001 §7.1); artikel itu disesuaikan, atau saklarnya dinyalakan, sebelum topiknya diterbitkan.
 
@@ -219,7 +219,7 @@ Semua jawaban `Cache-Control: no-store`. Tanpa sesi 401 `UNAUTHENTICATED`; sesi 
 | --- | --- | --- |
 | D-01 | Daftar topik tetap | 14 topik sesuai layanan yang sudah berjalan (§8.2, §8.5) |
 | D-02 | Arti "hapus" | arsip, bisa dipulihkan; tidak ada hapus permanen |
-| D-03 | Isi awal | draf, ditinjau dan diterbitkan HC per artikel; di production diterbitkan sekaligus 2027-01-02 (§8.5) |
+| D-03 | Isi awal | draf, ditinjau dan diterbitkan HC per artikel; untuk production owner memutuskan 2027-01-02 diterbitkan tanpa tinjauan per artikel, enam topik lebih dulu (§8.5) |
 | D-04 | Edit artikel terbit | langsung berlaku, revisi tersimpan |
 | D-07 | Siapa yang membaca | semua sesi pegawai |
 | D-08 | Siapa yang mengelola | `human_capital_admin` lewat `help.manage` |

@@ -531,6 +531,9 @@ components:
             - help.article.published
             - help.article.archived
             - help.article.restored
+            - help.article.seed_corrected
+            - help.article.removed
+            - help.article.publication_reverted
             - help.contact.created
             - help.contact.updated
             - help.contact.deleted

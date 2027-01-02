@@ -31,6 +31,10 @@
 -- sentence is put back by HC on the admin screen. An older build keeps working without the down
 -- step: it lists a PROFILE article under the raw topic code and never reads CALENDAR rows.
 
+-- As 0201: status and text are read before they are written, so HC's writes wait for this short
+-- migration instead of landing in between; reading is not blocked.
+LOCK TABLE help_articles IN EXCLUSIVE MODE;
+
 INSERT INTO help_audit_events (id, event_type, article_id, reason, metadata)
 SELECT gen_random_uuid(), 'help.article.removed', article.id,
        'CAL-001 (Kalender & Rapat) dikeluarkan dari HCIS pada 2027-01-02; artikelnya ikut dihapus.',
@@ -57,12 +61,12 @@ FROM (VALUES
    $help$Menu Profil Saya menampilkan data kepegawaian Anda yang tersimpan di HCIS. Halaman ini untuk membaca dan memeriksa; yang dapat Anda usulkan sendiri hanya alamat dan kontak.
 
 1. Buka menu Profil Saya.
-2. Baca bagiannya satu per satu: Informasi utama, Informasi sensitif, Kontak, Kepegawaian, Pendidikan, serta Keahlian & sertifikat.
+2. Baca bagiannya satu per satu: Informasi utama, Informasi sensitif, Kontak, Kepegawaian, Pendidikan, serta Keahlian & sertifikat. Di bawahnya ada dokumen pribadi serta perjanjian kerja dan SK Anda.
 3. Pada Informasi sensitif, nomor identitas ditampilkan sebagian saja. Bagian ini hanya dapat dilihat oleh Anda dan petugas HC yang berwenang.
 4. Bila alamat atau kontak berubah, tekan Ajukan perubahan alamat atau Ajukan perubahan kontak, isi data baru, lalu tekan Kirim usulan.
 5. Pantau usulan Anda di daftar Usulan perubahan data saya: Menunggu keputusan, Diterima, Ditolak (beserta alasannya), atau Dibatalkan. Selama masih menunggu, Anda dapat menekan Batalkan usulan.
 
-Usulan Anda diputuskan oleh HC. Data baru berlaku setelah usulan diterima, bukan saat dikirim.
+Usulan Anda diputuskan oleh HC. Data baru berlaku setelah usulan diterima, bukan saat dikirim. Bila tombol Ajukan perubahan tidak tampil, usulan belum dapat dikirim dari akun Anda; hubungi HC.
 
 Data lain, seperti nama, jabatan, unit, keluarga, pendidikan, dan keahlian, dicatat oleh HC. Bila ada yang keliru, hubungi Human Capital (HC) melalui kontak di halaman Bantuan dan sebutkan data mana yang perlu diperbaiki beserta bukti pendukungnya.$help$,
    10),
@@ -78,7 +82,7 @@ Data lain, seperti nama, jabatan, unit, keluarga, pendidikan, dan keahlian, dica
 
 Bagian Arah yayasan, arah unit, dan Uraian jabatan baru tampil setelah HC mengisi dan menerbitkannya. Bagian yang datanya belum ada memang tidak ditampilkan.
 
-Bila Anda belum punya jabatan di bagan, halaman tetap menampilkan unit dan atasan Anda. Bila unit, jabatan, atau atasan yang tampil keliru, hubungi Human Capital (HC) melalui kontak di halaman Bantuan. Struktur organisasi hanya diubah oleh HC.$help$,
+Bila Anda belum punya jabatan di bagan, halaman tetap menampilkan unit dan atasan Anda. Bila Anda belum tercatat di bagan sama sekali, halaman menyebutkannya dan meminta Anda menghubungi HC. Bila unit, jabatan, atau atasan yang tampil keliru, hubungi Human Capital (HC) melalui kontak di halaman Bantuan. Struktur organisasi hanya diubah oleh HC.$help$,
    20),
   ('3f8436b9-6fd1-4a6d-a7bb-6ea05e4eb339', $help$Panduan singkat: Bagan Organisasi$help$,
    $help$Bagan Organisasi menampilkan seluruh unit dan jabatan yayasan yang berlaku hari ini. Semua pegawai dapat melihatnya. Halaman ini hanya untuk melihat.

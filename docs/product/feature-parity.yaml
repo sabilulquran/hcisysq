@@ -1305,8 +1305,8 @@ features:
       topic list, search, HC contacts, HC admin with revisions and audit, permission help.manage.
       Initial content for every live service ships as DRAFT for HC review. The legacy contact
       form (sendSupport) is not carried over (D-10). 2027-01-02: content aligned with the menus that
-      remain (migration 0207: CALENDAR removed with CAL-001, PROFILE added) and published in
-      production on the owner's instruction (help-center.md 8.5).
+      remain (migration 0207: CALENDAR removed with CAL-001, PROFILE added); the owner decided it is
+      published in production, six topics first (help-center.md 8.5, evidence in OPS-CLOSE-001 W10).
     docs:
       - docs/domain/help-center.md
       - docs/api/help-center.openapi.yaml

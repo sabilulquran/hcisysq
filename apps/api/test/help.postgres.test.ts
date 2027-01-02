@@ -498,8 +498,14 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     for (const entry of fixes) {
       await client.query("UPDATE help_articles SET body = replace(body, $3, $2) WHERE id = $1", [entry.id, entry.old, entry.next]);
     }
-    // A CRLF-stored row still matches.
-    await client.query("UPDATE help_articles SET body = replace(body, E'\\n', E'\\r\\n'), status = 'PUBLISHED', published_at = now() WHERE id = $1", [published!.id]);
+    // As in production: published, already at version 2 through an earlier migration edit (a revision
+    // without an actor), and stored with CRLF, which the correction strips.
+    await client.query("UPDATE help_articles SET body = replace(body, E'\\n', E'\\r\\n'), status = 'PUBLISHED', published_at = now(), version = 2 WHERE id = $1", [published!.id]);
+    await client.query(
+      `INSERT INTO help_article_revisions(id, article_id, version, kind, topic, title, body, status, actor_account_id)
+       SELECT $2, id, 2, kind, topic, title, body, 'PUBLISHED', NULL FROM help_articles WHERE id = $1`,
+      [published!.id, randomUUID()],
+    );
     await client.query("UPDATE help_articles SET status = 'PUBLISHED', published_at = now(), version = 2 WHERE id = $1", [savedThenPublished!.id]);
     await client.query(
       `INSERT INTO help_article_revisions(id, article_id, version, kind, topic, title, body, status, actor_account_id)
@@ -516,11 +522,11 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     );
     const byId = new Map(rows.rows.map((row) => [row.id, row]));
     // Published and never saved by a person: edited like a save, version + 1, CR stripped.
-    expect(byId.get(published!.id)).toMatchObject({ version: 2, status: "PUBLISHED" });
+    expect(byId.get(published!.id)).toMatchObject({ version: 3, status: "PUBLISHED" });
     expect(byId.get(published!.id)!.body).toContain(published!.next);
     expect(byId.get(published!.id)!.body).not.toContain("\r");
     const revision = await client.query<{ body: string; change_note: string | null; status: string }>(
-      "SELECT body, change_note, status FROM help_article_revisions WHERE article_id = $1 AND version = 2 AND actor_account_id IS NULL",
+      "SELECT body, change_note, status FROM help_article_revisions WHERE article_id = $1 AND version = 3 AND actor_account_id IS NULL",
       [published!.id],
     );
     expect(revision.rows[0]).toMatchObject({ body: byId.get(published!.id)!.body, change_note: published!.note, status: "PUBLISHED" });
@@ -550,6 +556,92 @@ describe.skipIf(!allowed)("HELP-001 help center", () => {
     expect(after.rows[0]!.n).toBe(before.rows[0]!.n);
     expect((await client.query("SELECT 1 FROM help_articles WHERE id = ANY($1::uuid[])", [PROFILE_0207])).rowCount).toBe(3);
     expect((await client.query("SELECT 1 FROM help_article_revisions WHERE article_id = ANY($1::uuid[])", [PROFILE_0207])).rowCount).toBe(3);
+  });
+
+  it("HELP-001 §8.5: the publish script only publishes untouched seed drafts and only reverts what it published", async () => {
+    const script = (await readFile(new URL("../../../scripts/server/help-publish-initial-content.sql", import.meta.url), "utf8"))
+      .replace(/\r\n/g, "\n");
+    const setup = /CREATE TEMP TABLE help_publish_changed[\s\S]*?;\nCREATE TEMP TABLE help_publish_topics[\s\S]*?;/.exec(script)?.[0];
+    const statements = /\\if :is_rollback\n(\s*WITH reverted[\s\S]*?;)\n\\else\n(\s*WITH published[\s\S]*?;)\n\\endif/.exec(script);
+    expect(setup).toBeTruthy();
+    expect(statements).toBeTruthy();
+    const [, revert, publishSeeds] = statements!;
+    /** One run of the script's statement for the given `-v topics=` value; returns the ids it changed. */
+    const run = async (statement: string, topics: string) => {
+      await client.query("DROP TABLE IF EXISTS help_publish_changed, help_publish_topics");
+      await client.query(setup!.replaceAll(":'topics'", `'${topics}'`));
+      await client.query(statement);
+      return (await client.query<{ id: string }>("SELECT id FROM help_publish_changed")).rows.map((row) => row.id).sort();
+    };
+    const idsOf = async (topic: string) => (await client.query<{ id: string }>(
+      "SELECT id FROM help_articles WHERE topic = $1 AND origin = 'SEED' ORDER BY sort_order, id", [topic],
+    )).rows.map((row) => row.id);
+    const state = async (id: string) => (await client.query<{ status: string; version: number; published: boolean }>(
+      "SELECT status, version, published_at IS NOT NULL AS published FROM help_articles WHERE id = $1", [id],
+    )).rows[0]!;
+
+    const leave = await idsOf("LEAVE");
+    const payslip = await idsOf("PAYSLIP");
+    const overtime = await idsOf("OVERTIME");
+    expect(leave.length).toBeGreaterThanOrEqual(6);
+    const [untouched, saved, restored, publishedByHc, laterRepublished, laterEdited] = leave;
+    // Three things a person can do to a seed draft before the script runs.
+    await client.query("UPDATE help_articles SET version = 2, updated_by_account_id = $2 WHERE id = $1", [saved, accounts.hc]);
+    await client.query(
+      `INSERT INTO help_article_revisions(id, article_id, version, kind, topic, title, body, status, actor_account_id)
+       SELECT $2, id, 2, kind, topic, title, body, 'DRAFT', $3 FROM help_articles WHERE id = $1`,
+      [saved, randomUUID(), accounts.hc],
+    );
+    // Archived and restored through the routes: a draft at version 1 again, but no longer untouched.
+    await client.query("UPDATE help_articles SET updated_by_account_id = $2 WHERE id = $1", [restored, accounts.hc]);
+    await client.query("UPDATE help_articles SET status = 'PUBLISHED', published_at = now(), updated_by_account_id = $2 WHERE id = $1", [publishedByHc, accounts.hc]);
+
+    // Topic codes are trimmed and upper-cased; other topics are not touched.
+    const skipped = [saved, restored, publishedByHc];
+    const expected = [...leave.filter((id) => !skipped.includes(id)), ...payslip].sort();
+    expect(await run(publishSeeds!, "leave, payslip")).toEqual(expected);
+    expect(await state(untouched!)).toEqual({ status: "PUBLISHED", version: 1, published: true });
+    expect(await state(saved!)).toMatchObject({ status: "DRAFT", version: 2 });
+    expect(await state(restored!)).toMatchObject({ status: "DRAFT", published: false });
+    for (const id of overtime) expect((await state(id)).status, id).toBe("DRAFT");
+    const events = await client.query<{ article_id: string }>(
+      `SELECT article_id FROM help_audit_events
+        WHERE event_type = 'help.article.published' AND actor_account_id IS NULL AND metadata->>'operation' = 'HELP-PUBLISH-20270102'`,
+    );
+    expect(events.rows.map((row) => row.article_id).sort()).toEqual(expected);
+    // A second run finds nothing left to publish.
+    expect(await run(publishSeeds!, "LEAVE,PAYSLIP")).toEqual([]);
+
+    // After the script: HC archives, restores and republishes one article, and saves another.
+    await client.query("UPDATE help_articles SET updated_by_account_id = $2 WHERE id = $1", [laterRepublished, accounts.hc]);
+    await client.query("UPDATE help_articles SET version = 2, updated_by_account_id = $2 WHERE id = $1", [laterEdited, accounts.hc]);
+    await client.query(
+      `INSERT INTO help_article_revisions(id, article_id, version, kind, topic, title, body, status, actor_account_id)
+       SELECT $2, id, 2, kind, topic, title, body, 'PUBLISHED', $3 FROM help_articles WHERE id = $1`,
+      [laterEdited, randomUUID(), accounts.hc],
+    );
+
+    // Rollback of one topic leaves the other topic published.
+    expect(await run(revert!, "PAYSLIP")).toEqual([...payslip].sort());
+    expect(await state(untouched!)).toMatchObject({ status: "PUBLISHED" });
+    // Rollback of everything reverts only what the script published and nobody acted on since.
+    const reverted = leave.filter((id) => ![...skipped, laterRepublished, laterEdited].includes(id)).sort();
+    expect(await run(revert!, "ALL")).toEqual(reverted);
+    expect(await state(untouched!)).toEqual({ status: "DRAFT", version: 1, published: false });
+    expect(await state(publishedByHc!)).toMatchObject({ status: "PUBLISHED" });
+    expect(await state(laterRepublished!)).toMatchObject({ status: "PUBLISHED" });
+    expect(await state(laterEdited!)).toMatchObject({ status: "PUBLISHED", version: 2 });
+    expect((await client.query(
+      "SELECT 1 FROM help_audit_events WHERE event_type = 'help.article.publication_reverted' AND article_id = ANY($1::uuid[])", [[...reverted, ...payslip]],
+    )).rowCount).toBe(reverted.length + payslip.length);
+    expect(await run(revert!, "ALL")).toEqual([]);
+
+    // A reverted article is an untouched draft again, so a later run publishes it once more; an
+    // article HC then publishes by hand is not reverted by a rollback re-run.
+    expect(await run(publishSeeds!, "LEAVE")).toEqual(reverted);
+    await client.query("UPDATE help_articles SET updated_by_account_id = $2 WHERE id = $1", [untouched, accounts.hc]);
+    expect(await run(revert!, "ALL")).toEqual(reverted.filter((id) => id !== untouched));
+    expect(await state(untouched!)).toMatchObject({ status: "PUBLISHED" });
   });
 
   it("UI-LANG-001: migration 0201 leaves no old screen word in the initial content and stays unreviewed", async () => {

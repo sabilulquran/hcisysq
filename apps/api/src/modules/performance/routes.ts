@@ -18,6 +18,7 @@ import type { ApiConfig } from "../../config/env.js";
 import { pageOffset, pageQuerySchema, pagination } from "../../lib/pagination.js";
 import type { PerformancePermission } from "../auth/permissions.js";
 import { AUTH_COOKIE_NAME, AuthService, readCookie, type AuthPrincipal } from "../auth/service.js";
+import { loadCommitteeParticipation } from "../committees/participation.js";
 import { jakartaDate } from "../documents/service.js";
 import { assertSelfServiceManagedByHcis, OutsideHcisError } from "../employees/management-scope.js";
 import { notifyEmployee } from "../notifications/service.js";
@@ -476,6 +477,11 @@ async function loadReviewDetail(
           decisionReason: view === "rater" ? null : objectionDecisionReason,
         }
       : null,
+    // D-21: the committees the employee served on during the cycle's period, for the rater and
+    // HC to weigh. Read-only context: nothing here enters the score (D-05) or the predicate.
+    committeeParticipation: await loadCommitteeParticipation(
+      db, row.employeeId as string, row.periodStart as string, row.periodEnd as string,
+    ),
     allowedActions,
     events: events.rows,
   };

@@ -330,6 +330,64 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
     expect(history.json().items).toHaveLength(1);
   });
 
+  it("PERF-001-Q/D-21: the rater and HC read the employee's committees of the period; the score does not move", async () => {
+    const { start, end } = month(0);
+    const before = month(-2);
+    async function committee(name: string, status: "DRAFT" | "ACTIVE" | "COMPLETED", startOn: string, endOn: string, role: string) {
+      const id = randomUUID();
+      const decreed = status !== "DRAFT";
+      await client.query(
+        `INSERT INTO committees (id, name, category, start_on, end_on, status, decree_mode, external_decree_number,
+                                 external_decree_date, activated_at, completed_at, created_by_account_id, updated_by_account_id)
+         VALUES ($1,$2,'EXAM',$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)`,
+        [id, name, startOn, endOn, status, decreed ? "EXTERNAL" : null, decreed ? "001/SK-UJI/SINTETIS" : null,
+          decreed ? startOn : null, decreed ? new Date() : null, status === "COMPLETED" ? new Date() : null, people.hc.accountId],
+      );
+      await client.query(
+        `INSERT INTO committee_members (id, committee_id, employee_id, role, joined_on, left_on, added_by_account_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [randomUUID(), id, people.employee.employeeId, role, startOn, status === "COMPLETED" ? endOn : null, people.hc.accountId],
+      );
+    }
+    await committee("Panitia Ujian Sintetis", "ACTIVE", start, end, "CHAIR");
+    await committee("Panitia Wisuda Sintetis", "COMPLETED", start, start, "SECRETARY");
+    // Neither of these counts: one is still a draft, the other ended before the period began.
+    await committee("Panitia Draf Sintetis", "DRAFT", start, end, "TREASURER");
+    await committee("Panitia Lampau Sintetis", "COMPLETED", before.start, before.end, "CHAIR");
+
+    const { reviewOf } = await openCycleWith(0, ["employee"]);
+    const reviewId = reviewOf("employee");
+    expect((await selfAssess(reviewId)).statusCode).toBe(200);
+
+    const expected = {
+      total: 2, asChair: 1, asCore: 2,
+      items: [
+        { name: "Panitia Ujian Sintetis", category: "EXAM", role: "CHAIR", section: null, startOn: start, endOn: end, status: "ACTIVE" },
+        { name: "Panitia Wisuda Sintetis", category: "EXAM", role: "SECRETARY", section: null, startOn: start, endOn: start, status: "COMPLETED" },
+      ],
+    };
+    actAs("manager");
+    const asRater = await app.inject({ method: "GET", url: `/performance/team/${reviewId}` });
+    expect(asRater.statusCode, asRater.body).toBe(200);
+    expect(asRater.json().committeeParticipation).toEqual(expected);
+    // Names, roles and dates only: no committee, member or account id reaches the rater.
+    expect(Object.keys(asRater.json().committeeParticipation.items[0]).sort())
+      .toEqual(["category", "endOn", "name", "role", "section", "startOn", "status"]);
+
+    actAs("hc", HC);
+    expect((await app.inject({ method: "GET", url: `/admin/performance/reviews/${reviewId}` })).json().committeeParticipation).toEqual(expected);
+    actAs("employee");
+    expect((await app.inject({ method: "GET", url: `/performance/me/${reviewId}` })).json().committeeParticipation).toEqual(expected);
+    // Someone who is neither the rater nor HC still gets nothing at all.
+    actAs("outsider");
+    expect((await app.inject({ method: "GET", url: `/performance/team/${reviewId}` })).statusCode).toBe(404);
+
+    // The score is the weighted rubric and nothing else (D-05): the same scores give the same
+    // result whether or not the employee chaired a committee.
+    expect((await rate(reviewId, all(3))).statusCode).toBe(200);
+    expect(Number((await reviewRow(reviewId)).finalScore)).toBe(3);
+  });
+
   it("PERF-001-F: validation is never by the rater; returning clears the predicate for a new rating", async () => {
     const { reviewOf } = await openCycleWith(0, ["employee"]);
     const reviewId = reviewOf("employee");

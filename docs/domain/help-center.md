@@ -172,7 +172,7 @@ Migration **tidak menerbitkan apa pun**; D-03 tetap berlaku untuk setiap basis d
 - **jalur kembali:** `-v mode=rollback` mengembalikan artikel yang diterbitkan operasi itu, dan belum disunting atau diarsipkan siapa pun sesudahnya, menjadi draf awal lagi, dengan audit `help.article.publication_reverted`;
 - skrip menolak berjalan sebelum migration 0207 diterapkan.
 
-Keputusan menerbitkan seluruh isi awal tanpa tinjauan per artikel adalah keputusan owner (yang juga Kepala HCM) untuk production pada 2027-01-02; HC tetap dapat menyunting atau mengarsipkan setiap artikel di `/admin/help`. `DRAFT`: yang diterbitkan lebih dulu enam topik bawaan di atas; sembilan topik lain (Lembur, Perjalanan dinas, Pelatihan, Pinjaman, Reimbursement, Asset Saya, Dokumen, Kinerja) menunggu keputusan W11.
+Menerbitkan isi awal tanpa tinjauan per artikel adalah keputusan owner (yang juga Kepala HCM) untuk production pada 2027-01-02; HC tetap dapat menyunting atau mengarsipkan setiap artikel di `/admin/help`. `DRAFT`: yang diterbitkan lebih dulu enam topik bawaan di atas; delapan topik lain (Lembur, Perjalanan dinas, Pelatihan, Pinjaman, Reimbursement, Asset Saya, Dokumen, Kinerja) menunggu keputusan W11. Artikel Asset Saya masih menyebut tombol "Buka Aset SQ" yang disembunyikan selama Aset SQ terkunci (ASSET-001 §7.1); artikel itu disesuaikan, atau saklarnya dinyalakan, sebelum topiknya diterbitkan.
 
 `help-center-seed.json` diperbarui menjadi potret isi awal setelah 0207 (85 artikel: 16 panduan dan 69 FAQ), supaya isi yang terbit dapat dibaca di repository. Berkas itu tetap hanya potret: mengubahnya tidak mengubah basis data.
 
@@ -184,7 +184,7 @@ Kontrak: `docs/api/help-center.openapi.yaml`.
 
 | Method | Path | Akses | Daftar |
 | --- | --- | --- | --- |
-| GET | `/help/overview` | pegawai | terbatas (13 topik, ≤ 20 kontak) |
+| GET | `/help/overview` | pegawai | terbatas (14 topik, ≤ 20 kontak) |
 | GET | `/help/articles` | pegawai | berhalaman (`page`/`pageSize` 25, maks 100, `total`) |
 | GET | `/help/articles/{id}` | pegawai | satu |
 | GET, POST | `/admin/help/articles` | `help.manage` | berhalaman |

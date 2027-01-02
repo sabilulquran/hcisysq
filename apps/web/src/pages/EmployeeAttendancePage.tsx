@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClarificationForm } from "@/components/attendance/ClarificationForm";
 import { MyTransactionList } from "@/components/attendance/MyTransactionList";
 import { AttendancePanel, AttendanceTabList, useAttendanceTab } from "@/components/attendance/AttendanceTabs";
-import { DetailDialog, useDialogParam } from "@/components/DetailDialog";
+import { DetailDialog, swapDialogParam, useDialogParam } from "@/components/DetailDialog";
 import { DialogMessages } from "@/components/DetailDialogParts";
 import { PaginationBar } from "@/components/PaginationBar";
 import { AppShell } from "@/layouts/AppShell";
@@ -476,7 +476,7 @@ export function EmployeeAttendancePage() {
             berstatus terlambat/belum lengkap/tidak hadir — jam yang salah pada hari "Hadir" pun
             sah diklarifikasi. ATT-011 §10.2a: hari libur dan tanggal tanpa jadwal tidak ditawarkan. */}
         {clarificationWindowOpen(transactionDate,today)&&dayOpen(transactionDate)?
-          <button type="button" onClick={()=>{closeTransactions();showClarification(transactionDate);}} className="mt-4 inline-flex min-h-10 items-center rounded-xl border px-4 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Ajukan klarifikasi</button>
+          <button type="button" onClick={()=>swapDialogParam("transaksi","klarifikasi",transactionDate)} className="mt-4 inline-flex min-h-10 items-center rounded-xl border px-4 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Ajukan klarifikasi</button>
           :null}
       </DetailDialog>:null}
       {clarifyDate?<DetailDialog title={`Klarifikasi untuk ${formatDate(clarifyDate)}`}

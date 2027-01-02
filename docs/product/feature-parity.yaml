@@ -476,10 +476,14 @@ features:
       Not in legacy Laravel hcis-ysq; onboarding and exit steps were tracked by hand. CHECKLIST-001
       (2026-12-10) asked for one templated checklist model shared with Kerja SQ paket tugas,
       modeled on task libraries, templates and tasks dated from an anchor.
-    target_status: implemented
+    target_status: removed
     priority: mvp
     risk: medium
     notes: >-
+      Removed from HCIS on 2027-01-02 on the owner's instruction ("Tugas ceklist pegawai baru sebaiknya pindah ke kerja saja na..."):
+      menus, screens, routes, the checklists API module, its runner and reminders are gone; production
+      held no runs or tasks (seed rows only) and the checklist_* tables of migration 0189 are left in
+      place. The replacement is a "pegawai baru" task package in Kerja SQ (not built). As designed:
       SQ Hub ADR-0016: the same data shape as Kerja SQ and a byte-identical assignment rules file
       pinned by shared vectors. A recorded HIRE, TERMINATION, TRANSFER, PROMOTION or DEMOTION (only
       while the employment rollout is AUTHORITATIVE) starts a checklist; tasks go to the subject,
@@ -489,7 +493,6 @@ features:
       employment.manage. Template contents are DRAFT (A-02).
     docs:
       - docs/domain/onboarding-exit-checklist.md
-      - docs/api/checklists.openapi.yaml
 
   - id: AUTH-010
     module: authorization

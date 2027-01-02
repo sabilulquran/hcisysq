@@ -934,22 +934,6 @@ paths:
     $ref: './employee-cards.openapi.yaml#/paths/~1public~1employee-cards~1{code}'
   /public/employee-cards/{code}/photo:
     $ref: './employee-cards.openapi.yaml#/paths/~1public~1employee-cards~1{code}~1photo'
-  /admin/checklists:
-    $ref: './checklists.openapi.yaml#/paths/~1admin~1checklists'
-  /admin/checklists/templates:
-    $ref: './checklists.openapi.yaml#/paths/~1admin~1checklists~1templates'
-  /admin/checklists/{id}:
-    $ref: './checklists.openapi.yaml#/paths/~1admin~1checklists~1{id}'
-  /admin/checklists/tasks/{id}/close:
-    $ref: './checklists.openapi.yaml#/paths/~1admin~1checklists~1tasks~1{id}~1close'
-  /admin/checklists/tasks/{id}/reopen:
-    $ref: './checklists.openapi.yaml#/paths/~1admin~1checklists~1tasks~1{id}~1reopen'
-  /admin/checklists/tasks/{id}/assign:
-    $ref: './checklists.openapi.yaml#/paths/~1admin~1checklists~1tasks~1{id}~1assign'
-  /me/checklist-tasks:
-    $ref: './checklists.openapi.yaml#/paths/~1me~1checklist-tasks'
-  /me/checklist-tasks/{id}/done:
-    $ref: './checklists.openapi.yaml#/paths/~1me~1checklist-tasks~1{id}~1done'
   /me/reminders/preferences:
     $ref: './reminders.openapi.yaml#/paths/~1me~1reminders~1preferences'
   /me/reminders/preferences/{ruleKey}:

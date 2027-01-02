@@ -29,8 +29,6 @@ import { canonicalCookieHeader, cookieHeaderWithBearerSession } from "./modules/
 import { isCrossSiteMutation, publicOrigin } from "./modules/auth/csrf.js";
 import { readGateCookies, withGateContext } from "./modules/auth/gate.js";
 import { AUTH_COOKIE_NAME, AuthError, readCookie } from "./modules/auth/service.js";
-import { registerChecklistRoutes } from "./modules/checklists/routes.js";
-import { registerChecklistRunner } from "./modules/checklists/runner.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { registerBoardDashboardRoutes } from "./modules/board/dashboard-routes.js";
 import { registerEmployeeContactAdminRoutes } from "./modules/employees/admin-employee-contact-routes.js";
@@ -320,10 +318,6 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   // NOTIF-003 D-01: the reminder engine runs inside this process (not in tests), behind
   // MEETING_RUNNER_ENABLED. The name is kept from CAL-001, which left HCIS on 2027-01-02.
   registerReminderEngine(app, pool, config);
-  // EMP-014: onboarding, exit clearance and handover checklists from employment actions, and their
-  // runner behind the same switch (SQ Hub ADR-0016).
-  await registerChecklistRoutes(app, pool, config);
-  registerChecklistRunner(app, pool, config);
 
   app.setErrorHandler((error, request, reply) => {
     // SQ-GATE: the gate check lives inside AuthService.getSession so that no route can forget it,

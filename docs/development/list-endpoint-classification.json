@@ -406,20 +406,6 @@
       "reason": "Data master lokasi kerja (2 hari ini)."
     },
     {
-      "url": "/admin/checklists",
-      "list": "paged"
-    },
-    {
-      "url": "/admin/checklists/:id",
-      "list": "single",
-      "reason": "EMP-014: satu checklist; tugasnya sebanyak tugas template (diisi lewat migration), riwayat dibatasi 100 kejadian terbaru."
-    },
-    {
-      "url": "/admin/checklists/templates",
-      "list": "bounded",
-      "reason": "EMP-014: template hanya diisi lewat migration (empat template bawaan dengan tugasnya); tidak ada jalur menambah template dari layar."
-    },
-    {
       "url": "/admin/committees",
       "list": "paged"
     },
@@ -1375,11 +1361,6 @@
       "url": "/loans/me/:id",
       "list": "single",
       "reason": "Satu pinjaman milik pegawai beserta tahap approval, jadwal cicilan (maks. 12), pembayaran, dan riwayatnya."
-    },
-    {
-      "url": "/me/checklist-tasks",
-      "list": "bounded",
-      "reason": "EMP-014: tugas milik pemanggil sendiri, terbuka lebih dulu lalu yang ditutup dalam 30 hari, paling banyak 100 baris."
     },
     {
       "url": "/me/committees",

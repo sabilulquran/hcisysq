@@ -56,7 +56,6 @@ import { AdminAttendanceSummaryPage } from "@/pages/AdminAttendanceSummaryPage";
 import { AdminComingSoonPage } from "@/pages/AdminComingSoonPage";
 import { AdminEmployeeDetailRoutePage } from "@/pages/AdminEmployeeDetailRoutePage";
 import { AdminEmployeeImportHistoryPage } from "@/pages/AdminEmployeeImportHistoryPage";
-import { AdminChecklistDetailPage, AdminChecklistsPage } from "@/pages/AdminChecklistsPage";
 import { AdminDecisionDocumentsPage } from "@/pages/AdminDecisionDocumentsPage";
 import { AdminEmploymentConsistencyPage } from "@/pages/AdminEmploymentConsistencyPage";
 import { AdminDataChangeRequestsPage } from "@/pages/AdminDataChangeRequestsPage";
@@ -100,7 +99,6 @@ import { AdminPayslipsPage } from "@/pages/AdminPayslipsPage";
 import { AdminServicesPage } from "@/pages/AdminServicesPage";
 import { EmployeeApprovalsPage } from "@/pages/EmployeeApprovalsPage";
 import { EmployeeAssetsPage } from "@/pages/EmployeeAssetsPage";
-import { EmployeeChecklistTasksPage } from "@/pages/EmployeeChecklistTasksPage";
 import { EmployeeComingSoonPage } from "@/pages/EmployeeComingSoonPage";
 import { EmployeeAttendancePage } from "@/pages/EmployeeAttendancePage";
 import { EmployeeMobileAttendancePage } from "@/pages/EmployeeMobileAttendancePage";
@@ -482,14 +480,6 @@ const employeeAssetsRoute = createRoute({
   component: EmployeeAssetsPage,
 });
 
-// EMP-014: the employee's own checklist tasks (the link in reminders and WhatsApp).
-const employeeChecklistTasksRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/checklists",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeChecklistTasksPage,
-});
-
 const employeeComingSoonRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/app/services/$serviceKey",
@@ -572,21 +562,6 @@ const adminDecisionDocumentsRoute = createRoute({
   path: "/admin/decision-documents",
   beforeLoad: ({ location }) => requireAdminPath(location, "/admin/decision-documents"),
   component: AdminDecisionDocumentsPage,
-});
-
-// EMP-014: employment checklists (list, then one checklist).
-const adminChecklistsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/checklists",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/checklists"),
-  component: AdminChecklistsPage,
-});
-
-const adminChecklistDetailRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin/checklists/$runId",
-  beforeLoad: ({ location }) => requireAdminPath(location, "/admin/checklists"),
-  component: AdminChecklistDetailPage,
 });
 
 const adminOrganizationRoute = createRoute({
@@ -1104,7 +1079,6 @@ const routeTree = rootRoute.addChildren([
   employeeApprovalsRoute,
   employeeServicesRoute,
   employeeAssetsRoute,
-  employeeChecklistTasksRoute,
   employeeComingSoonRoute,
   hcLeaveValidationRoute,
   hcPlannedLeaveRoute,
@@ -1117,8 +1091,6 @@ const routeTree = rootRoute.addChildren([
   adminExpiringCertificatesRoute,
   adminEmploymentConsistencyRoute,
   adminDecisionDocumentsRoute,
-  adminChecklistsRoute,
-  adminChecklistDetailRoute,
   adminOrganizationRoute,
   adminOrganizationInformationRoute,
   adminJobClassificationsRoute,

@@ -2,6 +2,8 @@
 // `allowedActions`); this module only shapes requests and labels states.
 // Spec: docs/domain/performance-review.md.
 
+import type { CommitteeRole } from "@/lib/committees";
+
 export type CycleKind = "MONTHLY" | "SEMESTER" | "ANNUAL";
 export type CycleStatus = "DRAFT" | "OPEN" | "CLOSED" | "CANCELLED";
 export type ReviewStatus = "SELF_ASSESSMENT" | "MANAGER_REVIEW" | "HC_VALIDATION" | "FINALIZED" | "UNRATED" | "REMOVED";
@@ -126,8 +128,38 @@ export interface ReviewDetail extends ReviewSummary {
     decidedAt: string | null;
     decisionReason: string | null;
   } | null;
+  /**
+   * D-21: committees the employee served on during the cycle's period. Context for the rater and
+   * HC; it never changes the score. Absent from an API older than D-21.
+   */
+  committeeParticipation?: CommitteeParticipation;
   allowedActions: ReviewAction[];
   events: PerformanceEvent[];
+}
+
+export interface CommitteeParticipation {
+  total: number;
+  asChair: number;
+  asCore: number;
+  items: Array<{
+    name: string;
+    category: string;
+    role: CommitteeRole;
+    section: string | null;
+    startOn: string;
+    endOn: string;
+    status: "ACTIVE" | "COMPLETED";
+    ongoing: boolean;
+  }>;
+}
+
+/** "2 kepanitiaan, 1 sebagai Ketua, 1 sebagai pengurus inti lainnya." or null when there is none. */
+export function committeeParticipationLine(participation: CommitteeParticipation): string | null {
+  if (participation.total === 0) return null;
+  const parts = [`${participation.total} kepanitiaan`];
+  if (participation.asChair > 0) parts.push(`${participation.asChair} sebagai Ketua`);
+  if (participation.asCore > participation.asChair) parts.push(`${participation.asCore - participation.asChair} sebagai pengurus inti lainnya`);
+  return `${parts.join(", ")}.`;
 }
 
 export interface CycleInput {

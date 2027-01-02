@@ -3,7 +3,9 @@
 
 import { useState, type ReactNode } from "react";
 
+import { roleLabel } from "@/lib/committees";
 import {
+  committeeParticipationLine,
   eventLabel,
   formatDate,
   formatPeriod,
@@ -97,6 +99,8 @@ export function ReviewDetailPanel({ review, actions, form }: { review: ReviewDet
       {review.acknowledgementComment ? <Note title="Tanggapan pegawai" text={review.acknowledgementComment} /> : null}
       {review.removedReason && review.status === "REMOVED" ? <Note title="Alasan dikeluarkan" text={review.removedReason} /> : null}
 
+      <CommitteeParticipationNote review={review} />
+
       {form}
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
 
@@ -126,6 +130,33 @@ function Note({ title, text }: { title: string; text: string }) {
 }
 
 const area = "mt-1.5 w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm font-normal text-brand-heading";
+
+/**
+ * PERF-001 D-21: the committees the employee served on during the period, just above the form
+ * the rater fills in. Nothing is rendered for someone who served on none.
+ */
+function CommitteeParticipationNote({ review }: { review: ReviewDetail }) {
+  const participation = review.committeeParticipation;
+  const line = participation ? committeeParticipationLine(participation) : null;
+  if (!participation || !line) return null;
+  return (
+    <section className="rounded-2xl border border-border/70 bg-surface p-4">
+      <h3 className="text-xs font-semibold text-muted-foreground">Kepanitiaan pada periode ini</h3>
+      <p className="mt-1 text-sm font-semibold text-brand-heading">{line}</p>
+      <ul className="mt-2 space-y-1.5">
+        {participation.items.map((item, index) => (
+          <li key={`${item.name}-${item.startOn}-${index}`} className="text-sm text-brand-heading">
+            {item.name}
+            <span className="block text-xs text-muted-foreground">
+              {roleLabel(item.role, item.section)} · {formatPeriod(item.startOn, item.endOn)}{item.ongoing ? " · sedang berjalan" : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-muted-foreground">Bahan pertimbangan saja. Nilai tidak berubah karenanya.</p>
+    </section>
+  );
+}
 
 /**
  * Self-assessment (notes only) or rating (strengths, improvements, notes). The server validates

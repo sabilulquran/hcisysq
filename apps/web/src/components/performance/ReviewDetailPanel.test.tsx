@@ -61,6 +61,32 @@ function review(overrides: Partial<ReviewDetail> = {}): ReviewDetail {
 }
 
 describe("PERF-001 review panel", () => {
+  it("D-21: lists the committees of the period as context, and says the score does not move", () => {
+    const html = renderToStaticMarkup(<ReviewDetailPanel review={review({
+      committeeParticipation: {
+        total: 2, asChair: 1, asCore: 2,
+        items: [
+          { name: "Panitia Ujian Sintetis", category: "EXAM", role: "CHAIR", section: null, startOn: "2026-11-03", endOn: "2026-11-28", status: "COMPLETED", ongoing: false },
+          { name: "Panitia Wisuda Sintetis", category: "GRADUATION", role: "SECRETARY", section: null, startOn: "2026-11-20", endOn: "2027-01-15", status: "ACTIVE", ongoing: true },
+          // Still running, but this employee's duty there has ended: not "sedang berjalan".
+          { name: "Panitia Ramadan Sintetis", category: "RAMADAN", role: "MEMBER", section: null, startOn: "2026-11-10", endOn: "2027-03-30", status: "ACTIVE", ongoing: false },
+        ],
+      },
+    })} />);
+    expect(html).toContain("Kepanitiaan pada periode ini");
+    expect(html).toContain("2 kepanitiaan, 1 sebagai Ketua, 1 sebagai pengurus inti lainnya.");
+    expect(html).toContain("Panitia Ujian Sintetis");
+    expect(html).toMatch(/Sekretaris[^<]*sedang berjalan/);
+    expect(html.match(/sedang berjalan/g)).toHaveLength(1);
+    expect(html).toContain("Nilai tidak berubah karenanya");
+  });
+
+  it("D-21: someone on no committee, or an API older than D-21, shows no committee block at all", () => {
+    const none = renderToStaticMarkup(<ReviewDetailPanel review={review({ committeeParticipation: { total: 0, asChair: 0, asCore: 0, items: [] } })} />);
+    expect(none).not.toContain("Kepanitiaan");
+    expect(renderToStaticMarkup(<ReviewDetailPanel review={review()} />)).not.toContain("Kepanitiaan");
+  });
+
   it("shows the self-assessment and no result while the rater has not scored", () => {
     const html = renderToStaticMarkup(<ReviewDetailPanel review={review()} />);
     expect(html).toContain("Menunggu penilai");

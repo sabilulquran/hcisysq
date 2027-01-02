@@ -826,6 +826,34 @@ components:
                 raisedAt: { type: [string, 'null'], format: date-time }
                 decidedAt: { type: [string, 'null'], format: date-time }
                 decisionReason: { type: [string, 'null'] }
+            committeeParticipation:
+              type: object
+              description: >-
+                D-21 the committees (ORG-012, decreed only) the employee served on during the
+                cycle's period, counted by ORG-012 D-13. Context for the rater and HC: it never
+                enters the score or the predicate. Names, roles and dates only.
+              required: [total, asChair, asCore, items]
+              properties:
+                total: { type: integer, minimum: 0 }
+                asChair: { type: integer, minimum: 0 }
+                asCore: { type: integer, minimum: 0 }
+                items:
+                  type: array
+                  description: Every committee counted in total, newest first; not paged (D-21)
+                  items:
+                    type: object
+                    required: [name, category, role, section, startOn, endOn, status, ongoing]
+                    properties:
+                      name: { type: string }
+                      category: { type: string, enum: [ADMISSION, EXAM, GRADUATION, RAMADAN, EVENT, OTHER] }
+                      role: { type: string, enum: [CHAIR, VICE_CHAIR, SECRETARY, TREASURER, SECTION_COORDINATOR, MEMBER] }
+                      section: { type: [string, 'null'] }
+                      startOn: { type: string, format: date }
+                      endOn: { type: string, format: date }
+                      status: { type: string, enum: [ACTIVE, COMPLETED] }
+                      ongoing:
+                        type: boolean
+                        description: The committee still runs and the employee is still on it
             allowedActions:
               type: array
               description: What the caller may do now, decided by the server

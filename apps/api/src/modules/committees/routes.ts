@@ -54,6 +54,7 @@ import {
   type CommitteeStatus,
   type SignerHolder,
 } from "./domain.js";
+import { PARTICIPATION_COUNTS, PARTICIPATION_MEMBERSHIPS } from "./participation.js";
 
 type Db = Pick<PoolClient, "query">;
 
@@ -176,17 +177,6 @@ const currentYear = () => Number(today().slice(0, 4));
 const memberHref = (committeeId: string) => `/app/my-position?committee=${committeeId}`;
 
 /**
- * D-13: the memberships that count as participation in the range $1..$2 (dates). Only ACTIVE and
- * COMPLETED committees, and only memberships that overlap the range. One definition for the HC
- * recap and for the member's own line on "Jabatan Saya", so both always show the same numbers.
- */
-const PARTICIPATION_MEMBERSHIPS = `
-  SELECT member.employee_id, member.role, member.left_on, committee.id AS committee_id, committee.status
-    FROM committee_members member
-    JOIN committees committee ON committee.id = member.committee_id
-   WHERE committee.status IN ('ACTIVE', 'COMPLETED')
-     AND member.joined_on <= $2::date AND coalesce(member.left_on, committee.end_on) >= $1::date`;
-/**
  * One row per committee for the employee in $1: the latest membership, so someone re-added after
  * leaving appears once. Shared by the member's lists and the overview, whose totals must agree.
  */
@@ -198,13 +188,6 @@ const MY_LATEST_MEMBERSHIPS = `
    ORDER BY member.committee_id, member.left_on IS NULL DESC, member.joined_on DESC, member.id`;
 /** Where a membership from MY_LATEST_MEMBERSHIPS counts as running; everything else is history. */
 const MY_CURRENT = "(committee.status = 'ACTIVE' AND mine.left_on IS NULL)";
-/** D-13 counts over PARTICIPATION_MEMBERSHIPS; $3 is CORE_ROLES. */
-const PARTICIPATION_COUNTS = `
-  count(DISTINCT memberships.committee_id)::int AS total,
-  count(DISTINCT memberships.committee_id) FILTER (WHERE memberships.role = 'CHAIR')::int AS "asChair",
-  count(DISTINCT memberships.committee_id) FILTER (WHERE memberships.role = ANY($3::text[]))::int AS "asCore",
-  count(DISTINCT memberships.committee_id)
-    FILTER (WHERE memberships.status = 'ACTIVE' AND memberships.left_on IS NULL)::int AS ongoing`;
 
 /** `actorAccountId` is null only for the daily closer (D-20): nobody pressed a button. */
 export async function writeCommitteeAudit(

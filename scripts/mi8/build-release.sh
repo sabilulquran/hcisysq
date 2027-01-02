@@ -5,8 +5,10 @@
 #   scripts/mi8/build-release.sh <expected-sha> <out-dir>
 #
 # Env:
-#   MI8_DEPS_MODE   docker (default): install production node_modules in an arm64 container
-#                   native: install on this host; only allowed when this host is linux/aarch64
+#   MI8_PLATFORM    linux/arm64 (default, Mi8VPS) or linux/amd64 (Intel server, sq-server).
+#                   release-mi8.sh accepts linux/arm64 only.
+#   MI8_DEPS_MODE   docker (default): install production node_modules in a container of MI8_PLATFORM
+#                   native: install on this host; only allowed when this host is MI8_PLATFORM
 #   MI8_NODE_IMAGE  default node:22.22.1-bookworm (matches /usr/bin/node v22.22.1 on Mi8)
 #   MI8_RELEASE_DATE  default: current UTC date (yyyymmdd)
 set -euo pipefail
@@ -22,9 +24,15 @@ ROOT=$(git rev-parse --show-toplevel)
 cd "$ROOT"
 
 DEPS_MODE=${MI8_DEPS_MODE:-docker}
+PLATFORM=${MI8_PLATFORM:-linux/arm64}
 NODE_IMAGE=${MI8_NODE_IMAGE:-node:22.22.1-bookworm}
 RELEASE_DATE=${MI8_RELEASE_DATE:-$(date -u +%Y%m%d)}
 SHA8=${EXPECTED_SHA:0:8}
+case "$PLATFORM" in
+  linux/arm64) NATIVE_HOST=Linux/aarch64 ;;
+  linux/amd64) NATIVE_HOST=Linux/x86_64 ;;
+  *) echo "STOP: MI8_PLATFORM must be linux/arm64 or linux/amd64" >&2; exit 2 ;;
+esac
 NAME="hcis-$SHA8-$RELEASE_DATE"
 
 if [[ "$(git rev-parse HEAD)" != "$EXPECTED_SHA" ]]; then
@@ -56,20 +64,20 @@ cp -R apps/web/dist "$REL/apps/web/dist"
 # Present only so the workspace install resolves; the web runtime is static files.
 cp apps/web/package.json "$REL/apps/web/"
 
-echo "=== production dependencies (linux/arm64, mode=$DEPS_MODE) ==="
+echo "=== production dependencies ($PLATFORM, mode=$DEPS_MODE) ==="
 case "$DEPS_MODE" in
   docker)
-    docker run --rm --platform linux/arm64 \
+    docker run --rm --platform "$PLATFORM" \
       -v "$REL:/release" -w /release \
       -e npm_config_update_notifier=false \
       "$NODE_IMAGE" \
       sh -c 'uname -m && node --version && npm ci --omit=dev --no-audit --no-fund && chown -R '"$(id -u):$(id -g)"' /release'
-    NODE_VERSION=$(docker run --rm --platform linux/arm64 "$NODE_IMAGE" node --version)
-    NPM_VERSION=$(docker run --rm --platform linux/arm64 "$NODE_IMAGE" npm --version)
+    NODE_VERSION=$(docker run --rm --platform "$PLATFORM" "$NODE_IMAGE" node --version)
+    NPM_VERSION=$(docker run --rm --platform "$PLATFORM" "$NODE_IMAGE" npm --version)
     ;;
   native)
-    if [[ "$(uname -s)/$(uname -m)" != "Linux/aarch64" ]]; then
-      echo "STOP: MI8_DEPS_MODE=native requires a linux/aarch64 host" >&2
+    if [[ "$(uname -s)/$(uname -m)" != "$NATIVE_HOST" ]]; then
+      echo "STOP: MI8_DEPS_MODE=native for $PLATFORM requires a $NATIVE_HOST host" >&2
       exit 1
     fi
     (cd "$REL" && npm ci --omit=dev --no-audit --no-fund)
@@ -102,7 +110,7 @@ cat >"$REL/RELEASE.json" <<JSON
   "sha": "$EXPECTED_SHA",
   "release": "$NAME",
   "built_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "platform": "linux/arm64",
+  "platform": "$PLATFORM",
   "node": "$NODE_VERSION",
   "npm": "$NPM_VERSION",
   "migrations": [$migrations_json]

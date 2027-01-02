@@ -107,6 +107,11 @@ one at a time, with `cutover` deferred (§4.12); there is no hand-run migration 
 5. uploads both as a workflow artifact (30-day retention). It never contacts production, so a green
    run means only "bundle built".
 
+`MI8_PLATFORM=linux/amd64` builds the same bundle for the Intel server `sq-server` (the workflow does
+not use it). On an Intel Linux host, `MI8_DEPS_MODE=native` skips Docker. `release-mi8.sh` refuses
+that bundle, so it cannot reach Mi8VPS. Tried on 2027-01-02 on the `staging` VM of `sq-server` with
+main `6628e0c1`: every migration ran on an empty database and `/health` answered 200.
+
 The release date is the UTC build date. The operator downloads the artifact with
 `gh run download <run-id> -n hcis-mi8-<sha8>`.
 

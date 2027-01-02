@@ -92,11 +92,20 @@ describe("OPS-MI8-REL-001 Mi8VPS release tooling", () => {
 
   it("builds arm64 from an exact clean SHA and rejects native addons", () => {
     const source = readFileSync(buildPath, "utf8");
-    expect(source).toContain("--platform linux/arm64");
+    expect(source).toContain("PLATFORM=${MI8_PLATFORM:-linux/arm64}");
+    expect(source).toContain('--platform "$PLATFORM"');
     expect(source).toContain('"$(git rev-parse HEAD)" != "$EXPECTED_SHA"');
     expect(source).toContain("npm ci --omit=dev");
     expect(source).toContain("-name '*.node'");
-    expect(source).toContain('"platform": "linux/arm64"');
+    expect(source).toContain('"platform": "$PLATFORM"');
+  });
+
+  it("can build for the Intel server, which the Mi8 release still refuses", () => {
+    const source = readFileSync(buildPath, "utf8");
+    expect(source).toContain("linux/arm64) NATIVE_HOST=Linux/aarch64 ;;");
+    expect(source).toContain("linux/amd64) NATIVE_HOST=Linux/x86_64 ;;");
+    expect(source).toContain('"$(uname -s)/$(uname -m)" != "$NATIVE_HOST"');
+    expect(readFileSync(releasePath, "utf8")).toContain("bundle is not linux/arm64");
   });
 
   it("builds in CI without any production access", () => {

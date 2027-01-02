@@ -20,6 +20,11 @@ export interface EmployeeServiceDefinition {
   category: EmployeeServiceCategory;
   href: string;
   details?: string[];
+  /**
+   * Kartu ini baru digambar setelah `GET /api/me/services` menjawab, dan tidak digambar bila
+   * jawabannya `HIDDEN` (`isEmployeeServiceShown`). Dipakai untuk layanan yang sedang disembunyikan.
+   */
+  awaitsServer?: boolean;
 }
 
 export const employeeServiceCategories: Array<{
@@ -115,14 +120,17 @@ export const employeeServices: EmployeeServiceDefinition[] = [
     description: "Jadwal pelatihan, riwayat, sertifikat, dan jam pelatihan Anda.",
     featureIds: ["TRAIN-001"], stage: "available", category: "development", href: "/app/training",
   },
+  // REWARD-001 R-20 (keputusan owner 2027-01-02): disembunyikan sampai papan skor tilawah siap.
+  // Server yang memutuskan kapan kartu ini muncul lagi; di sini hanya tandanya.
   {
     key: "rewards", label: "Penghargaan",
     description: "Penerima penghargaan tilawah bulanan, riwayat penghargaan, dan sertifikat Anda.",
     featureIds: ["REWARD-001"], stage: "available", category: "development", href: "/app/rewards",
+    awaitsServer: true,
   },
   {
     key: "quran", label: "Al-Qur'an",
-    description: "Buka aplikasi Al-Qur'an untuk membaca, menandai bacaan, dan melihat papan skor.",
+    description: "Buka aplikasi Al-Qur'an untuk membaca mushaf dan terjemahnya, serta mendengarkan murattal.",
     featureIds: ["REWARD-001"], stage: "available", category: "development", href: QURAN_APP_URL,
   },
   {

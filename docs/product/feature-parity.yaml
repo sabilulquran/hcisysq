@@ -1332,8 +1332,11 @@ features:
       public check), revocation, history, recipients list, permissions reward.read/manage/import,
       and the "Al-Qur'an" menu as a link. The Al-Qur'an source is read through a port with
       NOT_CONFIGURED/UNAVAILABLE/AVAILABLE status; until Al-Qur'an R1 (QURAN-IMPL-001) builds the
-      snapshot contract of rewards.md §12 the screens say "sumber belum tersedia" and HC may
-      import a CSV snapshot (R-14 DRAFT).
+      snapshot contract of rewards.md §12 the HC screen says "sumber belum tersedia". Owner
+      decision 2027-01-02 (R-20, rewards.md §14): the employee card and page are hidden until the
+      scoreboard source is configured or one award is published (DRAFT condition, answered by
+      GET /api/me/services as state HIDDEN, so it reappears without a release). The CSV import
+      (R-14 DRAFT) was not chosen as the interim path; it is not removed.
     docs:
       - docs/domain/rewards.md
       - docs/api/rewards.openapi.yaml

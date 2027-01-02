@@ -11,6 +11,10 @@ info:
 
     Only services with a server-side gate are listed. A service absent from the list is open, so a
     failed call to this route never locks a screen by mistake.
+
+    One exception since 2027-01-02 (REWARD-001 R-20, docs/domain/rewards.md §14): the `rewards`
+    service can be answered as HIDDEN. The Portal Pegawai draws that one card only after this route
+    has answered and the answer is not HIDDEN, so a failed call keeps it hidden.
 paths:
   /me/services:
     get:
@@ -18,7 +22,9 @@ paths:
       summary: Server-enforced state of each gated employee service
       responses:
         '200':
-          description: One entry per gated service; an empty list means every service is open
+          description: >
+            One entry per gated service; an empty list means every service is open. The answer is
+            the same for every signed-in account.
           content:
             application/json:
               schema:
@@ -37,14 +43,22 @@ paths:
                           examples: [trip-advances, assets, training, rewards]
                         state:
                           type: string
-                          enum: [LOCKED, LIMITED]
+                          enum: [LOCKED, LIMITED, HIDDEN]
                           description: >
                             LOCKED — the service's main action is refused today. LIMITED — the
-                            service is open but one part of it is switched off.
+                            service is open but one part of it is switched off. HIDDEN — the
+                            service has nothing for employees yet: its card is not drawn and its
+                            page only says it is not open. Today only `rewards` can be HIDDEN
+                            (code REWARD_NOT_OPEN_YET), until the Al-Qur'an scoreboard source is
+                            configured or one award has been published; the condition is read on
+                            every request.
                         code:
                           type: string
-                          description: The same code the service's own route answers when tried.
-                          examples: [TRIP_PER_DIEM_NOT_ACTIVE]
+                          description: >
+                            The same code the service's own route answers when tried, where that
+                            route has a gate. REWARD_NOT_OPEN_YET is answered here only: the
+                            employee reward routes keep answering with empty lists.
+                          examples: [TRIP_PER_DIEM_NOT_ACTIVE, REWARD_NOT_OPEN_YET]
                         message:
                           type: string
                           description: For the employee — what cannot be done yet.

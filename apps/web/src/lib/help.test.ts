@@ -16,17 +16,19 @@ describe("HELP-001 client helpers", () => {
 
   it("keeps the fourteen topics in the API reading order (D-01)", () => {
     expect(helpTopics.map((entry) => entry.topic)).toEqual([
-      "GENERAL", "ATTENDANCE", "OVERTIME", "LEAVE", "PAYSLIP", "TRIPS", "CALENDAR",
+      "GENERAL", "PROFILE", "ATTENDANCE", "OVERTIME", "LEAVE", "PAYSLIP", "TRIPS",
       "TRAINING", "LOANS", "REIMBURSEMENT", "ASSETS", "DOCUMENTS", "PERFORMANCE", "APPROVALS",
     ]);
     expect(topicLabel("ASSETS")).toBe("Asset Saya");
     expect(topicHref("LOANS")).toBe("/app/loans");
     expect(topicHref("REIMBURSEMENT")).toBe("/app/reimbursements");
     expect(topicHref("GENERAL")).toBeNull();
-    // CAL-001 left HCIS on 2027-01-02: employees no longer get the topic, and it opens no service.
-    expect(employeeHelpTopics.map((entry) => entry.topic)).not.toContain("CALENDAR");
-    expect(employeeHelpTopics).toHaveLength(13);
-    expect(topicHref("CALENDAR")).toBeNull();
+    expect(topicLabel("PROFILE")).toBe("Profil & jabatan");
+    expect(topicHref("PROFILE")).toBe("/app/profile");
+    // CAL-001 left HCIS on 2027-01-02 and migration 0207 removed its topic: it is no longer a topic at all.
+    expect(helpTopics.map((entry) => entry.topic as string)).not.toContain("CALENDAR");
+    expect(topicFromParam("calendar")).toBe("");
+    expect(employeeHelpTopics).toEqual(helpTopics);
   });
 
   it("sends a search only from two characters and always pages (D-06, ENG-LIST-001)", () => {

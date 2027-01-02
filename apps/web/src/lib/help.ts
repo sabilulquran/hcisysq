@@ -3,7 +3,7 @@
 // Spec: docs/domain/help-center.md.
 
 export type HelpTopic =
-  | "GENERAL" | "ATTENDANCE" | "OVERTIME" | "LEAVE" | "PAYSLIP" | "TRIPS" | "CALENDAR"
+  | "GENERAL" | "PROFILE" | "ATTENDANCE" | "OVERTIME" | "LEAVE" | "PAYSLIP" | "TRIPS"
   | "TRAINING" | "LOANS" | "REIMBURSEMENT" | "ASSETS" | "DOCUMENTS" | "PERFORMANCE" | "APPROVALS";
 export type HelpKind = "FAQ" | "GUIDE";
 export type HelpStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
@@ -94,13 +94,13 @@ export interface ContactInput {
 /** D-01 reading order with the labels employees see. */
 export const helpTopics: Array<{ topic: HelpTopic; label: string; href: string | null }> = [
   { topic: "GENERAL", label: "Umum & akun", href: null },
+  // 0207: Profil Saya, Jabatan Saya and Bagan Organisasi (EMP-013, ORG-017).
+  { topic: "PROFILE", label: "Profil & jabatan", href: "/app/profile" },
   { topic: "ATTENDANCE", label: "Kehadiran", href: "/app/attendance" },
   { topic: "OVERTIME", label: "Lembur", href: "/app/attendance" },
   { topic: "LEAVE", label: "Cuti & izin", href: "/app/leave" },
   { topic: "PAYSLIP", label: "Slip gaji", href: "/app/payslips" },
   { topic: "TRIPS", label: "Perjalanan dinas", href: "/app/trips" },
-  // CAL-001 left HCIS on 2027-01-02; the topic stays in the type until its articles are retired.
-  { topic: "CALENDAR", label: "Kalender & rapat", href: null },
   { topic: "TRAINING", label: "Pelatihan", href: "/app/training" },
   { topic: "LOANS", label: "Pinjaman", href: "/app/loans" },
   { topic: "REIMBURSEMENT", label: "Reimbursement", href: "/app/reimbursements" },
@@ -110,11 +110,8 @@ export const helpTopics: Array<{ topic: HelpTopic; label: string; href: string |
   { topic: "APPROVALS", label: "Persetujuan", href: "/app/approvals" },
 ];
 
-/**
- * Topics an employee may pick. CALENDAR is left out: CAL-001 left HCIS on 2027-01-02, so the topic
- * only remains for HC to see its old drafts until they are archived.
- */
-export const employeeHelpTopics = helpTopics.filter((entry) => entry.topic !== "CALENDAR");
+/** Topics an employee may pick: all of them. CALENDAR went with CAL-001 (migration 0207). */
+export const employeeHelpTopics = helpTopics;
 
 export function topicLabel(topic: HelpTopic) {
   return helpTopics.find((entry) => entry.topic === topic)?.label ?? topic;
@@ -150,6 +147,11 @@ export const auditLabel: Record<string, string> = {
   "help.article.published": "Artikel diterbitkan",
   "help.article.archived": "Artikel diarsipkan",
   "help.article.restored": "Artikel dipulihkan",
+  // Written by migrations, never by a route: a seed corrected in place, an article removed with its feature.
+  "help.article.seed_corrected": "Isi awal dikoreksi",
+  "help.article.removed": "Artikel dihapus",
+  // Written by scripts/server/help-publish-initial-content.sql in rollback mode.
+  "help.article.publication_reverted": "Penerbitan dibatalkan",
   "help.contact.created": "Kontak ditambahkan",
   "help.contact.updated": "Kontak diubah",
   "help.contact.deleted": "Kontak dihapus",

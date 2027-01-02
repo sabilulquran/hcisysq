@@ -154,7 +154,7 @@ Keputusan owner 2027-01-02: selama alamat publik Aset SQ belum dibuka untuk pega
 - Yang **tidak** berubah: pembacaan data dari Aset SQ, daftar aset, hitungan, dan peringatan "masih memegang aset". Saklar ini hanya mengatur tautan keluar.
 - Keputusannya ada di API, bukan di web: web hanya menampilkan tautan bila API memberikannya.
 - **Saat Aset SQ dibuka untuk pegawai:** isi `ASET_SQ_SELF_SERVICE_LINK_ENABLED=1` di `final.env` HCIS lalu mulai ulang API. Langkah ini satu paket dengan mencabut `aset` dari daftar host terkunci di tepi; tanpa itu pegawai bisa membuka Aset SQ tetapi tidak menemukan tombolnya di HCIS.
-- Artikel Pusat Bantuan tentang Asset Saya (HELP-001) masih menyebut tombol "Buka Aset SQ". Selama saklar mati, artikel itu tidak sesuai layar; penyesuaiannya dikerjakan bersama penerbitan isi Pusat Bantuan.
+- Artikel Pusat Bantuan tentang Asset Saya (HELP-001) masih menyebut tombol "Buka Aset SQ". Selama saklar mati, artikel itu tidak sesuai layar. Topik Asset Saya **tidak ikut diterbitkan** pada penerbitan isi awal 2027-01-02 (HELP-001 §8.5), jadi pegawai belum melihatnya; artikelnya disesuaikan, atau saklar ini dinyalakan, sebelum topik itu diterbitkan.
 
 ## 8. Provisioning Keycloak (owner)
 

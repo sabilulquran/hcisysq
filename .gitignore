@@ -12,6 +12,8 @@
 !apps/api/migrations/*.sql
 # OPS-MI8-REL-001: the release gate queries are source, not a data export.
 !scripts/mi8/sql/*.sql
+# HELP-001 §8.5: operator scripts that act on production data are source, not a data export.
+!scripts/server/*.sql
 *.sqlite
 *.sqlite3
 *.dump

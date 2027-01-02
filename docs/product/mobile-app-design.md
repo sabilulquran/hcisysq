@@ -20,7 +20,8 @@ Diukur di production pada 14 Desember 2026:
 
 HCIS sudah punya lebih dari tiga puluh layar pegawai — presensi, slip gaji, cuti,
 pengumuman, kartu pegawai, dokumen, pelatihan, kinerja, reimbursement, kasbon,
-perjalanan dinas, checklist, persetujuan atasan. Semuanya sudah ditulis dan jalan.
+perjalanan dinas, persetujuan atasan. Semuanya sudah ditulis dan jalan. (Tugas checklist
+dikeluarkan dari HCIS pada 2027-01-02 dan akan menjadi paket tugas di Kerja SQ.)
 
 Jadi **yang kurang bukan fitur, melainkan pintu masuk.** Tujuh puluh empat orang
 menerima undangan dan tidak pernah masuk. Rancangan ini dinilai dari satu angka itu,
@@ -110,7 +111,8 @@ Enam baris, empat tab: **Presensi · Gaji · Cuti · Saya**.
 ### 3.2 Lapis 2 — R2, setelah R1 benar-benar dipakai
 
 Persetujuan atasan (cuti, lembur, klarifikasi presensi), klarifikasi presensi sendiri,
-izin dan WFH, tukar shift, checklist orientasi dan pegawai keluar.
+izin dan WFH, tukar shift. (Checklist orientasi dan pegawai keluar tidak lagi di HCIS sejak
+2027-01-02; penggantinya paket tugas "pegawai baru" di Kerja SQ.)
 
 Persetujuan sengaja tidak di R1: hari ini tidak ada yang mengajukan apa pun, jadi tidak
 ada yang perlu disetujui. Begitu R1 dipakai, antreannya muncul dan R2 jadi mendesak.

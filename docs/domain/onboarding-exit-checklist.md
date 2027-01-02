@@ -1,11 +1,13 @@
 # Checklist Kepegawaian — Orientasi Pegawai Baru, Serah Terima Jabatan, Pembebasan Tanggungan Pegawai Keluar
 
-**Status:** ACCEPTED — spesifikasi ini mengizinkan implementasi. Isi template dan aturan yang belum tertulis di dokumen mana pun ditandai `DRAFT` dan memakai default paling masuk akal (aturan owner 2026-10-26).
+**Status:** DIKELUARKAN DARI HCIS pada 2027-01-02 — keputusan owner: "Tugas ceklist pegawai baru sebaiknya pindah ke kerja saja nanti buat semacam set package pegawai baru. Jadi tolong hapus dari hcis". Menu Tugas Checklist (`/app/checklists`), layar Checklist Kepegawaian (`/admin/checklists`), seluruh rute `/me/checklist-tasks*` dan `/admin/checklists*`, modul `apps/api/src/modules/checklists/`, runner pemicu dari tindakan kepegawaian, dan pengingatnya dihapus dari kode. Diukur di production pada hari yang sama (baca-saja, rilis `hcis-0376ddcd-20270102`): 0 checklist berjalan, 0 tugas, 0 riwayat, 0 pengingat; hanya isi bawaan migration (25 tugas pustaka, 4 template, 36 tugas template). Tidak ada data asli yang hilang. Delapan tabel `checklist_*` dan fungsi trigger dari migration `0189` **dibiarkan** (`DRAFT`: dihapus lewat migration tersendiri setelah rilis stabil, supaya rilis lama tetap bisa dipulihkan). Penggantinya adalah paket tugas "pegawai baru" di Kerja SQ (SQ Hub ADR-0016, KERJA-IMPL-005), yang belum dibangun. Peringatan aset di dialog Pemberhentian (ASSET-001) **tetap ada** dan tidak bergantung pada modul ini. Isi di bawah adalah catatan rancangan yang pernah berlaku, disimpan sebagai bahan untuk Kerja SQ.
+
+**Status sebelumnya:** ACCEPTED — spesifikasi ini mengizinkan implementasi. Isi template dan aturan yang belum tertulis di dokumen mana pun ditandai `DRAFT` dan memakai default paling masuk akal (aturan owner 2026-10-26).
 **Spesifikasi:** EMP-014 (bagian HCIS dari CHECKLIST-001)
 **Tanggal:** 2026-12-10
 **Keputusan arsitektur:** SQ Hub ADR-0016 *Templated checklist engine shared by HCIS and Kerja SQ* (`sabilulquran/SQ-Hub`, `docs/architecture/adr/0016-templated-checklist-engine.md`). Pasangan di Kerja SQ: KERJA-IMPL-005 (paket tugas berperan).
 **Terkait:** EMP-005 (tindakan kepegawaian dan mode rollout), ASSET-001 (Aset SQ), CAL-001 (pola runner dan Kirim SQ), NOTIF-003 (jam kirim), ORG-004 (struktur, pengikatan `LEADER`)
-**Implementasi:** `apps/api/src/modules/checklists/` (`engine.ts` byte-identik dengan Kerja SQ, `org-facts.ts`, `domain.ts`, `service.ts`, `runner.ts`, `routes.ts`); migration `0189_employment_checklists.sql`; `apps/web/src/pages/AdminChecklistsPage.tsx`, `EmployeeChecklistTasksPage.tsx`; kontrak `docs/api/checklists.openapi.yaml`.
+**Implementasi (dihapus 2027-01-02; hanya migration `0189` dan tabelnya yang masih ada):** `apps/api/src/modules/checklists/` (`engine.ts` byte-identik dengan Kerja SQ, `org-facts.ts`, `domain.ts`, `service.ts`, `runner.ts`, `routes.ts`); migration `0189_employment_checklists.sql`; `apps/web/src/pages/AdminChecklistsPage.tsx`, `EmployeeChecklistTasksPage.tsx`; kontrak `docs/api/checklists.openapi.yaml`.
 
 ## 1. Ringkasan
 

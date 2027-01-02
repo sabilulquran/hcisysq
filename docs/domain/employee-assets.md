@@ -4,7 +4,7 @@
 **Spesifikasi:** ASSET-001 (Employee asset assignment and return)
 **Tanggal:** 2026-11-02
 **Terkait:** EMP-005 (tindakan Pemberhentian), ORG-006/ORG-010 (Organization Directory), AUTH-013, ADR-0002; Aset SQ ADR-0001, ASQ-001, ASQ-002, ASQ-004
-**Implementasi:** `apps/api/src/modules/employee-assets/` (adapter `aset-sq-client.ts`, rute `routes.ts`), `apps/web/src/pages/EmployeeAssetsPage.tsx`, `apps/web/src/components/employment/TerminationAssetWarning.tsx`; kontrak `docs/api/employee-assets.openapi.yaml`. Fitur mati sampai tiga variabel §7 diisi.
+**Implementasi:** `apps/api/src/modules/employee-assets/` (adapter `aset-sq-client.ts`, rute `routes.ts`), `apps/web/src/pages/EmployeeAssetsPage.tsx`, `apps/web/src/components/employment/TerminationAssetWarning.tsx`; kontrak `docs/api/employee-assets.openapi.yaml`. Fitur mati sampai tiga variabel §7 diisi; di production ketiganya terisi dan sambungannya bekerja (§8.1, diukur 2027-01-02).
 **Roadmap:** `docs/product/hcis-capability-map.md` §5, `docs/design/employee-self-service-experience.md` (Layanan Pegawai → Asset Saya)
 
 ## 1. Keputusan
@@ -134,7 +134,7 @@ HCIS tidak me-log isi jawaban, person ref, atau secret; kegagalan dicatat dengan
 
 | Variabel | Isi | Wajib |
 | --- | --- | --- |
-| `ASET_SQ_PERSON_CUSTODY_URL` | basis URL API Aset SQ yang bisa dijangkau API HCIS, misalnya `http://127.0.0.1:<port>` di Mi8VPS | ya, untuk mengaktifkan |
+| `ASET_SQ_PERSON_CUSTODY_URL` | basis URL API Aset SQ yang bisa dijangkau API HCIS, misalnya `http://127.0.0.1:<port>` di server production | ya, untuk mengaktifkan |
 | `ASET_SQ_MACHINE_CLIENT_ID` | `hcis-aset-custody` | ya, bersama secret |
 | `ASET_SQ_MACHINE_CLIENT_SECRET` | secret client di atas, dipasang lewat skrip owner | ya |
 | `ASET_SQ_SELF_SERVICE_URL` | tautan publik, default `https://aset.sabilulquran.or.id/my-assets` | tidak |
@@ -148,6 +148,27 @@ Adapter: timeout 5 detik untuk discovery, pengambilan token, dan panggilan Aset 
 Client baru `hcis-aset-custody` di realm `sq-staff`: confidential, hanya service account, tanpa standard/implicit/direct grant, hardcoded audience mapper `aset-sq-person-custody`, tanpa role realm/client tambahan. Service account-nya **wajib** didaftarkan ke permission FGAP "staff lifecycle: deny service accounts" (D-DRIFT-1, checklist aplikasi baru di `sq-core-ops`).
 
 Langkah ini butuh kata sandi admin Keycloak, jadi dijalankan owner dengan skrip yang disiapkan agent (pratinjau bawaan, `--apply` untuk menjalankan). Sebelum skrip dijalankan, HCIS dan Aset SQ boleh sudah dirilis dengan fitur mati; layar Asset Saya menampilkan keadaan `NOT_CONFIGURED` plus tautan ke Aset SQ.
+
+### 8.1 Keadaan production (diukur 2027-01-02, baca-saja)
+
+Diukur di VPS `sqsuite` pada 2027-01-02 13:48–13:51 UTC, rilis `hcis-0376ddcd-20270102` dan `aset-d3f39bec-20270102`. Tidak ada yang diubah: semua syarat §7–§8 ternyata sudah terpasang sejak 2026-11-03 dan ikut pindah ke server baru.
+
+| Yang diperiksa | Hasil |
+| --- | --- |
+| Tiga variabel §7 di `final.env` HCIS dan di proses API yang berjalan | Ada ketiganya (nama kunci saja yang dibaca); URL menunjuk API Aset SQ di loopback server baru, bukan tata letak server lama |
+| Client `hcis-aset-custody` di realm `sq-staff` | Ada dan aktif: confidential, hanya service account, standard/implicit/direct grant mati, satu mapper audience `aset-sq-person-custody`, tanpa role selain role bawaan realm; secret dibuat 2026-11-03 |
+| FGAP "staff lifecycle: deny service accounts" | Service account client ini terdaftar; pemeriksaan D-DRIFT-1 `ok` (13:14 UTC) |
+| Aset SQ ASQ-004 | `PERSON_CUSTODY_READ_ENABLED=true`, `azp` yang diizinkan `hcis-aset-custody`; rute menjawab `401 TOKEN_MISSING` tanpa token |
+| Gerbang layanan (`employeeServiceStatuses`, kode rilis yang berjalan, konfigurasi production) | `assets` **tidak** dilaporkan terkunci; yang dilaporkan hanya `trip-advances`, `training`, `rewards` |
+| Panggilan mesin (`loadAssetHoldings`, kode rilis yang berjalan, pegawai acak yang tidak ada) | `AVAILABLE`, `clearance: CLEAR`, hitungan 0, lolos validasi schema; tercatat di Aset SQ sebagai `person_custody.read_served` |
+| Rute HCIS tanpa sesi | `GET /assets/me`, `GET /admin/employees/{id}/assets`, `GET /me/services` menjawab `401` (rute terpasang) |
+| Isi Aset SQ | **0 aset, 0 serah terima** |
+
+Batas pengukuran ini, supaya tidak dibaca lebih dari yang terbukti:
+
+- **Daftarnya masih kosong.** Selama Aset SQ berisi 0 aset, Asset Saya menampilkan "Tidak ada aset organisasi yang sedang Anda pegang" untuk setiap pegawai, dan dialog Pemberhentian tidak menampilkan peringatan. Keadaan "masih memegang aset" baru terbukti oleh automated test (`apps/api/test/employee-assets.test.ts`, test komponen web), belum oleh data nyata.
+- **Belum ada pegawai yang membukanya.** Verifikasi dijalankan tanpa login sebagai pengguna: fungsi yang sama dengan yang dipakai rute dijalankan dengan konfigurasi production. Jalur sesi peramban sampai layar belum dilalui.
+- **Tautan ke Aset SQ berujung halaman terkunci.** Alamat publik `aset.sabilulquran.or.id` dikunci di tepi sejak 2027-01-02 (keputusan owner), jadi tombol "Buka Aset SQ" dan tautan tiap baris menjawab `403` "Aplikasi ini belum dibuka". Pembacaan data oleh HCIS tidak terpengaruh karena lewat jalur privat.
 
 ## 9. Kegagalan
 

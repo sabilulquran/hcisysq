@@ -109,7 +109,7 @@ if [[ "$APPLY" == 1 ]]; then
   lock_reminder() {
     local rc=$?
     if [[ "$rc" != 0 && "$LOCK_TAKEN" == 1 ]]; then
-      say "the release lock is still held by this checkout. Fix the cause and re-run the phase, or give the lock back with: $0 unlock --bundle $BUNDLE --sha $SHA --apply --confirm RELEASE_$SHA8"
+      say "the release lock is still held by this checkout. Fix the cause and re-run the phase that stopped (after a cutover that is verify, not all), or give the lock back with: $0 unlock --bundle $BUNDLE --sha $SHA --apply --confirm RELEASE_$SHA8"
     fi
   }
   trap lock_reminder EXIT
@@ -154,6 +154,7 @@ lock_check() {
 # END release-lock
 STATE=/var/lib/sq-suite/hcis-release
 PGTMP=/var/lib/sq-suite/pg-tmp
+state_dir() { mkdir -p "$STATE"; chown root:root "$STATE"; chmod 0700 "$STATE"; }
 as_pg() { runuser -u postgres -- "$@"; }
 as_sqhcis() { runuser -u sqhcis -- /bin/sh -c "$1"; }
 http_code() { curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 3 --max-time 8 "$1" 2>/dev/null || true; }
@@ -176,25 +177,44 @@ point_current() {
   mv -T "/srv/hcis/current.new-$NAME" /srv/hcis/current
 }
 restarts() { n=$(systemctl show -p NRestarts --value "$1" 2>/dev/null || true); case "$n" in ''|*[!0-9]*) n=0 ;; esac; echo "$n"; }
-# Waits up to 180 s for both units to run <release> and answer. A release that cannot start is
-# not given the whole 180 s: three automatic restarts of the API while waiting is a crash loop,
-# and every further second of it is a second of outage.
+# Waits up to 180 s, by the clock, for both units to run <release> and answer. A release that
+# cannot start is not given the whole 180 s: three automatic restarts of the API while waiting
+# is a crash loop, and every further second of it is a second of outage.
 wait_release() {
-  want=$1; i=0; a=; w=; n0=$(restarts sq-hcis)
-  while [ "$i" -lt 90 ]; do
+  want=$1; a=; w=; n0=$(restarts sq-hcis); t0=$(date +%s); spent=0
+  while [ "$spent" -lt 180 ]; do
     a=$(unit_release sq-hcis apps/api || true); w=$(unit_release sq-hcis-web apps/web/dist || true)
     if [ "$a" = "$want" ] && [ "$w" = "$want" ] \
       && [ "$(http_code http://127.0.0.1:3301/health)" = 200 ] && [ "$(http_code http://127.0.0.1:3201/)" = 200 ]; then
-      echo "running_release=$want after ~$((i*2))s"; return 0
+      echo "running_release=$want after ~$(( $(date +%s) - t0 ))s"; return 0
     fi
     if [ $(( $(restarts sq-hcis) - n0 )) -ge 3 ]; then
       echo "sq-hcis restarted 3 times while waiting: it does not start" >&2
       break
     fi
-    sleep 2; i=$((i+1))
+    sleep 2; spent=$(( $(date +%s) - t0 ))
   done
-  echo "api_release=${a:-none} web_release=${w:-none} after ~$((i*2))s" >&2
+  echo "api_release=${a:-none} web_release=${w:-none} after ~$(( $(date +%s) - t0 ))s" >&2
   return 1
+}
+# A failed restart command is not the verdict; wait_release is.
+restart_units() { systemctl restart sq-hcis sq-hcis-web || echo "systemctl restart returned $?" >&2; }
+# Runs <function> cut loose from the ssh session: output goes to a root-only log, and the signals
+# a dropped or interrupted session sends are ignored, so a cutover or a rollback that has begun
+# runs to its end (including the step back to the previous release) whatever happens to the
+# workstation. The log is printed afterwards, if anyone is still listening.
+run_detached() { # function
+  state_dir
+  log="$STATE/$NAME.$1.$(date -u +%Y%m%dT%H%M%SZ).log"
+  trap '' PIPE HUP INT TERM
+  set +e
+  ( set -e; "$1" ) >"$log" 2>&1 </dev/null
+  rc=$?
+  set -e
+  chmod 0600 "$log" 2>/dev/null || true
+  cat "$log" 2>/dev/null || true
+  echo "server_log=$log" 2>/dev/null || true
+  exit "$rc"
 }
 EOF
 }
@@ -202,8 +222,11 @@ EOF
 # The script is written to a root-only file on the server and run from there with an empty
 # stdin. Fed to a shell on stdin instead, the first command that reads stdin (psql, runuser)
 # would swallow the rest of the script. Carriage returns are dropped for a checkout that has them.
-REMOTE_RUN='f=$(mktemp /tmp/hcis-release.XXXXXXXX) || exit 1; trap "rm -f $f" EXIT; cat >"$f"; /bin/bash "$f" </dev/null'
-remote_exec() { tr -d '\r' | "${SSH[@]}" "$SERVER_SSH" "sudo -n /bin/bash -c '$REMOTE_RUN'"; }
+# The last line is a marker: a script cut short on the way (a dropped connection, a full /tmp) is
+# not run at all, instead of running whatever part of it arrived.
+REMOTE_END='#END-OF-HCIS-RELEASE-SCRIPT'
+REMOTE_RUN='f=$(mktemp /tmp/hcis-release.XXXXXXXX) || exit 1; trap "rm -f $f" EXIT; cat >"$f"; [ "$(tail -n 1 "$f")" = "'"$REMOTE_END"'" ] || { echo "STOP: the release script did not reach the server whole; nothing was run" >&2; exit 1; }; /bin/bash "$f" </dev/null'
+remote_exec() { { cat; printf '\n%s\n' "$REMOTE_END"; } | tr -d '\r' | "${SSH[@]}" "$SERVER_SSH" "sudo -n /bin/bash -c '$REMOTE_RUN'"; }
 
 # Read-only: always executed, also in dry run.
 remote_ro() { { prelude; cat; } | remote_exec; }
@@ -525,9 +548,15 @@ if [ -e "$REL/$NAME" ]; then
 else
   echo "target_release=absent"
 fi
-free_kb=$(df -Pk /srv/hcis | tail -n 1 | tr -s ' ' | cut -d' ' -f4)
-[ "$free_kb" -ge 1048576 ] || fail "less than 1 GiB free under /srv/hcis"
-echo "free_mb=$((free_kb / 1024))"
+# The release goes under /srv/hcis, the dumps pass through /var/lib/sq-suite, and the scratch copy
+# of migrate-dryrun is a whole database inside the PostgreSQL data directory.
+pgdata=$(as_pg psql -X -d postgres -Atc 'show data_directory')
+[ -d "$pgdata" ] || fail "could not read the PostgreSQL data directory"
+for d in /srv/hcis /var/lib/sq-suite "$pgdata"; do
+  free_kb=$(df -Pk "$d" | tail -n 1 | tr -s ' ' | cut -d' ' -f4)
+  [ "$free_kb" -ge 1048576 ] || fail "less than 1 GiB free under $d"
+  echo "free_mb=$((free_kb / 1024)) $d"
+done
 for port in $CAND_API_PORT $CAND_WEB_PORT; do
   [ "$(http_code "http://127.0.0.1:$port/")" = 000 ] || fail "candidate port $port is in use"
 done
@@ -541,6 +570,8 @@ echo "biometric_collection=OFF"
 echo "database=$DB"
 [ -f /srv/hcis/shared/spa_static_server.py ] || fail "spa_static_server.py missing"
 h=$(date -u +%H); [ "$h" != 19 ] || fail "19 UTC (02:00 WIB) is the SQ Suite backup hour; release outside it"
+# A release started now would still be dumping, rehearsing or migrating when the backup starts.
+[ "$h" != 18 ] || [ "$(date -u +%M)" -lt 40 ] || fail "less than 20 minutes to the 19 UTC backup hour; release after it"
 EOF
   pending_migrations
   if [[ -n "$PENDING" ]]; then
@@ -566,21 +597,28 @@ UP=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
 [ -n "$UP" ] && [ -f "$UP/$NAME.tar.gz" ] || fail "uploaded bundle not found in the ssh login's home"
 got=$(sha256sum "$UP/$NAME.tar.gz" | cut -d' ' -f1)
 [ "$got" = "$WANT_SHA256" ] || fail "uploaded bundle checksum mismatch"
+B="$STATE/$NAME.bundle-sha256"
 if [ -e "$REL/$NAME" ]; then
-  # Installed by an earlier run of this phase: it is moved into place only once complete.
-  grep -q "\"sha\": \"$SHA\"" "$REL/$NAME/RELEASE.json" || fail "$REL/$NAME exists with a different SHA; not overwriting"
+  # Kept only when an earlier run of this phase installed it from this very bundle (a release is
+  # moved into place once complete, and its bundle's sha256 is written down then). Two bundles
+  # of one commit and date need not be the same files.
+  [ "$(cat "$B" 2>/dev/null || true)" = "$WANT_SHA256" ] \
+    || fail "$REL/$NAME exists and was not installed from this bundle; not overwriting"
   rm -f "$UP/$NAME.tar.gz" "$UP/$NAME.tar.gz.sha256"
-  echo "installed=$REL/$NAME (already there)"
+  echo "installed=$REL/$NAME (already there, from this bundle)"
   exit 0
 fi
 IN="$REL/.incoming-$NAME"
 rm -rf "$IN"; mkdir -p "$IN"
+trap 'rm -rf "$IN"' EXIT
 python3 -c "import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2], filter='data')" "$UP/$NAME.tar.gz" "$IN"
 grep -q "\"sha\": \"$SHA\"" "$IN/$NAME/RELEASE.json" || { rm -rf "$IN"; fail "RELEASE.json mismatch after extract"; }
 # The service user reads its code and cannot change it.
 chown -R -h root:sqhcis "$IN/$NAME"
 find "$IN/$NAME" -type d -exec chmod 0750 {} +
 find "$IN/$NAME" -type f -exec chmod 0640 {} +
+state_dir
+printf '%s\n' "$WANT_SHA256" >"$B"; chmod 0600 "$B"
 mv "$IN/$NAME" "$REL/$NAME"
 rmdir "$IN"
 rm -f "$UP/$NAME.tar.gz" "$UP/$NAME.tar.gz.sha256"
@@ -698,6 +736,7 @@ phase_migrate() {
   fi
   say "pending: $(tr '\n' ' ' <<<"$PENDING")"
   remote_rw "apply pending migrations from $NAME as sqhcis (requires a fresh pre-release backup and a migrate-dryrun pass on it)" <<'EOF'
+[ "$(date -u +%H)" != 19 ] || fail "19 UTC (02:00 WIB) is the SQ Suite backup hour"
 M=/srv/hcis/backups/pre-release/$NAME.marker
 [ -f "$M" ] || fail "no pre-release backup marker for $NAME; run the backup phase first"
 age=$(( $(date +%s) - $(cut -d' ' -f1 "$M") ))
@@ -737,7 +776,8 @@ trap 'exit 1' INT TERM HUP PIPE
 run_candidate() { # unit, working directory, command...
   u=$1; wd=$2; shift 2
   systemd-run --quiet --collect --unit="$u" --uid=sqhcis --gid=sqhcis --working-directory="$wd" \
-    -p NoNewPrivileges=yes -p PrivateTmp=yes -p ProtectSystem=full -p ProtectHome=yes "$@"
+    -p NoNewPrivileges=yes -p PrivateTmp=yes -p ProtectSystem=full -p ProtectHome=yes \
+    -p RuntimeMaxSec=600 "$@"
 }
 run_candidate "$UA" "$REL/$NAME/apps/api" /bin/sh -c \
   "set -a; . /srv/hcis/shared/final.env; set +a; export HOST=127.0.0.1 PORT=$CAND_API_PORT MEETING_RUNNER_ENABLED=0; exec /usr/bin/node dist/server.js"
@@ -760,52 +800,65 @@ check "web /login" "$(http_code "http://127.0.0.1:$CAND_WEB_PORT/login")" 200
 asset=$(grep -o '/assets/[^"]*\.js' "$REL/$NAME/apps/web/dist/index.html" | head -1)
 check "web entry asset immutable" "$(http_headers "http://127.0.0.1:$CAND_WEB_PORT$asset" | grep -ci '^cache-control:.*immutable')" 1
 check "web missing asset 404" "$(http_code "http://127.0.0.1:$CAND_WEB_PORT/assets/does-not-exist.js")" 404
-[ "$ok" = 1 ] || { journalctl -u "$UA" -n 40 --no-pager -o cat >&2 || true; fail "candidate gate failed"; }
+if [ "$ok" != 1 ]; then
+  # systemd's own lines only; what the application wrote is read on the server:
+  #   journalctl -u hcis-candidate-api-<release> -n 80
+  journalctl -u "$UA" -t systemd -n 8 --no-pager -o cat >&2 || true
+  fail "candidate gate failed"
+fi
 echo "candidate_gate=PASS"
 EOF
 }
 
 # The release that was running is written down before the symlink moves, so the rollback phase
-# knows where to go back to even after an interrupted cutover. A release that does not come up
-# healthy is rolled back by this same script, on the server, without waiting for the workstation.
+# knows where to go back to. A release that does not come up healthy is rolled back by this same
+# script, on the server. The script runs cut loose from the ssh session (run_detached): once it
+# has begun it ends on a healthy release, the new one or the previous one, even if the
+# workstation goes away; what it did is in the log it names.
 phase_cutover() {
   bundle_checks
   remote_rw "cut over sq-hcis + sq-hcis-web to $NAME (swap /srv/hcis/current, restart both units; back to the previous release by itself if the new one is not healthy)" <<'EOF'
-[ "$(date -u +%H)" != 19 ] || fail "19 UTC (02:00 WIB) is the SQ Suite backup hour"
-[ -f "$REL/$NAME/RELEASE.json" ] || fail "$NAME is not uploaded"
-grep -q "\"sha\": \"$SHA\"" "$REL/$NAME/RELEASE.json" || fail "$NAME RELEASE.json SHA mismatch"
-PREV=$(unit_release sq-hcis apps/api) || fail "running HCIS API not found"
-[ "$PREV" != "$NAME" ] || fail "$NAME already running"
-[ "$(unit_release sq-hcis-web apps/web/dist || true)" = "$PREV" ] || fail "API and web do not run the same release"
-[ "$(current_link)" = "releases/$PREV" ] || fail "/srv/hcis/current does not point at the running release $PREV"
-mkdir -p "$STATE"; chown root:root "$STATE"; chmod 0700 "$STATE"
-# What $NAME replaces is what runs now. An earlier attempt at $NAME that was rolled back may have
-# recorded another release; the checks above have just shown the server is whole on $PREV, so
-# the record follows it.
-P="$STATE/$NAME.previous"
-old=$(cat "$P" 2>/dev/null || true)
-[ -z "$old" ] || [ "$old" = "$PREV" ] || echo "note: an earlier cutover to $NAME replaced $old; this one replaces $PREV"
-printf '%s\n' "$PREV" >"$P.new"; chmod 0600 "$P.new"; mv "$P.new" "$P"
-echo "previous_release=$PREV"
-point_current "$NAME"
-echo "current -> $(current_link)"
-systemctl restart sq-hcis sq-hcis-web
-echo "restarted sq-hcis sq-hcis-web at $(date '+%F %T')"
-if ! wait_release "$NAME"; then
-  echo "new release is not healthy; going back to $PREV" >&2
-  # systemd's own lines only (exit status, restarts). The application's lines can carry request
-  # data and stay on the server: journalctl -u sq-hcis -n 80
-  journalctl -u sq-hcis -t systemd -n 8 --no-pager -o cat >&2 || true
-  point_current "$PREV"
-  systemctl restart sq-hcis sq-hcis-web
-  wait_release "$PREV" || fail "rolled back to $PREV but it is not healthy either; escalate (runbook)"
-  fail "cutover to $NAME rolled back to $PREV (database not rolled back); $NAME left in place for analysis"
-fi
+do_cutover() {
+  [ "$(date -u +%H)" != 19 ] || fail "19 UTC (02:00 WIB) is the SQ Suite backup hour"
+  [ -f "$REL/$NAME/RELEASE.json" ] || fail "$NAME is not uploaded"
+  grep -q "\"sha\": \"$SHA\"" "$REL/$NAME/RELEASE.json" || fail "$NAME RELEASE.json SHA mismatch"
+  PREV=$(unit_release sq-hcis apps/api) || fail "running HCIS API not found"
+  [ "$PREV" != "$NAME" ] || fail "$NAME already running"
+  [ "$(unit_release sq-hcis-web apps/web/dist || true)" = "$PREV" ] || fail "API and web do not run the same release"
+  [ "$(current_link)" = "releases/$PREV" ] || fail "/srv/hcis/current does not point at the running release $PREV"
+  # What $NAME replaces is what runs now. An earlier attempt at $NAME that was rolled back may
+  # have recorded another release; the checks above have just shown the server is whole on
+  # $PREV, so the record follows it.
+  P="$STATE/$NAME.previous"
+  old=$(cat "$P" 2>/dev/null || true)
+  [ -z "$old" ] || [ "$old" = "$PREV" ] || echo "note: an earlier cutover to $NAME replaced $old; this one replaces $PREV"
+  printf '%s\n' "$PREV" >"$P.new"; chmod 0600 "$P.new"; mv "$P.new" "$P"
+  echo "previous_release=$PREV"
+  point_current "$NAME"
+  echo "current -> $(current_link)"
+  restart_units
+  echo "restarted sq-hcis sq-hcis-web at $(date '+%F %T')"
+  if ! wait_release "$NAME"; then
+    echo "new release is not healthy; going back to $PREV" >&2
+    # systemd's own lines only (exit status, restarts). The application's lines can carry
+    # request data and stay on the server: journalctl -u sq-hcis -n 80
+    journalctl -u sq-hcis -t systemd -n 8 --no-pager -o cat >&2 || true
+    point_current "$PREV"
+    restart_units
+    wait_release "$PREV" || fail "rolled back to $PREV but it is not healthy either; escalate (runbook)"
+    fail "cutover to $NAME rolled back to $PREV (database not rolled back); $NAME left in place for analysis"
+  fi
+}
+run_detached do_cutover
 EOF
 }
 
+# Exit status 75 means "could not tell": the server could not be reached, so nothing is known
+# about the release. Only a check that ran and failed is a failed verification.
+VERIFY_UNKNOWN=75
 phase_verify() {
-  remote_ro <<'EOF'
+  local body rc=0 try
+  body=$(cat <<'EOF'
 ok=1
 check() { if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1 (got $2, want $3)"; ok=0; fi; }
 check "api release" "$(unit_release sq-hcis apps/api || echo none)" "$NAME"
@@ -816,17 +869,37 @@ check "web / no-store" "$(http_headers http://127.0.0.1:3201/ | grep -ci '^cache
 check "current symlink" "$(current_link)" "releases/$NAME"
 check "sq-hcis active" "$(systemctl is-active sq-hcis 2>/dev/null || true)" active
 check "sq-hcis-web active" "$(systemctl is-active sq-hcis-web 2>/dev/null || true)" active
-# Restart=always hides a crash loop behind "active"; two samples of the restart counter do not.
-r1=$(systemctl show -p NRestarts --value sq-hcis); sleep 12; r2=$(systemctl show -p NRestarts --value sq-hcis)
-check "sq-hcis not restarting" "$r2" "$r1"
+# Restart=always hides a crash loop behind "active"; two samples of the restart counters do not.
+r1="$(restarts sq-hcis)/$(restarts sq-hcis-web)"; sleep 12; r2="$(restarts sq-hcis)/$(restarts sq-hcis-web)"
+check "units not restarting" "$r2" "$r1"
 [ "$ok" = 1 ] || fail "verification failed"
 EOF
+)
+  # ssh answers 255 when it could not connect or lost the connection. That says nothing about
+  # the release, so it is tried again before it is reported as "could not tell".
+  for try in 1 2 3; do
+    rc=0
+    remote_ro <<<"$body" || rc=$?
+    [[ "$rc" == 255 ]] || break
+    say "could not reach $SERVER_SSH (attempt $try of 3)"
+    sleep 5
+  done
+  if [[ "$rc" == 255 ]]; then
+    say "verify could not reach the server, so the state of $NAME is not known"
+    exit "$VERIFY_UNKNOWN"
+  fi
+  [[ "$rc" == 0 ]] || die "server-side verification failed"
   local fail=0
   local -a cacert=()
   [[ -z "$PUBLIC_CACERT" ]] || cacert=(--cacert "$PUBLIC_CACERT")
+  # Three tries each: one lost request at the edge right after a restart is not a failed release.
   pub() {
-    local got
-    got=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 ${cacert[@]+"${cacert[@]}"} "$PUBLIC_URL$1" || true)
+    local got= n
+    for n in 1 2 3; do
+      got=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 ${cacert[@]+"${cacert[@]}"} "$PUBLIC_URL$1" 2>/dev/null || true)
+      [[ "$got" == "$2" ]] && break
+      sleep 5
+    done
     if [[ "$got" == "$2" ]]; then echo "PASS public $1"; else echo "FAIL public $1 (got $got, want $2)"; fail=1; fi
   }
   pub /api/health 200
@@ -838,19 +911,22 @@ EOF
 
 phase_rollback() {
   remote_rw "roll back sq-hcis + sq-hcis-web from $NAME to the release recorded at its cutover (database untouched)" <<'EOF'
-P="$STATE/$NAME.previous"
-[ -f "$P" ] || fail "no $P: $NAME was never cut over with this tool, so there is nothing to roll back to"
-PREV=$(cat "$P")
-echo "$PREV" | grep -Eq '^hcis-[0-9a-f]{8}-[0-9]{8}$' || fail "unreadable previous release in $P"
-[ -f "$REL/$PREV/RELEASE.json" ] || fail "previous release $PREV is no longer on the server"
-# Going back from $NAME, or finishing a rollback that stopped half way. Anything else means a
-# later release is live, and $PREV is no longer the release before it.
-case "$(current_link)" in "releases/$NAME"|"releases/$PREV") ;; *) fail "/srv/hcis/current points at '$(current_link)', not at $NAME; a later release is live" ;; esac
-echo "rollback_to=$PREV"
-point_current "$PREV"
-systemctl restart sq-hcis sq-hcis-web
-wait_release "$PREV" || fail "previous release not healthy; escalate (runbook)"
-echo "rollback=done; database NOT rolled back; $NAME left in place for analysis"
+do_rollback() {
+  P="$STATE/$NAME.previous"
+  [ -f "$P" ] || fail "no $P: $NAME was never cut over with this tool, so there is nothing to roll back to"
+  PREV=$(cat "$P")
+  echo "$PREV" | grep -Eq '^hcis-[0-9a-f]{8}-[0-9]{8}$' || fail "unreadable previous release in $P"
+  [ -f "$REL/$PREV/RELEASE.json" ] || fail "previous release $PREV is no longer on the server"
+  # Going back from $NAME, or finishing a rollback that stopped half way. Anything else means a
+  # later release is live, and $PREV is no longer the release before it.
+  case "$(current_link)" in "releases/$NAME"|"releases/$PREV") ;; *) fail "/srv/hcis/current points at '$(current_link)', not at $NAME; a later release is live" ;; esac
+  echo "rollback_to=$PREV"
+  point_current "$PREV"
+  restart_units
+  wait_release "$PREV" || fail "previous release not healthy; escalate (runbook)"
+  echo "rollback=done; database NOT rolled back; $NAME left in place for analysis"
+}
+run_detached do_rollback
 EOF
 }
 
@@ -883,6 +959,9 @@ case "$PHASE" in
       set -e
       if [[ "$verified" == 0 ]]; then
         lock_release
+      elif [[ "$verified" == "$VERIFY_UNKNOWN" ]]; then
+        # Nothing was learned about the release, so nothing is undone on a guess.
+        die "verify could not run; $NAME stays live and the lock stays held. Run the verify phase once the server is reachable, and the rollback phase if it fails."
       else
         say "verify failed after the cutover; rolling back"
         set +e

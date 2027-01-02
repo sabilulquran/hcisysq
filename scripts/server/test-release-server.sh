@@ -27,7 +27,7 @@ for marker in trip-002-gate dryrun-env; do
 done
 
 # 2. Whatever is wrong with the arguments or the bundle stops the run before the server is
-#    contacted, and a dry run of a mutating phase never contacts it either.
+#    contacted, and a dry run of upload, backup, cutover or rollback never contacts it either.
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin"
@@ -77,6 +77,30 @@ if [[ -e "$TMP/called" ]]; then bad "the server was contacted: $(cat "$TMP/calle
 # 3. A read-only phase does go to the server, through sudo, and stops when that fails.
 out=$(run verify --bundle "$GOOD" --sha "$SHA"); status=$?
 if [[ "$status" != 0 ]] && grep -q 'ssh was called: .*sqsuite sudo -n /bin/bash -c' "$TMP/called" 2>/dev/null; then ok; else bad "verify did not go through ssh + sudo: status $status, output: $out"; fi
+
+# 4. Every script sent ends with the marker the server requires, and a script that arrives cut
+#    short is not run: here ssh and sudo are stand-ins that run the remote command on this
+#    machine, with only the first lines of the script.
+mkdir -p "$TMP/cut"
+cat >"$TMP/cut/ssh" <<EOF
+#!/bin/sh
+for a; do last=\$a; done
+tee "$TMP/sent" | head -n 5 | PATH="$TMP/cut:\$PATH" sh -c "\$last"
+EOF
+printf '#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n' >"$TMP/cut/sudo"
+chmod +x "$TMP/cut/ssh" "$TMP/cut/sudo"
+out=$(cd "$HERE" && PATH="$TMP/cut:$PATH" bash "$SERVER" verify --bundle "$GOOD" --sha "$SHA" 2>&1); status=$?
+if [[ "$status" != 0 && "$out" == *"did not reach the server whole; nothing was run"* && "$out" != *"PASS"* && "$out" != *"FAIL"* ]]; then ok; else bad "a script cut short was run: status $status, output: $out"; fi
+if [[ "$(tail -n 1 "$TMP/sent" 2>/dev/null)" == "#END-OF-HCIS-RELEASE-SCRIPT" ]] && grep -q 'units not restarting' "$TMP/sent"; then ok; else bad "the script sent does not end with the marker"; fi
+
+# 5. A server that cannot be reached is "could not tell" (exit 75), not a failed verification:
+#    that difference is what keeps 'all' from rolling back a release it knows nothing about.
+mkdir -p "$TMP/down"
+printf '#!/bin/sh\ncat >/dev/null\nexit 255\n' >"$TMP/down/ssh"
+printf '#!/bin/sh\nexit 0\n' >"$TMP/down/sleep"
+chmod +x "$TMP/down/ssh" "$TMP/down/sleep"
+out=$(cd "$HERE" && PATH="$TMP/down:$PATH" bash "$SERVER" verify --bundle "$GOOD" --sha "$SHA" 2>&1); status=$?
+if [[ "$status" == 75 && "$out" == *"attempt 3 of 3"* && "$out" == *"is not known"* ]]; then ok; else bad "unreachable server: status $status, output: $out"; fi
 
 echo "release-server tests: $passed passed, $failed failed"
 [[ "$failed" == 0 ]]

@@ -80,26 +80,36 @@ failure. Run `all` as a dry run first, read the pending migrations, then run it 
 
 | Phase | What it does on the server | Same as Mi8 |
 |---|---|---|
-| preflight | read-only: lock, running release, symlink, units, free space, candidate ports, biometric switch, database name, 19 UTC, pending migrations, TRIP-002 gate before migrate | §4.2, §4.2.1 |
-| upload | copies the bundle to the ssh login's home, checks its sha256 against the local one, extracts with Python `tarfile` (`data` filter) into `.incoming-<name>`, sets ownership and modes, moves it into place. A release already installed with the same SHA is kept | §4.3 |
+| preflight | read-only: lock, running release, symlink, units, free space (under `/srv/hcis`, `/var/lib/sq-suite` and the PostgreSQL data directory), candidate ports, biometric switch, database name, the backup hour (19 UTC, and the 20 minutes before it), pending migrations, TRIP-002 gate before migrate | §4.2, §4.2.1 |
+| upload | copies the bundle to the ssh login's home, checks its sha256 against the local one, extracts with Python `tarfile` (`data` filter) into `.incoming-<name>`, sets ownership and modes, moves it into place and writes down the bundle's sha256. A release already in place is kept only when that record says it came from this very bundle; otherwise the phase stops | §4.3 |
 | backup | `pg_dump -Fc` to `/srv/hcis/backups/pre-release/<name>-<stamp>.dump` (root `0600`), verified with `pg_restore --list`, with a marker that `migrate` requires to be younger than 6 hours | §4.4 |
 | migrate-dryrun | restores that backup into `<db>_dryrun_<stamp>`, runs the pending migrations there as `sqhcis`, checks the count, drops the copy, records the pass against that backup | §4.5a |
-| migrate | runs `node dist/db/migrate.js` from the new release as `sqhcis`; refuses without a fresh backup and a dry-run pass on it | §4.5 |
-| candidate | TRIP-002 gate after migrate, then the new release as two transient systemd units on 3391/3291 with `MEETING_RUNNER_ENABLED=0`; health, readiness and the web cache headers; both units stopped | §4.6 |
-| cutover | writes down the running release, swaps `/srv/hcis/current` by rename, restarts both units, waits up to 180 s for the new release to answer (less when the API keeps exiting: three automatic restarts end the wait) | §4.7 |
-| verify | release of both main processes (from their `cwd`), health, readiness, cache header, symlink, both units active and not restarting, then the public URL from the workstation | §4.8 |
-| rollback | points `/srv/hcis/current` back at the release written down at cutover and restarts; the database is not rolled back | §4.9 |
+| migrate | runs `node dist/db/migrate.js` from the new release as `sqhcis`; refuses without a fresh backup and a dry-run pass on it, and during the 19 UTC hour | §4.5 |
+| candidate | TRIP-002 gate after migrate, then the new release as two transient systemd units on 3391/3291 with `MEETING_RUNNER_ENABLED=0` (they end by themselves after 10 minutes if the phase is killed); health, readiness and the web cache headers; both units stopped | §4.6 |
+| cutover | writes down the running release, swaps `/srv/hcis/current` by rename, restarts both units, waits up to 180 s by the clock for the new release to answer (less when the API keeps exiting: three automatic restarts end the wait). Runs cut loose from the ssh session | §4.7 |
+| verify | release of both main processes (from their `cwd`), health, readiness, cache header, symlink, both units active and neither restarting, then the public URL from the workstation (three tries each) | §4.8 |
+| rollback | points `/srv/hcis/current` back at the release written down at cutover and restarts; the database is not rolled back. Runs cut loose from the ssh session | §4.9 |
 | unlock | gives the release lock back | §4.10 |
 
 ### 4.1 Rollback is automatic in two places
 
 - **In `cutover`, on the server.** If the new release does not come up healthy within 180 s, or
   its API restarts three times while waiting, the same script points the symlink back, restarts,
-  waits for the previous release and stops with `cutover … rolled back`. It does not depend on
-  the workstation's connection. Only systemd's own lines about the unit are printed; the
-  application's lines can carry request data and are read on the server (`journalctl -u sq-hcis`).
-- **In `all`, after `verify`.** If any check fails, including the public ones, `all` runs the
-  `rollback` phase, releases the lock and stops with `verify failed; … was rolled back`.
+  waits for the previous release and stops with `cutover … rolled back`.
+- **In `all`, after `verify`.** If a check ran and failed, including the public ones, `all` runs
+  the `rollback` phase, releases the lock and stops with `verify failed; … was rolled back`.
+
+`cutover` and `rollback` do not depend on the workstation once they have begun: the script on
+the server ignores the signals a dropped or interrupted ssh session sends and writes to a
+root-only log (`/var/lib/sq-suite/hcis-release/<name>.do_cutover.<stamp>.log`), so it always ends
+on a healthy release, the new one or the previous one. If the connection is lost during a
+cutover, read that log or run `preflight` to see which. Only systemd's own lines about the unit
+are printed; the application's lines can carry request data and are read on the server
+(`journalctl -u sq-hcis`).
+
+`verify` that could not reach the server (three tries) is not a failed verification: nothing is
+known about the release, so `all` undoes nothing, keeps the lock and says so. Run `verify` once
+the server is reachable, and `rollback` if it fails.
 
 A cutover run as a single phase is verified by running `verify`; if that fails, run `rollback`.
 
@@ -145,8 +155,9 @@ reported as stale and is removed by hand, after confirming nobody is releasing.
 
 Keep the current release and at least the previous one. Older release directories (~135 MB each)
 may be deleted by hand once the new release has run for 7 days without rollback. Keep `pre-release`
-dumps for 30 days. `/var/lib/sq-suite/hcis-release/<name>.previous` is a few bytes and stays as the
-record of what each cutover replaced.
+dumps for 30 days. `/var/lib/sq-suite/hcis-release/` holds, per release, what its cutover replaced (`.previous`), the
+sha256 of the bundle it was installed from and the cutover and rollback logs; a few kilobytes,
+kept.
 
 ## 7. Failure behaviour
 
@@ -154,12 +165,13 @@ record of what each cutover replaced.
 |---|---|---|
 | preflight | stop | none |
 | upload | remove `.incoming-<name>`; stop | none |
+| any | a script that did not reach the server whole is not run at all | none |
 | backup | stop; no migration | none |
 | migrate-dryrun | drop the copy and the temporary dump; stop before `migrate` | none |
 | migrate | stop; the old release keeps running on the partly migrated schema; decide restore vs fix-forward | depends on the migration |
 | candidate | stop both candidate units; stop | none |
 | cutover | back to the previous release by itself | HCIS answers from the new or the previous release; down only while the units restart |
-| verify | `all` rolls back by itself; report afterwards | as observed |
+| verify | a failed check: `all` rolls back by itself; report afterwards. Server unreachable: nothing is undone, lock kept | as observed |
 
 ## 8. Audit and evidence
 
@@ -174,7 +186,10 @@ data.
 
 - `bash scripts/server/test-release-server.sh`: offline. The gate and the dry-run guard are the same
   text as in `release-mi8.sh`; bad arguments and a bundle for the wrong platform stop before the
-  server is contacted; a dry run of a mutating phase never contacts it.
+  server is contacted; a dry run of `upload`, `backup`, `cutover` or `rollback` never contacts it
+  (the other phases read from it in a dry run); every script sent ends with the marker the
+  server requires before running it. Nothing offline covers what runs on the server; the staging
+  table below is the evidence for that.
 - The Mi8 tests take the script to test as an argument, and CI runs all three against this tool:
   `test-release-lock.sh`, `test-migrate-dryrun.sh`, `test-trip-002-gate.sh`.
 - On the `staging` VPS of `sq-server`, whose HCIS was given the production layout for this
@@ -188,11 +203,14 @@ data.
   | `all --apply` with the public URL unreachable | cutover passed, `verify` failed, `all` rolled back to the previous release and released the lock |
   | a release that starts as a candidate but not in production (test only) | `cutover` gave up after 3 restarts (~18 s), went back to the previous release on the server by itself, stopped with `rolled back`; lock kept until `unlock` |
   | a release whose API exits at start (test only) | candidate gate failed in ~3 s; production untouched |
+  | same, with the workstation's ssh killed 5 s into the cutover | the server went back to the previous release by itself all the same; its log has the whole run |
   | `rollback` as a single phase | back to the release recorded at that cutover, healthy in ~2 s |
+  | `upload` of a bundle whose release is in place from another bundle | stopped, nothing overwritten; the same bundle again is accepted |
   | release lock held by another token | `preflight` and `cutover --apply` stop; `unlock` refuses to release someone else's lock |
   | `preflight` against production (`sqsuite`), read-only | passed: running `hcis-5812c648-20270102`, no pending migration |
 
-  The test-only bundles, their releases and the test migration were removed from staging afterwards.
+  The last runs of these cases were made with the tool as merged (after the review fixes). The
+  test-only bundles, their releases and the test migration were removed from staging afterwards.
 
   A run against another machine sets `SERVER_SSH`, `SERVER_EXPECT_HOST`, `SERVER_HCIS_DB`,
   `SERVER_PUBLIC_URL` and, for a private certificate, `SERVER_PUBLIC_CACERT`.
@@ -201,6 +219,8 @@ data.
 
 - The server is reachable only from its own network. A workstation elsewhere cannot release.
 - Old releases and `pre-release` dumps are removed by hand (§6).
+- Two terminals in one checkout share the token, so the lock does not keep them apart; and
+  `unlock` releases a lock with this checkout's token whatever release it names. As on Mi8.
 - `rollback` goes back one release, the one recorded at that cutover. Going further back is a new
   release of an older SHA, which `check_main` refuses by design; it needs its own decision.
 - The Akun SQ (Keycloak) release tool for the server is separate work in `sq-core-ops`.

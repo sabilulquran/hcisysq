@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import type { ApiConfig } from "../src/config/env.js";
 import type { AuthPrincipal } from "../src/modules/auth/service.js";
+import { completeExpiredCommittees } from "../src/modules/committees/closer.js";
 import { registerCommitteeRoutes } from "../src/modules/committees/routes.js";
 import { registerDocumentRoutes } from "../src/modules/documents/routes.js";
 import { jakartaDate } from "../src/modules/documents/service.js";
@@ -332,6 +333,168 @@ describe.skipIf(!allowed)("ORG-012 committees", () => {
     actAs("hc", ["committees.read"]);
     const hc = (await call("GET", `/admin/committees/${committee.id}`)).json();
     expect(hc.members.find((member: { id: string }) => member.id === committee.member).endReason).toBe("Pindah tugas ke unit lain");
+  });
+
+  it("D-21: the overview counts what the two lists hold, and its recap equals the HC recap", async () => {
+    await insertEmployee("Direktur Sintetis", "Direktur");
+    actAs("chair");
+    // Nobody's committee yet: the section on "Jabatan Saya" stays hidden on these zeros.
+    expect((await call("GET", "/me/committees/overview")).json()).toEqual({
+      year, currentTotal: 0, historyTotal: 0, participation: { total: 0, asChair: 0, asCore: 0, ongoing: 0 },
+    });
+
+    const running = await staffed();
+    // A draft is not visible to its members, so it counts nowhere.
+    actAs("chair");
+    expect((await call("GET", "/me/committees/overview")).json()).toMatchObject({ currentTotal: 0, historyTotal: 0 });
+    expect((await activate(running.id)).statusCode).toBe(200);
+
+    const done = await createCommittee({ name: "Panitia Ujian Semester", category: "EXAM" });
+    await addMember(done.id, "chair", "MEMBER");
+    await addMember(done.id, "secretary", "CHAIR");
+    expect((await activate(done.id)).statusCode).toBe(200);
+    actAs("hc", HC);
+    expect((await call("POST", `/admin/committees/${done.id}/complete`, { version: await version(done.id) })).statusCode).toBe(200);
+
+    const cancelled = await createCommittee({ name: "Panitia Batal" });
+    await addMember(cancelled.id, "chair", "CHAIR");
+    await addMember(cancelled.id, "member", "MEMBER");
+    expect((await activate(cancelled.id)).statusCode).toBe(200);
+    actAs("hc", HC);
+    await call("POST", `/admin/committees/${cancelled.id}/cancel`, { version: await version(cancelled.id), reason: "Kegiatan ditiadakan oleh yayasan." });
+
+    actAs("chair");
+    const overview = (await call("GET", "/me/committees/overview")).json();
+    // Cancelled committees show in the history list but are not participation (D-12, D-13).
+    expect(overview).toEqual({
+      year, currentTotal: 1, historyTotal: 2, participation: { total: 2, asChair: 1, asCore: 1, ongoing: 1 },
+    });
+    expect((await call("GET", "/me/committees?scope=current")).json().pagination.total).toBe(overview.currentTotal);
+    expect((await call("GET", "/me/committees?scope=history")).json().pagination.total).toBe(overview.historyTotal);
+    actAs("hc", ["committees.read"]);
+    const recap = (await call("GET", `/admin/committees/participation?year=${year}&q=Pegawai`)).json();
+    const { total, asChair, asCore, ongoing } = recap.items.find((row: { employeeId: string }) => row.employeeId === people.chair.employeeId);
+    expect({ total, asChair, asCore, ongoing }).toEqual(overview.participation);
+
+    // Someone on no committee reads zeros, never another person's numbers.
+    actAs("outsider");
+    expect((await call("GET", "/me/committees/overview")).json()).toMatchObject({ currentTotal: 0, historyTotal: 0, participation: { total: 0 } });
+  });
+
+  it("D-15/D-17: the member detail carries no employee id, and notifications open Jabatan Saya", async () => {
+    const committee = await staffed();
+    expect((await activate(committee.id, { mode: "EXTERNAL", number: "046/SK-KS/SMP/X/2026", date: today })).statusCode).toBe(200);
+    actAs("member");
+    const response = await call("GET", `/me/committees/${committee.id}`);
+    expect(response.statusCode).toBe(200);
+    for (const person of Object.values(people)) {
+      expect(response.body).not.toContain(person.employeeId);
+      expect(response.body).not.toContain(person.accountId);
+    }
+    expect(response.json().members.every((member: Record<string, unknown>) => !("employeeId" in member))).toBe(true);
+    expect(response.json().myMemberIds).toEqual([committee.member]);
+    // HC still needs the id, to open the employee from the line-up.
+    actAs("hc", ["committees.read"]);
+    expect((await call("GET", `/admin/committees/${committee.id}`)).json().members[0].employeeId).toBeTruthy();
+
+    actAs("hc", HC);
+    await call("PATCH", `/admin/committees/${committee.id}/members/${committee.member}`, {
+      role: "TREASURER", version: await version(committee.id),
+    });
+    const links = await client.query<{ href: string }>(
+      "SELECT DISTINCT href FROM in_app_notifications WHERE event_key LIKE $1",
+      [`committee.${committee.id}.%`],
+    );
+    expect(links.rows.map((row) => row.href)).toEqual([`/app/my-position?committee=${committee.id}`]);
+  });
+
+  /** A calendar date `days` away from today (WIB), for committees that must already be over. */
+  const shift = (days: number) => new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+  async function staffedBetween(startOn: string, endOn: string) {
+    const committee = await createCommittee({ startOn, endOn });
+    await addMember(committee.id, "chair", "CHAIR");
+    await addMember(committee.id, "secretary", "SECRETARY");
+    await addMember(committee.id, "member", "SECTION_COORDINATOR", "Seksi Acara");
+    return committee.id;
+  }
+
+  it("D-20: a committee completes by itself the day after its end date, and only then", async () => {
+    await insertEmployee("Direktur Sintetis", "Direktur");
+    const endOn = shift(-5);
+    const expired = await staffedBetween(shift(-20), endOn);
+    expect((await activate(expired)).statusCode).toBe(200);
+    const endsToday = await staffedBetween(shift(-20), today);
+    expect((await activate(endsToday)).statusCode).toBe(200);
+    const draft = await createCommittee({ name: "Panitia Draf Lama", startOn: shift(-20), endOn });
+    await addMember(draft.id, "chair", "CHAIR");
+    const events = await auditCount(expired);
+    const versionBefore = await version(expired);
+    const shared = savepointPool(client);
+    const status = async (id: string) => (await client.query("SELECT status FROM committees WHERE id = $1", [id])).rows[0].status;
+
+    // On the end date itself a committee is still running.
+    expect(await completeExpiredCommittees(shared, endOn)).toBe(0);
+    expect(await status(expired)).toBe("ACTIVE");
+
+    expect(await completeExpiredCommittees(shared)).toBe(1);
+    const row = (await client.query(
+      `SELECT status, version, completed_at IS NOT NULL AS stamped, updated_by_account_id AS "updatedBy"
+         FROM committees WHERE id = $1`,
+      [expired],
+    )).rows[0];
+    // updated_by stays the last person who edited it: nobody pressed Selesaikan.
+    expect(row).toEqual({ status: "COMPLETED", version: versionBefore + 1, stamped: true, updatedBy: people.hc.accountId });
+    // D-12: memberships close on the end date, not on the day the closer ran.
+    const closed = await client.query<{ leftOn: string }>(
+      `SELECT DISTINCT to_char(left_on, 'YYYY-MM-DD') AS "leftOn" FROM committee_members WHERE committee_id = $1`,
+      [expired],
+    );
+    expect(closed.rows).toEqual([{ leftOn: endOn }]);
+    // ORG-012-H: one audit event, with no actor and marked automatic.
+    expect(await auditCount(expired)).toBe(events + 1);
+    const audit = (await client.query(
+      `SELECT actor_account_id AS actor, metadata FROM committee_audit_events
+        WHERE committee_id = $1 AND event_type = 'committee.completed'`,
+      [expired],
+    )).rows;
+    expect(audit).toEqual([{ actor: null, metadata: { name: "Panitia Wisuda Tahfizh", automatic: true, endOn } }]);
+    // The one that ends today and the draft are untouched.
+    expect(await status(endsToday)).toBe("ACTIVE");
+    expect(await status(draft.id)).toBe("DRAFT");
+
+    // A second pass finds nothing, and the committee is final for HC too.
+    expect(await completeExpiredCommittees(shared)).toBe(0);
+    expect(await auditCount(expired)).toBe(events + 1);
+    actAs("hc", HC);
+    const late = await call("PATCH", `/admin/committees/${expired}`, {
+      name: "Panitia Wisuda Tahfizh", category: "GRADUATION", organizer: "SMP Sabilul Qur'an",
+      startOn: shift(-20), endOn: shift(10), version: await version(expired),
+    });
+    expect(late.statusCode, late.body).toBe(409);
+    expect(late.json().code).toBe("COMMITTEE_CLOSED");
+    // The history names no person for it.
+    const history = (await call("GET", `/admin/committees/${expired}/history`)).json();
+    expect(history.items[0]).toMatchObject({ eventType: "committee.completed", actorName: null, metadata: { automatic: true } });
+    // Its members find it in their history, and it still counts as participation (D-13).
+    actAs("member");
+    expect((await call("GET", "/me/committees/overview")).json()).toMatchObject({ currentTotal: 1, historyTotal: 1 });
+  });
+
+  it("D-20: extending the end date before it passes keeps the committee running", async () => {
+    await insertEmployee("Direktur Sintetis", "Direktur");
+    const committee = await staffedBetween(shift(-20), today);
+    expect((await activate(committee)).statusCode).toBe(200);
+    actAs("hc", HC);
+    const extended = await call("PATCH", `/admin/committees/${committee}`, {
+      name: "Panitia Wisuda Tahfizh", category: "GRADUATION", organizer: "SMP Sabilul Qur'an",
+      startOn: shift(-20), endOn: shift(10), version: await version(committee),
+    });
+    expect(extended.statusCode, extended.body).toBe(200);
+    const shared = savepointPool(client);
+    expect(await completeExpiredCommittees(shared, shift(1))).toBe(0);
+    expect(await completeExpiredCommittees(shared, shift(10))).toBe(0);
+    expect(await completeExpiredCommittees(shared, shift(11))).toBe(1);
   });
 
   it("D-04/D-11: a member added late to a past committee joins inside its period and counts in its year", async () => {

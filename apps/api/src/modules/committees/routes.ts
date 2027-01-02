@@ -169,13 +169,51 @@ function send(reply: FastifyReply, status: number, body: unknown) {
 const today = () => jakartaDate(new Date());
 const currentYear = () => Number(today().slice(0, 4));
 
-async function writeCommitteeAudit(
+/**
+ * D-15 (2027-01-02): a member reads their committees at the bottom of "Jabatan Saya"; the
+ * `committee` parameter opens the detail there. `/app/committees` only redirects to this.
+ */
+const memberHref = (committeeId: string) => `/app/my-position?committee=${committeeId}`;
+
+/**
+ * D-13: the memberships that count as participation in the range $1..$2 (dates). Only ACTIVE and
+ * COMPLETED committees, and only memberships that overlap the range. One definition for the HC
+ * recap and for the member's own line on "Jabatan Saya", so both always show the same numbers.
+ */
+const PARTICIPATION_MEMBERSHIPS = `
+  SELECT member.employee_id, member.role, member.left_on, committee.id AS committee_id, committee.status
+    FROM committee_members member
+    JOIN committees committee ON committee.id = member.committee_id
+   WHERE committee.status IN ('ACTIVE', 'COMPLETED')
+     AND member.joined_on <= $2::date AND coalesce(member.left_on, committee.end_on) >= $1::date`;
+/**
+ * One row per committee for the employee in $1: the latest membership, so someone re-added after
+ * leaving appears once. Shared by the member's lists and the overview, whose totals must agree.
+ */
+const MY_LATEST_MEMBERSHIPS = `
+  SELECT DISTINCT ON (member.committee_id) member.committee_id, member.role, member.section,
+         member.joined_on, member.left_on
+    FROM committee_members member
+   WHERE member.employee_id = $1
+   ORDER BY member.committee_id, member.left_on IS NULL DESC, member.joined_on DESC, member.id`;
+/** Where a membership from MY_LATEST_MEMBERSHIPS counts as running; everything else is history. */
+const MY_CURRENT = "(committee.status = 'ACTIVE' AND mine.left_on IS NULL)";
+/** D-13 counts over PARTICIPATION_MEMBERSHIPS; $3 is CORE_ROLES. */
+const PARTICIPATION_COUNTS = `
+  count(DISTINCT memberships.committee_id)::int AS total,
+  count(DISTINCT memberships.committee_id) FILTER (WHERE memberships.role = 'CHAIR')::int AS "asChair",
+  count(DISTINCT memberships.committee_id) FILTER (WHERE memberships.role = ANY($3::text[]))::int AS "asCore",
+  count(DISTINCT memberships.committee_id)
+    FILTER (WHERE memberships.status = 'ACTIVE' AND memberships.left_on IS NULL)::int AS ongoing`;
+
+/** `actorAccountId` is null only for the daily closer (D-20): nobody pressed a button. */
+export async function writeCommitteeAudit(
   db: Db,
   event: {
     eventType: string;
     committeeId: string;
     employeeId?: string | null;
-    actorAccountId: string;
+    actorAccountId: string | null;
     reason?: string | null;
     metadata?: Record<string, unknown>;
   },
@@ -209,13 +247,46 @@ async function lockCommittee(db: Db, id: string): Promise<CommitteeLock> {
   return found.rows[0];
 }
 
-async function bumpVersion(db: Db, id: string, actorAccountId: string): Promise<number> {
+/** Without an actor (D-20) `updated_by` keeps the last person who edited the committee. */
+async function bumpVersion(db: Db, id: string, actorAccountId: string | null): Promise<number> {
   const result = await db.query<{ version: number }>(
-    `UPDATE committees SET version = version + 1, updated_by_account_id = $2, updated_at = now()
+    `UPDATE committees SET version = version + 1, updated_by_account_id = coalesce($2, updated_by_account_id), updated_at = now()
       WHERE id = $1 RETURNING version`,
     [id, actorAccountId],
   );
   return result.rows[0]!.version;
+}
+
+/** D-12: a final state leaves no open membership behind. */
+async function closeOpenMemberships(client: Db, committeeId: string, endOn: string) {
+  const end = endOn < today() ? endOn : today();
+  await client.query(
+    `UPDATE committee_members SET left_on = GREATEST(joined_on, $2::date), updated_at = now()
+      WHERE committee_id = $1 AND left_on IS NULL`,
+    [committeeId, end],
+  );
+}
+
+/**
+ * D-12 and D-20: `ACTIVE` -> `COMPLETED`, for the Selesaikan button and for the daily closer. The
+ * caller holds the row lock and has checked the status. Without an actor the audit event says so
+ * (`automatic: true`), so the history never shows a completion nobody can be asked about.
+ */
+export async function completeCommittee(
+  db: Db,
+  committee: { id: string; name: string; endOn: string },
+  actorAccountId: string | null,
+): Promise<number> {
+  await closeOpenMemberships(db, committee.id, committee.endOn);
+  await db.query("UPDATE committees SET status = 'COMPLETED', completed_at = now() WHERE id = $1", [committee.id]);
+  const version = await bumpVersion(db, committee.id, actorAccountId);
+  await writeCommitteeAudit(db, {
+    eventType: "committee.completed",
+    committeeId: committee.id,
+    actorAccountId,
+    metadata: { name: committee.name, ...(actorAccountId ? {} : { automatic: true, endOn: committee.endOn }) },
+  });
+  return version;
 }
 
 async function loadOpenMember(db: Db, committeeId: string, memberId: string): Promise<MemberRow> {
@@ -263,7 +334,7 @@ async function demoteCurrentChair(
         category: "system",
         title: "Peran kepanitiaan berubah",
         body: `Peran Ketua pada ${committee.name} dipindahkan; peran Anda sekarang Anggota.`,
-        href: `/app/committees?committee=${committeeId}`,
+        href: memberHref(committeeId),
         actorAccountId,
       });
     }
@@ -327,7 +398,7 @@ export async function registerCommitteeRoutes(
     const principal = await authenticate(request, reply);
     if (!principal) return null;
     if (principal.principalType !== "EMPLOYEE") {
-      await send(reply, 403, { code: "FORBIDDEN", message: "Kepanitiaan Saya hanya tersedia untuk pegawai." });
+      await send(reply, 403, { code: "FORBIDDEN", message: "Kepanitiaan hanya tersedia untuk pegawai." });
       return null;
     }
     const found = await pool.query<{ id: string }>(
@@ -469,13 +540,7 @@ export async function registerCommitteeRoutes(
     const search = query.data.q
       ? `AND (employee.full_name ILIKE ${add(likePattern(query.data.q))} ESCAPE '\\' OR employee.employee_number ILIKE $${values.length} ESCAPE '\\')`
       : "";
-    // D-13: only ACTIVE and COMPLETED committees count, and only memberships that overlap the year.
-    const memberships = `
-      SELECT member.employee_id, member.role, member.left_on, committee.id AS committee_id, committee.status
-        FROM committee_members member
-        JOIN committees committee ON committee.id = member.committee_id
-       WHERE committee.status IN ('ACTIVE', 'COMPLETED')
-         AND member.joined_on <= $2::date AND coalesce(member.left_on, committee.end_on) >= $1::date`;
+    const memberships = PARTICIPATION_MEMBERSHIPS;
     const filterValues = [...values];
     const limit = add(query.data.pageSize);
     const offset = add(pageOffset(query.data));
@@ -484,11 +549,7 @@ export async function registerCommitteeRoutes(
         `WITH memberships AS (${memberships})
          SELECT employee.id AS "employeeId", employee.full_name AS "fullName",
                 employee.employee_number AS "employeeNumber", unit.name AS "unitName",
-                count(DISTINCT memberships.committee_id)::int AS total,
-                count(DISTINCT memberships.committee_id) FILTER (WHERE memberships.role = 'CHAIR')::int AS "asChair",
-                count(DISTINCT memberships.committee_id) FILTER (WHERE memberships.role = ANY($3::text[]))::int AS "asCore",
-                count(DISTINCT memberships.committee_id)
-                  FILTER (WHERE memberships.status = 'ACTIVE' AND memberships.left_on IS NULL)::int AS ongoing
+                ${PARTICIPATION_COUNTS}
            FROM memberships
            JOIN employees employee ON employee.id = memberships.employee_id
            LEFT JOIN organizational_units unit ON unit.id = employee.organizational_unit_id
@@ -741,7 +802,7 @@ export async function registerCommitteeRoutes(
           category: "system",
           title: "Anda masuk kepanitiaan",
           body: `Anda ditetapkan sebagai ${ROLE_LABELS[body.data.role]} pada ${current.name}.`,
-          href: `/app/committees?committee=${params.data.id}`,
+          href: memberHref(params.data.id),
           actorAccountId: principal.id,
         });
       }
@@ -792,7 +853,7 @@ export async function registerCommitteeRoutes(
           category: "system",
           title: "Peran kepanitiaan berubah",
           body: `Peran Anda pada ${current.name} sekarang ${ROLE_LABELS[body.data.role]}${section ? ` (${section})` : ""}.`,
-          href: `/app/committees?committee=${params.data.id}`,
+          href: memberHref(params.data.id),
           actorAccountId: principal.id,
         });
       }
@@ -843,7 +904,7 @@ export async function registerCommitteeRoutes(
           category: "system",
           title: "Tugas kepanitiaan berakhir",
           body: `Tugas Anda pada ${current.name} berakhir per ${leftOn}.`,
-          href: `/app/committees?committee=${params.data.id}`,
+          href: memberHref(params.data.id),
           actorAccountId: principal.id,
         });
       }
@@ -964,23 +1025,13 @@ export async function registerCommitteeRoutes(
           category: "system",
           title: "Anda ditetapkan sebagai panitia",
           body: `${current.name}: ${ROLE_LABELS[member.role]}${member.section ? ` (${member.section})` : ""}. SK ${decreeNumber}.`,
-          href: `/app/committees?committee=${params.data.id}`,
+          href: memberHref(params.data.id),
           actorAccountId: principal.id,
         });
       }
       return { id: params.data.id, status: "ACTIVE", version, decreeNumber, issuedDocumentId };
     });
   });
-
-  /** D-12: a final state leaves no open membership behind. */
-  async function closeOpenMemberships(client: Db, committeeId: string, endOn: string) {
-    const end = endOn < today() ? endOn : today();
-    await client.query(
-      `UPDATE committee_members SET left_on = GREATEST(joined_on, $2::date), updated_at = now()
-        WHERE committee_id = $1 AND left_on IS NULL`,
-      [committeeId, end],
-    );
-  }
 
   app.post("/admin/committees/:id/complete", async (request, reply) => {
     const principal = await requirePermission(request, reply, "committees.manage");
@@ -993,15 +1044,7 @@ export async function registerCommitteeRoutes(
       const current = await lockCommittee(client, params.data.id);
       assertStatus(current.status, "ACTIVE", "Hanya kepanitiaan yang sudah ditetapkan yang dapat diselesaikan.");
       assertFreshVersion(current.version, body.data.version);
-      await closeOpenMemberships(client, params.data.id, current.endOn);
-      await client.query("UPDATE committees SET status = 'COMPLETED', completed_at = now() WHERE id = $1", [params.data.id]);
-      const version = await bumpVersion(client, params.data.id, principal.id);
-      await writeCommitteeAudit(client, {
-        eventType: "committee.completed",
-        committeeId: params.data.id,
-        actorAccountId: principal.id,
-        metadata: { name: current.name },
-      });
+      const version = await completeCommittee(client, { id: params.data.id, name: current.name, endOn: current.endOn }, principal.id);
       return { id: params.data.id, status: "COMPLETED", version };
     });
   });
@@ -1073,7 +1116,7 @@ export async function registerCommitteeRoutes(
           category: "system",
           title: "Kepanitiaan dibatalkan",
           body: `${current.name} dibatalkan.`,
-          href: `/app/committees?committee=${params.data.id}`,
+          href: memberHref(params.data.id),
           actorAccountId: principal.id,
         });
       }
@@ -1089,14 +1132,8 @@ export async function registerCommitteeRoutes(
     const query = myListQuery.safeParse(request.query);
     if (!query.success) return invalid(reply, "INVALID_COMMITTEE_FILTER", "Filter kepanitiaan tidak valid.");
     // One row per committee: the latest membership, so someone re-added after leaving appears once.
-    const current = "(committee.status = 'ACTIVE' AND mine.left_on IS NULL)";
-    const filter = query.data.scope === "current" ? current : `NOT ${current}`;
-    const mine = `
-      SELECT DISTINCT ON (member.committee_id) member.committee_id, member.role, member.section,
-             member.joined_on, member.left_on
-        FROM committee_members member
-       WHERE member.employee_id = $1
-       ORDER BY member.committee_id, member.left_on IS NULL DESC, member.joined_on DESC, member.id`;
+    const filter = query.data.scope === "current" ? MY_CURRENT : `NOT ${MY_CURRENT}`;
+    const mine = MY_LATEST_MEMBERSHIPS;
     const from = `
       FROM (${mine}) mine
       JOIN committees committee ON committee.id = mine.committee_id
@@ -1118,6 +1155,42 @@ export async function registerCommitteeRoutes(
     return send(reply, 200, { items: items.rows, pagination: pagination(query.data, count.rows[0]?.total ?? 0) });
   });
 
+  /**
+   * D-21: what "Jabatan Saya" needs to decide whether its Kepanitiaan section shows at all, and
+   * its one-line recap. Counts only; the lists stay on the paged route above (ENG-LIST-001).
+   */
+  app.get("/me/committees/overview", async (request, reply) => {
+    const me = await requireEmployee(request, reply);
+    if (!me) return;
+    const selectedYear = currentYear();
+    const range = yearRange(selectedYear);
+    const [totals, participation] = await Promise.all([
+      pool.query<{ currentTotal: number; historyTotal: number }>(
+        // The same "one row per committee, latest membership" rule as the list, so the totals
+        // here always equal the `total` of its two scopes.
+        `SELECT count(*) FILTER (WHERE ${MY_CURRENT})::int AS "currentTotal",
+                count(*) FILTER (WHERE NOT ${MY_CURRENT})::int AS "historyTotal"
+           FROM (${MY_LATEST_MEMBERSHIPS}) mine
+           JOIN committees committee ON committee.id = mine.committee_id
+          WHERE ${VISIBLE_TO_MEMBERS}`,
+        [me.employeeId],
+      ),
+      pool.query<{ total: number; asChair: number; asCore: number; ongoing: number }>(
+        `WITH memberships AS (${PARTICIPATION_MEMBERSHIPS})
+         SELECT ${PARTICIPATION_COUNTS}
+           FROM memberships
+          WHERE memberships.employee_id = $4`,
+        [range.from, range.to, CORE_ROLES, me.employeeId],
+      ),
+    ]);
+    return send(reply, 200, {
+      year: selectedYear,
+      currentTotal: totals.rows[0]?.currentTotal ?? 0,
+      historyTotal: totals.rows[0]?.historyTotal ?? 0,
+      participation: participation.rows[0] ?? { total: 0, asChair: 0, asCore: 0, ongoing: 0 },
+    });
+  });
+
   app.get("/me/committees/:id", async (request, reply) => {
     const me = await requireEmployee(request, reply);
     if (!me) return;
@@ -1134,10 +1207,10 @@ export async function registerCommitteeRoutes(
     );
     if (!found.rows[0]) return notFound(reply);
     const members = await loadMembers(params.data.id, false);
-    return send(reply, 200, {
-      ...found.rows[0],
-      members,
-      myMemberIds: members.filter((member) => member.employeeId === me.employeeId).map((member) => member.id),
-    });
+    const myMemberIds = members.filter((member) => member.employeeId === me.employeeId).map((member) => member.id);
+    // The detail opens inside "Jabatan Saya" (ORG-017 P-02): names, units and roles, never an
+    // employee id. `myMemberIds` is the only thing the screen needs to mark "me".
+    for (const member of members) delete member.employeeId;
+    return send(reply, 200, { ...found.rows[0], members, myMemberIds });
   });
 }

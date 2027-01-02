@@ -9,6 +9,7 @@
 import { ArrowUp, ClipboardList, Compass, Loader2, Network, Scale, Stamp, UsersRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { MyCommitteesSection } from "@/components/committees/MyCommitteesSection";
 import { AppShell } from "@/layouts/AppShell";
 import { approvalSourcesLabel } from "@/lib/approvalSources";
 import { employeeShellUser } from "@/lib/employeeIdentity";
@@ -400,6 +401,9 @@ export function EmployeeMyPositionPage() {
           <AssessmentMeasures indicators={data.rubric} targets={data.jobDescription?.targets ?? []} />
         ) : null}
         {data?.published ? <ApproverPreview chain={data.approvalChain} /> : null}
+        {/* ORG-012 D-21: kepanitiaan tidak bergantung pada bagan, jadi bagiannya tampil juga saat
+            bagan belum terbit. Akun yang bukan pegawai sudah mendapat keterangannya di atas. */}
+        {forbidden ? null : <MyCommitteesSection />}
       </section>
     </AppShell>
   );

@@ -9,8 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ProposeAlternativeDates } from "@/components/leave/ProposeAlternativeDates";
 import { EmployeeAnnouncementsPage } from "@/pages/EmployeeAnnouncementsPage";
-import { EmployeeCommitteesPage } from "@/pages/EmployeeCommitteesPage";
 import { EmployeeLoansPage } from "@/pages/EmployeeLoansPage";
+import { EmployeeMyPositionPage } from "@/pages/EmployeeMyPositionPage";
 import { EmployeePerformancePage } from "@/pages/EmployeePerformancePage";
 import { EmployeeReimbursementsPage } from "@/pages/EmployeeReimbursementsPage";
 import { EmployeeTrainingPage } from "@/pages/EmployeeTrainingPage";
@@ -53,7 +53,8 @@ const listScreens = [
   { name: "Pelatihan", page: <EmployeeTrainingPage />, path: "/app/training", param: "program", title: "Program pelatihan", list: "Program yang saya ikuti", oldColumn: "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" },
   { name: "Tugas Luar & WFH", page: <EmployeeWorkArrangementsPage />, path: "/app/attendance/arrangements", param: "arrangement", title: "Detail pengajuan", list: "Pengajuan saya", oldColumn: "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" },
   { name: "Penilaian Kinerja", page: <EmployeePerformancePage />, path: "/app/performance", param: "review", title: "Detail penilaian kinerja", list: "Penilaian saya", oldColumn: "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]" },
-  { name: "Kepanitiaan Saya", page: <EmployeeCommitteesPage />, path: "/app/committees", param: "committee", title: "Detail kepanitiaan", list: "Berjalan", oldColumn: "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]" },
+  // ORG-012 D-21: committees live at the bottom of Jabatan Saya; ?committee=<id> opens the detail there.
+  { name: "Kepanitiaan di Jabatan Saya", page: <EmployeeMyPositionPage />, path: "/app/my-position", param: "committee", title: "Detail kepanitiaan", list: "Jabatan Saya", oldColumn: "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]" },
 ];
 
 describe("employee list screens show the detail as a pop-up", () => {

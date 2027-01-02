@@ -1371,6 +1371,10 @@
       "list": "single"
     },
     {
+      "url": "/me/committees/overview",
+      "list": "single"
+    },
+    {
       "url": "/me/employee-card",
       "list": "single"
     },

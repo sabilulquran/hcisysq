@@ -134,19 +134,15 @@ export const employeeServices: EmployeeServiceDefinition[] = [
     featureIds: ["REWARD-001"], stage: "available", category: "development", href: QURAN_APP_URL,
   },
   {
-    key: "committees", label: "Kepanitiaan Saya",
-    description: "Kepanitiaan yang Anda ikuti, susunan panitia, dan SK penetapannya.",
-    featureIds: ["ORG-012"], stage: "available", category: "development", href: "/app/committees",
-  },
-  {
     key: "profile-change", label: "Profil Saya",
     description: "Profil kepegawaian lengkap, usulan perubahan data, dokumen pribadi per jenis, serta Perjanjian Kerja dan SK.",
     featureIds: ["EMP-013", "EMP-003", "EMP-011"], stage: "available", category: "employee-services", href: "/app/profile",
   },
   {
     key: "my-position", label: "Jabatan Saya",
-    description: "Kedudukan Anda pada bagan organisasi, atasan dan rekan kerja, serta ukuran penilaian jabatan Anda.",
-    featureIds: ["ORG-017"], stage: "available", category: "employee-services", href: "/app/my-position",
+    // ORG-012 D-21: kepanitiaan tidak punya kartu sendiri; ia bagian terakhir halaman ini.
+    description: "Kedudukan Anda pada bagan organisasi, atasan dan rekan kerja, ukuran penilaian jabatan Anda, serta kepanitiaan yang Anda ikuti.",
+    featureIds: ["ORG-017", "ORG-012"], stage: "available", category: "employee-services", href: "/app/my-position",
   },
   {
     key: "organization-chart", label: "Bagan Organisasi",

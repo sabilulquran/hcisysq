@@ -176,9 +176,25 @@ describe("ORG-012 route guards", () => {
 
   it("answers 401 without a session", async () => {
     const anonymous = await appFor(null);
-    for (const url of ["/me/committees", "/admin/committees"]) {
+    for (const url of ["/me/committees", "/me/committees/overview", "/admin/committees"]) {
       expect((await anonymous.inject({ method: "GET", url })).statusCode, url).toBe(401);
     }
+  });
+
+  it("D-21: the overview is its own route, not a committee id", async () => {
+    // A pool that answers every query with one active employee and no counts: enough for the
+    // overview, while "/me/committees/:id" would answer 404 to the word "overview".
+    const app = Fastify({ logger: false });
+    await registerCommitteeRoutes(app, { query: async () => ({ rows: [{ id: someId }] }) } as unknown as Pool,
+      { NODE_ENV: "test", AUTH_ENCRYPTION_KEY: "11".repeat(32) } as ApiConfig, {
+        getSession: async () => ({ principal: employee, expiresAt: "2099-01-01T00:00:00Z" }),
+        getAuthorizationContext: async () => ({ organizationPermissions: [] }),
+      } as never);
+    const response = await app.inject({ method: "GET", url: "/me/committees/overview" });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ currentTotal: 0, historyTotal: 0 });
+    expect(typeof response.json().year).toBe("number");
+    expect((await app.inject({ method: "GET", url: "/me/committees/ringkasan" })).statusCode).toBe(404);
   });
 
   it("ORG-012-A: reads need committees.read, writes need committees.manage; other HC permissions open nothing", async () => {
@@ -209,6 +225,7 @@ describe("ORG-012 route guards", () => {
     for (const principalType of ["SUPER_ADMIN", "FOUNDATION_BOARD"] as const) {
       const other = await appFor({ id: "x", email: "x@example.invalid", principalType });
       expect((await other.inject({ method: "GET", url: "/me/committees" })).statusCode).toBe(403);
+      expect((await other.inject({ method: "GET", url: "/me/committees/overview" })).statusCode).toBe(403);
       expect((await other.inject({ method: "GET", url: "/admin/committees" })).statusCode).toBe(403);
     }
   });

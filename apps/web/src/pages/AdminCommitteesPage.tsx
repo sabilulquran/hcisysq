@@ -278,9 +278,38 @@ function MemberControls({ member, busy, onChange, onEnd }: {
 
 // ------------------------------------------------------------ decree form
 
-export function ActivateForm({ busy, signerOptions, onCancel, onSubmit }: {
+/** D-20: HC is told when the committee ends by itself, and what to do if the activity runs on. */
+export function AutoCompleteNote({ endOn, canExtend = true, today = todayInJakarta() }: {
+  endOn: string;
+  canExtend?: boolean;
+  today?: string;
+}) {
+  return (
+    <p className="rounded-xl border border-info-line bg-info-soft p-3 text-sm text-info-ink">
+      {endOn < today
+        ? `Tanggal selesai ${formatDate(endOn, true)} sudah lewat, jadi kepanitiaan ini selesai otomatis dalam beberapa menit.`
+        : `Kepanitiaan ini selesai otomatis sehari setelah ${formatDate(endOn, true)}.${canExtend
+          ? " Bila kegiatannya belum usai, perpanjang tanggal selesai lewat Ubah data sebelum tanggal itu lewat." : ""}`}
+    </p>
+  );
+}
+
+/** D-04/D-20: a committee whose period is over completes minutes after it is decreed. */
+export function PastPeriodWarning({ endOn, today = todayInJakarta() }: { endOn: string; today?: string }) {
+  if (endOn >= today) return null;
+  return (
+    <p role="note" className="mt-3 rounded-xl border border-border/70 bg-warning-surface p-3 text-sm text-warning-ink">
+      Periode kepanitiaan ini sudah lewat ({formatDate(endOn, true)}). Setelah ditetapkan, kepanitiaan langsung selesai
+      dan susunannya tidak dapat ditambah lagi. Pastikan semua anggota sudah tercatat.
+    </p>
+  );
+}
+
+export function ActivateForm({ busy, signerOptions, endOn, onCancel, onSubmit }: {
   busy: boolean;
   signerOptions: DecreeSignerOption[];
+  /** The committee's end date, so a period that is already over is said before decreeing. */
+  endOn?: string;
   onCancel: () => void;
   onSubmit: (decree: DecreeInput) => void;
 }) {
@@ -306,6 +335,7 @@ export function ActivateForm({ busy, signerOptions, onCancel, onSubmit }: {
     }}>
       <h4 className="text-sm font-bold text-brand-heading">Tetapkan kepanitiaan</h4>
       <p className="mt-1 text-xs text-muted-foreground">Syarat: tepat satu Ketua dan paling sedikit dua anggota aktif. Setelah ditetapkan, anggota mendapat pemberitahuan.</p>
+      {endOn ? <PastPeriodWarning endOn={endOn} /> : null}
       <fieldset className="mt-3 space-y-2">
         <legend className="sr-only">Cara SK</legend>
         <label className="flex items-start gap-3 text-sm text-brand-heading">
@@ -621,8 +651,9 @@ export function CommitteesTab({ canManage }: { canManage: boolean }) {
                     }} />
                 ) : undefined}
               >
+                {detail.status === "ACTIVE" ? <AutoCompleteNote endOn={detail.endOn} canExtend={canManage} /> : null}
                 {panel.kind === "activate" ? (
-                  <ActivateForm busy={busy} signerOptions={detail.decreeSignerOptions ?? []} onCancel={() => setPanel({ kind: "none" })}
+                  <ActivateForm busy={busy} signerOptions={detail.decreeSignerOptions ?? []} endOn={detail.endOn} onCancel={() => setPanel({ kind: "none" })}
                     onSubmit={(decree) => void run(() => activateCommittee(detail.id, { decree, version }),
                       "Kepanitiaan ditetapkan.", "Kepanitiaan tidak dapat ditetapkan.")} />
                 ) : null}

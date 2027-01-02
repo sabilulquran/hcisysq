@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommitteeDetailPanel } from "@/components/committees/CommitteeDetailPanel";
-import { ActivateForm } from "@/pages/AdminCommitteesPage";
+import { ActivateForm, AutoCompleteNote, PastPeriodWarning } from "@/pages/AdminCommitteesPage";
 import {
   committeeQuery,
   CommitteeRequestError,
@@ -12,6 +12,7 @@ import {
   describeEvent,
   formatPeriod,
   listCommittees,
+  participationLine,
   participationQuery,
   roleLabel,
   type CommitteeDetail,
@@ -146,5 +147,47 @@ describe("ORG-012 decree form", () => {
     expect(html).toContain("Belum ada penandatangan yang dapat dipilih");
     expect(html).toMatch(/<button type="submit" disabled=""/);
     expect(html).toContain("SK sudah terbit di luar HCIS");
+  });
+});
+
+describe("ORG-012 D-20/D-21: automatic completion and the member's own recap", () => {
+  const event = (metadata: Record<string, unknown>) => ({
+    id: "e1", eventType: "committee.completed", employeeId: null, reason: null, metadata, occurredAt: "2027-01-01T00:05:00Z", actorName: null,
+  });
+
+  it("the history says a completion was automatic, and stays plain when HC pressed Selesaikan", () => {
+    expect(describeEvent(event({ name: "Panitia Wisuda", automatic: true }))).toBe("Kepanitiaan selesai otomatis (periode berakhir)");
+    expect(describeEvent(event({ name: "Panitia Wisuda" }))).toBe("Kepanitiaan selesai");
+  });
+
+  it("HC reads when a running committee ends by itself and how to keep it running", () => {
+    const html = renderToStaticMarkup(<AutoCompleteNote endOn="2027-06-30" today="2027-06-30" />);
+    expect(html).toContain("selesai otomatis sehari setelah 30 Juni 2027");
+    expect(html).toContain("perpanjang tanggal selesai");
+    // Someone who may only read is not told to do what they cannot do.
+    const readOnly = renderToStaticMarkup(<AutoCompleteNote endOn="2027-06-30" today="2027-06-30" canExtend={false} />);
+    expect(readOnly).toContain("selesai otomatis sehari setelah 30 Juni 2027");
+    expect(readOnly).not.toContain("perpanjang");
+    // Once the date has passed there is nothing left to extend.
+    const late = renderToStaticMarkup(<AutoCompleteNote endOn="2027-06-30" today="2027-07-01" />);
+    expect(late).toContain("sudah lewat");
+    expect(late).not.toContain("perpanjang");
+  });
+
+  it("D-04/D-20: decreeing a committee whose period is over says the line-up becomes final", () => {
+    expect(renderToStaticMarkup(<PastPeriodWarning endOn="2027-06-30" today="2027-06-30" />)).toBe("");
+    const html = renderToStaticMarkup(<PastPeriodWarning endOn="2027-06-30" today="2027-07-01" />);
+    expect(html).toContain("Periode kepanitiaan ini sudah lewat (30 Juni 2027)");
+    expect(html).toContain("susunannya tidak dapat ditambah lagi");
+  });
+
+  it("the recap names the year, the count, and the roles that were held", () => {
+    const overview = (participation: { total: number; asChair: number; asCore: number; ongoing: number }) =>
+      ({ year: 2027, currentTotal: 1, historyTotal: 0, participation });
+    expect(participationLine(overview({ total: 0, asChair: 0, asCore: 0, ongoing: 0 }))).toBeNull();
+    expect(participationLine(overview({ total: 2, asChair: 0, asCore: 0, ongoing: 1 }))).toBe("Tahun 2027: 2 kepanitiaan.");
+    expect(participationLine(overview({ total: 2, asChair: 1, asCore: 1, ongoing: 1 }))).toBe("Tahun 2027: 2 kepanitiaan, 1 sebagai Ketua.");
+    expect(participationLine(overview({ total: 3, asChair: 1, asCore: 3, ongoing: 0 })))
+      .toBe("Tahun 2027: 3 kepanitiaan, 1 sebagai Ketua, 2 sebagai pengurus inti lainnya.");
   });
 });

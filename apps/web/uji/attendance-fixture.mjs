@@ -420,6 +420,71 @@ export function attendanceFixture() {
           });
         }
 
+        // ORG-012 D-21: bagian Kepanitiaan di Jabatan Saya, dengan isi karangan.
+        //   ?uji=bukan-panitia  bagian tidak tampil · ?uji=riwayat-saja  hanya riwayat
+        //   ?uji=kepanitiaan-gagal  daftar gagal dimuat
+        if (url.pathname.startsWith("/api/me/committees")) {
+          const tahun = Number(today.slice(0, 4));
+          const panitia = (id, name, category, role, section, startOn, endOn, status, decreeNumber) => ({
+            id, name, category, description: null, organizer: "SDIT Sabilul Qur'an", startOn, endOn, status,
+            activatedAt: `${startOn}T02:00:00Z`, completedAt: status === "COMPLETED" ? `${endOn}T17:05:00Z` : null,
+            cancelledAt: status === "CANCELLED" ? `${startOn}T05:00:00Z` : null,
+            cancelReason: status === "CANCELLED" ? "Kegiatan ditiadakan oleh yayasan." : null,
+            decreeNumber, role, section, joinedOn: startOn, leftOn: status === "ACTIVE" ? null : endOn,
+          });
+          const berjalan = mode === "riwayat-saja" ? [] : [
+            panitia("00000000-0000-4000-8000-0000000000c1", `Panitia SPMB ${tahun}/${tahun + 1}`, "ADMISSION", "SECRETARY", null, jakartaDate(-20), jakartaDate(150), "ACTIVE", `003/SKP/YSQ/I/${tahun}`),
+            panitia("00000000-0000-4000-8000-0000000000c2", `Panitia Wisuda Tahfizh ${tahun}`, "GRADUATION", "SECTION_COORDINATOR", "Seksi Acara", jakartaDate(-5), jakartaDate(60), "ACTIVE", "045/SK-KS/SD/I/LUAR"),
+          ];
+          const riwayat = [
+            panitia("00000000-0000-4000-8000-0000000000c3", `Panitia Ramadhan ${tahun - 1}`, "RAMADAN", "CHAIR", null, `${tahun - 1}-03-01`, `${tahun - 1}-04-05`, "COMPLETED", `002/SKP/YSQ/II/${tahun - 1}`),
+            panitia("00000000-0000-4000-8000-0000000000c4", `Panitia Ujian Semester Ganjil ${tahun - 1}`, "EXAM", "MEMBER", null, `${tahun - 1}-11-20`, `${tahun - 1}-12-15`, "COMPLETED", `011/SKP/YSQ/XI/${tahun - 1}`),
+            panitia("00000000-0000-4000-8000-0000000000c5", `Panitia Lomba Antarunit ${tahun - 1}`, "EVENT", "TREASURER", null, `${tahun - 1}-08-01`, `${tahun - 1}-08-20`, "CANCELLED", `007/SKP/YSQ/VII/${tahun - 1}`),
+          ];
+          if (mode === "bukan-panitia") {
+            if (url.pathname === "/api/me/committees/overview") {
+              return send(200, { year: tahun, currentTotal: 0, historyTotal: 0, participation: { total: 0, asChair: 0, asCore: 0, ongoing: 0 } });
+            }
+            if (url.pathname === "/api/me/committees") return send(200, { items: [], pagination: { page: 1, pageSize: 25, total: 0, pageCount: 1 } });
+            return send(404, { code: "COMMITTEE_NOT_FOUND", message: "Kepanitiaan tidak ditemukan." });
+          }
+          if (url.pathname === "/api/me/committees/overview") {
+            return send(200, {
+              year: tahun, currentTotal: berjalan.length, historyTotal: riwayat.length,
+              participation: { total: berjalan.length, asChair: 0, asCore: berjalan.length ? 1 : 0, ongoing: berjalan.length },
+            });
+          }
+          if (url.pathname === "/api/me/committees") {
+            if (mode === "kepanitiaan-gagal") return send(500, { code: "UJI_GAGAL", message: "Kepanitiaan tidak dapat dimuat." });
+            const items = url.searchParams.get("scope") === "history" ? riwayat : berjalan;
+            return send(200, { items, pagination: { page: 1, pageSize: 25, total: items.length, pageCount: 1 } });
+          }
+          const satu = [...berjalan, ...riwayat].find((item) => url.pathname.endsWith(`/${item.id}`));
+          if (!satu) return send(404, { code: "COMMITTEE_NOT_FOUND", message: "Kepanitiaan tidak ditemukan." });
+          const anggota = (id, fullName, unitName, role, section) => ({ id, fullName, unitName, role, section, joinedOn: satu.startOn, leftOn: satu.leftOn });
+          const terbitDiHcis = satu.decreeNumber.includes("/SKP/");
+          const members = [
+            anggota("m1", "Nurul Hidayah", "SDIT Sabilul Qur'an", "CHAIR", null),
+            anggota("m2", "Pegawai Uji", "Unit Uji", satu.role === "CHAIR" ? "SECRETARY" : satu.role, satu.section),
+            anggota("m3", "Ahmad Fauzi", "SMPIT Sabilul Qur'an", "TREASURER", null),
+            anggota("m4", "Siti Aminah", "Pondok Tahfizh", "SECTION_COORDINATOR", "Seksi Konsumsi"),
+            anggota("m5", "Muhammad Ridwan", "SDIT Sabilul Qur'an", "MEMBER", null),
+          ];
+          const { role: _role, section: _section, joinedOn: _joinedOn, leftOn: _leftOn, ...dasar } = satu;
+          return send(200, {
+            ...dasar,
+            decreeMode: terbitDiHcis ? "ISSUED" : "EXTERNAL", decreeDate: satu.startOn,
+            decreeStatus: terbitDiHcis ? (satu.status === "CANCELLED" ? "REVOKED" : "ISSUED") : null,
+            decreeSigner: terbitDiHcis ? { title: "Ketua Yayasan", name: "Hasan Basri" } : null,
+            decreeSnapshot: terbitDiHcis ? {
+              name: satu.name, category: satu.category, organizer: satu.organizer, startOn: satu.startOn, endOn: satu.endOn,
+              members: members.map(({ fullName, unitName, role, section }) => ({ fullName, unitName, role, section })),
+              carbonCopies: ["Kepala Human Capital Management"],
+            } : null,
+            members, myMemberIds: ["m2"],
+          });
+        }
+
         if (url.pathname === "/api/leave/me/summary") {
           return send(200, {
             referenceDate: today,

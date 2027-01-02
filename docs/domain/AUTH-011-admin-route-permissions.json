@@ -5505,6 +5505,16 @@
   {
     "file": "apps/api/src/modules/committees/routes.ts",
     "method": "GET",
+    "url": "/me/committees/overview",
+    "access": "self-service",
+    "principals": [
+      "EMPLOYEE"
+    ],
+    "permissions": []
+  },
+  {
+    "file": "apps/api/src/modules/committees/routes.ts",
+    "method": "GET",
     "url": "/me/committees/:id",
     "access": "self-service",
     "principals": [

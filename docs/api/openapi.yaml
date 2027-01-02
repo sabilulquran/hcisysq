@@ -964,6 +964,8 @@ paths:
     $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1{id}~1cancel'
   /me/committees:
     $ref: './committees.openapi.yaml#/paths/~1me~1committees'
+  /me/committees/overview:
+    $ref: './committees.openapi.yaml#/paths/~1me~1committees~1overview'
   /me/committees/{id}:
     $ref: './committees.openapi.yaml#/paths/~1me~1committees~1{id}'
 

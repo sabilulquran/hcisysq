@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { MyCommitteesView } from "@/components/committees/MyCommitteesSection";
+import type { MyCommittee, MyCommitteesOverview } from "@/lib/committees";
 import { employeeServices } from "@/lib/employeeServices";
 import type { MyPositionPlacement } from "@/lib/myPosition";
 import {
@@ -202,5 +204,82 @@ describe("ORG-017 Paket 3 bagian isi yang diterbitkan", () => {
 
     const without = renderToStaticMarkup(<AssessmentMeasures indicators={rubric} targets={[]} />);
     expect(without).not.toContain("Ukuran khusus jabatan Anda");
+  });
+});
+
+// ORG-012 D-21 (keputusan owner 2027-01-02): Kepanitiaan adalah bagian terakhir Jabatan Saya.
+describe("ORG-012 bagian Kepanitiaan di Jabatan Saya", () => {
+  const committee = (overrides: Partial<MyCommittee> = {}): MyCommittee => ({
+    id: "c1", name: "Panitia SPMB 2027/2028", category: "ADMISSION", description: null, organizer: null,
+    startOn: "2027-01-05", endOn: "2027-06-30", status: "ACTIVE", activatedAt: "2027-01-04T02:00:00Z",
+    completedAt: null, cancelledAt: null, cancelReason: null, decreeNumber: "003/SKP/YSQ/I/2027",
+    role: "SECRETARY", section: null, joinedOn: "2027-01-05", leftOn: null,
+    ...overrides,
+  });
+  const paged = (items: MyCommittee[], total = items.length) =>
+    ({ data: { items, pagination: { page: 1, pageSize: 25, total, pageCount: Math.max(1, Math.ceil(total / 25)) } }, loading: false, error: null });
+  const idle = { data: null, loading: false, error: null };
+  const overview = (overrides: Partial<MyCommitteesOverview> = {}): MyCommitteesOverview => ({
+    year: 2027, currentTotal: 1, historyTotal: 0, participation: { total: 1, asChair: 0, asCore: 1, ongoing: 1 }, ...overrides,
+  });
+  const view = (props: Partial<Parameters<typeof MyCommitteesView>[0]>) => renderToStaticMarkup(
+    <MyCommitteesView overview={overview()} current={idle} history={idle} historyOpen={false} selectedId={null}
+      onToggleHistory={() => undefined} onOpen={() => undefined} onCurrentPage={() => undefined} onHistoryPage={() => undefined}
+      {...props} />,
+  );
+
+  it("tidak dirender sama sekali bagi yang bukan panitia, atau selama ringkasannya belum ada", () => {
+    expect(view({ overview: null })).toBe("");
+    expect(view({ overview: overview({ currentTotal: 0, historyTotal: 0, participation: { total: 0, asChair: 0, asCore: 0, ongoing: 0 } }) })).toBe("");
+  });
+
+  it("panitia melihat nama kegiatan, perannya, periode, nomor SK, dan rekap tahunnya", () => {
+    const html = view({ current: paged([committee(), committee({ id: "c2", name: "Panitia Wisuda 2027", category: "GRADUATION", role: "SECTION_COORDINATOR", section: "Seksi Acara", decreeNumber: null })]), overview: overview({ currentTotal: 2, participation: { total: 2, asChair: 0, asCore: 1, ongoing: 2 } }) });
+    expect(html).toContain('id="kepanitiaan"');
+    expect(html).toContain("Sedang berjalan");
+    expect(html).toContain("Panitia SPMB 2027/2028");
+    expect(html).toContain("Sekretaris");
+    expect(html).toContain("SK 003/SKP/YSQ/I/2027");
+    expect(html).toContain("Koordinator Seksi · Seksi Acara");
+    expect(html).toContain("Tahun 2027: 2 kepanitiaan, 1 sebagai pengurus inti lainnya.");
+    // Tanpa riwayat, tombol riwayat tidak ada.
+    expect(html).not.toContain("Riwayat (");
+  });
+
+  it("riwayat tertutup sampai dibuka, dan menyebut jumlahnya", () => {
+    const closed = view({ current: paged([committee()]), overview: overview({ historyTotal: 3 }) });
+    expect(closed).toContain("Riwayat (3)");
+    expect(closed).toContain('aria-expanded="false"');
+    expect(closed).not.toContain("Panitia Ujian Lalu");
+    const open = view({
+      current: paged([committee()]), overview: overview({ historyTotal: 3 }), historyOpen: true,
+      history: paged([committee({ id: "c9", name: "Panitia Ujian Lalu", status: "CANCELLED", leftOn: "2026-05-01" })], 3),
+    });
+    expect(open).toContain('aria-expanded="true"');
+    expect(open).toContain("Panitia Ujian Lalu");
+    expect(open).toContain("Dibatalkan");
+  });
+
+  it("yang hanya punya riwayat tetap mendapat bagiannya, tanpa judul Sedang berjalan", () => {
+    const html = view({
+      overview: overview({ currentTotal: 0, historyTotal: 1, participation: { total: 0, asChair: 0, asCore: 0, ongoing: 0 } }),
+      historyOpen: true, history: paged([committee({ status: "COMPLETED", leftOn: "2026-06-30" })]),
+    });
+    expect(html).toContain("Kepanitiaan");
+    expect(html).not.toContain("Sedang berjalan");
+    expect(html).toContain("Selesai");
+    // Tidak ada yang dihitung tahun ini, jadi baris rekap tidak ada.
+    expect(html).not.toContain("Tahun 2027");
+  });
+
+  it("daftar yang gagal dimuat mengatakannya, bukan tampil kosong", () => {
+    const html = view({ current: { data: null, loading: false, error: "Kepanitiaan tidak dapat dimuat." } });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Kepanitiaan tidak dapat dimuat.");
+  });
+
+  it("tidak pernah menampilkan nomor pegawai atau kontak", () => {
+    const html = view({ current: paged([committee()]) });
+    expect(html).not.toMatch(/NIP|@|08\d{8}/);
   });
 });

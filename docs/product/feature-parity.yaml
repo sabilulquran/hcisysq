@@ -264,9 +264,12 @@ features:
       their line-up (chair, vice chair, secretary, treasurer, section coordinator, member) from
       active employees, decrees them with an SK numbered in the DOC-001 register (code SKP) or
       records an SK signed outside HCIS, completes or cancels them (an HCIS SK is revoked with
-      the committee), and reads a yearly participation recap; employees see Kepanitiaan Saya and
-      could invite a whole committee to a CAL-001 meeting until CAL-001 was removed on
-      2027-01-02. Committees stay outside ORG-004: no
+      the committee), and reads a yearly participation recap; employees read their committees
+      in the last section of Jabatan Saya (the separate Kepanitiaan Saya page was folded into it
+      on 2027-01-02, D-21) and could invite a whole committee to a CAL-001 meeting until CAL-001
+      was removed the same day. Since 2027-01-02 a committee also completes by itself the day
+      after its end date (D-20), and committee work runs in Kerja SQ, not HCIS (D-22).
+      Committees stay outside ORG-004: no
       virtual unit, no approval authority. Proposal/approval flow and fees are not included.
     docs:
       - docs/domain/committees.md

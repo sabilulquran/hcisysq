@@ -11,10 +11,17 @@ export function WizardSteps({ steps, current }: { steps: readonly string[]; curr
         const done = index < current;
         const active = index === current;
         return (
+          /**
+           * Di bawah `sm` hanya label langkah aktif yang ditampilkan, tetapi dulu semua
+           * item tetap `flex-1`, sehingga langkah yang cuma menampilkan lingkaran nomor
+           * ikut memakan lebar dan label aktif tersisa ~24px lalu terpotong. Di layar
+           * kecil item non-aktif kini menyusut seukuran lingkarannya dan sisa ruang
+           * diberikan ke langkah aktif; dari `sm` ke atas pembagiannya tetap rata.
+           */
           <li
             key={label}
             aria-current={active ? "step" : undefined}
-            className="flex min-w-0 flex-1 items-center gap-2"
+            className={`flex min-w-0 items-center gap-2 sm:flex-1 ${active ? "flex-1" : "shrink-0"}`}
           >
             <span
               className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${

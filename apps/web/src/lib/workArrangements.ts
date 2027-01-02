@@ -80,7 +80,6 @@ export interface ArrangementApprovalItem {
 export interface ArrangementPreview {
   days: number;
   approvalChain: Array<{ employeeId: string; name: string; sources: string[] }>;
-  meetings: Array<{ title: string; startAt: string; endAt: string }>;
   scheduleChange: { currentScheduleName: string | null; requestedScheduleName: string } | null;
 }
 

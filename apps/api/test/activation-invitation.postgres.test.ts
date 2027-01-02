@@ -16,7 +16,7 @@ import {
   type StaffActivationInviteResult,
   type StaffActivationInviter,
 } from "../src/modules/auth/sq-hub-staff-activation.js";
-import type { WhatsAppMessage, WhatsAppSender } from "../src/modules/meetings/whatsapp.js";
+import type { WhatsAppMessage, WhatsAppSender } from "../src/modules/notifications/whatsapp.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const allowed = (() => {

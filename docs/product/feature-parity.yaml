@@ -1,7 +1,7 @@
 version: 1
 status: VERIFIED
 source_system: legacy-hcis
-updated_at: 2026-11-13
+updated_at: 2027-01-02
 verification_checkpoint: docs/product/mvp-release-checkpoint.md
 
 status_values:
@@ -265,7 +265,8 @@ features:
       active employees, decrees them with an SK numbered in the DOC-001 register (code SKP) or
       records an SK signed outside HCIS, completes or cancels them (an HCIS SK is revoked with
       the committee), and reads a yearly participation recap; employees see Kepanitiaan Saya and
-      can invite a whole committee to a CAL-001 meeting. Committees stay outside ORG-004: no
+      could invite a whole committee to a CAL-001 meeting until CAL-001 was removed on
+      2027-01-02. Committees stay outside ORG-004: no
       virtual unit, no approval authority. Proposal/approval flow and fees are not included.
     docs:
       - docs/domain/committees.md
@@ -798,7 +799,7 @@ features:
       for the whole foundation or one unit; Cuti Tahunan, planned line-approval leave and Cuti
       Tanpa Gaji whose dates overlap an active period are never blocked, warn the employee and
       record the match on the request (APR-001 snapshot at submission); special leave is
-      untouched. Periods also show in the CAL-001 calendar. Owner decision 2026-11-18 (D-12):
+      untouched. Periods showed in the CAL-001 calendar until it was removed on 2027-01-02. Owner decision 2026-11-18 (D-12):
       the extra HC review step, its queue and its screen are removed - the unit head approves
       and carries the responsibility. Owner-facing DRAFT defaults left: overlap instead of start
       date, and pending reviews treated as approved on deploy (migration 0174).
@@ -1151,8 +1152,8 @@ features:
     mvp_note: The in-app recipient-owned adapter is implemented through NOTIF-004.
     notes: >-
       Closed 2026-11-11 (docs/domain/reminders.md §8): two adapters, in-app (NOTIF-004) and
-      WhatsApp through Kirim SQ (meetings/whatsapp.ts: log adapter by default, kirim adapter with
-      the SQ Hub machine client, CAL-001 K-17 recipient allowlist), used by CAL-001 and NOTIF-003.
+      WhatsApp through Kirim SQ (notifications/whatsapp.ts: log adapter by default, kirim adapter with
+      the SQ Hub machine client, CAL-001 K-17 recipient allowlist), used by NOTIF-003 and AUTH-003 (CAL-001 was removed on 2027-01-02).
       Email is not built (D-10 DRAFT): HCIS has no SMTP adapter and account mail belongs to Akun
       SQ; it needs an owner decision and an adapter ADR.
     docs:
@@ -1201,7 +1202,7 @@ features:
       document queues, contract/probation ending, certificate and EMP-011 document expiry, performance self/review
       due, payroll cutoff and pay date), idempotent per rule/occurrence/recipient, 04:00-23:00
       WIB send window, in-app always plus WhatsApp per rule default and per-account preference,
-      allowlist respected. The meeting reminder stays in the CAL-001 runner. Not carried: daily
+      allowlist respected. The meeting reminder left with CAL-001 on 2027-01-02. Not carried: daily
       check-in reminder, warning-letter expiry (D-09). Migration 0145.
     docs:
       - docs/domain/reminders.md
@@ -1216,10 +1217,16 @@ features:
       invitations, 30-minute reminders, cancellation, and a monthly calendar with leave and
       targeted holidays. No RSVP action, no audit, no leave/trip conflict check; the calendar
       shows every agenda title to every employee. Older GAS-HCIS has no meeting feature.
-    target_status: implemented
-    priority: later
+    target_status: removed
+    priority: none
     risk: medium
     planning_note: >-
+      Removed from HCIS on 2027-01-02 by the product owner ("Kalender & rapat kalau fix pindah ke
+      kerja tolong bersihkan dari hcis"); the calendar moves to Kerja SQ (SQ-Hub ADR-0015,
+      KERJA-IMPL-004 not built yet). Menu, /app/calendar, /me/calendar and /me/meetings routes,
+      the meetings API module, the meeting reminder and the committee meeting invitation were
+      deleted; the five 0117 tables are left in place, unread. Not to be rebuilt in HCIS without
+      a new product owner decision. Earlier record:
       Package 1 ACCEPTED 2026-11-02 (docs/domain/meeting-calendar.md): in-app and WhatsApp
       (Kirim SQ, ADR-0011) invitations, hard block on overlapping active meetings, approved
       leave and approved or issued trips, RSVP that frees declined time, organizer-only
@@ -1231,7 +1238,6 @@ features:
     docs:
       - docs/domain/meeting-calendar.md
       - docs/product/hcis-capability-map.md
-      - docs/api/meeting-calendar.openapi.yaml
 
   - id: REC-001
     module: recruitment

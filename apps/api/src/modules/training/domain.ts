@@ -119,7 +119,7 @@ export function hoursOf(ms: number): number {
 
 // ------------------------------------------------------------ availability
 
-export type BlockReason = "IN_TRAINING" | "MEETING_OVERLAP" | "ON_LEAVE" | "ON_TRIP";
+export type BlockReason = "IN_TRAINING" | "ON_LEAVE" | "ON_TRIP";
 export type WarningReason = "LEAVE_PENDING" | "TRIP_PENDING";
 export type ConflictReason = BlockReason | WarningReason;
 
@@ -129,7 +129,7 @@ export interface BusySpan {
   reason: ConflictReason;
   startMs: number;
   endMs: number;
-  /** Shown only for other training sessions and non-confidential meetings (§7.1). */
+  /** Shown only for other training sessions (§7.1). */
   title: string | null;
   /** Set for training sessions, so a session never conflicts with itself. */
   sessionId?: string;
@@ -145,7 +145,7 @@ export interface Conflict {
   title: string | null;
 }
 
-const BLOCKING: ReadonlySet<ConflictReason> = new Set<ConflictReason>(["IN_TRAINING", "MEETING_OVERLAP", "ON_LEAVE", "ON_TRIP"]);
+const BLOCKING: ReadonlySet<ConflictReason> = new Set<ConflictReason>(["IN_TRAINING", "ON_LEAVE", "ON_TRIP"]);
 
 /**
  * §7.1. Every busy span that overlaps one of the sessions becomes a conflict for that person.

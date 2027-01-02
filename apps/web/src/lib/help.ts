@@ -99,7 +99,8 @@ export const helpTopics: Array<{ topic: HelpTopic; label: string; href: string |
   { topic: "LEAVE", label: "Cuti & izin", href: "/app/leave" },
   { topic: "PAYSLIP", label: "Slip gaji", href: "/app/payslips" },
   { topic: "TRIPS", label: "Perjalanan dinas", href: "/app/trips" },
-  { topic: "CALENDAR", label: "Kalender & rapat", href: "/app/calendar" },
+  // CAL-001 left HCIS on 2027-01-02; the topic stays in the type until its articles are retired.
+  { topic: "CALENDAR", label: "Kalender & rapat", href: null },
   { topic: "TRAINING", label: "Pelatihan", href: "/app/training" },
   { topic: "LOANS", label: "Pinjaman", href: "/app/loans" },
   { topic: "REIMBURSEMENT", label: "Reimbursement", href: "/app/reimbursements" },
@@ -108,6 +109,12 @@ export const helpTopics: Array<{ topic: HelpTopic; label: string; href: string |
   { topic: "PERFORMANCE", label: "Kinerja", href: "/app/performance" },
   { topic: "APPROVALS", label: "Persetujuan", href: "/app/approvals" },
 ];
+
+/**
+ * Topics an employee may pick. CALENDAR is left out: CAL-001 left HCIS on 2027-01-02, so the topic
+ * only remains for HC to see its old drafts until they are archived.
+ */
+export const employeeHelpTopics = helpTopics.filter((entry) => entry.topic !== "CALENDAR");
 
 export function topicLabel(topic: HelpTopic) {
   return helpTopics.find((entry) => entry.topic === topic)?.label ?? topic;

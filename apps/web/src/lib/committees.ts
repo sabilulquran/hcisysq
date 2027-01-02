@@ -2,8 +2,6 @@
 // decree numbering, state); this module only shapes requests and labels values.
 // Spec: docs/domain/committees.md.
 
-import type { ParticipantOption } from "@/lib/meetings";
-
 export type CommitteeCategory = "ADMISSION" | "EXAM" | "GRADUATION" | "RAMADAN" | "EVENT" | "OTHER";
 export type CommitteeRole = "CHAIR" | "VICE_CHAIR" | "SECRETARY" | "TREASURER" | "SECTION_COORDINATOR" | "MEMBER";
 export type CommitteeStatus = "DRAFT" | "ACTIVE" | "COMPLETED" | "CANCELLED";
@@ -141,12 +139,6 @@ export interface EmployeeParticipation {
   pagination: Pagination;
 }
 
-export interface MeetingGroup {
-  id: string;
-  name: string;
-  members: ParticipantOption[];
-}
-
 export interface CommitteeInput {
   name: string;
   category: CommitteeCategory;
@@ -265,7 +257,6 @@ export const getEmployeeParticipation = (employeeId: string, year: number, page 
 export const listMyCommittees = (scope: "current" | "history", page = 1) =>
   get<Paged<MyCommittee>>(`/me/committees?scope=${scope}&page=${page}&pageSize=25`);
 export const getMyCommittee = (id: string) => get<CommitteeDetail>(`/me/committees/${id}`);
-export const listMyMeetingGroups = () => get<{ items: MeetingGroup[] }>("/me/committees/meeting-groups");
 
 // ------------------------------------------------------------------ labels
 

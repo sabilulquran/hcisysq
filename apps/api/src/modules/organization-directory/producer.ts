@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import type { Pool, QueryResultRow } from "pg";
 
-import { normalizeWhatsAppNumber } from "../meetings/whatsapp.js";
+import { normalizeWhatsAppNumber } from "../notifications/whatsapp.js";
 import type { OrganizationSnapshot } from "../organization/domain.js";
 import { jakartaBusinessDate } from "../organization/jakarta-date.js";
 import { PostgresOrganizationRepository } from "../organization/repository.js";

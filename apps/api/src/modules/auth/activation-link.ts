@@ -8,7 +8,7 @@ import {
   maskWhatsAppNumber,
   normalizeWhatsAppNumber,
   type WhatsAppSender,
-} from "../meetings/whatsapp.js";
+} from "../notifications/whatsapp.js";
 import {
   StaffActivationRejectedError,
   StaffActivationUnavailableError,

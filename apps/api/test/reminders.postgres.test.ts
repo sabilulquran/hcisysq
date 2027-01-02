@@ -7,7 +7,7 @@ import { Pool, type PoolClient } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { ApiConfig } from "../src/config/env.js";
-import type { WhatsAppMessage, WhatsAppSender } from "../src/modules/meetings/whatsapp.js";
+import type { WhatsAppMessage, WhatsAppSender } from "../src/modules/notifications/whatsapp.js";
 import { jakartaClock } from "../src/modules/reminders/domain.js";
 import { ReminderEngine } from "../src/modules/reminders/engine.js";
 import { registerReminderRoutes } from "../src/modules/reminders/routes.js";

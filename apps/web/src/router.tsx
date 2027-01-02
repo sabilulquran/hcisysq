@@ -121,7 +121,6 @@ import { PublicRewardVerifyPage } from "@/pages/PublicRewardVerifyPage";
 import { EmployeeCommitteesPage } from "@/pages/EmployeeCommitteesPage";
 import { EmployeeLettersPage } from "@/pages/EmployeeLettersPage";
 import { AdminLettersPage } from "@/pages/AdminLettersPage";
-import { EmployeeCalendarPage } from "@/pages/EmployeeCalendarPage";
 import { EmployeeNotificationsPage } from "@/pages/EmployeeNotificationsPage";
 import { EmployeeShiftSwapPage } from "@/pages/EmployeeShiftSwapPage";
 import { EmployeeAttendanceResolutionPage } from "@/pages/EmployeeAttendanceResolutionPage";
@@ -371,13 +370,6 @@ const employeeTrainingRoute = createRoute({
   path: "/app/training",
   beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
   component: EmployeeTrainingPage,
-});
-
-const employeeCalendarRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/app/calendar",
-  beforeLoad: ({ location }) => requirePrincipal(location, "EMPLOYEE"),
-  component: EmployeeCalendarPage,
 });
 
 const employeeAnnouncementsRoute = createRoute({
@@ -1113,7 +1105,6 @@ const routeTree = rootRoute.addChildren([
   employeeCommitteesRoute,
   employeeHelpRoute,
   employeeCardRoute,
-  employeeCalendarRoute,
   employeeAnnouncementsRoute,
   employeeLeaveRoute,
   employeeProfileRoute,

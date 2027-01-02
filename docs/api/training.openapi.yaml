@@ -942,12 +942,12 @@ components:
     Conflict:
       type: object
       description: |
-        §7.1. `title` only for another training session or a non-confidential meeting; never a
+        §7.1. `title` only for another training session; never a
         leave type, leave reason or trip destination.
       properties:
         employeeId: { type: string, format: uuid }
         name: { type: string }
-        reason: { type: string, enum: [IN_TRAINING, MEETING_OVERLAP, ON_LEAVE, ON_TRIP, LEAVE_PENDING, TRIP_PENDING] }
+        reason: { type: string, enum: [IN_TRAINING, ON_LEAVE, ON_TRIP, LEAVE_PENDING, TRIP_PENDING] }
         sessionTitle: { type: string }
         startAt: { type: string, format: date-time }
         endAt: { type: string, format: date-time }

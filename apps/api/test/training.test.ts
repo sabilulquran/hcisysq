@@ -30,7 +30,7 @@ describe("TRAIN-001 domain rules", () => {
     const session = { id: "s1", title: "Tahsin", startMs: at("2026-11-10T02:00:00Z"), endMs: at("2026-11-10T04:00:00Z") };
     const people = [{ employeeId: "a", name: "Aisyah" }, { employeeId: "b", name: "Bilal" }];
     const busy: BusySpan[] = [
-      { employeeId: "a", reason: "MEETING_OVERLAP", title: "Rapat", startMs: at("2026-11-10T03:00:00Z"), endMs: at("2026-11-10T05:00:00Z") },
+      { employeeId: "a", reason: "IN_TRAINING", title: "Fikih", startMs: at("2026-11-10T03:00:00Z"), endMs: at("2026-11-10T05:00:00Z") },
       // Touching the end: not a conflict.
       { employeeId: "b", reason: "IN_TRAINING", title: "Lain", startMs: at("2026-11-10T04:00:00Z"), endMs: at("2026-11-10T05:00:00Z") },
       // The session's own busy row.
@@ -39,7 +39,7 @@ describe("TRAIN-001 domain rules", () => {
       { employeeId: "z", reason: "ON_TRIP", title: null, ...jakartaDateRangeInterval("2026-11-10", "2026-11-10") },
     ];
     const result = evaluateAvailability({ sessions: [session], people, busy, nowMs: at("2026-11-01T00:00:00Z") });
-    expect(result.blocks.map((item) => [item.employeeId, item.reason])).toEqual([["a", "MEETING_OVERLAP"]]);
+    expect(result.blocks.map((item) => [item.employeeId, item.reason])).toEqual([["a", "IN_TRAINING"]]);
     expect(result.warnings.map((item) => [item.employeeId, item.reason])).toEqual([["b", "LEAVE_PENDING"]]);
   });
 

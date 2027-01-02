@@ -7,7 +7,7 @@ export type ProgramStatus = "ACTIVE" | "COMPLETED" | "CANCELLED";
 export type ParticipantStatus = "ENROLLED" | "WITHDRAWN" | "COMPLETED" | "INCOMPLETE";
 export type AttendanceStatus = "PRESENT" | "ABSENT" | "EXCUSED";
 export type RecordStatus = "SUBMITTED" | "VERIFIED" | "REJECTED" | "WITHDRAWN";
-export type ConflictReason = "IN_TRAINING" | "MEETING_OVERLAP" | "ON_LEAVE" | "ON_TRIP" | "LEAVE_PENDING" | "TRIP_PENDING";
+export type ConflictReason = "IN_TRAINING" | "ON_LEAVE" | "ON_TRIP" | "LEAVE_PENDING" | "TRIP_PENDING";
 
 export interface Pagination {
   page: number;
@@ -276,7 +276,6 @@ export const RECORD_STATUS_LABELS: Record<RecordStatus, string> = {
 
 const CONFLICT_LABELS: Record<ConflictReason, string> = {
   IN_TRAINING: "pelatihan lain",
-  MEETING_OVERLAP: "rapat",
   ON_LEAVE: "cuti disetujui",
   ON_TRIP: "perjalanan dinas",
   LEAVE_PENDING: "cuti yang sedang diajukan",

@@ -10,7 +10,7 @@ import {
   maskWhatsAppNumber,
   normalizeWhatsAppNumber,
   type WhatsAppSender,
-} from "../meetings/whatsapp.js";
+} from "../notifications/whatsapp.js";
 import { maskActivationEmail } from "./account-activation.js";
 import { OidcIdentityMappingError, OidcIdentityMappingService } from "./oidc-identity-mapping.js";
 import { assertAccountManagementTarget } from "./role-assignment.js";

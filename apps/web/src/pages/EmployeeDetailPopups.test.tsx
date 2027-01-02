@@ -8,9 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ProposeAlternativeDates } from "@/components/leave/ProposeAlternativeDates";
-import { MeetingDetailPanel } from "@/components/meetings/MeetingDetailPanel";
 import { EmployeeAnnouncementsPage } from "@/pages/EmployeeAnnouncementsPage";
-import { EmployeeCalendarPage } from "@/pages/EmployeeCalendarPage";
 import { EmployeeCommitteesPage } from "@/pages/EmployeeCommitteesPage";
 import { EmployeeLoansPage } from "@/pages/EmployeeLoansPage";
 import { EmployeePerformancePage } from "@/pages/EmployeePerformancePage";
@@ -19,7 +17,6 @@ import { EmployeeTrainingPage } from "@/pages/EmployeeTrainingPage";
 import { EmployeeTripAdvancesPage } from "@/pages/EmployeeTripAdvancesPage";
 import { EmployeeTripsPage } from "@/pages/EmployeeTripsPage";
 import { EmployeeWorkArrangementsPage } from "@/pages/EmployeeWorkArrangementsPage";
-import type { MeetingDetail } from "@/lib/meetings";
 
 // UX-FLOW-001 wizards keep their step in the router search; this static render has no router, so
 // the step hook reads ?langkah= straight from the stubbed window location.
@@ -57,7 +54,6 @@ const listScreens = [
   { name: "Tugas Luar & WFH", page: <EmployeeWorkArrangementsPage />, path: "/app/attendance/arrangements", param: "arrangement", title: "Detail pengajuan", list: "Pengajuan saya", oldColumn: "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" },
   { name: "Penilaian Kinerja", page: <EmployeePerformancePage />, path: "/app/performance", param: "review", title: "Detail penilaian kinerja", list: "Penilaian saya", oldColumn: "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]" },
   { name: "Kepanitiaan Saya", page: <EmployeeCommitteesPage />, path: "/app/committees", param: "committee", title: "Detail kepanitiaan", list: "Berjalan", oldColumn: "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]" },
-  { name: "Kalender & Rapat", page: <EmployeeCalendarPage />, path: "/app/calendar", param: "meeting", title: "Rapat", list: "Buat rapat", oldColumn: "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" },
 ];
 
 describe("employee list screens show the detail as a pop-up", () => {
@@ -115,18 +111,4 @@ describe("inline details and forms open as pop-ups", () => {
     expect(open.indexOf("Usulkan tanggal lain")).toBeLessThan(open.indexOf(DIALOG));
   });
 
-  it("leaves the meeting title and close button to the dialog header", () => {
-    const meeting = {
-      id: "00000000-0000-4000-8000-000000000002", title: "Rapat sintetis", status: "SCHEDULED", confidential: false,
-      startAt: "2026-11-20T02:00:00Z", endAt: "2026-11-20T03:00:00Z", location: "Ruang rapat", organizerName: "Pegawai Sintetis",
-      description: null, cancelReason: null, version: 1, me: { role: "ORGANIZER", response: "ACCEPTED" },
-      canEdit: true, canCancel: true, canRespond: false, participants: [], events: [],
-    } as unknown as MeetingDetail;
-    const html = renderToStaticMarkup(
-      <MeetingDetailPanel meeting={meeting} busy={false} whatsappActive={false} onRespond={() => undefined} onEdit={() => undefined} onCancel={() => undefined} />,
-    );
-    expect(html).not.toContain("Tutup detail");
-    expect(html).not.toContain("<h2");
-    expect(html).toContain("Penyelenggara: Pegawai Sintetis");
-  });
 });

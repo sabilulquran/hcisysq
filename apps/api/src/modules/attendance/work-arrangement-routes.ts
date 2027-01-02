@@ -344,23 +344,6 @@ async function assertNoActiveShiftSwap(db: Queryable, employeeId: string, workDa
   }
 }
 
-/** D-08: meetings never block an arrangement; the preview only names them. */
-async function meetingWarnings(db: Queryable, employeeId: string, startOn: string, endOn: string) {
-  const result = await db.query<{ title: string; startAt: Date; endAt: Date }>(
-    `SELECT meeting.title, meeting.start_at AS "startAt", meeting.end_at AS "endAt"
-       FROM meeting_participants participant
-       JOIN meetings meeting ON meeting.id = participant.meeting_id
-      WHERE participant.employee_id = $1 AND participant.blocks_time
-        AND meeting.status = 'ACTIVE'
-        AND meeting.start_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Jakarta')
-        AND meeting.end_at > ($2::date::timestamp AT TIME ZONE 'Asia/Jakarta')
-      ORDER BY meeting.start_at ASC
-      LIMIT 20`,
-    [employeeId, startOn, endOn],
-  );
-  return result.rows.map((row) => ({ title: row.title, startAt: row.startAt.toISOString(), endAt: row.endAt.toISOString() }));
-}
-
 async function addEvent(
   db: PoolClient,
   requestId: string,
@@ -670,11 +653,9 @@ export async function registerWorkArrangementRoutes(
       const employee = await loadEmployeeContext(pool, principal.id);
       await assertSelfServiceManagedByHcis(pool, employee.id);
       const { days, schedule, chain } = await validateRequest(pool, employee, body.data);
-      const meetings = body.data.type === "SCHEDULE_CHANGE" ? [] : await meetingWarnings(pool, employee.id, body.data.startOn, body.data.endOn);
       return send(reply, 200, {
         days,
         approvalChain: chain,
-        meetings,
         scheduleChange: schedule
           ? { currentScheduleName: schedule.snapshot.scheduleName, requestedScheduleName: schedule.snapshot.requestedScheduleName }
           : null,

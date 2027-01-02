@@ -12,7 +12,7 @@
 HC hari ini mencatat pelatihan di spreadsheet terpisah: siapa ikut apa, hadir atau tidak, sertifikat di mana, dan berapa jam pelatihan tiap pegawai setahun. Paket 1 memindahkan pencatatan itu ke HCIS:
 
 - HC membuat **program pelatihan** dengan **sesi terjadwal**, menambahkan **peserta**, dan mencatat **kehadiran per sesi**;
-- jadwal sesi memakai waktu pegawai, jadi sesi **diblokir** bila bentrok dengan rapat, cuti, perjalanan dinas, atau pelatihan lain (selaras dengan CAL-001 §6);
+- jadwal sesi memakai waktu pegawai, jadi sesi **diblokir** bila bentrok dengan cuti, perjalanan dinas, atau pelatihan lain (rapat tidak lagi diperiksa sejak CAL-001 dikeluarkan dari HCIS pada 2027-01-02);
 - saat program ditutup, setiap peserta yang hadir mendapat **catatan pelatihan** resmi beserta jam yang benar-benar dihadiri;
 - pegawai mengajukan **pelatihan eksternal** (seminar, diklat pihak luar) dengan sertifikat, lalu HC memverifikasi;
 - pegawai melihat **riwayat pelatihan** dan **jam pelatihan** miliknya; HC melihat **rekap jam** per pegawai per tahun.
@@ -37,7 +37,7 @@ Yang **diambil** dari legacy sebagai bukti kebutuhan (bukan format): sesi terjad
 Termasuk (Paket 1 = R1 + inti R2 discovery):
 
 - program, sesi terjadwal, peserta, kehadiran per sesi, penutupan program;
-- blokir bentrok jadwal terhadap rapat, cuti, perjalanan dinas, dan pelatihan lain;
+- blokir bentrok jadwal terhadap cuti, perjalanan dinas, dan pelatihan lain (rapat tidak lagi diperiksa sejak CAL-001 dikeluarkan pada 2027-01-02);
 - catatan pelatihan internal (otomatis) dan eksternal (diajukan pegawai, diverifikasi HC);
 - unggah sertifikat dengan mekanisme dokumen pendukung terenkripsi yang sudah ada;
 - riwayat dan jam pelatihan pegawai; rekap jam per pegawai per tahun untuk HC;
@@ -65,7 +65,7 @@ Termasuk (Paket 1 = R1 + inti R2 discovery):
 | D-01 | Paket 1 adalah **pencatatan pelatihan**, bukan LMS (alasan §2). | ACCEPTED (PO 2026-10-20 no. 2 dan 6) |
 | D-02 | Kategori program dan catatan: Keterampilan Qur'ani, Pedagogi guru, Pengasuhan, SOP/administrasi, Orientasi pegawai baru, Pembinaan rutin, Lainnya (dari discovery §7.2). | DRAFT |
 | D-03 | Peserta ditambahkan **HC per pegawai** lewat pencarian, paling banyak 100 pegawai per permintaan. Kuota opsional per program (1–500). Pegawai tidak mendaftar sendiri. | DRAFT |
-| D-04 | **Blokir bentrok** mengikuti CAL-001 §6 (§7). Sesi yang seluruhnya sudah lewat tidak diblokir; bentroknya menjadi peringatan, supaya HC dapat mencatat pelatihan yang sudah terjadi. Tidak ada tombol paksa. | DRAFT |
+| D-04 | **Blokir bentrok** mengikuti §7 (semula selaras dengan CAL-001 §6; CAL-001 dikeluarkan 2027-01-02). Sesi yang seluruhnya sudah lewat tidak diblokir; bentroknya menjadi peringatan, supaya HC dapat mencatat pelatihan yang sudah terjadi. Tidak ada tombol paksa. | DRAFT |
 | D-05 | Kehadiran per sesi dicatat **HC**: Hadir, Tidak hadir, atau Izin. Pencatatan dibuka sejak jam mulai sesi dan dapat diubah sampai program ditutup. | DRAFT |
 | D-06 | Peserta dinyatakan **menyelesaikan** program bila jam sesi yang dihadiri ≥ **80%** dari total jam sesi program. Ambang dapat diatur per program (50–100). Izin tidak dihitung hadir. | DRAFT |
 | D-07 | **Jam pelatihan** internal = jumlah durasi sesi yang dihadiri, dua desimal. Jam eksternal diisi pegawai (0,5–200 jam per catatan) dan diverifikasi HC. Rekap per tahun memakai tanggal selesai (WIB). | DRAFT |
@@ -167,7 +167,6 @@ Interval sesi setengah terbuka `[startAt, endAt)`; bersentuhan bukan bentrok. Or
 | Sumber | Kondisi | Hasil |
 | --- | --- | --- |
 | Sesi pelatihan lain | view `training_employee_busy`, bukan sesi yang sedang diubah, beririsan | **BLOCK** `IN_TRAINING` |
-| Rapat (CAL-001) | `meeting_participants.blocks_time` dan `busy` beririsan | **BLOCK** `MEETING_OVERLAP` |
 | Cuti | `leave_requests.status = 'approved'`, tanggal penuh WIB beririsan | **BLOCK** `ON_LEAVE` |
 | Cuti | `status = 'in_review'` | WARN `LEAVE_PENDING` |
 | Perjalanan dinas | `business_trip_requests.status IN ('APPROVED','ISSUED')` | **BLOCK** `ON_TRIP` |
@@ -175,19 +174,19 @@ Interval sesi setengah terbuka `[startAt, endAt)`; bersentuhan bukan bentrok. Or
 
 Tanggal penuh dikonversi ke `[tanggal 00:00 WIB, tanggal+1 00:00 WIB)`. Sesi yang sudah berakhir saat diperiksa menurunkan semua BLOCK menjadi WARN (D-04).
 
-BLOCK menjawab 409 `TRAINING_CONFLICT` dengan daftar `{employeeId, name, reason, startAt, endAt, title?}`. `title` hanya untuk sesi pelatihan lain dan rapat yang tidak Rahasia (CAL-001 K-05). Tidak pernah: jenis atau alasan cuti, tujuan dinas. WARN dikembalikan di respons sukses sebagai `warnings`.
+BLOCK menjawab 409 `TRAINING_CONFLICT` dengan daftar `{employeeId, name, reason, startAt, endAt, title?}`. `title` hanya untuk sesi pelatihan lain. Tidak pernah: jenis atau alasan cuti, tujuan dinas. WARN dikembalikan di respons sukses sebagai `warnings`.
 
 `POST /admin/training/availability` menjalankan aturan yang sama tanpa menyimpan, untuk pratinjau di layar.
 
-Kontrak baca rapat bergantung pada migrasi CAL-001 `0117`. Selama tabel `meeting_participants` belum ada di database, sumber rapat dilewati dan tidak ada BLOCK `MEETING_OVERLAP`; begitu CAL-001 terpasang, sumber itu otomatis aktif tanpa perubahan kode.
+**Rapat tidak lagi menjadi sumber bentrok (2027-01-02).** CAL-001 dikeluarkan dari HCIS, jadi alasan `MEETING_OVERLAP` dihapus dari kode dan kontrak. Tabel rapat lama dibiarkan di database tetapi tidak dibaca.
 
 ### 7.2 Konkurensi
 
-Penulisan yang memengaruhi waktu atau peserta mengunci baris `employees` semua orang yang terlibat dengan `FOR UPDATE` urut `id` naik, sama dengan CAL-001 §6.1, lalu menghitung bentrok dan menulis dalam transaksi yang sama. Karena kedua modul mengunci baris yang sama, undangan rapat dan sesi pelatihan untuk orang yang sama tidak dapat lolos bersamaan.
+Penulisan yang memengaruhi waktu atau peserta mengunci baris `employees` semua orang yang terlibat dengan `FOR UPDATE` urut `id` naik, lalu menghitung bentrok dan menulis dalam transaksi yang sama, sehingga dua sesi pelatihan untuk orang yang sama tidak dapat lolos bersamaan.
 
-### 7.3 Kontrak untuk CAL-001
+### 7.3 View kesibukan pelatihan
 
-View `training_employee_busy (employee_id, session_id, program_id, title, busy tstzrange)` berisi sesi `SCHEDULED` dari program `ACTIVE` untuk peserta `ENROLLED` dan narasumber internal. CAL-001 membacanya sebagai sumber BLOCK `IN_TRAINING` (judul pelatihan boleh tampil; pelatihan tidak rahasia). Hanya baca; tidak ada hook atau penulisan lintas modul.
+View `training_employee_busy (employee_id, session_id, program_id, title, busy tstzrange)` berisi sesi `SCHEDULED` dari program `ACTIVE` untuk peserta `ENROLLED` dan narasumber internal. TRAIN-001 sendiri membacanya sebagai sumber BLOCK `IN_TRAINING`. Semula view ini juga kontrak baca untuk CAL-001; sejak CAL-001 dikeluarkan (2027-01-02) tidak ada pembaca lain. Hanya baca; tidak ada hook atau penulisan lintas modul.
 
 ## 8. Permission
 
@@ -233,7 +232,7 @@ training_attendance           kehadiran per sesi per peserta
 training_records              catatan pelatihan (internal/eksternal, peran peserta/narasumber)
 training_certificates         sertifikat terenkripsi (pola leave_request_evidence)
 training_audit_events         audit
-training_employee_busy        view kesibukan untuk CAL-001
+training_employee_busy        view kesibukan pelatihan (§7.3)
 ```
 
 Aturan: `training_participants` unik `(program_id, employee_id)`; `training_attendance` unik `(session_id, employee_id)`; catatan internal unik `(program_id, employee_id, role)`; catatan eksternal unik `(employee_id, idempotency_key)`; tidak ada kolom nominal; tidak ada endpoint hapus. Rollback ditulis sebagai komentar `-- Down:` di berkas migrasi.
@@ -257,7 +256,7 @@ State loading, kosong, galat, terlarang (403), dan mobile wajib ada.
 
 - TRAIN-001-A: pegawai hanya melihat program yang diikutinya dan catatan miliknya; catatan atau sertifikat pegawai lain menjawab 404.
 - TRAIN-001-B: tanpa `training.read` layar HC menjawab 403; penulisan tanpa `training.manage` menjawab 403; Super Admin legacy tidak menerima `training.*`.
-- TRAIN-001-C: sesi atau peserta yang bentrok dengan sesi pelatihan lain, rapat aktif, cuti disetujui, atau perjalanan disetujui ditolak 409 `TRAINING_CONFLICT` dengan nama dan jam; cuti/perjalanan yang masih diproses hanya peringatan; batas bersentuhan bukan bentrok.
+- TRAIN-001-C: sesi atau peserta yang bentrok dengan sesi pelatihan lain, cuti disetujui, atau perjalanan disetujui ditolak 409 `TRAINING_CONFLICT` dengan nama dan jam; cuti/perjalanan yang masih diproses hanya peringatan; batas bersentuhan bukan bentrok. Rapat aktif tidak lagi menjadi sumber bentrok sejak 2027-01-02 (§7.1).
 - TRAIN-001-D: kuota tidak dapat dilampaui.
 - TRAIN-001-E: kehadiran hanya untuk peserta terdaftar dan setelah sesi dimulai.
 - TRAIN-001-F: program tidak dapat ditutup sebelum semua sesi selesai dan semua kehadiran tercatat; penutupan menghasilkan catatan dengan jam hadir yang benar dan status menyelesaikan sesuai ambang.

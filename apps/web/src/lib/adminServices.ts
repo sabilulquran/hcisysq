@@ -214,7 +214,7 @@ export const adminServices: AdminServiceDefinition[] = [
     category: "talent",
     href: "/admin/training",
     details: [
-      "Jadwal sesi dengan blokir bentrok rapat, cuti, perjalanan dinas, dan pelatihan lain",
+      "Jadwal sesi dengan blokir bentrok cuti, perjalanan dinas, dan pelatihan lain",
       "Verifikasi pelatihan eksternal beserta sertifikat",
       "Materi daring, kuis, dan evaluasi belum tersedia",
     ],

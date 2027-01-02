@@ -14,7 +14,7 @@ Sekolah dan pondok di YSQ menjalankan banyak **kepanitiaan** yang berumur pendek
 - penetapan kepanitiaan disertai **SK panitia bernomor** dari register surat DOC-001, atau mencatat nomor SK yang terbit di luar HCIS;
 - perubahan susunan setelah penetapan dan seluruh tindakan HC tercatat sebagai **riwayat**;
 - pegawai melihat **Kepanitiaan Saya** dan mencetak SK kepanitiaannya;
-- anggota panitia dapat **mengundang seluruh panitia ke rapat** CAL-001 dengan satu pilihan;
+- ~~anggota panitia dapat mengundang seluruh panitia ke rapat CAL-001 dengan satu pilihan~~ — dihapus 2027-01-02 bersama CAL-001 (D-16);
 - HC melihat **rekap keikutsertaan per pegawai** per tahun, sebagai bahan penilaian kinerja PERF-001.
 
 ## 2. Batas
@@ -53,7 +53,7 @@ Tidak termasuk:
 | D-13 | **Rekap keikutsertaan** per pegawai per tahun takwim: jumlah kepanitiaan `ACTIVE`/`COMPLETED` yang periode keanggotaannya beririsan dengan tahun itu, jumlah sebagai Ketua, jumlah sebagai pengurus inti (Ketua, Wakil, Sekretaris, Bendahara), dan jumlah yang sedang berjalan. Rekap dibaca HC (`committees.read`); Peran yang dihitung adalah peran terakhir pada keanggotaan itu: Ketua yang perannya dipindahkan di tengah jalan terhitung sebagai Anggota. PERF-001 dapat merujuknya, tetapi tidak menghitung skor darinya di Paket 1. | DRAFT |
 | D-14 | **Tidak ada data gaji atau honor** di kepanitiaan, SK, rekap, maupun audit. | ACCEPTED |
 | D-15 | **Pegawai** melihat kepanitiaan yang pernah ia ikuti (bukan draf). Di detailnya ia melihat susunan panitia lengkap (nama, unit, peran, seksi, tanggal bergabung/berakhir) dan SK. Alasan berakhirnya tugas anggota hanya untuk HC. Bukan anggota mendapat 404 seperti kepanitiaan yang tidak ada. Tidak ada email, telepon, atau NIP anggota lain. | DRAFT |
-| D-16 | **Undang panitia ke rapat (CAL-001):** pada formulir rapat, pegawai yang menjadi anggota aktif kepanitiaan `ACTIVE` dapat memilih kepanitiaan itu dan seluruh anggota aktif lainnya masuk ke daftar peserta sekaligus. Ini hanya pengisian daftar peserta; semua aturan CAL-001 (cek bentrok, batas 200 peserta, notifikasi) tetap berlaku; formulir memperingatkan bila daftar peserta melewati 200 dan rapat tidak menyimpan tautan ke kepanitiaan. | DRAFT |
+| D-16 | **Undang panitia ke rapat (CAL-001):** pada formulir rapat, pegawai yang menjadi anggota aktif kepanitiaan `ACTIVE` dapat memilih kepanitiaan itu dan seluruh anggota aktif lainnya masuk ke daftar peserta sekaligus. Ini hanya pengisian daftar peserta; semua aturan CAL-001 (cek bentrok, batas 200 peserta, notifikasi) tetap berlaku; formulir memperingatkan bila daftar peserta melewati 200 dan rapat tidak menyimpan tautan ke kepanitiaan. **Dihapus 2027-01-02:** CAL-001 dikeluarkan dari HCIS (owner: "Kalender & rapat kalau fix pindah ke kerja tolong bersihkan dari hcis"), jadi rute `/me/committees/meeting-groups` dan pilihan panitia di formulir rapat ikut hilang. | DIHAPUS |
 | D-17 | **Notifikasi in-app** (NOTIF-004, kategori `system`): saat kepanitiaan ditetapkan → semua anggota aktif; anggota ditambahkan atau perannya berubah setelah penetapan → anggota itu; tugas diakhiri → anggota itu; kepanitiaan dibatalkan setelah penetapan → semua anggota yang masih aktif. Tidak ada WhatsApp di Paket 1. | DRAFT |
 | D-18 | **Izin:** `committees.read` (membaca daftar, detail, riwayat, rekap) dan `committees.manage` (semua tindakan tulis dan pencarian pegawai), keduanya untuk `human_capital_admin`. Super Admin tidak memperolehnya lewat kompatibilitas legacy. Pegawai tidak membutuhkan izin untuk Kepanitiaan Saya. | DRAFT |
 | D-19 | Penulisan membawa `version` yang dibaca (optimistic concurrency); versi berbeda dijawab 409 `COMMITTEE_STALE`. | DRAFT |
@@ -163,9 +163,8 @@ Kontrak lengkap: `docs/api/committees.openapi.yaml`.
 | GET | `/admin/committees/participation/{employeeId}?year=&page=&pageSize=` | `committees.read` |
 | GET | `/me/committees?scope=current|history&page=&pageSize=` | sesi pegawai |
 | GET | `/me/committees/{id}` | anggota |
-| GET | `/me/committees/meeting-groups` | sesi pegawai (D-16) |
 
-Daftar mengikuti ENG-LIST-001 §3.1 (bawaan 25, maks 100, filter sebelum `LIMIT`, `total` dengan filter yang sama). Susunan panitia di detail adalah daftar terbatas (D-06, maks 300 aktif ditambah riwayatnya) dan dikembalikan utuh; riwayat audit punya rute berhalaman sendiri, terbaru dulu. Pencarian pegawai: typeahead minimal 2 huruf, maks 20 hasil, nama + nomor pegawai + unit. `meeting-groups` paling banyak 20 kepanitiaan aktif milik pegawai itu, masing-masing dengan anggota aktif selain dirinya dalam bentuk opsi peserta CAL-001.
+Daftar mengikuti ENG-LIST-001 §3.1 (bawaan 25, maks 100, filter sebelum `LIMIT`, `total` dengan filter yang sama). Susunan panitia di detail adalah daftar terbatas (D-06, maks 300 aktif ditambah riwayatnya) dan dikembalikan utuh; riwayat audit punya rute berhalaman sendiri, terbaru dulu. Pencarian pegawai: typeahead minimal 2 huruf, maks 20 hasil, nama + nomor pegawai + unit. (Rute `meeting-groups` dihapus 2027-01-02, D-16.)
 
 ## 10. Layar
 
@@ -185,7 +184,7 @@ Daftar mengikuti ENG-LIST-001 §3.1 (bawaan 25, maks 100, filter sebelum `LIMIT`
 - ORG-012-G: modul tidak menulis ke tabel `organization_*`, `employment_*`, atau kewenangan approval (diuji).
 - ORG-012-H: setiap tindakan tulis menulis audit event menurut §7: satu per tindakan, ditambah satu untuk Ketua yang diturunkan saat pemindahan Ketua dan satu `committee.decree.revoked` saat pembatalan mencabut SK HCIS.
 - ORG-012-I: rekap menghitung hanya kepanitiaan `ACTIVE`/`COMPLETED` yang beririsan dengan tahun yang diminta.
-- ORG-012-J: `meeting-groups` hanya memuat kepanitiaan `ACTIVE` tempat pemanggil menjadi anggota aktif, tanpa dirinya sendiri.
+- ~~ORG-012-J: `meeting-groups` hanya memuat kepanitiaan `ACTIVE` tempat pemanggil menjadi anggota aktif, tanpa dirinya sendiri.~~ Dihapus 2027-01-02 (D-16).
 - ORG-012-K: versi lama ditolak 409 `COMMITTEE_STALE`.
 - ORG-012-L (D-09): SK terbit di HCIS ditandatangani Ketua Yayasan (bawaan) atau Direktur sesuai pilihan HC, tidak pernah Kepala HCM dan tidak pernah Ketua panitia. Kepala HCM tercantum di Tembusan. Ketua Yayasan yang dipegang akun Organ wajib disertai nama dari HC. Jabatan yang kosong tidak memakan nomor. SK yang terbit sebelumnya tetap dengan penandatangan dan isi aslinya (diuji).
 

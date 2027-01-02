@@ -1423,11 +1423,6 @@
       "reason": "Satu pinjaman milik pegawai beserta tahap approval, jadwal cicilan (maks. 12), pembayaran, dan riwayatnya."
     },
     {
-      "url": "/me/calendar",
-      "list": "range",
-      "reason": "CAL-001 §11: rentang tanggal maksimal 42 hari; lebih dari 500 item ditolak 400 RANGE_TOO_DENSE, tidak dipotong diam-diam."
-    },
-    {
       "url": "/me/checklist-tasks",
       "list": "bounded",
       "reason": "EMP-014: tugas milik pemanggil sendiri, terbuka lebih dulu lalu yang ditutup dalam 30 hari, paling banyak 100 baris."
@@ -1439,11 +1434,6 @@
     {
       "url": "/me/committees/:id",
       "list": "single"
-    },
-    {
-      "url": "/me/committees/meeting-groups",
-      "list": "bounded",
-      "reason": "Paling banyak 20 kepanitiaan aktif milik pemanggil, masing-masing dengan anggota aktif yang dibatasi 300 oleh rute penambah anggota (ORG-012 D-06, D-16)."
     },
     {
       "url": "/me/employee-card",
@@ -1464,20 +1454,6 @@
     {
       "url": "/me/employee-documents/:documentId/file",
       "list": "single"
-    },
-    {
-      "url": "/me/meetings",
-      "list": "paged"
-    },
-    {
-      "url": "/me/meetings/:id",
-      "list": "single",
-      "reason": "Satu rapat milik penyelenggara/peserta; daftar peserta dibatasi K-09 (maksimal 201 baris)."
-    },
-    {
-      "url": "/me/meetings/participant-options",
-      "list": "typeahead",
-      "reason": "Typeahead pegawai aktif berdasarkan nama: minimal 2 huruf, maksimal 20 hasil, tanpa kontak atau NIP."
     },
     {
       "url": "/me/reminders/preferences",

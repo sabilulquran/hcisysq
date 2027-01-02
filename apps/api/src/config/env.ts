@@ -231,7 +231,8 @@ const envSchema = z
         return [...new Set(nips)];
       }),
     ),
-    // §9.3: the reminder and WhatsApp runner inside the API process; "0" stops it (e.g. a second instance).
+    // The background runners inside the API process (NOTIF-003 reminders and their WhatsApp hand-over);
+    // "0" stops them (e.g. a second instance). The name is kept from CAL-001 §9.3.
     MEETING_RUNNER_ENABLED: z.preprocess((value) => value === "" ? undefined : value, z.enum(["0", "1"]).default("1")),
     // TRAIN-001 R4 (docs/domain/training-online-modules.md M-04..M-06): online modules stay off until
     // the owner provides media capacity. The media directory is explicit and lives outside the

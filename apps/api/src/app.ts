@@ -85,8 +85,6 @@ import { registerLoanRoutes } from "./modules/loans/routes.js";
 import { registerReimbursementRoutes } from "./modules/reimbursements/routes.js";
 import { registerRewardRoutes, registerRewardScheduler } from "./modules/rewards/routes.js";
 import { registerTripAdvanceRoutes } from "./modules/trip-advances/routes.js";
-import { registerMeetingRoutes } from "./modules/meetings/routes.js";
-import { registerMeetingRunner } from "./modules/meetings/runner.js";
 import { registerReminderEngine } from "./modules/reminders/engine.js";
 import { registerReminderRoutes } from "./modules/reminders/routes.js";
 import { registerOrganizationAdminRoutes } from "./modules/organization/admin-routes.js";
@@ -322,10 +320,8 @@ export async function createApp(config: ApiConfig, injectedPool?: Pool) {
   await registerEmployeeCardRoutes(app, pool, config);
   await registerEmployeeDocumentRoutes(app, pool, config);
   await registerCommitteeRoutes(app, pool, config);
-  await registerMeetingRoutes(app, pool, config);
-  // CAL-001 §9.3: reminders and WhatsApp hand-over, inside this process (not in tests).
-  registerMeetingRunner(app, pool, config);
-  // NOTIF-003 D-01: the reminder engine runs beside the meeting runner, behind the same switch.
+  // NOTIF-003 D-01: the reminder engine runs inside this process (not in tests), behind
+  // MEETING_RUNNER_ENABLED. The name is kept from CAL-001, which left HCIS on 2027-01-02.
   registerReminderEngine(app, pool, config);
   // EMP-014: onboarding, exit clearance and handover checklists from employment actions, and their
   // runner behind the same switch (SQ Hub ADR-0016).

@@ -1014,24 +1014,8 @@ paths:
     $ref: './committees.openapi.yaml#/paths/~1admin~1committees~1{id}~1cancel'
   /me/committees:
     $ref: './committees.openapi.yaml#/paths/~1me~1committees'
-  /me/committees/meeting-groups:
-    $ref: './committees.openapi.yaml#/paths/~1me~1committees~1meeting-groups'
   /me/committees/{id}:
     $ref: './committees.openapi.yaml#/paths/~1me~1committees~1{id}'
-  /me/calendar:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1calendar'
-  /me/meetings:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1meetings'
-  /me/meetings/participant-options:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1meetings~1participant-options'
-  /me/meetings/availability:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1meetings~1availability'
-  /me/meetings/{id}:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1meetings~1{id}'
-  /me/meetings/{id}/cancel:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1meetings~1{id}~1cancel'
-  /me/meetings/{id}/response:
-    $ref: './meeting-calendar.openapi.yaml#/paths/~1me~1meetings~1{id}~1response'
 
   /admin/attendance/adms/management/summary:
     get:

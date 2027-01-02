@@ -12,7 +12,7 @@ import {
   channelLabel,
   contactHref,
   getHelpOverview,
-  helpTopics,
+  employeeHelpTopics,
   listHelpArticles,
   paragraphs,
   topicFromParam,
@@ -231,7 +231,7 @@ export function EmployeeHelpPage() {
 
         <div className="-mx-4 mt-4 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Topik bantuan">
           <div className="flex w-max gap-2 sm:w-auto sm:flex-wrap">
-            {[{ topic: "" as const, label: "Semua topik" }, ...helpTopics].map((entry) => (
+            {[{ topic: "" as const, label: "Semua topik" }, ...employeeHelpTopics].map((entry) => (
               <button key={entry.topic || "all"} type="button" aria-pressed={topic === entry.topic}
                 onClick={() => chooseTopic(entry.topic)}
                 className={cn(
@@ -273,7 +273,7 @@ export function EmployeeHelpPage() {
                 </div>
               ) : (
                 <ul className="grid gap-3 sm:grid-cols-2">
-                  {helpTopics.filter((entry) => (counts.get(entry.topic) ?? 0) > 0).map((entry) => (
+                  {employeeHelpTopics.filter((entry) => (counts.get(entry.topic) ?? 0) > 0).map((entry) => (
                     <li key={entry.topic}>
                       <button type="button" onClick={() => chooseTopic(entry.topic)}
                         className="flex min-h-20 w-full items-center justify-between gap-3 rounded-3xl border border-border/75 bg-surface-raised p-4 text-left shadow-[var(--shadow-soft)]">

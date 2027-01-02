@@ -176,7 +176,7 @@ describe("ORG-012 route guards", () => {
 
   it("answers 401 without a session", async () => {
     const anonymous = await appFor(null);
-    for (const url of ["/me/committees", "/me/committees/meeting-groups", "/admin/committees"]) {
+    for (const url of ["/me/committees", "/admin/committees"]) {
       expect((await anonymous.inject({ method: "GET", url })).statusCode, url).toBe(401);
     }
   });

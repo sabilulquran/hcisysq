@@ -24,7 +24,7 @@ import {
   updateUnitLeaveApprover,
 } from "@/lib/adminLeave";
 import { formatQuotaDate } from "@/lib/employeeLeave";
-import { jakartaDate } from "@/lib/meetings";
+import { jakartaToday } from "@/lib/performance";
 
 function percent(done: number, total: number) {
   if (!total) return 0;
@@ -299,7 +299,7 @@ export function AdminLeaveConfigurationPage() {
               <AnnualQuotaRuleVersions
                 rules={annualQuota.rules}
                 currentEffectiveFrom={annualQuota.currentEffectiveFrom ?? null}
-                today={jakartaDate()}
+                today={jakartaToday()}
                 onChanged={() => setReloadKey((key) => key + 1)}
               />
             ) : annualQuota ? (

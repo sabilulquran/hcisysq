@@ -16,7 +16,7 @@ HCIS reaches the rest of SQ Suite only through contracts:
 | Admin SQ and SQ Hub (platform) | Application Access check, launcher list, staff activation invite, role grants through the admin channel | AUTH-013, AUTH-014 |
 | Direktori Organisasi (platform) | Read-only organization snapshot pulled from HCIS | ORG-006 |
 | Portal Organ | HCIS governance summary (the Laporan face), employee list for organs, organ approvals | ORG-010, ORG-013, ORG-014 |
-| Kirim SQ | Outgoing WhatsApp messages | NOTIF-001, CAL-001 |
+| Kirim SQ | Outgoing WhatsApp messages | NOTIF-001, NOTIF-003, AUTH-003 |
 | Aset SQ | Read-only asset holdings of an employee | ASSET-001 |
 | Karir SQ | Vacant-position facts out, hire into employment in | REC-001 hand-off, `docs/product/hcis-capability-map.md` §7 |
 

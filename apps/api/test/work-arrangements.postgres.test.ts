@@ -213,7 +213,7 @@ describe.skipIf(!allowed)("ATT-015 work arrangements", () => {
       payload: { type: "REMOTE_WORK", startOn: addDays(today, 3), endOn: addDays(today, 3) },
     });
     expect(preview.statusCode, preview.body).toBe(200);
-    expect(preview.json()).toMatchObject({ days: 1, meetings: [] });
+    expect(preview.json()).toMatchObject({ days: 1 });
     expect(preview.json().approvalChain.map((step: { employeeId: string }) => step.employeeId))
       .toEqual([people.manager.employeeId, people.unitApprover.employeeId]);
 

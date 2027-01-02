@@ -1,5 +1,5 @@
-// NOTIF-003 reminder engine (docs/domain/reminders.md §5). Runs inside the API process next to the
-// CAL-001 meeting runner and behind the same switch (D-01). Idempotent by construction: a rule runs
+// NOTIF-003 reminder engine (docs/domain/reminders.md §5). Runs inside the API process behind
+// MEETING_RUNNER_ENABLED (D-01; the switch keeps the name of the CAL-001 runner it once shared). Idempotent by construction: a rule runs
 // once per Jakarta day (reminder_rule_runs), an occurrence exists once per recipient
 // (reminder_occurrences), the in-app event key is unique (NOTIF-004), and WhatsApp deliveries are
 // claimed with FOR UPDATE SKIP LOCKED and handed over with a fixed idempotency key.
@@ -10,15 +10,15 @@ import type { Pool, PoolClient } from "pg";
 
 import type { ApiConfig } from "../../config/env.js";
 import { publicOrigin } from "../auth/csrf.js";
-import { retryDelayMs } from "../meetings/domain.js";
 import {
   createWhatsAppSender,
   normalizeWhatsAppNumber,
+  retryDelayMs,
   whatsappAllowlist,
   WhatsAppRejectedError,
   WhatsAppRetryableError,
   type WhatsAppSender,
-} from "../meetings/whatsapp.js";
+} from "../notifications/whatsapp.js";
 import { notifyAccount } from "../notifications/service.js";
 import { endOfSendWindow, insideSendWindow, jakartaClock, ruleIsDue, whatsappEnabled } from "./domain.js";
 import { REMINDER_RULES, type ReminderRule } from "./rules.js";

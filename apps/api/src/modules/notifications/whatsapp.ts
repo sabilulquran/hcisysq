@@ -1,4 +1,4 @@
-// WhatsApp port for HCIS (CAL-001 §9.2, SQ Hub ADR-0011). HCIS never talks to a WhatsApp
+// WhatsApp port for HCIS (SQ Hub ADR-0011). HCIS never talks to a WhatsApp
 // engine: the `kirim` adapter calls Kirim SQ on SQ Hub, the `log` adapter sends nothing and
 // reports a dry run. The `kirim` adapter authenticates with the machine client HCIS already uses
 // for SQ Hub (SQ Hub KIRIM-IMPL-003 §6), so no Kirim credential lives in final.env.
@@ -6,6 +6,15 @@
 import { createHash } from "node:crypto";
 
 import { kirimSettings, type ApiConfig } from "../../config/env.js";
+
+const MINUTE_MS = 60_000;
+
+/** Kirim SQ consumer retry: after 1, 5 and 30 minutes, then give up (four attempts). */
+export function retryDelayMs(attemptsSoFar: number): number | null {
+  const delays = [1, 5, 30];
+  const delay = delays[attemptsSoFar - 1];
+  return delay === undefined ? null : delay * MINUTE_MS;
+}
 
 export interface WhatsAppMessage {
   /** Omitted: Kirim SQ uses the number on the HCIS card. */
@@ -15,7 +24,7 @@ export interface WhatsAppMessage {
   text: string;
   /** ISO 8601; Kirim SQ drops the message when it cannot be sent before this. */
   expiresAt: string;
-  /** Business reference without personal data, e.g. `cal:<meetingId>:invited`. */
+  /** Business reference without personal data, e.g. `reminder:<ruleKey>`. */
   ref: string;
   idempotencyKey: string;
 }
@@ -225,7 +234,7 @@ export function createWhatsAppSender(
 }
 
 /**
- * CAL-001 K-17: null when every recipient may receive real WhatsApp (`WHATSAPP_RECIPIENT_MODE=all`),
+ * Recipient limiter (formerly CAL-001 K-17): null when every recipient may receive real WhatsApp (`WHATSAPP_RECIPIENT_MODE=all`),
  * otherwise the NIPs (employee numbers) allowed to. An empty set allows nobody.
  */
 export function whatsappAllowlist(config: Pick<ApiConfig, "WHATSAPP_RECIPIENT_MODE" | "WHATSAPP_ALLOWLIST">): ReadonlySet<string> | null {

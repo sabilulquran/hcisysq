@@ -48,7 +48,10 @@ import {
   overtimeWarningsFor,
   withOvertimeWarnings,
 } from "./overtime-rules.js";
-import { CLARIFICATION_LOOKBACK_DAYS, clarificationDateAllowed, manualCorrectionWindowError, manualCorrectionWindowMessages } from "./manual-correction-window.js";
+import {
+  CLARIFICATION_DAY_OFF_MESSAGE, CLARIFICATION_LOOKBACK_DAYS, clarificationDateAllowed, clarificationDayOpen,
+  manualCorrectionWindowError, manualCorrectionWindowMessages,
+} from "./manual-correction-window.js";
 import { REPORT_MODELS, buildPunchTable, buildReportTable, isPunchModel, reportCsv, reportXlsx, type ReportModel } from "./report-models.js";
 import { attendanceDailyReadModel, buildAttendanceReport, type AttendanceReportType } from "./reporting.js";
 import {
@@ -1101,6 +1104,10 @@ export async function registerAttendanceWorkforceRoutes(
       }
       const employee = await employeeForAccount(pool, principal.id);
       await assertSelfServiceManagedByHcis(pool, employee.id);
+      // ATT-011 §10.2a: a day off or a date without a schedule has nothing to clarify.
+      if (!clarificationDayOpen((await resolveSchedule(pool, employee.id, body.data.workDate)).state)) {
+        throw new WorkforceAttendanceError(422, "CLARIFICATION_DAY_OFF", CLARIFICATION_DAY_OFF_MESSAGE);
+      }
       const id = randomUUID();
       const client = await pool.connect();
       try {
@@ -3353,6 +3360,13 @@ export async function registerAttendanceWorkforceRoutes(
       return reply.status(422).send({
         code: "CLARIFICATION_DATE_OUT_OF_RANGE",
         message: `Pegawai hanya dapat mengajukan klarifikasi untuk hari ini dan ${CLARIFICATION_LOOKBACK_DAYS} hari sebelumnya. Gunakan Perbaiki jam.`,
+      });
+    }
+    // ATT-011 §10.2a: the employee cannot clarify a day off, so asking for it would lead nowhere.
+    if (!clarificationDayOpen((await resolveSchedule(pool, employeeId, workDate)).state)) {
+      return reply.status(422).send({
+        code: "CLARIFICATION_DAY_OFF",
+        message: "Tanggal ini hari libur atau tidak ada jadwal kerja pegawai tersebut, jadi klarifikasi tidak dapat diajukan. Gunakan Perbaiki jam.",
       });
     }
     const client = await pool.connect();

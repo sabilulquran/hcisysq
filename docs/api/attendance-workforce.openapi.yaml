@@ -228,7 +228,7 @@ paths:
         '201': { description: Clarification submitted }
         '400': { description: INVALID_CLARIFICATION }
         '409': { description: EMPLOYEE_OUTSIDE_HCIS_READ_ONLY (EMP-005 S2B §8.7) }
-        '422': { description: CLARIFICATION_DATE_OUT_OF_RANGE, CHECK_IN_OUTSIDE_WORK_DATE, CHECK_OUT_OUTSIDE_WORK_DATE, or CHECK_OUT_BEFORE_CHECK_IN }
+        '422': { description: 'CLARIFICATION_DATE_OUT_OF_RANGE, CHECK_IN_OUTSIDE_WORK_DATE, CHECK_OUT_OUTSIDE_WORK_DATE, CHECK_OUT_BEFORE_CHECK_IN, or CLARIFICATION_DAY_OFF (ATT-011 §10.2a: a day off or a date without a schedule)' }
 
   /attendance/clarifications/me:
     get:
@@ -788,7 +788,7 @@ paths:
         '200': { description: '`{ notified }`; false when the employee has no active account' }
         '400': { description: INVALID_ATTENDANCE_DAY }
         '403': { description: None of the listed permissions }
-        '422': { description: CLARIFICATION_DATE_OUT_OF_RANGE }
+        '422': { description: 'CLARIFICATION_DATE_OUT_OF_RANGE, or CLARIFICATION_DAY_OFF (ATT-011 §10.2a)' }
 
   /admin/attendance/exceptions:
     get:

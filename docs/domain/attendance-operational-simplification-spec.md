@@ -576,6 +576,7 @@ Urutan diperbarui: P0 → ATT-011-1 → ATT-011-2 → (ATT-011-3 ∥ ATT-011-4 �
   roster ditandai "Jadwal diganti"), **Klarifikasi saya** (status, catatan keputusan, Batalkan selama
   Menunggu), dan **Riwayat 30 hari** dengan tombol **Ajukan klarifikasi** pada hari Terlambat, Belum
   lengkap, atau Tidak hadir, hari ini sampai 7 hari ke belakang. Riwayat tampil sebagai kartu di HP.
+  **Aturan hari ini diganti §10.2a (2027-01-02).**
 - Form klarifikasi menjadi satu komponen (`ClarificationForm`) yang dipakai Clock In/Out (hari ini) dan
   Riwayat (tanggal lalu). Dari Riwayat, form terbuka sebagai pop-up (`?klarifikasi=<tanggal>`), tidak
   menggeser daftar.
@@ -586,6 +587,39 @@ Urutan diperbarui: P0 → ATT-011-1 → ATT-011-2 → (ATT-011-3 ∥ ATT-011-4 �
 - Tautan "Klarifikasi" di navigasi pegawai menuju bagian Klarifikasi saya, bukan anchor di halaman lain.
 - Lembur Tim dan perintah lembur atasan (butir 5–6 §8) menunggu ATT-011-6b.
 - Tidak ada migration atau permission baru.
+
+### 10.2a Hari yang boleh diklarifikasi (keputusan owner 2027-01-02)
+
+Menggantikan kalimat §10.2 "tombol **Ajukan klarifikasi** pada hari Terlambat, Belum lengkap, atau
+Tidak hadir". Audit HCIS-AUDIT-001 §6 (`docs/development/hcis-readiness-audit-2026-12-07.md`)
+menemukan bahwa sejak ATT-006-UX3 tombol itu muncul pada setiap hari di jendela 7 hari, termasuk hari
+libur, dan menyajikan tiga pilihan kepada owner. Owner memilih **pilihan B** pada 2027-01-02.
+
+- **Aturan:** pegawai boleh mengajukan klarifikasi untuk **hari kerja berjadwal apa pun** di dalam
+  jendela (hari ini sampai 7 hari ke belakang), apa pun status hasilnya. Hari berstatus "Hadir" ikut
+  terbuka, karena jam yang salah terbaca mesin pada hari seperti itu memang terjadi dan klarifikasi
+  adalah satu-satunya jalan pegawai memperbaikinya.
+- **Yang ditutup:** hari libur kalender, hari libur menurut roster, dan tanggal yang tidak dicakup
+  jadwal kerja pegawai itu, yaitu tanggal yang jadwalnya terbaca `off` oleh `resolveSchedule`. Di sana
+  tidak ada yang bisa diklarifikasi.
+- **Jadwal bermasalah** (`configuration_error`) tidak menutup klarifikasi: memperbaiki jadwal adalah
+  pekerjaan Human Capital dan pegawai tidak boleh kehilangan jalannya karena itu (`DRAFT`).
+- **Server yang memutuskan.** `POST /attendance/clarifications` menolak tanggal yang ditutup dengan
+  `422 CLARIFICATION_DAY_OFF` sebelum menulis apa pun, sesudah pemeriksaan jendela tanggal, jam
+  koreksi, dan EMP-005. `POST /admin/attendance/daily/:employeeId/:workDate/request-clarification`
+  menolak dengan kode yang sama dan menyarankan **Perbaiki jam**, supaya HC tidak meminta klarifikasi
+  yang mustahil diajukan.
+- **Layar** tidak menyimpan aturannya sendiri. Kehadiran Saya membaca keadaan jadwal tiap tanggal dari
+  `GET /attendance/me/schedule` (`clarificationDayOpen` di `apps/web/src/lib/attendanceClarification.ts`):
+  tombol **Ajukan klarifikasi** dan **Ajukan untuk hari ini** tidak ditawarkan pada tanggal `off`, dan
+  tautan lama ke tanggal seperti itu membuka penjelasan, bukan formulir. Clock In/Out menyembunyikan
+  tautan "Ajukan klarifikasi hari ini" pada hari `off`. Tanggal yang keadaannya belum dimuat layar
+  diputuskan server saat formulir dikirim.
+- Koreksi oleh HC (**Perbaiki jam**) tidak berubah dan tetap boleh pada tanggal apa pun.
+- Tidak ada migration, permission, atau audit event baru. Uji:
+  `apps/api/test/employee-management-scope-requesters.postgres.test.ts` (tanpa jadwal, hari libur, hari
+  kerja), `apps/api/test/attendance-action-queue.test.ts` (permintaan HC),
+  `apps/api/test/attendance-manual-correction-window.test.ts`, `apps/web/src/lib/employeeClarification.test.ts`.
 
 ### 10.3 Catatan implementasi ATT-011-3 (2026-10-27)
 

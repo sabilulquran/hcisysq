@@ -208,7 +208,10 @@ export function EmployeeMobileAttendancePage() {
               {/* Riwayat dan klarifikasi menuju Kehadiran; Panduan membuka topik Kehadiran di Pusat Bantuan. */}
               <nav aria-label="Tautan presensi" className="mt-4 flex flex-wrap gap-x-4 text-sm">
                 <a href="/app/attendance" className="inline-flex min-h-11 items-center font-semibold text-brand-primary-deep hover:underline">Riwayat kehadiran</a>
-                <a href={clarificationHref("hari-ini")} className="inline-flex min-h-11 items-center font-semibold text-brand-primary-deep hover:underline">Ajukan klarifikasi hari ini</a>
+                {/* ATT-011 §10.2a: hari libur atau tanpa jadwal tidak dapat diklarifikasi. */}
+                {snapshot.schedule.state !== "off" ? (
+                  <a href={clarificationHref("hari-ini")} className="inline-flex min-h-11 items-center font-semibold text-brand-primary-deep hover:underline">Ajukan klarifikasi hari ini</a>
+                ) : null}
                 <a href={helpTopicHref("ATTENDANCE")} className="inline-flex min-h-11 items-center font-semibold text-brand-primary-deep hover:underline">Panduan presensi</a>
               </nav>
             </>

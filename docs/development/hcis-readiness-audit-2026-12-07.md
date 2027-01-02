@@ -130,6 +130,11 @@ mencatat saya". Ini pekerjaan data HC, bukan kode.
 
 ## 6. Yang menunggu keputusan owner: kebijakan klarifikasi presensi
 
+> **Diputuskan 2027-01-02: owner memilih pilihan B**, dengan batasan yang direkomendasikan di bawah
+> (hari libur dan tanggal tanpa jadwal ditutup). Aturannya kini ditegakkan server dan tertulis di
+> ATT-011 §10.2a (`docs/domain/attendance-operational-simplification-spec.md`). Bagian ini
+> dipertahankan sebagai catatan temuan; "Jangan dibuka sampai owner menjawab" di §7 sudah terjawab.
+
 **Temuan, bukan usulan perubahan.** ATT-011 §10.2 di
 `docs/domain/attendance-operational-simplification-spec.md` menulis:
 

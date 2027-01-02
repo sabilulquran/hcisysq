@@ -333,7 +333,10 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
   it("PERF-001-Q/D-21: the rater and HC read the employee's committees of the period; the score does not move", async () => {
     const { start, end } = month(0);
     const before = month(-2);
-    async function committee(name: string, status: "DRAFT" | "ACTIVE" | "COMPLETED", startOn: string, endOn: string, role: string) {
+    async function committee(
+      name: string, status: "DRAFT" | "ACTIVE" | "COMPLETED", startOn: string, endOn: string, role: string,
+      who: keyof typeof people = "employee", left: string | null = status === "COMPLETED" ? endOn : null,
+    ) {
       const id = randomUUID();
       const decreed = status !== "DRAFT";
       await client.query(
@@ -346,10 +349,21 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
       await client.query(
         `INSERT INTO committee_members (id, committee_id, employee_id, role, joined_on, left_on, added_by_account_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [randomUUID(), id, people.employee.employeeId, role, startOn, status === "COMPLETED" ? endOn : null, people.hc.accountId],
+        [randomUUID(), id, people[who].employeeId, role, startOn, left, people.hc.accountId],
       );
+      return id;
     }
-    await committee("Panitia Ujian Sintetis", "ACTIVE", start, end, "CHAIR");
+    const examId = await committee("Panitia Ujian Sintetis", "ACTIVE", start, end, "CHAIR");
+    // Somebody else on the same committee, and a committee that is only theirs: neither may show
+    // up in, or be counted for, the employee under review.
+    await client.query(
+      `INSERT INTO committee_members (id, committee_id, employee_id, role, joined_on, added_by_account_id)
+       VALUES ($1,$2,$3,'TREASURER',$4,$5)`,
+      [randomUUID(), examId, people.other.employeeId, start, people.hc.accountId],
+    );
+    await committee("Panitia Orang Lain Sintetis", "ACTIVE", start, end, "CHAIR", "other");
+    // Still running, but the employee's duty there ended inside the period: listed, not ongoing.
+    await committee("Panitia Ramadan Sintetis", "ACTIVE", start, end, "MEMBER", "employee", start);
     await committee("Panitia Wisuda Sintetis", "COMPLETED", start, start, "SECRETARY");
     // Neither of these counts: one is still a draft, the other ended before the period began.
     await committee("Panitia Draf Sintetis", "DRAFT", start, end, "TREASURER");
@@ -360,10 +374,11 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
     expect((await selfAssess(reviewId)).statusCode).toBe(200);
 
     const expected = {
-      total: 2, asChair: 1, asCore: 2,
+      total: 3, asChair: 1, asCore: 2,
       items: [
-        { name: "Panitia Ujian Sintetis", category: "EXAM", role: "CHAIR", section: null, startOn: start, endOn: end, status: "ACTIVE" },
-        { name: "Panitia Wisuda Sintetis", category: "EXAM", role: "SECRETARY", section: null, startOn: start, endOn: start, status: "COMPLETED" },
+        { name: "Panitia Ramadan Sintetis", category: "EXAM", role: "MEMBER", section: null, startOn: start, endOn: end, status: "ACTIVE", ongoing: false },
+        { name: "Panitia Ujian Sintetis", category: "EXAM", role: "CHAIR", section: null, startOn: start, endOn: end, status: "ACTIVE", ongoing: true },
+        { name: "Panitia Wisuda Sintetis", category: "EXAM", role: "SECRETARY", section: null, startOn: start, endOn: start, status: "COMPLETED", ongoing: false },
       ],
     };
     actAs("manager");
@@ -372,7 +387,7 @@ describe.skipIf(!allowed)("PERF-001 performance review", () => {
     expect(asRater.json().committeeParticipation).toEqual(expected);
     // Names, roles and dates only: no committee, member or account id reaches the rater.
     expect(Object.keys(asRater.json().committeeParticipation.items[0]).sort())
-      .toEqual(["category", "endOn", "name", "role", "section", "startOn", "status"]);
+      .toEqual(["category", "endOn", "name", "ongoing", "role", "section", "startOn", "status"]);
 
     actAs("hc", HC);
     expect((await app.inject({ method: "GET", url: `/admin/performance/reviews/${reviewId}` })).json().committeeParticipation).toEqual(expected);

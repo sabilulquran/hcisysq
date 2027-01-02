@@ -37,12 +37,16 @@ export interface CommitteeParticipation {
     startOn: string;
     endOn: string;
     status: "ACTIVE" | "COMPLETED";
+    /** The committee still runs and the employee is still on it (the `ongoing` of D-13). */
+    ongoing: boolean;
   }>;
 }
 
 /**
  * One employee's committees in a period: the D-13 counts and the committees behind them, one row
- * each with the employee's latest role there. Names, roles and dates only: no ids, no other
+ * each with the employee's latest role there. The counts read every membership that touches the
+ * period, as the HC recap does, so someone who left as Secretary and was added again as a member
+ * is counted as core while the list shows the later role (committees.md D-23). Names, roles and dates only: no ids, no other
  * member, no end reason, nothing about pay (D-14).
  *
  * Not paged (ENG-LIST-001 exception, committees.md D-23): the list is one person's committees in
@@ -63,12 +67,13 @@ export async function loadCommitteeParticipation(
       [from, to, CORE_ROLES, employeeId],
     ),
     db.query<CommitteeParticipation["items"][number]>(
-      `SELECT name, category, role, section, "startOn", "endOn", status
+      `SELECT name, category, role, section, "startOn", "endOn", status, ongoing
          FROM (
            SELECT DISTINCT ON (committee.id)
                   committee.name, committee.category, member.role, member.section,
                   to_char(committee.start_on, 'YYYY-MM-DD') AS "startOn",
-                  to_char(committee.end_on, 'YYYY-MM-DD') AS "endOn", committee.status
+                  to_char(committee.end_on, 'YYYY-MM-DD') AS "endOn", committee.status,
+                  (committee.status = 'ACTIVE' AND member.left_on IS NULL) AS ongoing
              FROM committee_members member
              JOIN committees committee ON committee.id = member.committee_id
             WHERE member.employee_id = $3

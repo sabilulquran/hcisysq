@@ -149,6 +149,7 @@ export interface CommitteeParticipation {
     startOn: string;
     endOn: string;
     status: "ACTIVE" | "COMPLETED";
+    ongoing: boolean;
   }>;
 }
 

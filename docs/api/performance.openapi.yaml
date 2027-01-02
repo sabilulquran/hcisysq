@@ -842,7 +842,7 @@ components:
                   description: Every committee counted in total, newest first; not paged (D-21)
                   items:
                     type: object
-                    required: [name, category, role, section, startOn, endOn, status]
+                    required: [name, category, role, section, startOn, endOn, status, ongoing]
                     properties:
                       name: { type: string }
                       category: { type: string, enum: [ADMISSION, EXAM, GRADUATION, RAMADAN, EVENT, OTHER] }
@@ -851,6 +851,9 @@ components:
                       startOn: { type: string, format: date }
                       endOn: { type: string, format: date }
                       status: { type: string, enum: [ACTIVE, COMPLETED] }
+                      ongoing:
+                        type: boolean
+                        description: The committee still runs and the employee is still on it
             allowedActions:
               type: array
               description: What the caller may do now, decided by the server

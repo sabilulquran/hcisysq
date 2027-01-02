@@ -808,7 +808,7 @@
     {
       "url": "/admin/performance/reviews/:id",
       "list": "single",
-      "reason": "Satu penilaian kinerja beserta rubrik dan riwayatnya."
+      "reason": "Satu penilaian kinerja beserta rubrik dan riwayatnya. committeeParticipation.items (PERF-001 D-21) tidak berhalaman: kepanitiaan satu pegawai dalam satu periode penilaian, paling banyak belasan."
     },
     {
       "url": "/admin/performance/rubric-versions",
@@ -1521,7 +1521,7 @@
     {
       "url": "/performance/me/:id",
       "list": "single",
-      "reason": "Satu penilaian kinerja milik pegawai beserta riwayat yang boleh dilihatnya."
+      "reason": "Satu penilaian kinerja milik pegawai beserta riwayat yang boleh dilihatnya. committeeParticipation.items (PERF-001 D-21) tidak berhalaman: kepanitiaan satu pegawai dalam satu periode penilaian, paling banyak belasan."
     },
     {
       "url": "/performance/team",
@@ -1530,7 +1530,7 @@
     {
       "url": "/performance/team/:id",
       "list": "single",
-      "reason": "Satu penilaian yang ditugaskan kepada penilai beserta penilaian diri dan riwayatnya."
+      "reason": "Satu penilaian yang ditugaskan kepada penilai beserta penilaian diri dan riwayatnya. committeeParticipation.items (PERF-001 D-21) tidak berhalaman: kepanitiaan satu pegawai dalam satu periode penilaian, paling banyak belasan."
     },
     {
       "url": "/public/employee-cards/:code",

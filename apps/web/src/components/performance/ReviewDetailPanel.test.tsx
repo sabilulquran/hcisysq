@@ -66,8 +66,10 @@ describe("PERF-001 review panel", () => {
       committeeParticipation: {
         total: 2, asChair: 1, asCore: 2,
         items: [
-          { name: "Panitia Ujian Sintetis", category: "EXAM", role: "CHAIR", section: null, startOn: "2026-11-03", endOn: "2026-11-28", status: "COMPLETED" },
-          { name: "Panitia Wisuda Sintetis", category: "GRADUATION", role: "SECRETARY", section: null, startOn: "2026-11-20", endOn: "2027-01-15", status: "ACTIVE" },
+          { name: "Panitia Ujian Sintetis", category: "EXAM", role: "CHAIR", section: null, startOn: "2026-11-03", endOn: "2026-11-28", status: "COMPLETED", ongoing: false },
+          { name: "Panitia Wisuda Sintetis", category: "GRADUATION", role: "SECRETARY", section: null, startOn: "2026-11-20", endOn: "2027-01-15", status: "ACTIVE", ongoing: true },
+          // Still running, but this employee's duty there has ended: not "sedang berjalan".
+          { name: "Panitia Ramadan Sintetis", category: "RAMADAN", role: "MEMBER", section: null, startOn: "2026-11-10", endOn: "2027-03-30", status: "ACTIVE", ongoing: false },
         ],
       },
     })} />);
@@ -75,6 +77,7 @@ describe("PERF-001 review panel", () => {
     expect(html).toContain("2 kepanitiaan, 1 sebagai Ketua, 1 sebagai pengurus inti lainnya.");
     expect(html).toContain("Panitia Ujian Sintetis");
     expect(html).toMatch(/Sekretaris[^<]*sedang berjalan/);
+    expect(html.match(/sedang berjalan/g)).toHaveLength(1);
     expect(html).toContain("Nilai tidak berubah karenanya");
   });
 

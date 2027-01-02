@@ -148,7 +148,7 @@ function CommitteeParticipationNote({ review }: { review: ReviewDetail }) {
           <li key={`${item.name}-${item.startOn}-${index}`} className="text-sm text-brand-heading">
             {item.name}
             <span className="block text-xs text-muted-foreground">
-              {roleLabel(item.role, item.section)} · {formatPeriod(item.startOn, item.endOn)}{item.status === "ACTIVE" ? " · sedang berjalan" : ""}
+              {roleLabel(item.role, item.section)} · {formatPeriod(item.startOn, item.endOn)}{item.ongoing ? " · sedang berjalan" : ""}
             </span>
           </li>
         ))}

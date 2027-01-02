@@ -17,7 +17,11 @@ set -uo pipefail
 
 SCRIPT=${1:-$(dirname "$0")/release-mi8.sh}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-GATE_SQL_DIR=$(cd "$(dirname "$SCRIPT")/sql" && pwd) || { echo "FAIL scripts/mi8/sql not found"; exit 1; }
+# The queries sit beside release-mi8.sh. scripts/server/release-server.sh, which this test also
+# takes, reads the same files from ../mi8/sql.
+GATE_SQL_DIR=$(cd "$(dirname "$SCRIPT")/sql" 2>/dev/null && pwd) \
+  || GATE_SQL_DIR=$(cd "$(dirname "$SCRIPT")/../mi8/sql" 2>/dev/null && pwd) \
+  || { echo "FAIL scripts/mi8/sql not found"; exit 1; }
 MIGRATIONS=$ROOT/apps/api/migrations
 
 URL=${HCIS_GATE_TEST_DATABASE_URL:-}

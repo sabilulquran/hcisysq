@@ -136,6 +136,22 @@ jobs:
       - name: Test the Mi8 migration dry-run guard
         run: sh scripts/mi8/test-migrate-dryrun.sh
 
+      # OPS-SRV-REL-001: the server release tool carries the same gate, lock and dry-run guard.
+      # The Mi8 tests take the script to test as an argument, so the server tool is held to the
+      # same cases instead of a second set that could drift.
+      - name: Test the TRIP-002 release gate of the server release tool
+        env:
+          HCIS_GATE_TEST_DATABASE_URL: postgres://hcis:hcis_ci_password@127.0.0.1:5432/hcis_mi8_gate_test
+        run: bash scripts/mi8/test-trip-002-gate.sh scripts/server/release-server.sh
+
+      - name: Test the server release lock and migration dry-run guard
+        run: |
+          sh scripts/mi8/test-release-lock.sh scripts/server/release-server.sh
+          sh scripts/mi8/test-migrate-dryrun.sh scripts/server/release-server.sh
+
+      - name: Test the server release tool offline
+        run: bash scripts/server/test-release-server.sh
+
       - name: Test
         env:
           HCIS_AUTH011_TEST_DATABASE_URL: postgres://hcis:hcis_ci_password@127.0.0.1:5432/hcis_auth011_permissions_test

@@ -8,7 +8,7 @@ Repository ini adalah **source of truth canonical** untuk dokumentasi dan implem
 
 ## Status
 
-**Active implementation and controlled production delivery.** Production berjalan di Mi8VPS. Release memakai reviewed `main` SHA yang dibangun off-device menjadi bundle linux/arm64 lalu dirilis dengan `scripts/mi8/release-mi8.sh`; lihat [`docs/development/mi8vps-hcis-release.md`](docs/development/mi8vps-hcis-release.md). Sesuai keputusan owner 2026-10-27, release berjalan tanpa menunggu persetujuan owner dengan gate teknis yang tetap wajib (dry-run, backup sebelum migration, gate kandidat, rollback bila verifikasi gagal, tidak pada jam 19 UTC) dan dilaporkan sesudahnya. Login memakai Akun SQ (OIDC). Jalur Docker/GHCR VPS lama, staging, dan workflow-nya sudah retired dan dihapus dari repository pada 2026-11-04.
+**Active implementation and controlled production delivery.** Production berjalan di VPS `sqsuite` pada PC server (sejak 2027-01-02; sebelumnya Mi8VPS). Release memakai reviewed `main` SHA yang dibangun off-server menjadi bundle linux/amd64 lalu dirilis dengan `scripts/server/release-server.sh`; lihat [`docs/development/server-hcis-release.md`](docs/development/server-hcis-release.md). Sesuai keputusan owner 2026-10-27, release berjalan tanpa menunggu persetujuan owner dengan gate teknis yang tetap wajib (dry-run, backup sebelum migration, gate kandidat, rollback bila verifikasi gagal, tidak pada jam 19 UTC) dan dilaporkan sesudahnya. Login memakai Akun SQ (OIDC). Jalur Docker/GHCR VPS lama, staging, dan workflow-nya sudah retired dan dihapus dari repository pada 2026-11-04.
 
 Repository canonical saat ini adalah `sabilulquran/hcisysq`. Repository historis `imadjinasi/hcisysq` mengalihkan ke repository organisasi tersebut. Transfer repository sudah terjadi; jangan membaca dokumen checkpoint lama sebagai bukti bahwa transfer masih menunggu.
 
@@ -103,7 +103,8 @@ Lockfile harus diperbarui dan seluruh gate diverifikasi dari environment lokal/C
 - [`docs/api/openapi.yaml`](docs/api/openapi.yaml) — kontrak HTTP; import employee belum diekspos via HTTP sampai authorization foundation tersedia.
 - [`docs/security/security-baseline.md`](docs/security/security-baseline.md) — baseline keamanan.
 - [`docs/testing/`](docs/testing/) — strategi test dan definition of done.
-- [`docs/development/mi8vps-hcis-release.md`](docs/development/mi8vps-hcis-release.md) — release flow production Mi8VPS (OPS-MI8-REL-001).
+- [`docs/development/server-hcis-release.md`](docs/development/server-hcis-release.md) — release flow production di PC server (OPS-SRV-REL-001).
+- [`docs/development/mi8vps-hcis-release.md`](docs/development/mi8vps-hcis-release.md) — release flow Mi8VPS (OPS-MI8-REL-001); tidak lagi dipakai merilis sejak 2027-01-02, tetap menjadi rujukan gate.
 - [`docs/development/vps-deployment.md`](docs/development/vps-deployment.md) — historis: runbook GHCR/Docker VPS lama (retired).
 - [`docs/development/ai-assisted-workflow.md`](docs/development/ai-assisted-workflow.md) — workflow implementasi dengan agent; bagian era Codex/GHCR bersifat historis.
 

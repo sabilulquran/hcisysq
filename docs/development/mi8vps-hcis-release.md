@@ -1,6 +1,13 @@
 # Mi8VPS HCIS release flow (OPS-MI8-REL-001)
 
-**Status:** ACTIVE — the scripts are dry-run by default. The first `--apply` release
+> **2027-01-02: production no longer runs on Mi8VPS.** SQ Suite moved to the VPS `sqsuite` on the PC
+> server, and HCIS is released with `scripts/server/release-server.sh`
+> ([`server-hcis-release.md`](server-hcis-release.md), OPS-SRV-REL-001). On the phone the SQ Suite
+> services are stopped and a switch file makes the launcher refuse, so `release-mi8.sh` stops at its
+> cutover; do not remove the switch. This document stays as the reference for the gates both tools
+> share (§4.2.1, §4.5, §4.5a) and as the record of how releases ran until then.
+
+**Status:** SUPERSEDED for production on 2027-01-02 (see above). Until then: ACTIVE — the scripts are dry-run by default. The first `--apply` release
 (`hcis-3b670849-20261016`, main `3b67084`) was cut on 2026-10-16 with owner approval; evidence is in
 `production-release-verification-2026-10-16.md`. Since the owner decision of 2026-10-27, `--apply`
 runs **without asking the owner first**; the technical gates stay mandatory (dry-run first, database

@@ -89,13 +89,15 @@ Authorization: Bearer <token client-credentials HCIS>
 | Aset SQ gagal/timeout/jawaban tidak valid | `200 { "status": "UNAVAILABLE", "selfServiceUrl" }` (bukan 5xx, supaya layar tetap bisa menautkan ke Aset SQ) |
 | Berhasil | `200 { "status": "AVAILABLE", "clearance", "counts", "assignments", "selfServiceUrl", "generatedAt" }` |
 
+Pada ketiga jawaban, `selfServiceUrl` bernilai `null` selama tautan ke Aset SQ belum dibuka (§7.1). Isi lainnya tidak berubah.
+
 **Layar `/app/services/assets`:**
 
 - judul "Asset Saya"; ringkasan "Anda memegang N aset", dengan penanda "menunggu konfirmasi" dan "lewat tanggal kembali";
 - daftar kartu: kode aset, nama aset, status (Dipegang / Menunggu konfirmasi Anda), tanggal serah terima, tanggal harus kembali;
-- tombol **Buka Aset SQ** ke `selfServiceUrl`. Menerima, menolak, dan mengembalikan aset tetap dilakukan di Aset SQ;
+- tombol **Buka Aset SQ** ke `selfServiceUrl`. Menerima, menolak, dan mengembalikan aset tetap dilakukan di Aset SQ. Bila `selfServiceUrl` `null` (§7.1), tombol dan kalimat yang menyuruh membuka Aset SQ tidak ditampilkan; daftar dan ringkasannya tetap tampil;
 - kosong: "Tidak ada aset organisasi yang sedang Anda pegang.";
-- tidak tersedia / belum dikonfigurasi: pesan singkat plus tombol Buka Aset SQ;
+- tidak tersedia / belum dikonfigurasi: pesan singkat plus tombol Buka Aset SQ (tanpa tombol bila `selfServiceUrl` `null`);
 - loading dan tampilan ponsel diperiksa.
 
 **Pagination (ENG-LIST-001):** pengecualian tertulis. Daftar ini adalah aset yang sedang dipegang **satu** orang, sehingga kecil dan terbatas secara alami. Aset SQ mengembalikan paling banyak 200 penugasan dengan `counts` yang selalu lengkap dan `truncated: true` bila terpotong; layar HCIS lalu menampilkan "Sebagian aset tidak ditampilkan, buka Aset SQ untuk daftar lengkap". Tidak ada pemotongan diam-diam.
@@ -113,7 +115,7 @@ Authorization: Bearer <token client-credentials HCIS>
 
 > Pegawai ini masih memegang N aset organisasi di Aset SQ (M lewat tanggal kembali). Pemberhentian tetap bisa dicatat. Pastikan aset dikembalikan dan dicatat di Aset SQ.
 
-dengan daftar kode aset dan tautan ke Aset SQ. Bila `UNAVAILABLE`/`NOT_CONFIGURED`: "Status aset di Aset SQ tidak dapat diperiksa saat ini." Dialog tidak pernah gagal karena Aset SQ.
+dengan daftar kode aset dan tautan ke Aset SQ (tautannya tidak ditampilkan bila `selfServiceUrl` `null`, §7.1; peringatannya tetap). Bila `UNAVAILABLE`/`NOT_CONFIGURED`: "Status aset di Aset SQ tidak dapat diperiksa saat ini." Dialog tidak pernah gagal karena Aset SQ.
 
 **`DRAFT` — peringatan, bukan penghalang.** Belum ada aturan tertulis bahwa pegawai tidak boleh diberhentikan sebelum aset kembali. Default: peringatan saja; pencatatan Pemberhentian tidak diblokir dan tidak butuh konfirmasi tambahan. Alasan: tanggal keluar adalah fakta kepegawaian yang tidak bisa ditahan oleh status barang, dan pengembalian aset sering terjadi pada hari terakhir. Bila owner menetapkan aturan blokir atau persetujuan khusus, itu perubahan terpisah.
 
@@ -138,10 +140,21 @@ HCIS tidak me-log isi jawaban, person ref, atau secret; kegagalan dicatat dengan
 | `ASET_SQ_MACHINE_CLIENT_ID` | `hcis-aset-custody` | ya, bersama secret |
 | `ASET_SQ_MACHINE_CLIENT_SECRET` | secret client di atas, dipasang lewat skrip owner | ya |
 | `ASET_SQ_SELF_SERVICE_URL` | tautan publik, default `https://aset.sabilulquran.or.id/my-assets` | tidak |
+| `ASET_SQ_SELF_SERVICE_LINK_ENABLED` | `1` menampilkan tautan ke Aset SQ; bawaan `0` (§7.1) | tidak |
 
 Issuer token memakai `OIDC_ISSUER` yang sudah ada. Ketiga variabel wajib harus diisi bersama atau tidak sama sekali; setengah terisi menolak start. Client mesin ini tidak boleh sama dengan `SQ_HUB_MACHINE_CLIENT_ID` atau client kanal lain.
 
 Adapter: timeout 5 detik untuk discovery, pengambilan token, dan panggilan Aset SQ; token di-cache sampai 30 detik sebelum kedaluwarsa, satu permintaan token dipakai bersama, dan dibuang saat Aset SQ menjawab 401. Jawaban divalidasi dengan schema ketat yang juga memeriksa konsistensi `clearance`, hitungan, dan daftar (jawaban yang tidak cocok = `UNAVAILABLE`). Tautan `selfServiceUrl` hanya diteruskan bila origin-nya sama dengan `ASET_SQ_SELF_SERVICE_URL`; selain itu diganti tautan yang dikonfigurasi. `ASET_SQ_PERSON_CUSTODY_URL` harus http(s) tanpa query atau fragment.
+
+### 7.1 Saklar tautan ke Aset SQ
+
+Keputusan owner 2027-01-02: selama alamat publik Aset SQ belum dibuka untuk pegawai, HCIS tidak menawarkan tautan ke sana, supaya pegawai tidak diantar ke halaman "Aplikasi ini belum dibuka".
+
+- `ASET_SQ_SELF_SERVICE_LINK_ENABLED` bawaan `0`: kedua rute §4–§5 menjawab `selfServiceUrl: null` pada semua keadaan (`AVAILABLE`, `UNAVAILABLE`, `NOT_CONFIGURED`). Layar Asset Saya dan peringatan di dialog Pemberhentian tampil tanpa tombol atau tautan "Buka Aset SQ".
+- Yang **tidak** berubah: pembacaan data dari Aset SQ, daftar aset, hitungan, dan peringatan "masih memegang aset". Saklar ini hanya mengatur tautan keluar.
+- Keputusannya ada di API, bukan di web: web hanya menampilkan tautan bila API memberikannya.
+- **Saat Aset SQ dibuka untuk pegawai:** isi `ASET_SQ_SELF_SERVICE_LINK_ENABLED=1` di `final.env` HCIS lalu mulai ulang API. Langkah ini satu paket dengan mencabut `aset` dari daftar host terkunci di tepi; tanpa itu pegawai bisa membuka Aset SQ tetapi tidak menemukan tombolnya di HCIS.
+- Artikel Pusat Bantuan tentang Asset Saya (HELP-001) masih menyebut tombol "Buka Aset SQ". Selama saklar mati, artikel itu tidak sesuai layar; penyesuaiannya dikerjakan bersama penerbitan isi Pusat Bantuan.
 
 ## 8. Provisioning Keycloak (owner)
 
@@ -168,7 +181,7 @@ Batas pengukuran ini, supaya tidak dibaca lebih dari yang terbukti:
 
 - **Daftarnya masih kosong.** Selama Aset SQ berisi 0 aset, Asset Saya menampilkan "Tidak ada aset organisasi yang sedang Anda pegang" untuk setiap pegawai, dan dialog Pemberhentian tidak menampilkan peringatan. Keadaan "masih memegang aset" baru terbukti oleh automated test (`apps/api/test/employee-assets.test.ts`, test komponen web), belum oleh data nyata.
 - **Belum ada pegawai yang membukanya.** Verifikasi dijalankan tanpa login sebagai pengguna: fungsi yang sama dengan yang dipakai rute dijalankan dengan konfigurasi production. Jalur sesi peramban sampai layar belum dilalui.
-- **Tautan ke Aset SQ berujung halaman terkunci.** Alamat publik `aset.sabilulquran.or.id` dikunci di tepi sejak 2027-01-02 (keputusan owner), jadi tombol "Buka Aset SQ" dan tautan tiap baris menjawab `403` "Aplikasi ini belum dibuka". Pembacaan data oleh HCIS tidak terpengaruh karena lewat jalur privat.
+- **Tautan ke Aset SQ berujung halaman terkunci.** Alamat publik `aset.sabilulquran.or.id` dikunci di tepi sejak 2027-01-02 (keputusan owner), jadi pada rilis yang diukur tombol "Buka Aset SQ" menjawab `403` "Aplikasi ini belum dibuka". Pembacaan data oleh HCIS tidak terpengaruh karena lewat jalur privat. Tindak lanjutnya §7.1: tautan itu disembunyikan sampai Aset SQ dibuka.
 
 ## 9. Kegagalan
 

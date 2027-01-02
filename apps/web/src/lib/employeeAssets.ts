@@ -12,7 +12,7 @@ export interface AssetAssignment {
 }
 
 export type AssetHoldings =
-  | { status: "NOT_CONFIGURED" | "UNAVAILABLE"; selfServiceUrl: string }
+  | { status: "NOT_CONFIGURED" | "UNAVAILABLE"; selfServiceUrl: string | null }
   | {
     status: "AVAILABLE";
     generatedAt: string;
@@ -20,7 +20,8 @@ export type AssetHoldings =
     counts: { outstanding: number; pendingAcceptance: number; overdue: number };
     assignments: AssetAssignment[];
     truncated: boolean;
-    selfServiceUrl: string;
+    /** Null while the API withholds the link: Aset SQ is not open to employees yet (ASSET-001 §7.1). */
+    selfServiceUrl: string | null;
   };
 
 async function get(path: string): Promise<AssetHoldings> {

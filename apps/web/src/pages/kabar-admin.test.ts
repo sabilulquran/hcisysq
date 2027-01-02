@@ -58,7 +58,6 @@ const BELUM_DIPINDAH: Record<string, string> = {
   "AdminEmployeeCardsPage.tsx": "belum disapu",
   "AdminHelpPage.tsx": "belum disapu",
   "AdminLeaveCriticalPeriodsPage.tsx": "belum disapu",
-  "AdminLettersPage.tsx": "belum disapu",
   "AdminLoansPage.tsx": "belum disapu",
   "AdminPayrollPeriodPage.tsx": "belum disapu",
   "AdminPayrollReferencePage.tsx": "belum disapu",

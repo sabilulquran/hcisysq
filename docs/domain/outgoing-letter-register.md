@@ -1,6 +1,15 @@
 # Buku Nomor Surat Keluar Yayasan (penomoran surat keluar)
 
-**Status:** ACCEPTED (Paket 1) — spesifikasi ini mengizinkan implementasi Paket 1. Aturan bisnis yang belum tertulis memakai default paling masuk akal dan ditandai `DRAFT`.
+**Status:** DIKELUARKAN DARI HCIS (2027-01-02). Sebelumnya ACCEPTED (Paket 1, 2026-11-11).
+**Dikeluarkan 2027-01-02.** Owner: "Kalau mau pindah hapus saja nomor surat". Buku nomor surat yayasan sudah diputuskan pindah ke Sekretariat SQ pada 2026-11-12 (SEK-001), jadi implementasi masa antara di HCIS dihapus tanpa menunggu cutover. Yang dihapus: kartu "Nomor Surat" di Semua Layanan, layar `/app/letters`, menu dan layar admin "Buku Nomor Surat" (`/admin/letters`), seluruh rute `/letters/me/*` dan `/admin/letters/*`, serta skrip ekspor `documents:export-doc003`.
+
+- **Tidak ada nomor yang hilang.** Diukur di production 2027-01-02 (baca-saja): 0 `letter_numbers`, 0 `letter_number_counters`, 0 `letter_number_grants`, 0 `letter_audit_events`; hanya isi bawaan migration `0144` (8 `letter_types`, 1 `letter_issuers` "YSQ"). Karena bukunya kosong, ekspor DOC-004 §4 tidak diperlukan.
+- **Tabel dibiarkan (`DRAFT`).** Enam tabel `letter_*` tidak dihapus pada rilis ini, sejalan dengan DOC-004 §8 dan C-10; penghapusannya migration tersendiri setelah rilis ini terbukti stabil.
+- **Penomoran surat terbitan HCIS tidak berubah.** Surat keterangan, surat peringatan, SK kepanitiaan (`SKP`), dan surat tugas tetap dinomori register DOC-001 (`hr_document_number_counters`), sampai HCIS menjadi konsumen buku Sekretariat (DOC-004).
+- Sampai Sekretariat SQ dinyalakan, unit mengambil nomor surat keluar dari buku manualnya seperti sebelum DOC-003.
+- Isi di bawah ini adalah catatan lama dan tidak ditulis ulang.
+
+**Status semula:** ACCEPTED (Paket 1) — spesifikasi ini mengizinkan implementasi Paket 1. Aturan bisnis yang belum tertulis memakai default paling masuk akal dan ditandai `DRAFT`.
 **Spesifikasi:** DOC-003
 **Tanggal:** 2026-11-11
 **Terkait:** DOC-001, DOC-002, TRIP-001, ORG-012, AUTH-011, ENG-LIST-001

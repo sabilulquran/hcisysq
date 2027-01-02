@@ -1,4 +1,4 @@
-import { FileText, Hash, LayoutDashboard, UsersRound, WalletCards } from "lucide-react";
+import { FileText, LayoutDashboard, UsersRound, WalletCards } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
 import { adminMobileItems } from "@/layouts/AdminShell";
@@ -37,19 +37,19 @@ describe("UX-NAV-001 bilah bawah administrasi", () => {
   });
 
   it("mengisi slot kosong dari menu yang memang boleh dibuka akun ini", () => {
-    // Akun dengan izin sempit (dokumen, surat, slip gaji): tanpa pengisian, bilahnya menyusut
+    // Akun dengan izin sempit (dokumen, kepanitiaan, slip gaji): tanpa pengisian, bilahnya menyusut
     // jadi satu tab dan seluruh pekerjaan hariannya pindah ke balik lembar "Lainnya".
     const sempit: ShellNavItem[] = [
       item("overview", "Ringkasan", "/admin"),
       { ...item("documents", "Dokumen Kepegawaian", "/admin/documents"), icon: FileText },
-      { ...item("letters", "Buku Nomor Surat", "/admin/letters"), icon: Hash },
+      { ...item("committees", "Kepanitiaan", "/admin/committees"), icon: UsersRound },
       { ...item("payslips", "Pengelolaan Slip Gaji", "/admin/payslips"), icon: WalletCards },
     ];
 
     const items = adminMobileItems(sempit, "overview");
 
-    expect(items.map((entry) => entry.shortLabel)).toEqual(["Ringkasan", "Dokumen", "Surat", "Slip Gaji"]);
-    expect(items.map((entry) => entry.href)).toEqual(["/admin", "/admin/documents", "/admin/letters", "/admin/payslips"]);
+    expect(items.map((entry) => entry.shortLabel)).toEqual(["Ringkasan", "Dokumen", "Panitia", "Slip Gaji"]);
+    expect(items.map((entry) => entry.href)).toEqual(["/admin", "/admin/documents", "/admin/committees", "/admin/payslips"]);
   });
 
   it("tidak pernah memunculkan tujuan di luar menu yang sudah disaring izin", () => {

@@ -27,9 +27,8 @@ describe("employee service catalog", () => {
     expect(getEmployeeService("reminders")?.href).toBe("/app/notifications");
     expect(getEmployeeService("documents")?.stage).toBe("available");
     expect(getEmployeeService("documents")?.href).toBe("/app/documents");
-    // DOC-003: every employee sees the service; taking a number needs an HC grant (API-checked).
-    expect(getEmployeeService("letters")?.stage).toBe("available");
-    expect(getEmployeeService("letters")?.href).toBe("/app/letters");
+    // DOC-003 left HCIS on 2027-01-02 (the letter book belongs to Sekretariat SQ).
+    expect(getEmployeeService("letters")).toBeNull();
     expect(getEmployeeService("announcements")?.stage).toBe("available");
     expect(getEmployeeService("announcements")?.href).toBe("/app/announcements");
     expect(getEmployeeService("business-travel")?.featureIds).toContain("TRIP-001");

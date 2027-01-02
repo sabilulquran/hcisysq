@@ -2,6 +2,7 @@
 
 **Status:** ACCEPTED (Paket 1) — spesifikasi ini mengizinkan implementasi. Aturan bisnis yang belum tertulis memakai default paling masuk akal dan ditandai `DRAFT`.
 **Spesifikasi:** DOC-004
+**Catatan 2027-01-02.** Atas keputusan owner ("Kalau mau pindah hapus saja nomor surat"), buku DOC-003 di HCIS dihapus lebih dulu, sebelum cutover: layar `/app/letters` dan `/admin/letters`, rutenya, dan skrip `documents:export-doc003` sudah tidak ada. Buku itu kosong di production (0 nomor, 0 penghitung, 0 grant; hanya jenis dan penerbit bawaan migration), jadi §4 (ekspor), C-01..C-07, C-12, dan langkah ekspor/baca-saja di §9 **tidak perlu dijalankan lagi**. §8 sudah terlaksana kecuali tautan peluncur. Yang masih berlaku dan belum dibangun: klien konsumen ke buku Sekretariat (C-08..C-11, §5–§7). Sampai itu ada, empat titik terbit HCIS tetap memakai register DOC-001.
 **Tanggal:** 2026-11-17
 **Terkait:** DOC-001, DOC-002, DOC-003, TRIP-001, ORG-012, AUTH-011, ENG-LIST-001
 **Pasangan:** SQ Hub [SEK-IMPL-001](https://github.com/sabilulquran/SQ-Hub/blob/main/docs/specs/SEK-IMPL-001-r1-buku-nomor-arsip-kotak-masuk.md) §14 langkah 8–9 (ACCEPTED 2026-11-13) dan [SEK-001](https://github.com/sabilulquran/SQ-Hub/blob/main/docs/product/sekretariat-module-design.md) §5.5.

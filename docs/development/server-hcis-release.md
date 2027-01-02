@@ -218,6 +218,9 @@ data.
   A run against another machine sets `SERVER_SSH`, `SERVER_EXPECT_HOST`, `SERVER_HCIS_DB`,
   `SERVER_PUBLIC_URL` and, for a private certificate, `SERVER_PUBLIC_CACERT`.
 
+- First production release with this tool: `hcis-0376ddcd-20270102`, 2027-01-02
+  (`production-release-verification-2027-01-02-0376ddcd.md`).
+
 ## 10. Known limits and follow-ups
 
 - The server is reachable only from its own network. A workstation elsewhere cannot release.

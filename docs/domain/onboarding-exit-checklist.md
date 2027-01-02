@@ -7,7 +7,7 @@
 **Tanggal:** 2026-12-10
 **Keputusan arsitektur:** SQ Hub ADR-0016 *Templated checklist engine shared by HCIS and Kerja SQ* (`sabilulquran/SQ-Hub`, `docs/architecture/adr/0016-templated-checklist-engine.md`). Pasangan di Kerja SQ: KERJA-IMPL-005 (paket tugas berperan).
 **Terkait:** EMP-005 (tindakan kepegawaian dan mode rollout), ASSET-001 (Aset SQ), CAL-001 (pola runner dan Kirim SQ), NOTIF-003 (jam kirim), ORG-004 (struktur, pengikatan `LEADER`)
-**Implementasi:** `apps/api/src/modules/checklists/` (`engine.ts` byte-identik dengan Kerja SQ, `org-facts.ts`, `domain.ts`, `service.ts`, `runner.ts`, `routes.ts`); migration `0189_employment_checklists.sql`; `apps/web/src/pages/AdminChecklistsPage.tsx`, `EmployeeChecklistTasksPage.tsx`; kontrak `docs/api/checklists.openapi.yaml`.
+**Implementasi (dihapus 2027-01-02; hanya migration `0189` dan tabelnya yang masih ada):** `apps/api/src/modules/checklists/` (`engine.ts` byte-identik dengan Kerja SQ, `org-facts.ts`, `domain.ts`, `service.ts`, `runner.ts`, `routes.ts`); migration `0189_employment_checklists.sql`; `apps/web/src/pages/AdminChecklistsPage.tsx`, `EmployeeChecklistTasksPage.tsx`; kontrak `docs/api/checklists.openapi.yaml`.
 
 ## 1. Ringkasan
 

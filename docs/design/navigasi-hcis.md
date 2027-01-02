@@ -69,7 +69,7 @@ rangka detail perangkat (`DeviceDetailShell`), tab Kasbon & Acuan Payroll, dan t
 utama. Semuanya digambar di dalam `<main>`, jadi tidak pernah bertumpuk dengan bilah bawah.
 
 Halaman HCIS yang panjang (Kasbon & Acuan Payroll, Akun & Akses, Struktur Organisasi, Buku Nomor
-Surat, Kehadiran pegawai) sudah membagi dirinya dengan tab atau pop-up detail, dan beranda
+Surat — dikeluarkan dari HCIS pada 2027-01-02 —, Kehadiran pegawai) sudah membagi dirinya dengan tab atau pop-up detail, dan beranda
 pegawai berhenti di sekitar 1,8 layar ponsel. Jadi pada 22 Desember 2026 tidak ada halaman HCIS
 yang dipecah menjadi tujuan baru — memecahnya hanya akan menambah langkah tanpa menambah
 keterbacaan.

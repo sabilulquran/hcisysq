@@ -480,7 +480,9 @@ features:
     priority: mvp
     risk: medium
     notes: >-
-      Removed from HCIS on 2027-01-02 on the owner's instruction ("Tugas ceklist pegawai baru sebaiknya pindah ke kerja saja na..."):
+      Removed from HCIS on 2027-01-02 on the owner's instruction ("Tugas ceklist pegawai baru
+      sebaiknya pindah ke kerja saja nanti buat semacam set package pegawai baru. Jadi tolong hapus
+      dari hcis"):
       menus, screens, routes, the checklists API module, its runner and reminders are gone; production
       held no runs or tasks (seed rows only) and the checklist_* tables of migration 0189 are left in
       place. The replacement is a "pegawai baru" task package in Kerja SQ (not built). As designed:

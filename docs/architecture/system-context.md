@@ -121,7 +121,7 @@ Current environments:
 
 - local development;
 - CI test environment;
-- production on Mi8VPS (release directories, no Docker or systemd; `docs/development/mi8vps-hcis-release.md`).
+- production on the VPS `sqsuite` of the PC server since 2027-01-02 (release directories, systemd units, no Docker; `docs/development/server-hcis-release.md`). Before that it ran on Mi8VPS (`docs/development/mi8vps-hcis-release.md`).
 
 There is no staging environment (retired 2026-10-02) and the Docker-based VPS was terminated. Portability to another host or to managed database/storage remains a design goal reached through configuration and adapters.
 

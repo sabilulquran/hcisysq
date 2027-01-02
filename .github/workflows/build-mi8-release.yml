@@ -1,7 +1,11 @@
-# OPS-MI8-REL-001: build the HCIS Mi8VPS release bundle (linux/arm64).
-# Build only. GitHub-hosted runners cannot reach Mi8VPS; a green run means "bundle built",
-# never "deployed". Release with scripts/mi8/release-mi8.sh (docs/development/mi8vps-hcis-release.md).
-name: Build HCIS Mi8VPS Release Bundle
+# OPS-SRV-REL-001 / OPS-MI8-REL-001: build the HCIS release bundle.
+# Build only. GitHub-hosted runners cannot reach production; a green run means "bundle built",
+# never "deployed".
+#   linux/amd64 (default): the SQ Suite server, production since 2027-01-02. Release with
+#     scripts/server/release-server.sh (docs/development/server-hcis-release.md).
+#   linux/arm64: Mi8VPS, the phone production ran on before. Release with
+#     scripts/mi8/release-mi8.sh (docs/development/mi8vps-hcis-release.md).
+name: Build HCIS Release Bundle
 
 on:
   workflow_dispatch:
@@ -10,21 +14,30 @@ on:
         description: "Exact 40-character main SHA to build"
         required: true
         type: string
+      platform:
+        description: "linux/amd64 = SQ Suite server (production); linux/arm64 = Mi8VPS"
+        required: false
+        type: choice
+        default: linux/amd64
+        options:
+          - linux/amd64
+          - linux/arm64
 
 permissions:
   contents: read
 
 concurrency:
-  group: hcis-mi8-build-${{ inputs.target_sha }}
+  group: hcis-release-build-${{ inputs.platform }}-${{ inputs.target_sha }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Build arm64 bundle for exact SHA
+    name: Build bundle for exact SHA
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       TARGET_SHA: ${{ inputs.target_sha }}
+      MI8_PLATFORM: ${{ inputs.platform }}
     steps:
       - name: Validate requested SHA
         shell: bash
@@ -56,7 +69,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      # Only the arm64 bundle needs emulation; the runner is amd64 already.
       - uses: docker/setup-qemu-action@v3
+        if: inputs.platform == 'linux/arm64'
         with:
           platforms: arm64
 
@@ -70,14 +85,21 @@ jobs:
         run: |
           set -euo pipefail
           tarball="$(ls "$RUNNER_TEMP"/mi8-out/hcis-*.tar.gz)"
-          echo "artifact=hcis-mi8-${TARGET_SHA:0:8}" >>"$GITHUB_OUTPUT"
+          if [[ "$MI8_PLATFORM" == linux/arm64 ]]; then
+            artifact="hcis-mi8-${TARGET_SHA:0:8}"
+            tool=scripts/mi8/release-mi8.sh
+          else
+            artifact="hcis-server-${TARGET_SHA:0:8}"
+            tool=scripts/server/release-server.sh
+          fi
+          echo "artifact=$artifact" >>"$GITHUB_OUTPUT"
           {
-            echo "### HCIS Mi8VPS bundle (not deployed)"
+            echo "### HCIS bundle for $MI8_PLATFORM (not deployed)"
             echo
             echo "- release: \`$(basename "$tarball" .tar.gz)\`"
             echo "- sha256: \`$(cut -d' ' -f1 "$tarball.sha256")\`"
-            echo "- download: \`gh run download ${{ github.run_id }} -n hcis-mi8-${TARGET_SHA:0:8}\`"
-            echo "- release: \`scripts/mi8/release-mi8.sh preflight --bundle <file> --sha $TARGET_SHA\`"
+            echo "- download: \`gh run download ${{ github.run_id }} -n $artifact\`"
+            echo "- release: \`$tool preflight --bundle <file> --sha $TARGET_SHA\`"
           } >>"$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4

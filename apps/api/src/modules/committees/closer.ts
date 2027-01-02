@@ -14,8 +14,9 @@ import type { ApiConfig } from "../../config/env.js";
 import { jakartaDate } from "../documents/service.js";
 import { completeCommittee } from "./routes.js";
 
-/** A pass completes at most this many; the rest wait for the next pass, five minutes later. */
+/** Committees read per query. A pass keeps reading until nothing is left, up to MAX_BATCHES. */
 const BATCH = 50;
+const MAX_BATCHES = 20;
 
 export interface CommitteeCloserLog {
   error: (object: unknown, message: string) => void;
@@ -23,56 +24,67 @@ export interface CommitteeCloserLog {
 
 /**
  * Completes every `ACTIVE` committee whose end date is before `todayOn` (a Jakarta calendar date).
- * Returns how many were completed. One committee that fails is logged and skipped; the others in
- * the pass are still completed.
+ * Returns how many were completed. One committee that fails, or that somebody else holds locked,
+ * is left for the next pass and set aside for the rest of this one, so it never keeps the pass
+ * from reaching the committees behind it.
  */
 export async function completeExpiredCommittees(
   pool: Pool,
   todayOn: string = jakartaDate(new Date()),
   log: CommitteeCloserLog = { error: () => {} },
 ): Promise<number> {
-  const due = await pool.query<{ id: string }>(
-    `SELECT id FROM committees
-      WHERE status = 'ACTIVE' AND end_on < $1::date
-      ORDER BY end_on, id
-      LIMIT $2`,
-    [todayOn, BATCH],
-  );
   let completed = 0;
-  for (const { id } of due.rows) {
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      const locked = await client.query<{ name: string; endOn: string }>(
-        `SELECT name, to_char(end_on, 'YYYY-MM-DD') AS "endOn"
-           FROM committees
-          WHERE id = $1 AND status = 'ACTIVE' AND end_on < $2::date
-          FOR UPDATE SKIP LOCKED`,
-        [id, todayOn],
-      );
-      const committee = locked.rows[0];
-      if (committee) {
-        await completeCommittee(client, { id, name: committee.name, endOn: committee.endOn }, null);
-        completed += 1;
-      }
-      await client.query("COMMIT");
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => undefined);
-      // The error's class or SQLSTATE only: a database message can quote row values.
-      const sqlState = (error as { code?: unknown }).code;
-      log.error(
-        { committeeId: id, error: typeof sqlState === "string" ? `sqlstate_${sqlState}` : error instanceof Error ? error.name : "unknown" },
-        "committee could not be completed automatically",
-      );
-    } finally {
-      client.release();
+  const setAside: string[] = [];
+  for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
+    const due = await pool.query<{ id: string }>(
+      `SELECT id FROM committees
+        WHERE status = 'ACTIVE' AND end_on < $1::date AND id <> ALL($3::uuid[])
+        ORDER BY end_on, id
+        LIMIT $2`,
+      [todayOn, BATCH, setAside],
+    );
+    for (const { id } of due.rows) {
+      if (await completeOne(pool, id, todayOn, log)) completed += 1;
+      else setAside.push(id);
     }
+    if (due.rows.length < BATCH) break;
   }
   return completed;
 }
 
+/** True when this call completed the committee; false when it was left alone or failed. */
+async function completeOne(pool: Pool, id: string, todayOn: string, log: CommitteeCloserLog): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const locked = await client.query<{ name: string; endOn: string }>(
+      `SELECT name, to_char(end_on, 'YYYY-MM-DD') AS "endOn"
+         FROM committees
+        WHERE id = $1 AND status = 'ACTIVE' AND end_on < $2::date
+        FOR UPDATE SKIP LOCKED`,
+      [id, todayOn],
+    );
+    const committee = locked.rows[0];
+    if (committee) await completeCommittee(client, { id, name: committee.name, endOn: committee.endOn }, null);
+    await client.query("COMMIT");
+    return Boolean(committee);
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    // The error's class or SQLSTATE only: a database message can quote row values.
+    const sqlState = (error as { code?: unknown }).code;
+    log.error(
+      { committeeId: id, error: typeof sqlState === "string" ? `sqlstate_${sqlState}` : error instanceof Error ? error.name : "unknown" },
+      "committee could not be completed automatically",
+    );
+    return false;
+  } finally {
+    client.release();
+  }
+}
+
 export class CommitteeCloser {
   private timer: NodeJS.Timeout | null = null;
+  private firstRun: NodeJS.Timeout | null = null;
   private running: Promise<unknown> | null = null;
 
   constructor(private readonly pool: Pool, private readonly log: CommitteeCloserLog = { error: () => {} }) {}
@@ -87,12 +99,15 @@ export class CommitteeCloser {
     };
     this.timer = setInterval(run, intervalMs);
     this.timer.unref();
-    setTimeout(run, 11_000).unref();
+    this.firstRun = setTimeout(run, 11_000);
+    this.firstRun.unref();
   }
 
   async stop() {
     if (this.timer) clearInterval(this.timer);
+    if (this.firstRun) clearTimeout(this.firstRun);
     this.timer = null;
+    this.firstRun = null;
     await this.running;
   }
 }

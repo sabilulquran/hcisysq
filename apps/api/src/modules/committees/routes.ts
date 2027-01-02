@@ -186,6 +186,18 @@ const PARTICIPATION_MEMBERSHIPS = `
     JOIN committees committee ON committee.id = member.committee_id
    WHERE committee.status IN ('ACTIVE', 'COMPLETED')
      AND member.joined_on <= $2::date AND coalesce(member.left_on, committee.end_on) >= $1::date`;
+/**
+ * One row per committee for the employee in $1: the latest membership, so someone re-added after
+ * leaving appears once. Shared by the member's lists and the overview, whose totals must agree.
+ */
+const MY_LATEST_MEMBERSHIPS = `
+  SELECT DISTINCT ON (member.committee_id) member.committee_id, member.role, member.section,
+         member.joined_on, member.left_on
+    FROM committee_members member
+   WHERE member.employee_id = $1
+   ORDER BY member.committee_id, member.left_on IS NULL DESC, member.joined_on DESC, member.id`;
+/** Where a membership from MY_LATEST_MEMBERSHIPS counts as running; everything else is history. */
+const MY_CURRENT = "(committee.status = 'ACTIVE' AND mine.left_on IS NULL)";
 /** D-13 counts over PARTICIPATION_MEMBERSHIPS; $3 is CORE_ROLES. */
 const PARTICIPATION_COUNTS = `
   count(DISTINCT memberships.committee_id)::int AS total,
@@ -386,7 +398,7 @@ export async function registerCommitteeRoutes(
     const principal = await authenticate(request, reply);
     if (!principal) return null;
     if (principal.principalType !== "EMPLOYEE") {
-      await send(reply, 403, { code: "FORBIDDEN", message: "Kepanitiaan Saya hanya tersedia untuk pegawai." });
+      await send(reply, 403, { code: "FORBIDDEN", message: "Kepanitiaan hanya tersedia untuk pegawai." });
       return null;
     }
     const found = await pool.query<{ id: string }>(
@@ -1120,14 +1132,8 @@ export async function registerCommitteeRoutes(
     const query = myListQuery.safeParse(request.query);
     if (!query.success) return invalid(reply, "INVALID_COMMITTEE_FILTER", "Filter kepanitiaan tidak valid.");
     // One row per committee: the latest membership, so someone re-added after leaving appears once.
-    const current = "(committee.status = 'ACTIVE' AND mine.left_on IS NULL)";
-    const filter = query.data.scope === "current" ? current : `NOT ${current}`;
-    const mine = `
-      SELECT DISTINCT ON (member.committee_id) member.committee_id, member.role, member.section,
-             member.joined_on, member.left_on
-        FROM committee_members member
-       WHERE member.employee_id = $1
-       ORDER BY member.committee_id, member.left_on IS NULL DESC, member.joined_on DESC, member.id`;
+    const filter = query.data.scope === "current" ? MY_CURRENT : `NOT ${MY_CURRENT}`;
+    const mine = MY_LATEST_MEMBERSHIPS;
     const from = `
       FROM (${mine}) mine
       JOIN committees committee ON committee.id = mine.committee_id
@@ -1162,12 +1168,9 @@ export async function registerCommitteeRoutes(
       pool.query<{ currentTotal: number; historyTotal: number }>(
         // The same "one row per committee, latest membership" rule as the list, so the totals
         // here always equal the `total` of its two scopes.
-        `SELECT count(*) FILTER (WHERE committee.status = 'ACTIVE' AND mine.left_on IS NULL)::int AS "currentTotal",
-                count(*) FILTER (WHERE NOT (committee.status = 'ACTIVE' AND mine.left_on IS NULL))::int AS "historyTotal"
-           FROM (SELECT DISTINCT ON (member.committee_id) member.committee_id, member.left_on
-                   FROM committee_members member
-                  WHERE member.employee_id = $1
-                  ORDER BY member.committee_id, member.left_on IS NULL DESC, member.joined_on DESC, member.id) mine
+        `SELECT count(*) FILTER (WHERE ${MY_CURRENT})::int AS "currentTotal",
+                count(*) FILTER (WHERE NOT ${MY_CURRENT})::int AS "historyTotal"
+           FROM (${MY_LATEST_MEMBERSHIPS}) mine
            JOIN committees committee ON committee.id = mine.committee_id
           WHERE ${VISIBLE_TO_MEMBERS}`,
         [me.employeeId],

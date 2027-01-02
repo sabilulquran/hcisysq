@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommitteeDetailPanel } from "@/components/committees/CommitteeDetailPanel";
-import { ActivateForm, AutoCompleteNote } from "@/pages/AdminCommitteesPage";
+import { ActivateForm, AutoCompleteNote, PastPeriodWarning } from "@/pages/AdminCommitteesPage";
 import {
   committeeQuery,
   CommitteeRequestError,
@@ -161,9 +161,24 @@ describe("ORG-012 D-20/D-21: automatic completion and the member's own recap", (
   });
 
   it("HC reads when a running committee ends by itself and how to keep it running", () => {
-    const html = renderToStaticMarkup(<AutoCompleteNote endOn="2027-06-30" />);
+    const html = renderToStaticMarkup(<AutoCompleteNote endOn="2027-06-30" today="2027-06-30" />);
     expect(html).toContain("selesai otomatis sehari setelah 30 Juni 2027");
     expect(html).toContain("perpanjang tanggal selesai");
+    // Someone who may only read is not told to do what they cannot do.
+    const readOnly = renderToStaticMarkup(<AutoCompleteNote endOn="2027-06-30" today="2027-06-30" canExtend={false} />);
+    expect(readOnly).toContain("selesai otomatis sehari setelah 30 Juni 2027");
+    expect(readOnly).not.toContain("perpanjang");
+    // Once the date has passed there is nothing left to extend.
+    const late = renderToStaticMarkup(<AutoCompleteNote endOn="2027-06-30" today="2027-07-01" />);
+    expect(late).toContain("sudah lewat");
+    expect(late).not.toContain("perpanjang");
+  });
+
+  it("D-04/D-20: decreeing a committee whose period is over says the line-up becomes final", () => {
+    expect(renderToStaticMarkup(<PastPeriodWarning endOn="2027-06-30" today="2027-06-30" />)).toBe("");
+    const html = renderToStaticMarkup(<PastPeriodWarning endOn="2027-06-30" today="2027-07-01" />);
+    expect(html).toContain("Periode kepanitiaan ini sudah lewat (30 Juni 2027)");
+    expect(html).toContain("susunannya tidak dapat ditambah lagi");
   });
 
   it("the recap names the year, the count, and the roles that were held", () => {

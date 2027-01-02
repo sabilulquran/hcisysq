@@ -36,8 +36,8 @@ export function EmployeeAssetsPage() {
         <p className="sq-eyebrow mt-4 text-brand-primary-deep">Layanan Pegawai</p>
         <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Asset Saya</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Aset organisasi yang sedang menjadi tanggung jawab Anda, menurut catatan Aset SQ. Untuk menerima,
-          menolak, atau mengembalikan aset, buka Aset SQ.
+          Aset organisasi yang sedang menjadi tanggung jawab Anda, menurut catatan Aset SQ.
+          {holdings?.selfServiceUrl ? " Untuk menerima, menolak, atau mengembalikan aset, buka Aset SQ." : null}
         </p>
 
         {error ? (
@@ -58,10 +58,11 @@ export function EmployeeAssetsPage() {
 
 /** What Aset SQ said, separate from loading so every state is testable as markup. */
 export function AssetHoldingsView({ holdings }: { holdings: AssetHoldings }) {
-  const link = safeAssetLink(holdings.selfServiceUrl);
-  const openButton = (
+  // No link while the API withholds it (ASSET-001 §7.1): a button to a closed address helps nobody.
+  const linked = Boolean(holdings.selfServiceUrl);
+  const openButton = holdings.selfServiceUrl ? (
     <a
-      href={link}
+      href={safeAssetLink(holdings.selfServiceUrl)}
       target="_blank"
       rel="noopener noreferrer"
       className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground"
@@ -69,7 +70,7 @@ export function AssetHoldingsView({ holdings }: { holdings: AssetHoldings }) {
       Buka Aset SQ
       <ExternalLink className="h-4 w-4" aria-hidden="true" />
     </a>
-  );
+  ) : null;
 
   if (holdings.status !== "AVAILABLE") {
     return (
@@ -77,10 +78,10 @@ export function AssetHoldingsView({ holdings }: { holdings: AssetHoldings }) {
         <p className="font-bold text-brand-heading">Daftar aset belum dapat ditampilkan di HCIS</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {holdings.status === "NOT_CONFIGURED"
-            ? "Sambungan ke Aset SQ belum diaktifkan. Anda tetap dapat melihat aset Anda langsung di Aset SQ."
-            : "Aset SQ sedang tidak dapat dihubungi. Coba lagi nanti, atau buka Aset SQ langsung."}
+            ? `Sambungan ke Aset SQ belum diaktifkan.${linked ? " Anda tetap dapat melihat aset Anda langsung di Aset SQ." : ""}`
+            : `Aset SQ sedang tidak dapat dihubungi. Coba lagi nanti${linked ? ", atau buka Aset SQ langsung" : ""}.`}
         </p>
-        <div className="mt-4">{openButton}</div>
+        {openButton ? <div className="mt-4">{openButton}</div> : null}
       </div>
     );
   }
@@ -109,7 +110,7 @@ export function AssetHoldingsView({ holdings }: { holdings: AssetHoldings }) {
       {holdings.truncated ? (
         <div className="mt-4 flex items-start gap-2 rounded-2xl border border-warning-line bg-warning-soft p-4 text-sm text-warning-ink">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Sebagian aset tidak ditampilkan. Buka Aset SQ untuk daftar lengkap.</span>
+          <span>Sebagian aset tidak ditampilkan.{linked ? " Buka Aset SQ untuk daftar lengkap." : ""}</span>
         </div>
       ) : null}
 

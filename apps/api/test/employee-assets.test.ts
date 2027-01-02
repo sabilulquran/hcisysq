@@ -201,9 +201,15 @@ function fakePool(persona: Persona, options: { employeeMissing?: boolean } = {})
   return { query } as unknown as Pool;
 }
 
-async function buildApp(persona: Persona, reader: PersonCustodyReader | null, options: { employeeMissing?: boolean } = {}) {
+async function buildApp(
+  persona: Persona,
+  reader: PersonCustodyReader | null,
+  options: { employeeMissing?: boolean; linkEnabled?: boolean } = {},
+) {
   const app = Fastify();
-  await registerEmployeeAssetRoutes(app, fakePool(persona, options), config, { reader, auth: fakeAuth(persona) });
+  // The link switch is absent by default, as in production while Aset SQ is closed (§7.1).
+  const appConfig = options.linkEnabled ? { ...config, ASET_SQ_SELF_SERVICE_LINK_ENABLED: "1" as const } : config;
+  await registerEmployeeAssetRoutes(app, fakePool(persona, options), appConfig, { reader, auth: fakeAuth(persona) });
   return app;
 }
 
@@ -245,10 +251,26 @@ describe("GET /assets/me", () => {
   });
 
   it("says NOT_CONFIGURED, with the Aset SQ link, before the machine client exists", async () => {
-    const app = await buildApp("employee", null);
+    const app = await buildApp("employee", null, { linkEnabled: true });
     const response = await app.inject({ method: "GET", url: "/assets/me", headers: cookie });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ status: "NOT_CONFIGURED", selfServiceUrl: "https://aset.sabilulquran.or.id/my-assets" });
+  });
+
+  it("withholds the Aset SQ link in every state until the link switch is on", async () => {
+    const holding = () => readerReturning(async () => withoutPersonRef(custody())).reader;
+    const failing = () => readerReturning(async () => { throw new PersonCustodyUnavailableError("UNREACHABLE"); }).reader;
+    for (const [reader, status] of [[null, "NOT_CONFIGURED"], [failing(), "UNAVAILABLE"], [holding(), "AVAILABLE"]] as const) {
+      const closed = await (await buildApp("employee", reader)).inject({ method: "GET", url: "/assets/me", headers: cookie });
+      expect(closed.json(), status).toMatchObject({ status, selfServiceUrl: null });
+      const open = await (await buildApp("employee", reader, { linkEnabled: true }))
+        .inject({ method: "GET", url: "/assets/me", headers: cookie });
+      expect(open.json().selfServiceUrl, status).toBe("https://aset.sabilulquran.or.id/my-assets");
+    }
+    // The holdings themselves are the same either way: only the link is withheld.
+    const body = (await (await buildApp("employee", holding())).inject({ method: "GET", url: "/assets/me", headers: cookie })).json();
+    expect(body).toMatchObject({ clearance: "OUTSTANDING", counts: { outstanding: 1 } });
+    expect(body.assignments).toHaveLength(1);
   });
 
   it("answers UNAVAILABLE instead of an error when Aset SQ fails", async () => {
@@ -287,6 +309,10 @@ describe("GET /admin/employees/:employeeId/assets", () => {
     expect(response.statusCode).toBe(200);
     expect(read).toHaveBeenCalledWith(OTHER_ID);
     expect(response.json().status).toBe("AVAILABLE");
+    expect(response.json().selfServiceUrl).toBeNull();
+    const linked = await (await buildApp("hc", reader, { linkEnabled: true }))
+      .inject({ method: "GET", url: `/admin/employees/${OTHER_ID}/assets`, headers: cookie });
+    expect(linked.json().selfServiceUrl).toBe("https://aset.sabilulquran.or.id/my-assets");
   });
 });
 
@@ -334,6 +360,13 @@ describe("ASSET-001 configuration", () => {
   it("accepts the full set and an absent set", () => {
     expect(loadConfig({ ...oidcEnv, ...aset }).ASET_SQ_MACHINE_CLIENT_ID).toBe("hcis-aset-custody");
     expect(loadConfig(oidcEnv).ASET_SQ_MACHINE_CLIENT_ID).toBeUndefined();
+  });
+
+  it("keeps the Aset SQ link off unless it is switched on", () => {
+    expect(loadConfig({ ...oidcEnv, ...aset }).ASET_SQ_SELF_SERVICE_LINK_ENABLED).toBe("0");
+    expect(loadConfig({ ...oidcEnv, ...aset, ASET_SQ_SELF_SERVICE_LINK_ENABLED: "" }).ASET_SQ_SELF_SERVICE_LINK_ENABLED).toBe("0");
+    expect(loadConfig({ ...oidcEnv, ...aset, ASET_SQ_SELF_SERVICE_LINK_ENABLED: "1" }).ASET_SQ_SELF_SERVICE_LINK_ENABLED).toBe("1");
+    expect(() => loadConfig({ ...oidcEnv, ...aset, ASET_SQ_SELF_SERVICE_LINK_ENABLED: "true" })).toThrow();
   });
 
   it("refuses a partial set, local login, and a reused client", () => {

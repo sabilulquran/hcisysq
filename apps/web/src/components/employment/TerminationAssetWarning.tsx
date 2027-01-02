@@ -66,15 +66,20 @@ export function TerminationAssetNotice({ holdings, failed }: { holdings: AssetHo
         {tags.join(", ")}{more > 0 ? `, dan ${more} lainnya` : ""}
       </p>
       <p className="mt-2 pl-6 text-xs">
-        Pemberhentian tetap bisa dicatat. Pastikan aset dikembalikan dan dicatat di Aset SQ.{" "}
-        <a
-          href={safeAssetLink(holdings.selfServiceUrl.replace(/\/my-assets\/?$/, "/"))}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 font-bold underline"
-        >
-          Buka Aset SQ<ExternalLink className="h-3 w-3" aria-hidden="true" />
-        </a>
+        Pemberhentian tetap bisa dicatat. Pastikan aset dikembalikan dan dicatat di Aset SQ.
+        {holdings.selfServiceUrl ? (
+          <>
+            {" "}
+            <a
+              href={safeAssetLink(holdings.selfServiceUrl.replace(/\/my-assets\/?$/, "/"))}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-bold underline"
+            >
+              Buka Aset SQ<ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+          </>
+        ) : null}
       </p>
     </div>
   );

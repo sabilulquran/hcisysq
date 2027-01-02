@@ -21,6 +21,16 @@ export type AssetHoldings =
   | { status: "NOT_CONFIGURED" | "UNAVAILABLE"; selfServiceUrl: string }
   | ({ status: "AVAILABLE" } & PersonCustody);
 
+/** What the routes answer: the same holdings, with the link withheld while Aset SQ is closed (§7.1). */
+export type AssetHoldingsResponse =
+  | { status: "NOT_CONFIGURED" | "UNAVAILABLE"; selfServiceUrl: string | null }
+  | ({ status: "AVAILABLE" } & Omit<PersonCustody, "selfServiceUrl"> & { selfServiceUrl: string | null });
+
+/** §7.1: a link to an address employees cannot open yet is not offered; the data is unchanged. */
+export function applySelfServiceLinkSwitch(holdings: AssetHoldings, linkEnabled: boolean): AssetHoldingsResponse {
+  return linkEnabled ? holdings : { ...holdings, selfServiceUrl: null };
+}
+
 const employeeParams = z.object({ employeeId: z.string().uuid() });
 
 function send(reply: FastifyReply, status: number, body: unknown) {
@@ -82,6 +92,9 @@ export async function registerEmployeeAssetRoutes(
   );
   const reader = dependencies.reader !== undefined ? dependencies.reader : createPersonCustodyReader(config);
   const fallbackUrl = config.ASET_SQ_SELF_SERVICE_URL ?? DEFAULT_ASET_SQ_SELF_SERVICE_URL;
+  const linkEnabled = config.ASET_SQ_SELF_SERVICE_LINK_ENABLED === "1";
+  const holdingsFor = async (employeeId: string, log: FastifyRequest["log"]) =>
+    applySelfServiceLinkSwitch(await loadAssetHoldings(reader, employeeId, fallbackUrl, log), linkEnabled);
 
   async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<AuthPrincipal | null> {
     const session = await auth.getSession(readCookie(request.headers.cookie, AUTH_COOKIE_NAME));
@@ -115,7 +128,7 @@ export async function registerEmployeeAssetRoutes(
     if (!employeeId) {
       return send(reply, 404, { code: "EMPLOYEE_NOT_LINKED", message: "Akun ini tidak tertaut ke data pegawai." });
     }
-    return send(reply, 200, await loadAssetHoldings(reader, employeeId, fallbackUrl, request.log));
+    return send(reply, 200, await holdingsFor(employeeId, request.log));
   });
 
   /** §5: the Termination warning, for whoever may record a termination. */
@@ -135,6 +148,6 @@ export async function registerEmployeeAssetRoutes(
     const employeeId = employee.rows[0]?.id;
     if (!employeeId) return send(reply, 404, { code: "EMPLOYEE_NOT_FOUND", message: "Pegawai tidak ditemukan." });
     // The stored id, not the request's spelling: Aset SQ matches lowercase person refs exactly.
-    return send(reply, 200, await loadAssetHoldings(reader, employeeId, fallbackUrl, request.log));
+    return send(reply, 200, await holdingsFor(employeeId, request.log));
   });
 }

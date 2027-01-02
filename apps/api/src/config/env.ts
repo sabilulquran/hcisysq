@@ -162,6 +162,9 @@ const envSchema = z
       (value) => value === "" ? undefined : value,
       z.string().url().refine((value) => ["https:", "http:"].includes(new URL(value).protocol)).optional(),
     ),
+    // ASSET-001 §7.1: whether HCIS shows links that leave for Aset SQ. Off until Aset SQ's public
+    // address is open to employees; the custody read itself does not depend on it.
+    ASET_SQ_SELF_SERVICE_LINK_ENABLED: z.preprocess((value) => value === "" ? undefined : value, z.enum(["0", "1"]).default("0")),
     // REWARD-001 §12: the Al-Qur'an monthly scoreboard (SQ Hub QURAN-001 §11.3), read with a dedicated
     // machine client. All three or none; absent means "sumber belum tersedia" and the manual CSV path.
     QURAN_SCOREBOARD_URL: z.preprocess(

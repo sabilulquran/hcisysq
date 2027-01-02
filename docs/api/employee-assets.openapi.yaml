@@ -13,7 +13,7 @@ paths:
       summary: Assets the signed-in employee currently holds
       description: >-
         The employee comes from the session; no employee id is accepted. Aset SQ
-        failures answer 200 with status UNAVAILABLE so the screen can still link to Aset SQ.
+        failures answer 200 with status UNAVAILABLE so the screen can still say so (and link to Aset SQ when the link is enabled).
       responses:
         '200':
           description: Holdings, or why they could not be read
@@ -55,7 +55,7 @@ components:
               type: string
               enum: [NOT_CONFIGURED, UNAVAILABLE]
               description: NOT_CONFIGURED before the machine client exists; UNAVAILABLE when Aset SQ failed.
-            selfServiceUrl: { type: string, format: uri }
+            selfServiceUrl: { $ref: '#/components/schemas/SelfServiceUrl' }
         - type: object
           additionalProperties: false
           required: [status, generatedAt, clearance, counts, assignments, truncated, selfServiceUrl]
@@ -80,7 +80,13 @@ components:
             truncated:
               type: boolean
               description: True when Aset SQ cut the list at 200; counts stay complete.
-            selfServiceUrl: { type: string, format: uri }
+            selfServiceUrl: { $ref: '#/components/schemas/SelfServiceUrl' }
+    SelfServiceUrl:
+      type: [string, 'null']
+      format: uri
+      description: >-
+        Link to Aset SQ for the employee. Null while ASET_SQ_SELF_SERVICE_LINK_ENABLED is not 1
+        (Aset SQ's public address is closed to employees); the screens then show no link.
     AssetAssignment:
       type: object
       additionalProperties: false

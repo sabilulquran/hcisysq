@@ -76,6 +76,28 @@ describe("Asset Saya view", () => {
     expect(down).toContain("Aset SQ sedang tidak dapat dihubungi");
   });
 
+  it("shows no link and does not send the employee to Aset SQ while the link is withheld", () => {
+    for (const holdings of [
+      available({ selfServiceUrl: null, truncated: true, assignments: [] }),
+      available({ selfServiceUrl: null, clearance: "CLEAR", counts: { outstanding: 0, pendingAcceptance: 0, overdue: 0 }, assignments: [] }),
+      { status: "NOT_CONFIGURED", selfServiceUrl: null },
+      { status: "UNAVAILABLE", selfServiceUrl: null },
+    ] satisfies AssetHoldings[]) {
+      const html = renderToStaticMarkup(<AssetHoldingsView holdings={holdings} />);
+      expect(html, holdings.status).not.toContain("<a ");
+      expect(html, holdings.status).not.toContain("Buka Aset SQ");
+      expect(html, holdings.status).not.toContain("buka Aset SQ");
+      expect(html, holdings.status).not.toContain("langsung di Aset SQ");
+    }
+    // What the screen still says, so hiding the link does not hide the facts.
+    expect(renderToStaticMarkup(<AssetHoldingsView holdings={available({ selfServiceUrl: null })} />))
+      .toContain("Anda memegang 2 aset");
+    expect(renderToStaticMarkup(<AssetHoldingsView holdings={{ status: "UNAVAILABLE", selfServiceUrl: null }} />))
+      .toContain("Aset SQ sedang tidak dapat dihubungi. Coba lagi nanti.");
+    expect(renderToStaticMarkup(<AssetHoldingsView holdings={{ status: "NOT_CONFIGURED", selfServiceUrl: null }} />))
+      .toContain("Sambungan ke Aset SQ belum diaktifkan.");
+  });
+
   it("is an available service now", () => {
     expect(getEmployeeService("assets")).toMatchObject({ stage: "available", href: "/app/services/assets" });
   });
@@ -89,6 +111,14 @@ describe("Termination asset notice", () => {
     expect(html).toContain("SQ-LTP-0012, SQ-PRJ-0003");
     expect(html).toContain("Pemberhentian tetap bisa dicatat");
     expect(html).toContain('href="https://aset.example.test/"');
+  });
+
+  it("still warns, without a link, while the Aset SQ link is withheld", () => {
+    const html = renderToStaticMarkup(<TerminationAssetNotice holdings={available({ selfServiceUrl: null })} failed={false} />);
+    expect(html).toContain("masih memegang 2 aset organisasi di Aset SQ");
+    expect(html).toContain("Pastikan aset dikembalikan dan dicatat di Aset SQ.");
+    expect(html).not.toContain("<a ");
+    expect(html).not.toContain("Buka Aset SQ");
   });
 
   it("names how many more there are beyond the visible tags", () => {

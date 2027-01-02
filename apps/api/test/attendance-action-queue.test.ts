@@ -79,14 +79,25 @@ describe("ATT-011-3 routes", () => {
     }
     if (sql.includes("FROM employees employee LEFT JOIN")) return { rows: [{ id: EMPLOYEE, employeeNumber: "SYN-1", fullName: "Pegawai Sintetis", unitName: "SD" }] };
     if (sql.includes("SELECT 1 FROM employees WHERE id = $1")) return { rows: values?.[0] === EMPLOYEE ? [{ known: 1 }] : [] };
+    // ATT-011 §10.2a: the default schedule pattern of the day, present only when a test asks for it.
+    if (scheduledDay && sql.includes("FROM attendance_schedule_assignments assignment")) {
+      return { rows: [{
+        scheduleTemplateId: "00000000-0000-4000-8000-000000024101", scheduleVersionId: "00000000-0000-4000-8000-000000024102",
+        rosterId: null, isOff: false, startTime: "07:00:00", endTime: "16:00:00", endDayOffset: 0,
+        lateGraceMinutes: 0, earlyLeaveToleranceMinutes: 0, workLocationId: null, locationName: null,
+        latitude: null, longitude: null, radiusMeters: null, firstBlockWeight: null, extraBlocks: [],
+      }] };
+    }
     return { rows: [] };
   });
+  let scheduledDay = false;
   const clientQuery = vi.fn(async () => ({ rows: [] }));
   const connect = vi.fn(async () => ({ query: clientQuery, release: vi.fn() }));
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-26T10:00:00+07:00"));
+    scheduledDay = false;
     query.mockClear();
     clientQuery.mockClear();
     connect.mockClear();
@@ -143,6 +154,12 @@ describe("ATT-011-3 routes", () => {
 
   it("asks the employee for a clarification within the window and audits it", async () => {
     granted.permissions = ["attendance.records.manage"];
+    // ATT-011 §10.2a: a day off or a date without a schedule cannot be clarified, so nothing is sent.
+    const dayOff = await call("POST", `/admin/attendance/daily/${EMPLOYEE}/2026-10-20/request-clarification`);
+    expect(dayOff.statusCode, dayOff.body).toBe(422);
+    expect(dayOff.json().code).toBe("CLARIFICATION_DAY_OFF");
+    expect(connect).not.toHaveBeenCalled();
+    scheduledDay = true;
     const response = await call("POST", `/admin/attendance/daily/${EMPLOYEE}/2026-10-20/request-clarification`);
     expect(response.statusCode, response.body).toBe(200);
     const sqls = clientQuery.mock.calls.map(([sql]) => String(sql));

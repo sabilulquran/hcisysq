@@ -453,11 +453,43 @@ describe.skipIf(!allowed)("EMP-005 S2B §8.7: attendance self-service refuses a 
     return app.inject({ method: "POST", url, headers: { cookie }, payload });
   }
 
+  /** A seven-day schedule pattern for the session's employee, and today as a working day. */
+  async function scheduleToday() {
+    const account = await client.query<{ id: string }>("SELECT id FROM accounts WHERE employee_id = $1", [employeeId]);
+    const accountId = account.rows[0]!.id;
+    const templateId = randomUUID();
+    await client.query(
+      `INSERT INTO attendance_schedule_templates (id, name, start_time, end_time, created_by_account_id)
+       VALUES ($1, 'Synthetic Clarification Shift', '07:00', '16:00', $2)`,
+      [templateId, accountId],
+    );
+    await client.query(
+      `INSERT INTO attendance_schedule_versions (id, schedule_template_id, version, name, start_time, end_time, end_day_offset, effective_from, created_by_account_id)
+       VALUES ($1, $2, 1, 'Synthetic Clarification Shift', '07:00', '16:00', 0, '2000-01-01T00:00:00Z', $3)`,
+      [randomUUID(), templateId, accountId],
+    );
+    await client.query(
+      `INSERT INTO attendance_schedule_assignments (id, employee_id, schedule_template_id, weekday_mask, effective_from, created_by_account_id)
+       VALUES ($1, $2, $3, 127, '2020-01-06', $4)`,
+      [randomUUID(), employeeId, templateId, accountId],
+    );
+    await setCalendar(true);
+  }
+
+  async function setCalendar(isWorkingDay: boolean) {
+    await client.query(
+      `INSERT INTO leave_calendar_exceptions (calendar_date, is_working_day, label) VALUES ($1::date, $2, 'Synthetic')
+       ON CONFLICT (calendar_date) DO UPDATE SET is_working_day = EXCLUDED.is_working_day`,
+      [jakartaToday(), isWorkingDay],
+    );
+  }
+
   it("klarifikasi kehadiran: dicatat untuk pegawai MANAGED, ditolak setelah ditandai", async () => {
     const body = {
       workDate: jakartaToday(), kind: "machine_issue", mode: "justification",
       reason: "Mesin absen tidak membaca sidik jari.",
     };
+    await scheduleToday();
     const managed = await post("/attendance/clarifications", body);
     expect(managed.statusCode, managed.body).toBe(201);
 
@@ -465,6 +497,30 @@ describe.skipIf(!allowed)("EMP-005 S2B §8.7: attendance self-service refuses a 
     const refused = await post("/attendance/clarifications", body);
     expect(refused.statusCode, refused.body).toBe(409);
     expect(refused.json().code).toBe(OUTSIDE_HCIS_CODE);
+  });
+
+  // ATT-011 §10.2a (owner decision 2027-01-02): any scheduled working day in the window may be
+  // clarified; a date without a schedule and a calendar holiday may not, and nothing is written.
+  it("klarifikasi kehadiran: tanggal tanpa jadwal dan hari libur ditolak, hari kerja berjadwal diterima", async () => {
+    const body = {
+      workDate: jakartaToday(), kind: "machine_issue", mode: "justification",
+      reason: "Mesin absen tidak membaca sidik jari.",
+    };
+    const unscheduled = await post("/attendance/clarifications", body);
+    expect(unscheduled.statusCode, unscheduled.body).toBe(422);
+    expect(unscheduled.json().code).toBe("CLARIFICATION_DAY_OFF");
+
+    await scheduleToday();
+    await setCalendar(false);
+    const holiday = await post("/attendance/clarifications", body);
+    expect(holiday.statusCode, holiday.body).toBe(422);
+    expect(holiday.json().code).toBe("CLARIFICATION_DAY_OFF");
+    const written = await client.query("SELECT count(*)::int AS n FROM attendance_clarifications WHERE employee_id = $1", [employeeId]);
+    expect(written.rows[0].n).toBe(0);
+
+    await setCalendar(true);
+    const workday = await post("/attendance/clarifications", body);
+    expect(workday.statusCode, workday.body).toBe(201);
   });
 
   it("lembur: pengajuan sendiri ditolak setelah ditandai", async () => {

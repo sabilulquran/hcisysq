@@ -12,6 +12,11 @@
  * Maka hanya satu aturan yang tersisa di sini, `clarificationWindowOpen`, dan kedua layar
  * memakainya. Penyaringan menurut status dihapus: jam yang salah pada hari berstatus "Hadir" pun
  * sah diklarifikasi, dan server memang menerimanya.
+ *
+ * ATT-011 §10.2a (keputusan owner 2027-01-02): server kini juga menolak hari libur dan tanggal
+ * tanpa jadwal kerja (`CLARIFICATION_DAY_OFF`). Layar membaca keadaan jadwal yang dikirim server
+ * untuk tanggal itu lewat `clarificationDayOpen` supaya tidak menawarkan tombol yang pasti ditolak;
+ * aturannya sendiri tetap milik server.
  */
 
 /** Sama dengan `CLARIFICATION_LOOKBACK_DAYS` di API. */
@@ -53,6 +58,14 @@ export function resolveClarificationDate(raw: string | null, today: string): str
 /** Aturan sebenarnya: hari ini sampai 7 hari ke belakang, persis seperti yang server terima. */
 export function clarificationWindowOpen(workDate: string, today: string): boolean {
   return workDate <= today && workDate >= shiftDays(today, -CLARIFICATION_LOOKBACK_DAYS);
+}
+
+/**
+ * Hari libur atau tanggal tanpa jadwal (`off`) tidak dapat diklarifikasi. Keadaan yang belum
+ * diketahui layar (`undefined`) dibiarkan terbuka: server yang memutuskan saat formulir dikirim.
+ */
+export function clarificationDayOpen(scheduleState: "scheduled" | "off" | "configuration_error" | undefined): boolean {
+  return scheduleState !== "off";
 }
 
 /** Tautan yang membuka formulir klarifikasi satu tanggal di satu-satunya pintu masuknya. */

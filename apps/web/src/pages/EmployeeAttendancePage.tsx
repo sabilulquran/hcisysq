@@ -10,7 +10,7 @@ import { PaginationBar } from "@/components/PaginationBar";
 import { AppShell } from "@/layouts/AppShell";
 import { OvertimeWarnings } from "@/components/attendance/OvertimeWarnings";
 import { clarificationKindLabel, clarificationModeLabel, requestStatusLabel } from "@/lib/attendanceLabels";
-import { CLARIFICATION_LOOKBACK_DAYS, clarificationWindowOpen, resolveClarificationDate } from "@/lib/attendanceClarification";
+import { CLARIFICATION_LOOKBACK_DAYS, clarificationDayOpen, clarificationWindowOpen, resolveClarificationDate } from "@/lib/attendanceClarification";
 import { clockLocationView } from "@/lib/clockAction";
 import { helpTopicHref } from "@/lib/help";
 import {
@@ -257,7 +257,11 @@ export function EmployeeAttendancePage() {
    */
   const clarifyDate=resolveClarificationDate(clarifyParam,today);
   const clarifyRow=clarifyDate?history.find(item=>item.workDate===clarifyDate)??null:null;
-  const clarifiable=clarifyDate!==null&&clarificationWindowOpen(clarifyDate,today);
+  // ATT-011 §10.2a: hari libur dan tanggal tanpa jadwal ditutup. Keadaan jadwalnya dibaca dari
+  // Riwayat 30 hari yang dikirim server; tanggal yang tidak ada di sana diputuskan server saat kirim.
+  const dayOpen=(workDate:string)=>clarificationDayOpen(history.find(item=>item.workDate===workDate)?.schedule.state);
+  const clarifyInWindow=clarifyDate!==null&&clarificationWindowOpen(clarifyDate,today);
+  const clarifiable=clarifyDate!==null&&clarifyInWindow&&dayOpen(clarifyDate);
 
   const user=useMemo(()=>({name:snapshot?.employee.fullName??"Pegawai",initials:initials(snapshot?.employee.fullName??"P"),position:"Pegawai",unit:"Yayasan Sabilul Qur'an"}),[snapshot?.employee.fullName]);
   const currentStatus=snapshot?.result?.status ?? snapshot?.schedule.state;
@@ -450,7 +454,8 @@ export function EmployeeAttendancePage() {
             <section id="clarifications" className="scroll-mt-28 rounded-2xl border border-border/80 bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-center gap-2"><ClipboardCheck className="h-5 w-5 text-brand-primary-deep"/><div><h2 className="font-semibold text-brand-heading">Klarifikasi</h2><p className="text-xs text-muted-foreground">Untuk hari sebelumnya, buka harinya di Riwayat ({CLARIFICATION_LOOKBACK_DAYS} hari ke belakang).</p></div></div>
-                <button type="button" onClick={()=>showClarification(today)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border px-4 text-xs font-semibold text-brand-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Plus className="h-4 w-4" aria-hidden="true"/>Ajukan untuk hari ini</button>
+                {dayOpen(today)?<button type="button" onClick={()=>showClarification(today)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border px-4 text-xs font-semibold text-brand-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Plus className="h-4 w-4" aria-hidden="true"/>Ajukan untuk hari ini</button>
+                  :<p className="text-xs text-muted-foreground">Hari ini libur atau tidak berjadwal, jadi tidak ada yang perlu diklarifikasi.</p>}
               </div>
               <div className="mt-3 space-y-2">
                 {clarifications.slice(0,10).map(item=><div key={item.id} className="flex items-start justify-between gap-3 rounded-xl bg-surface p-3 text-xs">
@@ -467,10 +472,10 @@ export function EmployeeAttendancePage() {
       {transactionDate?<DetailDialog title={formatDate(transactionDate)} description="Setiap scan yang diterima, apa adanya. Ini bukan hasil kehadiran." onClose={closeTransactions}>
         <MyTransactionList items={(transactions?.items??[]).filter(entry=>entry.workDate===transactionDate)} refreshing={refreshingTransactions} generatedAt={transactions?.generatedAt??null} error={transactionsError} onRefresh={()=>void loadTransactions()}/>
         <TransactionResultNote row={history.find(entry=>entry.workDate===transactionDate)??null} day={dayFor(transactionDate)}/>
-        {/* ATT-006-UX3: ditawarkan untuk setiap hari di dalam jendela, bukan hanya hari yang
+        {/* ATT-006-UX3: ditawarkan untuk setiap hari kerja di dalam jendela, bukan hanya hari yang
             berstatus terlambat/belum lengkap/tidak hadir — jam yang salah pada hari "Hadir" pun
-            sah diklarifikasi, dan server memang menerimanya. */}
-        {clarificationWindowOpen(transactionDate,today)?
+            sah diklarifikasi. ATT-011 §10.2a: hari libur dan tanggal tanpa jadwal tidak ditawarkan. */}
+        {clarificationWindowOpen(transactionDate,today)&&dayOpen(transactionDate)?
           <button type="button" onClick={()=>{closeTransactions();showClarification(transactionDate);}} className="mt-4 inline-flex min-h-10 items-center rounded-xl border px-4 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Ajukan klarifikasi</button>
           :null}
       </DetailDialog>:null}
@@ -480,6 +485,7 @@ export function EmployeeAttendancePage() {
         {clarifiable?<ClarificationForm key={clarifyDate} workDate={clarifyDate} defaultKind={kindFor(clarifyRow?.result?.status)}
           onError={(message)=>{setNotice(null);setError(message);}} onCancel={closeClarification}
           onSubmitted={async(message)=>{closeClarification();setError(null);setNotice(message);await load();}}/>
+          :clarifyInWindow?<p className="text-sm text-muted-foreground">Tanggal ini hari libur atau tidak ada jadwal kerja Anda, jadi tidak ada yang perlu diklarifikasi. Bila jadwalnya keliru, hubungi Human Capital.</p>
           :<p className="text-sm text-muted-foreground">Tanggal ini di luar jendela klarifikasi: hanya hari ini dan {CLARIFICATION_LOOKBACK_DAYS} hari sebelumnya yang dapat diajukan.</p>}
       </DetailDialog>:null}
     </>:null}

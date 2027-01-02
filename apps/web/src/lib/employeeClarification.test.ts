@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CLARIFICATION_TODAY_PARAM,
+  clarificationDayOpen,
   clarificationHref,
   clarificationWindowOpen,
   resolveClarificationDate,
@@ -46,6 +47,15 @@ describe("ATT-006-UX3 clarification window", () => {
     expect(resolveClarificationDate("2026-00-10", "2026-12-04")).toBeNull();
     // A real leap day still passes.
     expect(resolveClarificationDate("2028-02-29", "2028-03-01")).toBe("2028-02-29");
+  });
+
+  // ATT-011 §10.2a (keputusan owner 2027-01-02): hari libur dan tanggal tanpa jadwal ditutup;
+  // hari kerja berstatus apa pun, jadwal bermasalah, dan keadaan yang belum dimuat tetap terbuka.
+  it("closes a day off and leaves every other schedule state to the server", () => {
+    expect(clarificationDayOpen("off")).toBe(false);
+    expect(clarificationDayOpen("scheduled")).toBe(true);
+    expect(clarificationDayOpen("configuration_error")).toBe(true);
+    expect(clarificationDayOpen(undefined)).toBe(true);
   });
 
   it("points every entry at the one clarification screen", () => {

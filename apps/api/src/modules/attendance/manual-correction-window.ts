@@ -50,3 +50,15 @@ export function clarificationDateAllowed(workDate: string, now = new Date()): bo
   oldest.setUTCDate(oldest.getUTCDate() - CLARIFICATION_LOOKBACK_DAYS);
   return workDate <= today && workDate >= oldest.toISOString().slice(0, 10);
 }
+
+// ATT-011 §10.2a (owner decision 2027-01-02, option B of HCIS-AUDIT-001 §6): inside the date window an
+// employee may clarify any scheduled working day, whatever its result status — a day that reads
+// "Hadir" can still carry a wrong hour. A day off (calendar holiday, roster day off, or a date no
+// schedule covers) stays closed: there is nothing to clarify there. A schedule that is broken
+// (`configuration_error`) is Human Capital's to fix and does not close the employee's way in.
+export function clarificationDayOpen(scheduleState: "scheduled" | "off" | "configuration_error"): boolean {
+  return scheduleState !== "off";
+}
+
+export const CLARIFICATION_DAY_OFF_MESSAGE =
+  "Klarifikasi hanya untuk hari kerja berjadwal. Tanggal ini hari libur atau tidak ada jadwal kerja Anda.";

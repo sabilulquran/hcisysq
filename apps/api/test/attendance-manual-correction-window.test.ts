@@ -4,9 +4,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiConfig } from "../src/config/env.js";
 import type { AdminPermission } from "../src/modules/auth/permissions.js";
-import { clarificationDateAllowed, manualCorrectionWindowError } from "../src/modules/attendance/manual-correction-window.js";
+import { clarificationDateAllowed, clarificationDayOpen, manualCorrectionWindowError } from "../src/modules/attendance/manual-correction-window.js";
 
 // Koreksi HC: corrected times must belong to the selected work date. Synthetic identifiers only.
+
+// ATT-011 §10.2a (owner decision 2027-01-02): the result status never closes a clarification, a day
+// off does. A broken schedule is Human Capital's to fix and leaves the employee's way in open.
+describe("ATT-011 §10.2a clarification day rule", () => {
+  it("opens scheduled days and broken schedules, closes days off", () => {
+    expect(clarificationDayOpen("scheduled")).toBe(true);
+    expect(clarificationDayOpen("configuration_error")).toBe(true);
+    expect(clarificationDayOpen("off")).toBe(false);
+  });
+});
 
 describe("Koreksi HC work-date window", () => {
   const check = (checkInAt: string | null, checkOutAt: string | null, workDate = "2026-10-20") =>

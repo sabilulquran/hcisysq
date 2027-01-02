@@ -5,7 +5,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { canAccessAdminPath } from "@/lib/authorization";
-import { getEmployeeService } from "@/lib/employeeServices";
+import { employeeServices, getEmployeeService } from "@/lib/employeeServices";
+import {
+  employeeServiceStatusLabel,
+  isEmployeeServiceShown,
+  unansweredEmployeeServices,
+  type EmployeeServiceAnswer,
+  type EmployeeServiceStatus,
+} from "@/lib/employeeServiceStatus";
 import {
   monthLabel,
   previousMonth,
@@ -18,7 +25,7 @@ import {
 } from "@/lib/rewards";
 import { QURAN_APP_URL } from "@/lib/sqCore";
 import { RoundDetailView, SourceBanner } from "@/pages/AdminRewardsPage";
-import { MyAwardsList, QuranLinkCard, RecipientsList } from "@/pages/EmployeeRewardsPage";
+import { MyAwardsList, QuranLinkCard, RecipientsList, RewardsNotOpen } from "@/pages/EmployeeRewardsPage";
 import { CertificateCheckView } from "@/pages/PublicRewardVerifyPage";
 import type { AuthSession } from "@/types/hcis";
 
@@ -144,6 +151,64 @@ describe("REWARD-001 employee screens", () => {
     expect(QURAN_APP_URL).toBe("https://quran.sabilulquran.or.id");
     expect(getEmployeeService("quran")?.href).toBe(QURAN_APP_URL);
     expect(getEmployeeService("rewards")?.href).toBe("/app/rewards");
+  });
+
+  it("the Al-Qur'an texts promise only what the application has today", () => {
+    const card = getEmployeeService("quran")?.description ?? "";
+    expect(card).toContain("mushaf");
+    expect(card).toContain("murattal");
+    expect(card).not.toMatch(/menandai|papan skor/);
+    expect(renderToStaticMarkup(<QuranLinkCard />)).not.toMatch(/menandai|papan skor/);
+  });
+});
+
+describe("REWARD-001 R-20 Penghargaan hidden from employees until the scoreboard is ready", () => {
+  const shownKeys = (answer: EmployeeServiceAnswer) =>
+    employeeServices.filter((service) => isEmployeeServiceShown(service, answer)).map((service) => service.key);
+  const status = (state: EmployeeServiceStatus["state"], code: string, message: string): EmployeeServiceStatus => ({
+    key: "rewards", state, code, message, requirement: "Operator menyambungkan HCIS ke aplikasi Al-Qur'an.",
+  });
+  const hidden: EmployeeServiceAnswer = {
+    answered: true,
+    statuses: { rewards: status("HIDDEN", "REWARD_NOT_OPEN_YET", "Penghargaan belum dibuka. Menu ini muncul setelah papan skor tilawah siap.") },
+  };
+
+  it("does not draw the card while the server says HIDDEN, and keeps every other card", () => {
+    const keys = shownKeys(hidden);
+    expect(keys).not.toContain("rewards");
+    expect(keys).toContain("quran");
+    expect(keys).toHaveLength(employeeServices.length - 1);
+  });
+
+  it("does not draw the card before the server answers or when the request fails", () => {
+    const keys = shownKeys(unansweredEmployeeServices);
+    expect(keys).not.toContain("rewards");
+    // Kegagalan permintaan tidak menyembunyikan layanan lain.
+    expect(keys).toHaveLength(employeeServices.length - 1);
+  });
+
+  it("draws the card again as soon as the server stops saying HIDDEN, with no change in the web", () => {
+    // Papan skor tersambung: server tidak menyebut layanannya sama sekali.
+    expect(shownKeys({ answered: true, statuses: {} })).toContain("rewards");
+    // Penghargaan terbit tanpa sumber tersambung: terbuka sebagian.
+    const limited: EmployeeServiceAnswer = {
+      answered: true,
+      statuses: { rewards: status("LIMITED", "REWARD_SCOREBOARD_NOT_CONFIGURED", "Papan skor tilawah bulanan belum tersambung.") },
+    };
+    expect(shownKeys(limited)).toContain("rewards");
+    expect(employeeServiceStatusLabel(limited.statuses.rewards)).toBe("Sebagian dibuka");
+    expect(employeeServiceStatusLabel(hidden.statuses.rewards)).toBe("Belum dibuka");
+  });
+
+  it("opening /app/rewards directly says honestly that it is not open, in the server's words", () => {
+    const html = renderToStaticMarkup(<RewardsNotOpen answer={hidden} />);
+    expect(html).toContain("Penghargaan belum dibuka");
+    expect(html).toContain("Menu ini muncul setelah papan skor tilawah siap.");
+    expect(html).toContain('href="/app/services"');
+    expect(html).toContain(`href="${QURAN_APP_URL}"`);
+    expect(html).not.toMatch(/Riwayat saya|Belum ada penerima/);
+    // Tanpa jawaban server, halaman tidak menebak terbuka dan tidak mengarang alasannya.
+    expect(renderToStaticMarkup(<RewardsNotOpen answer={unansweredEmployeeServices} />)).toContain("belum dapat dibuka saat ini");
   });
 
   it("the public certificate check shows validity, name, category and month only", () => {

@@ -2,12 +2,17 @@
 // certificate, and the way into the Al-Qur'an application. Spec: docs/domain/rewards.md §9.
 // Reading data stays in the Al-Qur'an application; HCIS only links to it.
 
-import { Award as AwardIcon, BookOpen, Download, ExternalLink, Loader2 } from "lucide-react";
+import { ArrowLeft, Award as AwardIcon, BookOpen, Download, ExternalLink, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { PaginationBar } from "@/components/PaginationBar";
 import { AppShell } from "@/layouts/AppShell";
 import { employeeShellUser } from "@/lib/employeeIdentity";
+import {
+  isEmployeeServiceShown,
+  readEmployeeServices,
+  type EmployeeServiceAnswer,
+} from "@/lib/employeeServiceStatus";
 import { getEmployeeLeaveSummary, type EmployeeLeaveSummary } from "@/lib/employeeLeave";
 import {
   certificateHref,
@@ -26,7 +31,7 @@ export function QuranLinkCard() {
         <BookOpen className="mt-0.5 h-5 w-5 text-brand-primary" aria-hidden="true" />
         <div>
           <p className="font-bold text-brand-heading">Baca Al-Qur&apos;an</p>
-          <p className="text-sm text-muted-foreground">Membaca, menandai bacaan, dan papan skor ada di aplikasi Al-Qur&apos;an.</p>
+          <p className="text-sm text-muted-foreground">Mushaf, terjemah, dan murattal ada di aplikasi Al-Qur&apos;an.</p>
         </div>
       </div>
       <a href={QURAN_APP_URL} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-bold text-brand-foreground">
@@ -86,8 +91,57 @@ export function RecipientsList({ items }: { items: Recipient[] }) {
   );
 }
 
+/** REWARD-001 R-20: kartu di katalog bertanda `awaitsServer`; halaman ini memakai aturan yang sama. */
+const REWARDS_SERVICE = { key: "rewards", awaitsServer: true } as const;
+
+/**
+ * REWARD-001 R-20: yang tampil bila `/app/rewards` dibuka langsung selama Penghargaan disembunyikan.
+ * Kalimatnya dari server; tanpa jawaban server, halaman ini tidak menebak bahwa layanannya terbuka.
+ */
+export function RewardsNotOpen({ answer }: { answer: EmployeeServiceAnswer }) {
+  const message = answer.statuses.rewards?.message
+    ?? "Penghargaan belum dapat dibuka saat ini. Coba lagi beberapa saat lagi.";
+  return (
+    <section className="mx-auto max-w-2xl">
+      <a href="/app/services" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground">
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />Semua layanan
+      </a>
+      <div className="mt-3 rounded-3xl border border-border/75 bg-surface-raised p-6 shadow-[var(--shadow-soft)] sm:p-8">
+        <AwardIcon className="h-8 w-8 text-brand-primary-deep" aria-hidden="true" />
+        <h1 className="mt-4 text-2xl font-bold text-brand-heading">Penghargaan belum dibuka</h1>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">{message}</p>
+      </div>
+      <QuranLinkCard />
+    </section>
+  );
+}
+
 export function EmployeeRewardsPage() {
   const [employee, setEmployee] = useState<EmployeeLeaveSummary["employee"] | null>(null);
+  const [answer, setAnswer] = useState<EmployeeServiceAnswer | null>(null);
+  const user = useMemo(() => employeeShellUser(employee), [employee]);
+
+  useEffect(() => {
+    void getEmployeeLeaveSummary().then((summary) => setEmployee(summary.employee)).catch(() => setEmployee(null));
+  }, []);
+  useEffect(() => {
+    let mounted = true;
+    void readEmployeeServices().then((result) => { if (mounted) setAnswer(result); });
+    return () => { mounted = false; };
+  }, []);
+
+  return (
+    <AppShell user={user} activeItem="Semua Layanan">
+      {answer === null ? (
+        <div className="mx-auto flex max-w-3xl items-center gap-2 py-8 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Memuat...
+        </div>
+      ) : isEmployeeServiceShown(REWARDS_SERVICE, answer) ? <RewardsContent /> : <RewardsNotOpen answer={answer} />}
+    </AppShell>
+  );
+}
+
+function RewardsContent() {
   const [mine, setMine] = useState<MyAward[]>([]);
   const [minePaging, setMinePaging] = useState<Pagination | null>(null);
   const [minePage, setMinePage] = useState(1);
@@ -97,11 +151,7 @@ export function EmployeeRewardsPage() {
   const [month, setMonth] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const user = useMemo(() => employeeShellUser(employee), [employee]);
 
-  useEffect(() => {
-    void getEmployeeLeaveSummary().then((summary) => setEmployee(summary.employee)).catch(() => setEmployee(null));
-  }, []);
   useEffect(() => {
     void getMyAwards(minePage).then((result) => { setMine(result.items); setMinePaging(result.pagination); }).catch(() => setMine([]));
   }, [minePage]);
@@ -114,39 +164,37 @@ export function EmployeeRewardsPage() {
   }, [page, month]);
 
   return (
-    <AppShell user={user} activeItem="Semua Layanan">
-      <section className="mx-auto max-w-3xl">
-        <p className="sq-eyebrow text-brand-primary-deep">Kinerja &amp; Pengembangan</p>
-        <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Penghargaan</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Penghargaan bulanan bagi pegawai yang paling istiqamah membaca Al-Qur&apos;an, ditetapkan Kepala HCM dari papan skor aplikasi Al-Qur&apos;an.
-          Penghargaan ini tidak memengaruhi penilaian kinerja atau gaji.
-        </p>
-        <QuranLinkCard />
+    <section className="mx-auto max-w-3xl">
+      <p className="sq-eyebrow text-brand-primary-deep">Kinerja &amp; Pengembangan</p>
+      <h1 className="mt-1 text-2xl font-bold text-brand-heading sm:text-3xl">Penghargaan</h1>
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+        Penghargaan bulanan bagi pegawai yang paling istiqamah membaca Al-Qur&apos;an, ditetapkan Kepala HCM dari papan skor aplikasi Al-Qur&apos;an.
+        Penghargaan ini tidak memengaruhi penilaian kinerja atau gaji.
+      </p>
+      <QuranLinkCard />
 
-        <h2 className="mt-8 text-lg font-bold text-brand-heading">Riwayat saya</h2>
-        <div className="mt-3"><MyAwardsList items={mine} /></div>
-        {minePaging && minePaging.total > minePaging.pageSize ? (
-          <PaginationBar page={minePaging.page} pageSize={minePaging.pageSize} total={minePaging.total} onPageChange={setMinePage} />
+      <h2 className="mt-8 text-lg font-bold text-brand-heading">Riwayat saya</h2>
+      <div className="mt-3"><MyAwardsList items={mine} /></div>
+      {minePaging && minePaging.total > minePaging.pageSize ? (
+        <PaginationBar page={minePaging.page} pageSize={minePaging.pageSize} total={minePaging.total} onPageChange={setMinePage} />
+      ) : null}
+
+      <div className="mt-8 flex flex-wrap items-end justify-between gap-3">
+        <h2 className="text-lg font-bold text-brand-heading">Penerima</h2>
+        <label className="text-xs font-semibold text-muted-foreground">Bulan
+          <input type="month" value={month} onChange={(event) => { setPage(1); setMonth(event.target.value); }}
+            className="mt-1 h-11 rounded-xl border bg-surface px-3 text-sm text-foreground" />
+        </label>
+      </div>
+      {error ? <div role="alert" className="mt-3 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
+      <div className="mt-3 overflow-hidden rounded-3xl border border-border/75 bg-surface-raised shadow-[var(--shadow-soft)]">
+        {loading ? (
+          <div className="flex items-center gap-2 px-4 py-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Memuat penerima...</div>
+        ) : <RecipientsList items={recipients} />}
+        {paging && paging.total > 0 ? (
+          <PaginationBar page={paging.page} pageSize={paging.pageSize} total={paging.total} onPageChange={setPage} />
         ) : null}
-
-        <div className="mt-8 flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-lg font-bold text-brand-heading">Penerima</h2>
-          <label className="text-xs font-semibold text-muted-foreground">Bulan
-            <input type="month" value={month} onChange={(event) => { setPage(1); setMonth(event.target.value); }}
-              className="mt-1 h-11 rounded-xl border bg-surface px-3 text-sm text-foreground" />
-          </label>
-        </div>
-        {error ? <div role="alert" className="mt-3 rounded-2xl border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">{error}</div> : null}
-        <div className="mt-3 overflow-hidden rounded-3xl border border-border/75 bg-surface-raised shadow-[var(--shadow-soft)]">
-          {loading ? (
-            <div className="flex items-center gap-2 px-4 py-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Memuat penerima...</div>
-          ) : <RecipientsList items={recipients} />}
-          {paging && paging.total > 0 ? (
-            <PaginationBar page={paging.page} pageSize={paging.pageSize} total={paging.total} onPageChange={setPage} />
-          ) : null}
-        </div>
-      </section>
-    </AppShell>
+      </div>
+    </section>
   );
 }

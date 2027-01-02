@@ -27,9 +27,11 @@ import { perDiemActivation } from "../trip-advances/activation.js";
 /**
  * `LOCKED` — tindakan utama layanan ini ditolak server hari ini.
  * `LIMITED` — layanannya terbuka, tetapi satu bagiannya mati.
+ * `HIDDEN` — layanannya belum punya isi untuk pegawai, jadi kartunya tidak digambar sama sekali
+ *   dan halamannya hanya mengatakan "belum dibuka" (REWARD-001 R-20).
  * Layanan yang tidak disebut route ini terbuka tanpa syarat.
  */
-export type EmployeeServiceState = "LOCKED" | "LIMITED";
+export type EmployeeServiceState = "LOCKED" | "LIMITED" | "HIDDEN";
 
 export interface EmployeeServiceStatus {
   /** Kunci katalog di `apps/web/src/lib/employeeServices.ts`. */
@@ -41,6 +43,14 @@ export interface EmployeeServiceStatus {
   message: string;
   /** Untuk HC: apa yang membuka layanan ini. */
   requirement: string;
+}
+
+/** REWARD-001 R-20: penghargaan hanya lahir saat sebuah putaran diterbitkan (§4.3). */
+async function hasPublishedReward(db: Pool): Promise<boolean> {
+  const result = await db.query<{ found: boolean }>(
+    "SELECT EXISTS (SELECT 1 FROM reward_awards) AS found",
+  );
+  return result.rows[0]?.found === true;
 }
 
 export async function employeeServiceStatuses(
@@ -86,17 +96,32 @@ export async function employeeServiceStatuses(
     });
   }
 
-  // REWARD-001: tanpa sumbernya, papan skor bulanan kosong sampai HC mengimpor hasilnya.
-  if (createScoreboardReader(config) === null) {
-    statuses.push({
-      key: "rewards",
-      state: "LIMITED",
-      code: "REWARD_SCOREBOARD_NOT_CONFIGURED",
-      message: "Papan skor tilawah bulanan belum tersambung. Penghargaan yang sudah terbit tetap "
-        + "dapat dibuka.",
-      requirement: "Operator menyambungkan HCIS ke aplikasi Al-Qur'an, atau Human Capital "
-        + "mengimpor hasil bulanannya (REWARD-001).",
-    });
+  // REWARD-001 R-20 (keputusan owner 2027-01-02): Penghargaan disembunyikan dari pegawai sampai
+  // papan skor tilawah siap. Syarat muncul kembali (DRAFT) dibaca di sini setiap kali, jadi
+  // menyambungkan sumbernya atau menerbitkan penghargaan pertama langsung memunculkannya tanpa rilis.
+  const scoreboardConfigured = createScoreboardReader(config) !== null;
+  if (!scoreboardConfigured) {
+    if (await hasPublishedReward(db)) {
+      // Penghargaan terbit lewat impor CSV (R-14): layarnya punya isi, sumbernya saja yang belum ada.
+      statuses.push({
+        key: "rewards",
+        state: "LIMITED",
+        code: "REWARD_SCOREBOARD_NOT_CONFIGURED",
+        message: "Papan skor tilawah bulanan belum tersambung. Penghargaan yang sudah terbit tetap "
+          + "dapat dibuka.",
+        requirement: "Operator menyambungkan HCIS ke aplikasi Al-Qur'an (REWARD-001).",
+      });
+    } else {
+      statuses.push({
+        key: "rewards",
+        state: "HIDDEN",
+        code: "REWARD_NOT_OPEN_YET",
+        message: "Penghargaan belum dibuka. Menu ini muncul setelah papan skor tilawah di aplikasi "
+          + "Al-Qur'an siap.",
+        requirement: "Operator menyambungkan HCIS ke papan skor aplikasi Al-Qur'an, atau satu "
+          + "penghargaan sudah terbit (REWARD-001 R-20).",
+      });
+    }
   }
 
   return statuses;

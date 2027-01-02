@@ -2,6 +2,7 @@
 
 **Status:** ACCEPTED (desain Paket 1). Product Owner menyetujui arah dan rekomendasinya pada 2026-11-13. Aturan bisnis yang belum tertulis ditandai `DRAFT` dan memakai default paling masuk akal.
 **Implementasi:** Paket 1 sisi HCIS selesai 2026-11-17 (§13). Aplikasi Al-Qur'an R1 (SQ Hub `QURAN-IMPL-001`) belum hidup, jadi sumber berstatus **belum tersedia** (`NOT_CONFIGURED`) dan layar mengatakannya. Sampai sumber tersambung, HC dapat mengimpor snapshot bulanan dari CSV sebagai jalur sementara (R-14 DRAFT). Kontrak yang HCIS butuhkan dari aplikasi Al-Qur'an ada di §12.
+**Keadaan untuk pegawai (2027-01-02):** menu Penghargaan **disembunyikan dari pegawai** sampai papan skor tilawah siap (keputusan owner, R-20, §14). Layar HC, API, verifikasi sertifikat, dan menu Al-Qur'an tidak berubah. Impor CSV (R-14) tidak dipilih owner sebagai jalan sementara, tetapi tidak dihapus.
 **Spesifikasi:** REWARD-001
 **Tanggal:** 2026-11-13, implementasi 2026-11-17
 **Terkait:** SQ Hub ADR-0013 dan QURAN-001 (`docs/product/quran-module-design.md` di repo SQ Hub), PERF-001, NOTIF-002, NOTIF-004, AUTH-011, ENG-LIST-001, ORG-002, ASSET-001 (pola klien antar-aplikasi)
@@ -38,12 +39,13 @@ Paket 1 menghasilkan:
 | R-11 | Bila ada peringkat sama di batas kursi (misalnya dua orang sama-sama peringkat 3 setelah penentu S-07 QURAN-001), **semua yang sama** menjadi kandidat untuk kursi itu | DRAFT |
 | R-12 | Pengumuman diterbitkan atas nama Kepala HCM yang menerbitkan putaran. Nama penerima dan kategorinya adalah pengecualian tertulis atas NOTIF-002 N-10; angka skor tetap tidak dimuat | DRAFT |
 | R-13 | HCIS menyimpan **seluruh snapshot bulanan yang diterima** (peringkat dan angka per cakupan, tanpa nama atau catatan tilawah) di `reward_snapshot_rows`, supaya "Ambil peringkat berikutnya" membaca snapshot yang sama tanpa bertanya lagi ke sumber dan menjadi bukti R-08 | DRAFT (agent, 2026-11-17) |
-| R-14 | **Impor snapshot manual (CSV)** oleh HC sebagai jalur sementara: hanya terbuka selama sumber Al-Qur'an **belum dikonfigurasi**; permission `reward.import` (HC Admin); seluruh berkas ditolak bila satu baris salah; putaran bertanda **Impor manual CSV (sementara)**; pengimpor **tidak boleh memutuskan** kandidat dari snapshot yang ia impor (403 `REWARD_IMPORTER_DECISION`). Jalur ini tertutup otomatis begitu `QURAN_*` diisi. Akibat yang diterima: bila satu-satunya HC Admin mengimpor snapshot yang memuat Kepala HCM, kandidasi Kepala HCM tidak bisa diputuskan siapa pun; putaran dibatalkan dan diimpor ulang oleh HC Admin lain, atau kursinya dibiarkan tanpa penetapan | DRAFT (agent, 2026-11-17) |
+| R-14 | **Impor snapshot manual (CSV)** oleh HC sebagai jalur sementara: hanya terbuka selama sumber Al-Qur'an **belum dikonfigurasi**; permission `reward.import` (HC Admin); seluruh berkas ditolak bila satu baris salah; putaran bertanda **Impor manual CSV (sementara)**; pengimpor **tidak boleh memutuskan** kandidat dari snapshot yang ia impor (403 `REWARD_IMPORTER_DECISION`). Jalur ini tertutup otomatis begitu `QURAN_*` diisi. Akibat yang diterima: bila satu-satunya HC Admin mengimpor snapshot yang memuat Kepala HCM, kandidasi Kepala HCM tidak bisa diputuskan siapa pun; putaran dibatalkan dan diimpor ulang oleh HC Admin lain, atau kursinya dibiarkan tanpa penetapan. **Keputusan owner 2027-01-02:** jalur ini **tidak dipilih** untuk mengisi Penghargaan sementara papan skor belum ada (R-20); kodenya dan layarnya tetap ada dan tidak dihapus | DRAFT (agent, 2026-11-17) |
 | R-15 | Satu orang hanya satu kandidasi per putaran. Papan unit dibaca menurut urutan snapshot; orang yang sudah menjadi kandidat di papan sebelumnya dilewati, sehingga kursi turun ke peringkat berikutnya | DRAFT (agent, 2026-11-17) |
 | R-16 | Baris dengan halaman 0 tidak pernah menjadi kandidat (QURAN-001 §9.2 tidak memberi baris untuk skor 0) | DRAFT (agent, 2026-11-17) |
 | R-17 | Menu **Al-Qur'an** di HCIS (navigasi pegawai dan Semua Layanan) adalah tautan ke `https://quran.sabilulquran.or.id`, dibuka di tab yang sama dengan SSO senyap (QURAN-001 §2). HCIS tidak menampilkan data bacaan | DRAFT (agent, 2026-11-17) |
 | R-18 | Efek penerbitan dicoba sampai 8 kali dengan jeda 5 menit yang berlipat (maks. 6 jam), lalu berstatus gagal dan menunggu **Kirim ulang** | DRAFT (agent, 2026-11-17) |
 | R-19 | Pencabutan juga tunduk pada R-09: pemegang `reward.manage` tidak mencabut penghargaannya sendiri | DRAFT (agent, 2026-11-17) |
+| R-20 | Menu **Penghargaan disembunyikan dari pegawai** sampai papan skor tilawah siap; menu Al-Qur'an tetap (§14) | ACCEPTED (Product Owner, 2027-01-02). Syarat muncul kembali: DRAFT (agent, 2027-01-02) |
 
 Program lain (misalnya kehadiran) bisa ditambahkan kelak sebagai **program** baru, masing-masing dengan spesifikasinya sendiri. Paket 1 hanya punya program **Tilawah**.
 
@@ -182,7 +184,7 @@ Angka skor disalin dari snapshot sebagai **bukti** saat putaran disusun, tidak d
 | --- | --- | --- |
 | Admin → Penghargaan (`/admin/rewards`) | `reward.read` | Status sumber, daftar putaran per bulan dengan status; pagination server-side (ENG-LIST-001). **Susun ulang** untuk `reward.manage` bila sumber dikonfigurasi; **Impor snapshot** untuk `reward.import` bila belum |
 | Detail putaran | `reward.read`, aksi untuk `reward.manage` (dan R-09) | Kandidat per kursi dengan angka, label otomatis/mandiri, sumber dan versi snapshot, tanda Directory tertinggal dan impor manual, tombol Tetapkan, Tidak ditetapkan, Ambil peringkat berikutnya, Terbitkan, Batalkan, Cabut, Kirim ulang; jejak audit berhalaman |
-| Penghargaan (pegawai, `/app/rewards`) | semua pegawai | Tautan Al-Qur'an, riwayat saya dengan unduh sertifikat, penerima yang sudah terbit per bulan dan kategori; pagination server-side (ENG-LIST-001) |
+| Penghargaan (pegawai, `/app/rewards`) | semua pegawai, **hanya selama layanan `rewards` tidak `HIDDEN`** (R-20, §14) | Tautan Al-Qur'an, riwayat saya dengan unduh sertifikat, penerima yang sudah terbit per bulan dan kategori; pagination server-side (ENG-LIST-001). Selama `HIDDEN`: kartu di Semua Layanan tidak digambar, dan halaman ini hanya menampilkan "Penghargaan belum dibuka" dengan kalimat dari server |
 | Menu Al-Qur'an | semua pegawai | Tautan ke aplikasi Al-Qur'an di navigasi pegawai dan Semua Layanan (R-17) |
 | Verifikasi sertifikat (`/verifikasi/penghargaan/<kode>`) | publik dengan kode | Nama, kategori, bulan, dan status sah atau dicabut; tanpa data lain. Dibatasi laju per alamat IP (DRAFT: 30 permintaan per menit) |
 
@@ -286,3 +288,32 @@ Aturan yang diperiksa HCIS:
 - Web: `apps/web/src/pages/AdminRewardsPage.tsx`, `EmployeeRewardsPage.tsx`, `PublicRewardVerifyPage.tsx`, `apps/web/src/lib/rewards.ts`; menu Al-Qur'an di `layouts/AppShell.tsx` dan `lib/employeeServices.ts`.
 - Migration `0162_rewards.sql`, `0163_reward_permissions.sql`; manifest `docs/domain/AUTH-011-admin-route-permissions.json`.
 - Rilis: tanpa `QURAN_*` di `final.env`, fitur berjalan dengan sumber "belum tersedia" dan jalur CSV. Mengaktifkan sumber cukup mengisi tiga nilai itu sesudah client `hcis-quran-scoreboard` dibuat di realm `sq-staff` dan QURAN-IMPL-001 R1 hidup.
+
+## 14. Disembunyikan dari pegawai sampai papan skor siap (R-20, 2027-01-02)
+
+**Keputusan owner**, 2 Januari 2027, kata-katanya: "sembunyikan penghargaan, alquran setelah HCIS? Hcis kan sudah dibuka, mushaf perbaiki sekarang". Untuk spesifikasi ini artinya: menu Penghargaan disembunyikan dari pegawai sampai papan skor tilawah siap; menu Al-Qur'an tetap; impor CSV (R-14) tidak dipilih sebagai jalan sementara.
+
+**Mengapa.** REWARD-001 dirilis 17 November 2026, tetapi sumbernya belum ada. Diukur di production 2027-01-02 14:56 UTC (rilis `hcis-0376ddcd-20270102`, baca-saja): 0 putaran, 0 penghargaan, 0 impor CSV, 0 kunci `QURAN_*`. Pegawai yang membuka menu itu hanya melihat halaman kosong.
+
+**Aturan.**
+
+- **Actor:** server HCIS; tidak ada tindakan pegawai atau HC.
+- **Syarat muncul kembali (DRAFT):** layanan `rewards` tampil bila **sumber papan skor sudah dikonfigurasi** (`createScoreboardReader(config) !== null`, yaitu `OIDC_ISSUER` dan tiga kunci `QURAN_*` terisi) **atau** sudah ada **minimal satu penghargaan terbit** (satu baris di `reward_awards`; baris itu hanya lahir saat putaran diterbitkan, §4.3). Syarat dibaca pada setiap permintaan, jadi menu muncul kembali **tanpa rilis tambahan**.
+- **Penyampaian:** `GET /api/me/services` (SVC-001, `docs/api/employee-services.openapi.yaml`).
+
+| Keadaan server | Jawaban untuk `rewards` | Yang dilihat pegawai |
+| --- | --- | --- |
+| Sumber belum dikonfigurasi, belum ada penghargaan terbit | `HIDDEN`, kode `REWARD_NOT_OPEN_YET` | Kartu Penghargaan tidak ada. `/app/rewards` yang dibuka langsung menampilkan "Penghargaan belum dibuka" dengan kalimat dari server dan tautan Al-Qur'an |
+| Sumber belum dikonfigurasi, sudah ada penghargaan terbit | `LIMITED`, kode `REWARD_SCOREBOARD_NOT_CONFIGURED` | Kartu tampil dengan tanda "Sebagian dibuka"; halaman tampil penuh |
+| Sumber dikonfigurasi | tidak disebut (terbuka) | Kartu dan halaman tampil penuh |
+
+- **Web mengikuti server.** Kartu `rewards` di katalog bertanda `awaitsServer`: ia baru digambar setelah server menjawab, dan tidak digambar bila jawabannya `HIDDEN` atau permintaannya gagal. Layanan lain tetap terbaca terbuka bila permintaan gagal (SVC-001 tidak berubah untuk mereka).
+- **Failure behavior:** bila pembacaan `reward_awards` gagal, `GET /api/me/services` gagal seluruhnya dan kartu Penghargaan tetap tersembunyi (gagal tertutup untuk kartu ini saja).
+- **Yang tidak berubah:** layar HC `/admin/rewards` dan seluruh API admin, API pegawai `/api/me/rewards*` (tetap menjawab, isinya kosong), halaman publik verifikasi sertifikat, tabel dan migration, permission, audit, dan menu Al-Qur'an. Tidak ada permission atau audit event baru: ini keadaan tampilan, bukan hak akses.
+- **Notifikasi penerima** (§4.3) menaut ke `/app/rewards`. Notifikasi itu hanya terkirim saat penghargaan terbit, dan pada saat itu syarat muncul kembali sudah terpenuhi.
+- **Akibat yang diterima (DRAFT):** bila HC tetap memakai impor CSV dan menerbitkan satu putaran, menu Penghargaan muncul untuk semua pegawai. Bila sumber dikonfigurasi tetapi belum ada putaran terbit, menu muncul dengan daftar kosong ("Belum ada penerima penghargaan yang diumumkan").
+- **Teks Al-Qur'an.** Kartu Al-Qur'an dan kotak "Baca Al-Qur'an" hanya menyebut yang sudah ada di aplikasinya hari ini: mushaf, terjemah, dan murattal. Kalimat "menandai bacaan dan melihat papan skor" dikembalikan setelah QURAN-IMPL-001 Q5 dan Q8 dirilis.
+
+**Implementasi:** `apps/api/src/modules/services/employee-service-routes.ts`, `apps/web/src/lib/employeeServiceStatus.ts`, `apps/web/src/lib/employeeServices.ts`, `apps/web/src/pages/EmployeeServicesPage.tsx`, `apps/web/src/pages/EmployeeRewardsPage.tsx`. Uji: `apps/api/test/svc001-employee-service-status.test.ts`, `apps/web/src/pages/Rewards.test.tsx`.
+
+**Rollback:** kembalikan commit perubahan ini; tidak ada migration dan tidak ada data yang berubah.

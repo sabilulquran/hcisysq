@@ -12,12 +12,19 @@ import {
   type EmployeeServiceStatus,
 } from "../src/modules/services/employee-service-routes.js";
 
-/** Satu-satunya kueri yang dipakai: baris penyalaan uang saku dinas (TRIP-002 D-22). */
-function dbWithPerDiem(state: "ACTIVE" | "INACTIVE" | "NONE") {
+/**
+ * Dua kueri yang dipakai: baris penyalaan uang saku dinas (TRIP-002 D-22), dan ada-tidaknya
+ * penghargaan yang sudah terbit (REWARD-001 R-20).
+ */
+function dbWithPerDiem(state: "ACTIVE" | "INACTIVE" | "NONE", options: { publishedReward?: boolean } = {}) {
   const rows = state === "NONE"
     ? []
     : [{ state, changedAt: "2026-11-24T03:00:00.000Z", changedByName: "HC Uji", reason: null }];
-  return { query: async () => ({ rows }) } as never;
+  return {
+    query: async (sql: string) => (
+      sql.includes("reward_awards") ? { rows: [{ found: options.publishedReward === true }] } : { rows }
+    ),
+  } as never;
 }
 
 const BARE = {
@@ -63,9 +70,38 @@ describe("SVC-001 keadaan layanan pegawai", () => {
   it("menyebut layanan yang sumbernya belum tersambung, dan membedakan terkunci dari sebagian dibuka", async () => {
     const statuses = await employeeServiceStatuses(dbWithPerDiem("ACTIVE"), BARE);
     expect(byKey(statuses, "assets")?.state).toBe("LOCKED");
-    // Pelatihan dan penghargaan tetap dapat dibuka; yang mati hanya satu bagiannya.
+    // Pelatihan tetap dapat dibuka; yang mati hanya satu bagiannya.
     expect(byKey(statuses, "training")?.state).toBe("LIMITED");
-    expect(byKey(statuses, "rewards")?.state).toBe("LIMITED");
+  });
+
+  it("REWARD-001 R-20: menyembunyikan Penghargaan selama papan skor belum tersambung dan belum ada yang terbit", async () => {
+    const statuses = await employeeServiceStatuses(dbWithPerDiem("ACTIVE"), BARE);
+    const rewards = byKey(statuses, "rewards");
+    expect(rewards?.state).toBe("HIDDEN");
+    expect(rewards?.code).toBe("REWARD_NOT_OPEN_YET");
+    expect(rewards?.message).toContain("belum dibuka");
+    // Kalimat untuk pegawai tidak menjanjikan jalur impor CSV, yang tidak dipilih owner.
+    expect(rewards?.message).not.toMatch(/CSV|impor/i);
+  });
+
+  it("REWARD-001 R-20: memunculkannya kembali begitu satu penghargaan terbit, tanpa sumber pun", async () => {
+    const statuses = await employeeServiceStatuses(dbWithPerDiem("ACTIVE", { publishedReward: true }), BARE);
+    const rewards = byKey(statuses, "rewards");
+    expect(rewards?.state).toBe("LIMITED");
+    expect(rewards?.code).toBe("REWARD_SCOREBOARD_NOT_CONFIGURED");
+  });
+
+  it("REWARD-001 R-20: memunculkannya kembali begitu papan skor tersambung, tanpa membaca tabel penghargaan", async () => {
+    const asked: string[] = [];
+    const db = {
+      query: async (sql: string) => {
+        asked.push(sql);
+        return { rows: [{ state: "ACTIVE", changedAt: "2026-11-24T03:00:00.000Z", changedByName: "HC Uji", reason: null }] };
+      },
+    } as never;
+    const statuses = await employeeServiceStatuses(db, CONNECTED);
+    expect(byKey(statuses, "rewards")).toBeUndefined();
+    expect(asked.some((sql) => sql.includes("reward_awards"))).toBe(false);
   });
 
   it("tidak menyebut layanan yang memang terbuka, sehingga katalog layar tidak terkunci keliru", async () => {

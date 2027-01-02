@@ -30,9 +30,11 @@ import {
 import { employeeShellUser } from "@/lib/employeeIdentity";
 import {
   employeeServiceStatusLabel,
-  getEmployeeServiceStatuses,
+  isEmployeeServiceShown,
+  readEmployeeServices,
+  unansweredEmployeeServices,
+  type EmployeeServiceAnswer,
   type EmployeeServiceStatus,
-  type EmployeeServiceStatusMap,
 } from "@/lib/employeeServiceStatus";
 import { categoryTileClass, employeeCategoryToneOf } from "@/lib/serviceCategory";
 
@@ -116,7 +118,7 @@ function ServiceTile({
 
 export function EmployeeServicesPage() {
   const [employee, setEmployee] = useState<EmployeeLeaveSummary["employee"] | null>(null);
-  const [statuses, setStatuses] = useState<EmployeeServiceStatusMap>({});
+  const [answer, setAnswer] = useState<EmployeeServiceAnswer>(unansweredEmployeeServices);
 
   useEffect(() => {
     let mounted = true;
@@ -125,9 +127,9 @@ export function EmployeeServicesPage() {
         if (mounted) setEmployee(summary.employee);
       })
       .catch(() => undefined);
-    void getEmployeeServiceStatuses()
-      .then((map) => {
-        if (mounted) setStatuses(map);
+    void readEmployeeServices()
+      .then((result) => {
+        if (mounted) setAnswer(result);
       })
       .catch(() => undefined);
     return () => {
@@ -136,13 +138,16 @@ export function EmployeeServicesPage() {
   }, []);
 
   const user = useMemo(() => employeeShellUser(employee), [employee]);
-  const openCount = employeeServices.filter(
+  const statuses = answer.statuses;
+  // REWARD-001 R-20: layanan yang disembunyikan server tidak digambar dan tidak ikut dihitung.
+  const shownServices = employeeServices.filter((service) => isEmployeeServiceShown(service, answer));
+  const openCount = shownServices.filter(
     (service) => service.stage === "available" && !statuses[service.key],
   ).length;
-  const limitedCount = employeeServices.filter(
+  const limitedCount = shownServices.filter(
     (service) => statuses[service.key]?.state === "LIMITED",
   ).length;
-  const closedCount = employeeServices.length - openCount - limitedCount;
+  const closedCount = shownServices.length - openCount - limitedCount;
 
   return (
     <AppShell user={user} activeItem="Lainnya">
@@ -164,7 +169,7 @@ export function EmployeeServicesPage() {
 
         <div className="mt-8 space-y-9">
           {employeeServiceCategories.map((category) => {
-            const services = employeeServices.filter((service) => service.category === category.key);
+            const services = shownServices.filter((service) => service.category === category.key);
             if (!services.length) return null;
             return (
               <section key={category.key} id={category.key} className="scroll-mt-24">

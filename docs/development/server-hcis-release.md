@@ -86,7 +86,7 @@ failure. Run `all` as a dry run first, read the pending migrations, then run it 
 | migrate-dryrun | restores that backup into `<db>_dryrun_<stamp>`, runs the pending migrations there as `sqhcis`, checks the count, drops the copy, records the pass against that backup | §4.5a |
 | migrate | runs `node dist/db/migrate.js` from the new release as `sqhcis`; refuses without a fresh backup and a dry-run pass on it, and during the 19 UTC hour | §4.5 |
 | candidate | TRIP-002 gate after migrate, then the new release as two transient systemd units on 3391/3291 with `MEETING_RUNNER_ENABLED=0` (they end by themselves after 10 minutes if the phase is killed); health, readiness and the web cache headers; both units stopped | §4.6 |
-| cutover | writes down the running release, swaps `/srv/hcis/current` by rename, restarts both units, waits up to 180 s by the clock for the new release to answer (less when the API keeps exiting: three automatic restarts end the wait). Runs cut loose from the ssh session | §4.7 |
+| cutover | writes down the running release, swaps `/srv/hcis/current` by rename, restarts both units, waits about 180 s by the clock for the new release to answer (less when the API keeps exiting: three automatic restarts end the wait). Runs cut loose from the ssh session | §4.7 |
 | verify | release of both main processes (from their `cwd`), health, readiness, cache header, symlink, both units active and neither restarting, then the public URL from the workstation (three tries each) | §4.8 |
 | rollback | points `/srv/hcis/current` back at the release written down at cutover and restarts; the database is not rolled back. Runs cut loose from the ssh session | §4.9 |
 | unlock | gives the release lock back | §4.10 |
@@ -101,9 +101,11 @@ failure. Run `all` as a dry run first, read the pending migrations, then run it 
 
 `cutover` and `rollback` do not depend on the workstation once they have begun: the script on
 the server ignores the signals a dropped or interrupted ssh session sends and writes to a
-root-only log (`/var/lib/sq-suite/hcis-release/<name>.do_cutover.<stamp>.log`), so it always ends
-on a healthy release, the new one or the previous one. If the connection is lost during a
-cutover, read that log or run `preflight` to see which. Only systemd's own lines about the unit
+root-only log (`/var/lib/sq-suite/hcis-release/<name>.do_cutover.<stamp>.log`), so it runs to its
+end: the new release healthy, the previous one healthy, or a stop saying the previous one did
+not come up either (escalate). If the connection is lost during a cutover, wait for it (a failed
+cutover can take 6 to 7 minutes: two waits), then read that log or run `preflight`. A second
+`cutover` or `rollback` sent meanwhile is refused while the first still runs. Only systemd's own lines about the unit
 are printed; the application's lines can carry request data and are read on the server
 (`journalctl -u sq-hcis`).
 
@@ -206,6 +208,7 @@ data.
   | same, with the workstation's ssh killed 5 s into the cutover | the server went back to the previous release by itself all the same; its log has the whole run |
   | `rollback` as a single phase | back to the release recorded at that cutover, healthy in ~2 s |
   | `upload` of a bundle whose release is in place from another bundle | stopped, nothing overwritten; the same bundle again is accepted |
+  | `rollback` while an earlier cutover or rollback still runs on the server | refused; with a marker left by a dead process it goes ahead |
   | release lock held by another token | `preflight` and `cutover --apply` stop; `unlock` refuses to release someone else's lock |
   | `preflight` against production (`sqsuite`), read-only | passed: running `hcis-5812c648-20270102`, no pending migration |
 

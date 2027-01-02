@@ -205,12 +205,26 @@ restart_units() { systemctl restart sq-hcis sq-hcis-web || echo "systemctl resta
 # workstation. The log is printed afterwards, if anyone is still listening.
 run_detached() { # function
   state_dir
+  # One at a time: after a dropped session the earlier run is still going, and the release lock
+  # does not keep out a second command from the same checkout.
+  G="$STATE/running"
+  if ! mkdir "$G" 2>/dev/null; then
+    p=$(cat "$G/pid" 2>/dev/null || true)
+    case "$p" in ''|*[!0-9]*) p= ;; esac
+    if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+      fail "a cutover or rollback begun earlier is still running on the server (pid $p); wait for it to end, then run preflight"
+    fi
+    [ -n "$p" ] || [ -n "$(find "$G" -maxdepth 0 -mmin +1)" ] || fail "a cutover or rollback is just starting on the server; run preflight in a minute"
+    rm -rf "$G"; mkdir "$G"
+  fi
+  echo $$ >"$G/pid"
   log="$STATE/$NAME.$1.$(date -u +%Y%m%dT%H%M%SZ).log"
   trap '' PIPE HUP INT TERM
   set +e
   ( set -e; "$1" ) >"$log" 2>&1 </dev/null
   rc=$?
   set -e
+  rm -rf "$G"
   chmod 0600 "$log" 2>/dev/null || true
   cat "$log" 2>/dev/null || true
   echo "server_log=$log" 2>/dev/null || true
@@ -525,7 +539,7 @@ EOF
 phase_preflight() {
   check_main
   bundle_checks
-  remote_ro <<'EOF'
+  { printf "WANT_SHA256='%s'\n" "$BUNDLE_SHA256"; cat <<'EOF'; } | remote_ro
 lock_check
 if [ -d "$LOCK" ]; then echo "release_lock=held_by_this_operator"; else echo "release_lock=free"; fi
 for u in sq-hcis sq-hcis-web; do
@@ -544,6 +558,9 @@ done
 [ "$cur" != "$NAME" ] || fail "$NAME is already running"
 if [ -e "$REL/$NAME" ]; then
   grep -q "\"sha\": \"$SHA\"" "$REL/$NAME/RELEASE.json" || fail "$REL/$NAME exists with a different SHA"
+  # What the upload phase will ask, asked here, so a dry run does not pass where --apply stops.
+  [ "$(cat "$STATE/$NAME.bundle-sha256" 2>/dev/null || true)" = "$WANT_SHA256" ] \
+    || fail "$REL/$NAME exists and was not installed from this bundle; upload would refuse it"
   echo "target_release=already_uploaded"
 else
   echo "target_release=absent"
@@ -813,8 +830,9 @@ EOF
 # The release that was running is written down before the symlink moves, so the rollback phase
 # knows where to go back to. A release that does not come up healthy is rolled back by this same
 # script, on the server. The script runs cut loose from the ssh session (run_detached): once it
-# has begun it ends on a healthy release, the new one or the previous one, even if the
-# workstation goes away; what it did is in the log it names.
+# has begun it runs to its end even if the workstation goes away, and that end is the new
+# release healthy, the previous one healthy, or a stop that says neither came up; what it did
+# is in the log it names.
 phase_cutover() {
   bundle_checks
   remote_rw "cut over sq-hcis + sq-hcis-web to $NAME (swap /srv/hcis/current, restart both units; back to the previous release by itself if the new one is not healthy)" <<'EOF'
